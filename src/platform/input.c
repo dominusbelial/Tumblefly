@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char *const names[]={"up","down","left","right","edit","clear","audition",
-                                  "help","nav","start","menu"};
+                                  "help","nav","start","menu","l","r"};
 static const int hats[]={SDL_HAT_UP,SDL_HAT_DOWN,SDL_HAT_LEFT,SDL_HAT_RIGHT};
 
 bool input_load(Binding map[ACTIONS], const char *path) {
@@ -43,7 +43,16 @@ bool input_load(Binding map[ACTIONS], const char *path) {
         map[i]=b;
         seen|=1u<<i;
     }
-    bool ok=feof(f) && seen==(1u<<ACTIONS)-1;
+    // Eleven-action maps predate shoulders. Never shadow an existing binding.
+    for (int i=L; i<=R; i++) if (!(seen&(1u<<i))) {
+        Binding b={.button=4+i-L,.axis=-1,.key=i==L ? SDLK_q : SDLK_e};
+        for (int j=0; j<ACTIONS; j++) if (seen&(1u<<j)) {
+            if (map[j].button==b.button) b.button=-1;
+            if (map[j].key==b.key) b.key=0;
+        }
+        map[i]=b;
+    }
+    bool ok=feof(f) && (seen&((1u<<L)-1))==(1u<<L)-1;
     fclose(f);
     return ok;
 }
@@ -60,8 +69,11 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
         if (k==SDLK_LEFTBRACKET || k==SDLK_RIGHTBRACKET)
             ui_sweep(u,ev->type==SDL_KEYUP ? 0 : k==SDLK_LEFTBRACKET ? -70 : 70);
     }
-    if (ev->type==SDL_WINDOWEVENT && ev->window.event==SDL_WINDOWEVENT_FOCUS_LOST)
-        ui_sweep(u,0);
+    if (ev->type==SDL_WINDOWEVENT && ev->window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
+        for (int i=0; i<ACTIONS; i++) map[i].sources=0;
+        ui_cancel_input(u);
+        return;
+    }
     if (ev->type==SDL_QUIT) { u->quit=true; return; }
     if (ev->type==SDL_JOYBUTTONDOWN) {
         u->button=ev->jbutton.button;
@@ -90,10 +102,6 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
             if (b->axis<0 || ev->jaxis.axis!=b->axis) continue;
             source=8; down=ev->jaxis.value*b->dir>AXIS_PRESS;
             if (down==((b->sources&8)!=0)) continue; /* only report edges */
-            break;
-        case SDL_WINDOWEVENT:
-            if (ev->window.event!=SDL_WINDOWEVENT_FOCUS_LOST) continue;
-            source=15; down=false;
             break;
         default: return;
         }

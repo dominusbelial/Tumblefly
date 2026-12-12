@@ -122,7 +122,7 @@ typedef struct {
     Automation pass;
     int song_step, move;
     bool writing, pass_ready, tempo_lock;
-    float stem[TRACKS][2];
+    float stem[TRACKS][2], peak[TRACKS];
     const Bank *bank;
     Voice voice[TRACKS][VOICES];
     Generator generator[TRACKS];

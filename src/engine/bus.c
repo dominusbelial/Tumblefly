@@ -213,6 +213,7 @@ void bus_frame(Engine *e, float *out) {
         b->mute[t]=ramp(b->mute[t],muted);
         for (int c=0; c<2; c++) {
             float x=e->stem[t][c]*=1-b->mute[t];
+            if (fabsf(x)>e->peak[t]) e->peak[t]=fabsf(x);
             out[c]+=x;
             echo[c]+=x*b->send[t][0];
             verb[c]+=x*b->send[t][1];

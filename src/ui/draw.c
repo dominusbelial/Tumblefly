@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 enum { BG=0x101622, PANEL=0x1b2638, LINE=0x26354c, TEXT=0xe1eaf5,
        MUTED=0x95adc7, MINT=0x62ebc1, GOLD=0xffc96a };
@@ -71,6 +72,12 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
     int screen=u->screen, cursor=u->cursor[screen];
     int chain=selected_chain(u), phrase=selected_phrase(u);
     char s[32];
+    if ((screen==CHAIN && chain==EMPTY) || (screen==PHRASE && phrase==EMPTY)) {
+        text(r,40,240,4,GOLD,"NO %s SELECTED",screen==CHAIN ? "CHAIN" : "PHRASE");
+        text(r,40,310,3,TEXT,"ON %s CHOOSE A ROW",chain==EMPTY ? "SONG" : "CHAIN");
+        text(r,40,358,3,TEXT,"A + RIGHT ADDS A LINK");
+        return;
+    }
     if (screen==SONG) {
         text(r,38,95,2,MUTED,"FILE");
         cell(r,120,92,100,cursor==0,file_label(u->file,s,sizeof s));
@@ -139,15 +146,15 @@ static void dot(SDL_Renderer *r, int x, int y, int radius, int c) {
     }
 }
 
-static void polygon(SDL_Renderer *r, const Scene *s) {
+static void polygon(SDL_Renderer *r, const Scene *s, int cx, int cy, int size) {
     const double tau=6.283185307179586;
     int n=s->sides;
     for (int i=0; i<n; i++) {
         double a=s->angle+tau*i/n, b=a+tau/n, f=s->flash[i];
-        int w=2+5*f;
+        int w=1+size/150+size*f/42;
         int wall=((int)(93+162*f)<<16) | ((int)(134+67*f)<<8) | (int)(178-72*f);
         color(r,wall);
-        int x=264+208*sin(a), y=362-208*cos(a), x2=264+208*sin(b), y2=362-208*cos(b);
+        int x=cx+size*sin(a), y=cy-size*cos(a), x2=cx+size*sin(b), y2=cy-size*cos(b);
         bool steep=abs(y2-y)>abs(x2-x);
         for (int j=-w; j<=w; j++) {
             int dx=steep ? j : 0, dy=steep ? 0 : j;
@@ -156,21 +163,28 @@ static void polygon(SDL_Renderer *r, const Scene *s) {
         dot(r,x,y,w,wall);
     }
     for (int i=0; i<s->count; i++) {
-        int x=264+s->x[i]*208/300, y=362+s->y[i]*208/300;
-        dot(r,x,y,10,i%2 ? 0x86beff : MINT);
-        dot(r,x-3,y-3,3,TEXT);
+        int x=cx+s->x[i]*size/300, y=cy+s->y[i]*size/300;
+        dot(r,x,y,size/20+1,i%2 ? 0x86beff : MINT);
+        if (size>100) dot(r,x-3,y-3,3,TEXT);
     }
 }
 
-static void orbits(const UI *u, SDL_Renderer *r) {
-    int t=u->track, n=u->count[t];
+static void orbits(const UI *u, SDL_Renderer *r, int t, int cx, int cy, int size) {
+    int n=u->count[t];
+    bool preview=!n;
+    if (preview) n=400;
     double a=u->live.frame*0.15/RATE, c=cos(a), s=sin(a);
-    SDL_RenderSetClipRect(r,&(SDL_Rect){30,140,472,438});
+    SDL_RenderSetClipRect(r,&(SDL_Rect){cx-size,cy-size,2*size,2*size});
     for (int b=0; b<=u->live.scene[t].twin; b++) {
         int x=0, y=0;
+        Lorenz start={1,1,20};
         for (int i=0; i<n; i++) {
             Lorenz l=u->trail[t][b][(u->head[t]+TRAIL-n+i)%TRAIL];
-            int nx=264+(l.x*c-l.y*s)*8, ny=570-l.z*7.3;
+            if (preview) {
+                lorenz_step(&start,28,0.01);
+                l=start;
+            }
+            int nx=cx+(l.x*c-l.y*s)*size/26, ny=cy+size-l.z*size/28.5;
             int f=45+155*i/n;
             color(r,b ? ((55+f)<<16 | (50+f/2)<<8 | (60+f/5)) :
                         ((25+f/3)<<16 | (55+f)<<8 | (40+f*3/4)));
@@ -180,18 +194,18 @@ static void orbits(const UI *u, SDL_Renderer *r) {
             }
             x=nx; y=ny;
         }
-        if (n) { dot(r,x,y,7,b ? GOLD : MINT); dot(r,x,y,3,TEXT); }
+        if (n) { dot(r,x,y,size/40+2,b ? GOLD : MINT); dot(r,x,y,2,TEXT); }
     }
     SDL_RenderSetClipRect(r,NULL);
 }
 
+static const char *scales[]={"CHROMATIC","MAJOR","MINOR","DORIAN","PHRYGIAN","LYDIAN",
+                          "MAJ PENT","MIN PENT","HIRAJOSHI","WHOLE TONE"};
 static void source(const UI *u, SDL_Renderer *r) {
     const char *labels[]={"SOURCE","INSTRUMENT","PHRASE LOCK","SIDES","SPIN RAD/S","GRAVITY",
         "BALLS","THRESHOLD","VELOCITY %","SPREAD OCT","TIMING","CHAOS","SPEED","NOTE RATE",
         "OCTAVES","DENSITY %","WING BASS","TWIN"};
     const char *global[]={"SONG ROOT","SONG SCALE","SONG SEED","REC STEPS"};
-    const char *scales[]={"CHROMATIC","MAJOR","MINOR","DORIAN","PHRYGIAN","LYDIAN",
-                          "MAJ PENT","MIN PENT","HIRAJOSHI","WHOLE TONE"};
     const char *kind[]={"PHRASES","TUMBLER","BUTTERFLY"};
     const char *timing[]={"FREE","1/16","1/32"}, *rate[]={"1/4","1/8","1/16"};
     const int *p=u->song.source[u->track].param;
@@ -202,14 +216,13 @@ static void source(const UI *u, SDL_Renderer *r) {
     text(r,380,110,2,GOLD,"%d BPM",u->playing ? (int)(u->live.position>>16) : u->song.bpm);
     if (!type) {
         text(r,63,315,3,TEXT,"PLAYS SONG LINKS");
-        text(r,63,364,2,MUTED,"SELECT + RIGHT TO SONG");
     } else if (s->type!=type || (!s->sides && type==TUMBLER) || (type==BUTTERFLY && !u->count[u->track]))
         text(r,63,347,3,MUTED,"START TO PLAY");
-    else if (type==TUMBLER) polygon(r,s);
-    else orbits(u,r);
-    text(r,52,592,2,TEXT,"LEFT / RIGHT   CHANGE TRACK");
+    else if (type==TUMBLER) polygon(r,s,264,362,208);
+    else orbits(u,r,u->track,264,362,216);
+
     if (u->recording) text(r,52,623,2,GOLD,"REC T%d   %d / %d STEPS",u->rec_track+1,u->live.recorded,u->length);
-    else text(r,52,623,2,GOLD,"SELECT + DOWN   RECORD");
+
     for (int i=0; i<height; i++) {
         int y=100+37*i, field=source_field(u,i);
         int v=field>=0 ? p[field] : 0;
@@ -307,22 +320,17 @@ static void bus_page(const UI *u, SDL_Renderer *r) {
         if (i==DELAY_TIME) snprintf(buf,sizeof buf,"%s",div[v]);
         else if (i==FILTER && v) snprintf(buf,sizeof buf,"%s %d",v<0 ? "LP" : "HP",abs(v));
         else snprintf(buf,sizeof buf,"%d",v);
-        if (i==SEND_DELAY) text(r,52,y-56,3,MINT,"T%d   LEFT / RIGHT",u->track+1);
+        if (i==SEND_DELAY) text(r,52,y-56,3,MINT,"TRACK %d",u->track+1);
         text(r,52,y,3,TEXT,"%s",labels[i]);
         cell(r,310,y,160,u->cursor[BUS]==i,buf);
     }
     rect(r,512,86,486,327,PANEL);
-    text(r,546,111,3,u->layer ? GOLD : MINT,"%s",u->layer ? "LIVE" : "HOLD X TO PERFORM");
+    text(r,546,111,3,u->layer ? GOLD : MINT,"%s",u->layer ? "LIVE" : "PERFORMANCE");
     performance(u,r,546,166);
-    text(r,538,442,2,TEXT,"D-PAD REPEAT   A STOP   B CRUSH");
-    text(r,538,473,2,TEXT,"Y THROW   STICK FILTER   START MUTE");
-    text(r,538,504,2,TEXT,"SELECT SOLO   RELEASE X TO EDIT");
-    if (u->writing) text(r,538,553,3,GOLD,"REC FX  START TO END");
-    else text(r,538,553,2,MINT,"SELECT + DOWN  REDO FX  %d MOVES",u->song.automation.count);
-    if (u->capture) text(r,538,590,3,GOLD,"TAPE %5.1F SEC",u->live.captured/(double)RATE);
-    else text(r,538,590,2,MINT,"SELECT + UP    CAPTURE NEXT BAR");
-    if (u->last_patch>=0) text(r,538,627,2,GOLD,"PATCH %02X / %02X.WAV   SELECT + X PLAY",u->last_patch,u->last_slot);
-    else text(r,538,627,2,MUTED,"SELECT + RIGHT   EXPORT");
+    text(r,538,463,3,u->writing ? GOLD : MINT,"%s   %d MOVES",u->writing ? "REC FX" : "FX PASS",u->song.automation.count);
+    if (u->capture) text(r,538,524,3,GOLD,"TAPE %5.1F SEC",u->live.captured/(double)RATE);
+    else text(r,538,524,3,MUTED,"TAPE READY");
+    if (u->last_patch>=0) text(r,538,585,3,GOLD,"PATCH %02X / %02X.WAV",u->last_patch,u->last_slot);
 }
 
 static void export_page(const UI *u, SDL_Renderer *r) {
@@ -343,7 +351,7 @@ static void export_page(const UI *u, SDL_Renderer *r) {
         text(r,52,y,3,dim ? MUTED : TEXT,"%s",labels[i]);
         cell(r,260,y,215,u->cursor[EXPORT]==i,buf);
     }
-    text(r,52,617,2,MUTED,"TIME  LEFT / RIGHT FOR MINUTES");
+
     Plan p;
     if (!export_plan(&u->song,0,&p)) { text(r,543,126,3,GOLD,"TOO LONG FOR WAV"); return; }
     text(r,542,111,3,MINT,"RENDER PLAN");
@@ -359,9 +367,6 @@ static void export_page(const UI *u, SDL_Renderer *r) {
     if (u->job.pending) {
         text(r,542,512,3,GOLD,"RENDERING %d%%",n);
         text(r,542,617,2,TEXT,"%s",u->job.path);
-    } else {
-        text(r,542,512,3,MINT,"START TO EXPORT");
-        text(r,542,617,2,TEXT,"SELECT + LEFT  MASTER FX");
     }
     rect(r,542,565,420,16,LINE);
     if (n>0) rect(r,542,565,n*420/100,16,MINT);
@@ -384,33 +389,31 @@ static void help(SDL_Renderer *r, bool second) {
         "START / SELECT      MUTE / SOLO TRACK",
         "RELEASE X           RETURN TO EDIT",
         "EXPORT START        WRITE WAV FILES",
-        "SCORE MODE          TIME + TEMPO RANGE",
-        "LEFT RIGHT   EDIT HELP     Y CLOSE"
+        "SCORE MODE          TIME + TEMPO RANGE"
     };
     static const char *const lines[]={
+        "MENU                PAGES / SONGS / MODE",
+        "L / R               PREVIOUS / NEXT PAGE",
         "D-PAD               MOVE CURSOR",
         "A + LEFT RIGHT      EDIT BY ONE",
         "A + UP DOWN         LARGE CHANGE",
-        "B                   RESET CELL OR ADD OFF",
+        "B                   CLEAR / RESET / OFF",
         "X                   HOLD TO PREVIEW",
-        "SELECT              + LEFT RIGHT FOR PAGE",
-        "START               PLAY FROM ROW OR STOP",
+        "START               PLAY FROM ROW / STOP",
         "A + START           LOOP SELECTED PHRASE",
-        "SONG FILE           01-16 / DEMO / NEW",
-        "SELECT + Y          SAVE TO FILE SLOT",
-        "SELECT + B          LOAD OR START NEW",
-        "MENU                HOLD 1 SECOND TO EXIT",
-        "SONG SELECT + LEFT  SOURCE THEN MODS",
-        "SOURCE LEFT RIGHT   CHANGE TRACK",
+        "SELECT + LEFT RIGHT PAGE SHORTCUTS",
+        "SELECT + Y / B      SAVE / LOAD FILE SLOT",
+        "SONG SELECT + DOWN  MASTER FX",
+        "SONG SELECT + UP    SOURCE",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
-        "PHRASE SELECT+U/D   CHANGE NOTE LANE",
-        "LEFT RIGHT   FX HELP       Y CLOSE"
+        "PHRASE SELECT+UP    NEXT LANE / DOWN BACK",
+        "HOLD MENU 1 SECOND  QUIT"
     };
     rect(r,0,63,1024,655,BG);
-    rect(r,64,65,896,640,MINT);
-    rect(r,68,69,888,632,BG);
+    rect(r,64,65,896,602,MINT);
+    rect(r,68,69,888,594,BG);
     text(r,112,104,4,MINT,"%s",second ? "PERFORMANCE" : "CONTROLS");
-    for (int i=0; i<17; i++) text(r,112,161+31*i,3,TEXT,"%s",second ? live[i] : lines[i]);
+    for (int i=0; i<16; i++) text(r,112,150+31*i,3,TEXT,"%s",second ? live[i] : lines[i]);
 }
 
 static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
@@ -430,49 +433,297 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,685,402,2,MUTED,"RTR 1-5   CUT 0-5");
         text(r,685,434,2,MUTED,"BPM 40-300   GAT TICKS");
     } else {
-        text(r,685,370,2,TEXT,"SELECT + Y   SAVE");
-        text(r,685,402,2,TEXT,"SELECT + B   LOAD");
         char label[16];
         text(r,685,434,2,GOLD,"FILE %s",file_label(u->file,label,sizeof label));
     }
-    if (u->screen==PHRASE) text(r,685,468,2,GOLD,"SELECT + U/D   LANE");
-    else if (u->screen==SONG) text(r,685,468,2,GOLD,"SELECT + DOWN   FX");
-    else text(r,685,468,2,GOLD,"SELECT + UP   SOURCE");
-    text(r,685,507,2,MUTED,"A + D-PAD     EDIT");
-    text(r,685,540,2,MUTED,"SELECT + L/R  PAGE");
-    text(r,685,573,2,MUTED,"X   PREVIEW   B   RESET");
-    text(r,685,613,2,MINT,"Y   CONTROLS");
+    if (u->button>=0 || u->hat>=0) text(r,685,534,2,MUTED,"BUTTON %d   HAT %d",u->button,u->hat);
+    if (u->unmapped) text(r,685,570,2,GOLD,"UNMAPPED");
+}
+
+static const char *const tabs[]={"SONG","CHAIN","PHRASE","PATCH","MODS","SOURCE","FX","EXPORT"};
+static const char *const simple_tabs[]={"PLAY","SOUND","SONG","RANDOMISE"};
+static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY"};
+static const int accents[]={MINT,0x91bcff,GOLD,0xe0a6ff};
+
+static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accent) {
+    int c=u->song.order[u->playing ? (u->live.position>>8)&255 : 0][t];
+    int p=c==EMPTY ? EMPTY : u->song.chain[c][u->playing ? (u->live.position>>4)&15 : 0];
+    for (int i=0; i<STEPS; i++) {
+        int height=6;
+        for (int k=0; p!=EMPTY && k<VOICES; k++) {
+            const int *f=u->song.phrase[p][i][k].field;
+            if ((unsigned)f[NOTE]<OFF) height+=8+f[LEVEL]/5;
+        }
+        if (height>94) height=94;
+        bool now=u->playing && i==(int)(u->live.position&15);
+        rect(r,x+i*9,y-height/2,6,height,now ? TEXT : height>6 ? accent : LINE);
+        if (now) rect(r,x+i*9,y+54,6,5,TEXT);
+    }
+    if (p==EMPTY) text(r,x,y-36,3,MUTED,"NO NOTES");
+}
+
+static void tile(const UI *u, SDL_Renderer *r, int t) {
+    int x=24+496*(t%2), y=92+274*(t/2), accent=accents[t];
+    bool selected=t==u->track;
+    Performance live=u->playing ? u->live.fx : (Performance){.mute=u->mute,.solo=u->solo};
+    const int *p=u->song.source[t].param;
+    int type=p[SOURCE_TYPE], bit=1<<t;
+    bool mute=(live.mute&bit) || (live.solo && !(live.solo&bit));
+    rect(r,x,y,480,258,selected ? accent : LINE);
+    rect(r,x+4,y+4,472,250,selected ? 0x203149 : PANEL);
+    rect(r,x+23,y+22,54,37,accent);
+    text(r,x+33,y+30,3,BG,"T%d",t+1);
+    text(r,x+96,y+30,3,accent,"%s",sources[type]);
+    const char *state=mute ? "MUTED" : live.solo&bit ? "SOLO" : "ON";
+    text(r,x+456-18*(int)strlen(state),y+30,3,mute ? GOLD : TEXT,"%s",state);
+    const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
+    text(r,x+24,y+112,4,mute ? MUTED : TEXT,"%s",preset_name(a));
+    if (a->param[TYPE]==SAMPLE && !u->bank->slot[a->param[SLOT]].pcm)
+        text(r,x+24,y+160,3,GOLD,"NO SAMPLE");
+    int cx=x+380, cy=y+133;
+    if (type==BUTTERFLY) orbits(u,r,t,cx,cy,66);
+    else if (type==TUMBLER) {
+        Scene s=u->live.scene[t];
+        if (!s.sides || s.type!=TUMBLER) {
+            s=(Scene){.sides=p[N_SIDES],.count=p[N_BALLS]};
+            for (int i=0; i<s.count; i++) { s.x[i]=(i%4-1.5)*65; s.y[i]=80-i/4*60; }
+        }
+        polygon(r,&s,cx,cy,63);
+    } else pattern(u,r,t,cx-72,cy,accent);
+    int bars=u->playing && !mute ? (int)(sqrtf(u->meter[t])*64) : 0;
+    for (int i=0; i<36; i++) rect(r,x+25+12*i,y+213,9,19,i<bars ? accent : 0x364963);
+}
+
+static void simple_row(SDL_Renderer *r, int i, bool focus, const char *name, const char *value) {
+    int y=155+i*60;
+    rect(r,26,y,972,53,focus ? MINT : PANEL);
+    text(r,54,y+13,4,focus ? BG : TEXT,"%s",name);
+    if (focus) {
+        text(r,561,y+13,4,BG,"<");
+        text(r,947,y+13,4,BG,">");
+    }
+    text(r,778-12*(int)strlen(value),y+13,4,focus ? BG : MINT,"%s",value);
+}
+
+static void simple_page(const UI *u, SDL_Renderer *r) {
+    const Song *s=&u->song;
+    const int *p=s->source[u->track].param;
+    int type=p[SOURCE_TYPE];
+    text(r,28,28,4,TEXT,"BRICKSYNTH");
+    for (int i=0; i<SIMPLE_PAGES; i++) {
+        int x=321+137*i;
+        text(r,x,32,3,i==u->page ? MINT : MUTED,"%s",simple_tabs[i]);
+        if (i==u->page) rect(r,x,64,18*strlen(simple_tabs[i]),4,MINT);
+    }
+    dot(r,758,42,9,u->playing ? MINT : MUTED);
+    text(r,784,32,3,TEXT,"%s %d BPM",u->playing ? "PLAY" : "STOP",s->bpm);
+    char buf[32];
+    if (u->page==HOME) {
+        for (int i=0; i<TRACKS; i++) tile(u,r,i);
+    } else if (u->page==SOUND) {
+        const char *label[]={"PRESET","VOLUME","TONE","SPACE","ECHO","BALLS","SPIN","GRAVITY",
+                             "CHAOS","SPEED","DENSITY"};
+        const Instrument *a=&s->instrument[simple_patch(s,u->track)];
+        text(r,36,103,4,accents[u->track],"TRACK %d   /   %s",u->track+1,sources[type]);
+        for (int i=0; i<EXTRA+(type ? 3 : 0); i++) {
+            if (i==PRESET) snprintf(buf,sizeof buf,"%s",preset_name(a));
+            else if (i==TONE_ROW) snprintf(buf,sizeof buf,"%d HZ",a->param[CUTOFF]);
+            else if (i<EXTRA) snprintf(buf,sizeof buf,"%d%%",i==LEVEL_ROW ? s->volume[u->track] :
+                                      s->send[u->track][i==SPACE]);
+            else {
+                int field=sound_field(type,i);
+                if (field==SPEED || field==SPIN) snprintf(buf,sizeof buf,"%.1f",0.1*p[field]);
+                else snprintf(buf,sizeof buf,field==DENSITY ? "%d%%" : "%d",p[field]);
+            }
+            simple_row(r,i,u->sound_row==i,label[i+(i>=EXTRA && type==BUTTERFLY ? 3 : 0)],buf);
+        }
+    } else {
+        const char *label[]={"TEMPO","KEY","SCALE","CHOOSE SONG","SAVE SONG","EXPORT TIME"};
+        const char *units[]={"SECONDS","HUNDREDTHS","MINUTES"};
+        text(r,36,103,4,MINT,"SONG SETTINGS");
+        for (int i=0; i<SONG_ROWS; i++) {
+            int v=s->output[CENTISECONDS];
+            switch (i) {
+            case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
+            case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
+            case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scales[s->scale]); break;
+            case CHOOSE:
+                if (!u->choice || u->choice==17) snprintf(buf,sizeof buf,"%s",u->choice ? "NEW" : "DEMO");
+                else snprintf(buf,sizeof buf,"SLOT %02d",u->choice);
+                break;
+            case SAVE_ROW: snprintf(buf,sizeof buf,"SLOT %02d",u->save_slot); break;
+            case TARGET_TIME: snprintf(buf,sizeof buf,"%d:%02d.%02d",v/6000,v/100%60,v%100); break;
+            }
+            simple_row(r,i,u->song_row==i,label[i],buf);
+        }
+        if (u->job.pending) {
+            int n=atomic_load(&u->job.progress);
+            text(r,46,546,4,GOLD,"EXPORTING  %d%%",n);
+            rect(r,46,600,930,16,LINE);
+            if (n>0) rect(r,46,600,n*930/100,16,MINT);
+        } else if (u->song_row==TARGET_TIME) {
+            text(r,46,547,3,GOLD,"CHANGE %s",units[u->time_unit]);
+            text(r,46,590,3,TEXT,"FIT THE MUSIC TO THIS LENGTH AND FADE OUT");
+        }
+    }
+}
+static void overlay(const UI *u, SDL_Renderer *r) {
+    const char *items[]={"LOAD SONG","SAVE SONG","NEW SONG","EXPORT",
+                         u->simple ? "MODE: SIMPLE" : "MODE: ADVANCED","BUTTON SETUP","QUIT"};
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r,3,8,17,194);
+    SDL_RenderFillRect(r,NULL);
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_NONE);
+    if (u->menu==PAGES) {
+        int pages=menu_pages(u), n=pages+MENU_ITEMS, top=(674-90-40*n)/2;
+        rect(r,211,top,602,90+40*n,LINE);
+        rect(r,214,top+3,596,84+40*n,BG);
+        text(r,255,top+22,4,MINT,"PAGE MENU");
+        for (int i=0; i<n; i++) {
+            int y=top+67+40*i+(i>=pages ? 8 : 0);
+            const char *name=i>=pages ? items[i-pages] : u->simple ? simple_tabs[i] : tabs[i];
+            if (i==pages) rect(r,240,y-12,544,2,LINE);
+            if (i==u->item) rect(r,235,y-6,554,34,MINT);
+            text(r,255,y,3,i==u->item ? BG : i<pages ? TEXT : MUTED,"%s",name);
+            if (i==u->item) text(r,750,y,3,BG,">");
+        }
+    } else {
+        bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
+        bool confirm=u->menu>=CONFIRM_NEW;
+        char buf[24];
+        int file=u->menu==CONFIRM_NEW ? 17 : save ? u->save_slot : u->choice;
+        rect(r,150,200,724,266,MINT);
+        rect(r,154,204,716,258,BG);
+        text(r,199,238,4,TEXT,"%s",file==17 ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
+        if (file && file!=17) snprintf(buf,sizeof buf,"SLOT %02d",file);
+        else snprintf(buf,sizeof buf,"%s",file ? u->simple ? "STARTER SONG" : "BLANK SONG" : "DEMO");
+        text(r,199,308,5,MINT,"%s",buf);
+        if (confirm) text(r,199,392,3,GOLD,"%s",save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
+    }
+}
+
+// Each row is a series of button/action pairs. Keep the two lines visible
+// during notifications, including on top of modal screens.
+static void hints(SDL_Renderer *r, int line, const char *key, ...) {
+    int x=22, y=698+40*line;
+    va_list args;
+    va_start(args,key);
+    while (key) {
+        const char *label=va_arg(args,const char *);
+        int width=12*strlen(key)+12;
+        rect(r,x,y-6,width,26,line ? GOLD : MINT);
+        text(r,x+7,y,2,BG,"%s",key);
+        text(r,x+width+9,y,2,TEXT,"%s",label);
+        x+=width+12*strlen(label)+32;
+        key=va_arg(args,const char *);
+    }
+    va_end(args);
+}
+
+static void hint_bar(const UI *u, SDL_Renderer *r) {
+    rect(r,0,678,1024,90,0x080e19);
+    rect(r,0,678,1024,2,LINE);
+    const char *start=u->playing ? "STOP" : "PLAY";
+    int screen=u->screen;
+    const char *move="MOVE", *clear="RESET";
+    if (screen==SONG || screen==BUS || screen==SOURCE) move="ROW / TRACK";
+    if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
+    if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
+    if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
+    if (u->held[MENU]) {
+        hints(r,0,"MENU","HOLD 1 SECOND TO QUIT",NULL);
+        if (!u->job.pending) hints(r,1,"MENU",u->menu ? "RELEASE TO CLOSE" : "RELEASE FOR PAGES",NULL);
+    } else if (u->job.pending) {
+        hints(r,0,"EXPORT","WRITING WAV",NULL);
+        hints(r,1,"MENU","HOLD TO QUIT AFTER EXPORT",NULL);
+    } else if (u->menu) {
+        if (u->menu>=CONFIRM_NEW) hints(r,0,"A","CONFIRM","B","CANCEL",NULL);
+        else hints(r,0,"D-PAD",u->menu==PAGES ? "MOVE" : "SLOT","A","CHOOSE","B","CLOSE",NULL);
+        if (u->menu==PAGES && u->item==menu_pages(u)+MODE)
+            hints(r,1,"A",u->simple ? "SWITCH TO ADVANCED" : "SWITCH TO SIMPLE",NULL);
+        else hints(r,1,"MENU","CLOSE OR HOLD 1 SECOND TO QUIT",NULL);
+    } else if (u->help) {
+        hints(r,0,"D-PAD",u->help_fx ? "LEFT / RIGHT FOR EDITING" : "LEFT / RIGHT FOR PERFORMANCE","Y / B","CLOSE",NULL);
+        hints(r,1,"MENU","PAGES OR HOLD TO QUIT",NULL);
+    } else if (u->simple && u->page==HOME) {
+        bool l=u->held[L] && !u->consumed[L], right=u->held[R] && !u->consumed[R];
+        if (l) hints(r,0,"L","REPEAT","LEFT","1/4","UP","1/8","RIGHT","1/16","DOWN","1/32",NULL);
+        else if (right) hints(r,0,"R","FILTER","STICK","SWEEP","LEFT / RIGHT","LOW / HIGH","UP / DOWN","CENTER",NULL);
+        else hints(r,0,"D-PAD","TRACK","A",u->mute&(1<<u->track) ? "UNMUTE" : "MUTE",
+                   "X","SOURCE","Y","SOUND","START",start,"MENU","PAGES",NULL);
+        if (l || right) hints(r,1,"B","TAPE STOP","SELECT","DELAY THROW","START",start,"MENU","PAGES",NULL);
+        else hints(r,1,"L/R","TAP PAGE","L","HOLD REPEAT","R","HOLD FILTER","B","TAPE STOP","SELECT","DELAY THROW",NULL);
+    } else if (u->simple) {
+        const char *label=u->page==SOUND && !u->sound_row ? "PRESET" : "CHANGE";
+        if (u->page==SIMPLE_SONG && u->song_row>=CHOOSE) {
+            const char *edit=u->song_row==CHOOSE ? "CHOOSE" : u->song_row==SAVE_ROW ? "SAVE" : "TIME UNIT";
+            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"A",edit,"B","PLAY PAGE",NULL);
+        } else hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"B","PLAY PAGE",NULL);
+        hints(r,1,"L/R","PAGE","START",u->page==SIMPLE_SONG && u->song_row==TARGET_TIME ? "EXPORT WAV" : start,"MENU","PAGES",NULL);
+    } else if (u->layer) {
+        hints(r,0,"X","LIVE","D-PAD","REPEAT","A","TAPE STOP","B","CRUSH","Y","THROW",NULL);
+        hints(r,1,"STICK","FILTER","START","MUTE","SELECT","SOLO","X","RELEASE TO EDIT","MENU","PAGES",NULL);
+    } else if (u->held[NAV] && !u->consumed[NAV]) {
+        if (u->screen==BUS) hints(r,0,"LEFT","SONG","RIGHT","EXPORT","UP","TAPE","DOWN","RECORD FX","X","TAPE PLAY",NULL);
+        else if (u->screen==PHRASE) hints(r,0,"LEFT / RIGHT","PAGE","UP / DOWN","LANE",NULL);
+        else if (u->screen==SOURCE) hints(r,0,"LEFT","MODS","RIGHT","SONG","DOWN","RECORD GENERATOR",NULL);
+        else if (u->screen==SONG) hints(r,0,"LEFT","SOURCE","RIGHT","CHAIN","UP","SOURCE","DOWN","FX",NULL);
+        else hints(r,0,"LEFT / RIGHT","PAGE","UP","SOURCE",NULL);
+        hints(r,1,"Y","SAVE","B","LOAD","START","HOLD TO QUIT","MENU","PAGES",NULL);
+    } else if ((screen==CHAIN && selected_chain(u)==EMPTY) ||
+               (screen==PHRASE && selected_phrase(u)==EMPTY)) {
+        hints(r,0,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES","Y","HELP",NULL);
+        hints(r,1,"MENU",selected_chain(u)==EMPTY ? "GO TO SONG TO LINK A CHAIN" : "GO TO CHAIN TO LINK A PHRASE",NULL);
+    } else if (u->held[EDIT] && !u->consumed[EDIT]) {
+        bool time=u->screen==EXPORT && u->cursor[EXPORT]==CENTISECONDS;
+        hints(r,0,"LEFT / RIGHT",time ? "HUNDREDTHS" : "FINE","UP / DOWN",time ? "SECONDS" : "COARSE",
+              "START",u->screen==EXPORT ? "EXPORT" : u->playing ? "STOP" : "LOOP PHRASE",NULL);
+        hints(r,1,"B",clear,"X",u->screen==BUS ? "HOLD FX" : "PREVIEW","Y","HELP","L/R","PAGE","MENU","PAGES",NULL);
+    } else {
+        hints(r,0,"D-PAD",move,"A","HOLD EDIT","B",clear,"X",screen==BUS ? "HOLD FX" : "PREVIEW","Y","HELP",NULL);
+        hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",screen==EXPORT ? "EXPORT" : start,"MENU","PAGES / HOLD QUIT",NULL);
+    }
 }
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
-    const char *tabs[]={"SONG","CHAIN","PHRASE","PATCH","MODS","SOURCE","FX","EXPORT"};
     color(r,BG);
     SDL_RenderClear(r);
-    text(r,30,26,4,TEXT,"BRICKSYNTH");
-    for (int i=0; i<SCREENS; i++) {
-        int x=293+i*90;
-        text(r,x,34,2,u->screen==i ? MINT : MUTED,"%s",tabs[i]);
-        if (u->screen==i) rect(r,x,60,74,4,MINT);
+    if (u->simple) simple_page(u,r);
+    else {
+        Performance p=u->live.fx;
+        if (u->playing && (p.repeat || p.flags || p.sweep || p.mute || p.solo)) {
+            text(r,28,16,2,GOLD,"%s%s%s",p.repeat ? "REPEAT " : "",
+                 p.flags&TAPE_STOP ? "STOP " : "",p.flags&CRUSH ? "CRUSH" : "");
+            text(r,28,44,2,GOLD,"%s%s%s",p.flags&THROW ? "THROW " : "",
+                 p.sweep ? "FILTER " : "",(p.mute || p.solo) ? "MIX" : "");
+        } else text(r,30,26,4,TEXT,"BRICKSYNTH");
+        for (int i=0; i<SCREENS; i++) {
+            int x=293+i*90;
+            text(r,x,34,2,u->screen==i ? MINT : MUTED,"%s",tabs[i]);
+            if (u->screen==i) rect(r,x,60,74,4,MINT);
+        }
+        if (u->screen==MATRIX) matrix(u,r);
+        else if (u->screen==SOURCE) source(u,r);
+        else if (u->screen==BUS) bus_page(u,r);
+        else if (u->screen==EXPORT) export_page(u,r);
+        else sidebar(u,r,pos);
     }
-    if (u->screen==MATRIX) matrix(u,r);
-    else if (u->screen==SOURCE) source(u,r);
-    else if (u->screen==BUS) bus_page(u,r);
-    else if (u->screen==EXPORT) export_page(u,r);
-    else sidebar(u,r,pos);
-
-    if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until))
-        text(r,32,681,3,GOLD,"%.53s",u->message);
-    else if (u->screen==BUS) text(r,32,681,2,TEXT,"START PLAY / STOP    SELECT + LEFT SONG    SELECT + RIGHT EXPORT");
-    else if (u->screen==EXPORT) text(r,32,681,2,TEXT,"A + ARROWS EDIT     SCORE LOCKS TEMPO AND FADES THE TAIL");
-    else if (u->playing && (u->live.fx.flags || u->live.fx.repeat || u->live.fx.sweep || u->live.fx.mute || u->live.fx.solo))
-        text(r,32,677,4,GOLD,"FX %s%s%s%s%s%s",u->live.fx.repeat ? "REPEAT " : "",
-             u->live.fx.flags&TAPE_STOP ? "STOP " : "",u->live.fx.flags&CRUSH ? "CRUSH " : "",
-             u->live.fx.flags&THROW ? "THROW " : "",u->live.fx.sweep ? "FILTER " : "",
-             (u->live.fx.mute || u->live.fx.solo) ? "MIX" : "");
-    else text(r,32,681,2,TEXT,"START   PLAY-STOP       A + START   PHRASE LOOP");
     if (u->help) help(r,u->help_fx);
-    text(r,32,730,2,u->unmapped ? GOLD : MUTED,"BUTTON #%d %s   HAT %d",u->button,
-         u->unmapped ? "UNMAPPED" : "",u->hat);
-    text(r,666,730,2,MUTED,"HOLD MENU TO EXIT");
+    else if (u->menu) overlay(u,r);
+    else if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) {
+        int y=u->simple ? 642 : 28;
+        rect(r,16,y-7,992,42,BG);
+        text(r,32,y,3,GOLD,"%.53s",u->message);
+    } else if (u->simple && u->page==HOME) {
+        const char *division[]={"","1/4","1/8","1/16","1/32"};
+        Performance p=u->playing ? u->live.fx : (Performance){0};
+        if (u->effect[0]) p.repeat=u->division;
+        if (u->effect[1]) p.sweep=u->filter ? u->filter : u->sweep;
+        if (p.repeat) text(r,28,642,3,GOLD,"REPEAT %s",division[p.repeat]);
+        if (p.sweep || u->effect[1]) text(r,291,642,3,GOLD,"FILTER %+d",p.sweep);
+        if (p.flags&TAPE_STOP) text(r,562,642,3,GOLD,"TAPE STOP");
+        if (p.flags&THROW) text(r,779,642,3,GOLD,"DELAY THROW");
+    }
+    hint_bar(u,r);
     SDL_RenderPresent(r);
 }

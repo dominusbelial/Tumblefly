@@ -28,6 +28,15 @@ int selected_instrument(const UI *u) {
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     *u=(UI){.song=*song,.queue=q,.bank=bank,.cursor={3},.file=1,.length=16,
             .preview_track=-1,.button=-1,.hat=-1,.last_patch=EMPTY,.bars=1};
+    u->simple=true;
+    u->division=3;
+    u->save_slot=1;
+    FILE *f=fopen("settings.cfg","r");
+    if (f) {
+        char line[40];
+        if (fgets(line,sizeof line,f) && !strcmp(line,"mode advanced\n")) u->simple=false;
+        fclose(f);
+    }
     q->bank=*bank;
     atomic_init(&q->controls,0);
     atomic_init(&q->pass_ready,0);
@@ -63,6 +72,8 @@ void ui_receive(UI *u) {
     while (i!=end) {
         Snapshot *s=&q->live[i];
         for (int t=0; t<TRACKS; t++) {
+            u->meter[t]*=0.96f;
+            if (s->peak[t]>u->meter[t]) u->meter[t]=s->peak[t];
             Scene *a=&s->scene[t];
             if (s->frame<u->live.frame || a->type!=BUTTERFLY || a->twin!=u->live.scene[t].twin)
                 u->count[t]=0;
@@ -84,7 +95,8 @@ void ui_receive(UI *u) {
         if (dest==EMPTY) ui_message(u,"No free row or pattern space");
         else {
             char label[80];
-            snprintf(label,sizeof label,"Take T%d row %02X - switch source to phrases",q->result.track+1,dest);
+            if (u->simple) snprintf(label,sizeof label,"Recorded track %d",q->result.track+1);
+            else snprintf(label,sizeof label,"Take T%d row %02X - switch source to phrases",q->result.track+1,dest);
             ui_message(u,label);
             send_command(u,(Command){.type=SYNC});
         }
@@ -109,8 +121,10 @@ static void file_action(UI *u, bool save) {
         if (u->file==0 || u->file==17) ui_message(u,"Choose slot 01-16");
         else ui_message(u,song_save(&u->song,path) ? "Saved" : "Save failed");
     } else {
-        if (u->file==17) song_init(&u->song);
-        else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
+        if (u->file==17) {
+            if (u->simple) simple_new(&u->song);
+            else song_init(&u->song);
+        } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
         stop(u);
         u->take_id++;
         u->last_patch=EMPTY;
@@ -118,7 +132,11 @@ static void file_action(UI *u, bool save) {
         send_command(u,(Command){.type=SYNC});
         u->screen=SONG;
         u->cursor[CHAIN]=u->cursor[PHRASE]=u->cursor[PATCH]=u->track=u->column=0;
-        ui_message(u,u->file==17 ? "Blank song" : "Loaded");
+        u->page=HOME;
+        u->sound_row=0;
+        if (u->file>0 && u->file<17) u->save_slot=u->file;
+        u->choice=u->file;
+        ui_message(u,u->file==17 ? u->simple ? "New song" : "Blank song" : "Loaded");
     }
 }
 
@@ -153,6 +171,8 @@ static void record(UI *u) {
 }
 
 static void change(UI *u, int d, bool coarse, bool reset) {
+    if ((u->screen==CHAIN && selected_chain(u)==EMPTY) ||
+        (u->screen==PHRASE && selected_phrase(u)==EMPTY)) return;
     int y=u->cursor[u->screen], *v, min=0, max=100, def=EMPTY, jump=16;
     switch (u->screen) {
     case EXPORT:
@@ -296,31 +316,233 @@ static void direction(UI *u, int action) {
     else if (u->screen==PHRASE) u->column=bound(u->column+d,0,FIELDS-1);
 }
 
+static bool home(const UI *u) {
+    return u->simple && u->page==HOME && !u->menu && !u->job.pending;
+}
+
 static void controls(UI *u) {
     unsigned bits=(u->mute<<14)|(u->solo<<18);
+    int flags=0, sweep=0;
     if (u->layer) {
         if (u->held[LEFT]) bits|=1;
         else if (u->held[UP]) bits|=2;
         else if (u->held[RIGHT]) bits|=3;
         else if (u->held[DOWN]) bits|=4;
-        int flags=u->held[EDIT]*TAPE_STOP+u->held[CLEAR]*CRUSH+u->held[HELP]*THROW;
-        bits|=(flags<<3)|((u->sweep&255)<<6);
+        flags=u->held[EDIT]*TAPE_STOP+u->held[CLEAR]*CRUSH+u->held[HELP]*THROW;
+        sweep=u->sweep;
+    } else if (home(u)) {
+        if (u->effect[0]) bits|=u->division;
+        if (u->effect[1]) sweep=u->filter ? u->filter : u->sweep;
+        if (u->held[CLEAR] && !u->consumed[CLEAR]) flags|=TAPE_STOP;
+        if (u->held[NAV] && !u->consumed[NAV]) flags|=THROW;
     }
-    atomic_store(&u->queue->controls,bits);
+    atomic_store(&u->queue->controls,bits|(flags<<3)|((sweep&255)<<6));
 }
 
 void ui_sweep(UI *u, int value) {
     u->sweep=bound(value,-100,100);
+    if (home(u) && u->held[R] && !u->consumed[R] && value) {
+        u->effect[1]=true;
+        u->filter=0;
+    }
     controls(u);
+}
+
+static void release_preview(UI *u) {
+    if (u->preview_track>=0) {
+        send_command(u,(Command){.type=RELEASE_KEY,.track=u->preview_track});
+        u->preview_track=-1;
+    }
+}
+
+void ui_cancel_input(UI *u) {
+    release_preview(u);
+    memset(u->held,0,sizeof u->held);
+    memset(u->consumed,0,sizeof u->consumed);
+    u->layer=false;
+    u->effect[0]=u->effect[1]=false;
+    u->filter=u->sweep=u->exit_since=0;
+    controls(u);
+}
+
+// Ignore held controls until released across overlay and page transitions.
+static void transition(UI *u) {
+    release_preview(u);
+    u->help=u->layer=false;
+    u->filter=0;
+    memcpy(u->consumed,u->held,sizeof u->held);
+    u->effect[0]=u->effect[1]=false;
+    controls(u);
+}
+
+static void page(UI *u, int index) {
+    u->menu=CLOSED;
+    if (u->simple) u->page=index;
+    else {
+        if (index==PATCH) u->patch_source=u->screen!=PHRASE && u->song.source[u->track].param[SOURCE_TYPE];
+        u->screen=index;
+    }
+    transition(u);
+}
+
+static void cycle(UI *u, int d) {
+    int n=u->simple ? SIMPLE_PAGES : SCREENS;
+    page(u,((u->simple ? u->page : u->screen)+n+d)%n);
+}
+
+static void switch_mode(UI *u) {
+    u->simple=!u->simple;
+    u->message_until=0;
+    u->cursor[SOURCE]=u->sound_row=0;
+    page(u,0);
+    FILE *f=fopen("settings.cfg.tmp","w");
+    bool ok=false;
+    if (f) {
+        ok=fprintf(f,"mode %s\n",u->simple ? "simple" : "advanced")>0;
+        ok=!fclose(f) && ok && !rename("settings.cfg.tmp","settings.cfg");
+        if (!ok) remove("settings.cfg.tmp");
+    }
+    if (!ok) ui_message(u,"Could not save mode");
+}
+
+int menu_pages(const UI *u) {
+    return u->simple ? SIMPLE_PAGES+1 : EXPORT; // Randomise follows Simple pages.
+}
+
+static void menu_action(UI *u, int action) {
+    int pages=menu_pages(u), n=pages+MENU_ITEMS;
+    if (action==CLEAR || action==MENU) {
+        u->menu=CLOSED;
+        transition(u);
+    } else if (action<=RIGHT) {
+        int d=action==UP || action==LEFT ? -1 : 1;
+        if (u->menu==PAGES) u->item=(u->item+n+d)%n;
+        if (u->menu==LOAD_SLOT) u->choice=(u->choice+17+d)%17;
+        if (u->menu==SAVE_SLOT) u->save_slot=1+(u->save_slot-1+16+d)%16;
+    } else if (action==EDIT && ui_room(u)) {
+        int menu=u->menu;
+        u->menu=CLOSED;
+        transition(u);
+        if (menu==LOAD_SLOT) u->menu=CONFIRM_LOAD;
+        else if (menu==SAVE_SLOT) u->menu=CONFIRM_SAVE;
+        else if (menu!=PAGES) {
+            u->file=menu==CONFIRM_NEW ? 17 : menu==CONFIRM_SAVE ? u->save_slot : u->choice;
+            file_action(u,menu==CONFIRM_SAVE);
+        } else if (u->item<pages) {
+            if (u->simple && u->item==SIMPLE_PAGES) {
+                page(u,HOME);
+                simple_randomise(u);
+                send_command(u,(Command){.type=SYNC});
+            } else page(u,u->item);
+        } else switch (u->item-pages) {
+        case LOAD_SONG:
+            if (u->choice==17) u->choice=0;
+            u->menu=LOAD_SLOT;
+            break;
+        case SAVE_SONG: u->menu=SAVE_SLOT; break;
+        case NEW_SONG: u->menu=CONFIRM_NEW; break;
+        case EXPORT_WAV:
+            u->song_row=TARGET_TIME;
+            page(u,u->simple ? SIMPLE_SONG : EXPORT);
+            break;
+        case MODE: switch_mode(u); break;
+        case SETUP: u->setup=true; break;
+        case QUIT: u->quit=true; break;
+        }
+    }
+}
+
+static void simple_direction(UI *u, int action) {
+    int d=action==UP || action==LEFT ? -1 : 1;
+    int type=u->song.source[u->track].param[SOURCE_TYPE];
+    if (u->page==HOME) {
+        if (u->held[L] && !u->consumed[L]) {
+            const int div[]={2,4,1,3};
+            u->division=div[action];
+            u->effect[0]=true;
+            controls(u);
+        } else if (u->held[R] && !u->consumed[R]) {
+            u->effect[1]=true;
+            u->filter=action<=DOWN ? 0 : bound(u->filter+15*d,-100,100);
+            controls(u);
+        } else {
+            int bit=action<=DOWN ? 2 : 1;
+            u->track=(u->track&~bit)|(d>0 ? bit : 0);
+            u->cursor[SOURCE]=u->sound_row=0;
+        }
+    } else if (action<=DOWN) {
+        int *y=u->page==SOUND ? &u->sound_row : &u->song_row;
+        int n=u->page==SOUND ? EXTRA+(type ? 3 : 0) : SONG_ROWS;
+        *y=(*y+n+d)%n;
+    } else if (ui_room(u) && simple_change(u,d)) send_command(u,(Command){.type=SYNC});
+}
+
+static void transport(UI *u) {
+    if (u->playing) { stop(u); return; }
+    bool loop=!u->simple && u->held[EDIT] && !u->consumed[EDIT];
+    int phrase=loop ? selected_phrase(u) : EMPTY;
+    if (loop && phrase==EMPTY) { ui_message(u,"No phrase selected"); return; }
+    u->playing=true;
+    u->looping=loop;
+    u->preview_track=EMPTY;
+    send_command(u,(Command){.type=PLAY,.track=u->track,.row=u->simple ? 0 : row(u),.phrase=phrase});
+    controls(u);
+}
+
+static void simple_action(UI *u, int action) {
+    if (action==CLEAR && u->page!=HOME) page(u,HOME);
+    else if (action==START) {
+        if (u->page==SIMPLE_SONG && u->song_row==TARGET_TIME) ui_export(u);
+        else transport(u);
+    } else if (u->page==HOME) {
+        if (action==EDIT) u->mute^=1<<u->track;
+        if (action==AUDITION) {
+            if (u->recording && u->track==u->rec_track) {
+                ui_message(u,"Finish recording first"); return;
+            }
+            int *type=&u->song.source[u->track].param[SOURCE_TYPE];
+            *type=(*type+1)%3;
+            u->cursor[SOURCE]=u->sound_row=0;
+            send_command(u,(Command){.type=SYNC});
+        }
+        if (action==HELP) { u->sound_row=0; page(u,SOUND); }
+        controls(u);
+    } else if (u->page==SIMPLE_SONG && action==EDIT) {
+        if (u->song_row==TARGET_TIME) u->time_unit=(u->time_unit+1)%3;
+        if (u->song_row==CHOOSE) u->menu=u->choice==17 ? CONFIRM_NEW : CONFIRM_LOAD;
+        if (u->song_row==SAVE_ROW) u->menu=CONFIRM_SAVE;
+        if (u->menu) transition(u);
+    }
+}
+
+static void move(UI *u, int action) {
+    if (u->menu) menu_action(u,action);
+    else if (u->simple) simple_direction(u,action);
+    else direction(u,action);
 }
 
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
+    Uint32 now=SDL_GetTicks();
     u->held[action]=down;
+    bool consumed=u->consumed[action];
     if (!down) u->consumed[action]=false;
+    if (action==MENU) {
+        if (down) u->menu_since=now;
+        else if (now-u->menu_since>=1000) u->quit=true;
+        else if (!u->job.pending) {
+            if (u->menu) menu_action(u,MENU);
+            else {
+                u->menu=PAGES;
+                u->item=u->simple ? u->page : u->screen==EXPORT ? menu_pages(u)+EXPORT_WAV : u->screen;
+                transition(u);
+            }
+        }
+        return;
+    }
     if (u->job.pending) { u->consumed[action]=down; return; }
-    if (u->screen==BUS && !u->help && action==AUDITION && down && !u->held[NAV])
-        u->layer=true;
+    if (!u->simple && !u->menu && u->screen==BUS && !u->help &&
+        action==AUDITION && down && !u->held[NAV]) u->layer=true;
     if (u->layer) {
         if (action==AUDITION && !down) u->layer=false;
         if (down && action==START) u->mute^=1<<u->track;
@@ -329,22 +551,38 @@ void ui_action(UI *u, int action, bool down) {
         controls(u);
         return;
     }
-    if (!down) {
-        if (action==AUDITION && u->preview_track>=0) {
-            send_command(u,(Command){.type=RELEASE_KEY,.track=u->preview_track});
-            u->preview_track=-1;
+    if (action==L || action==R) {
+        if (u->menu || u->help) return;
+        if (down) {
+            u->shoulder[action-L]=now;
+            if (!home(u)) cycle(u,action==L ? -1 : 1);
+        } else if (home(u) && !consumed) {
+            bool active=u->effect[action-L];
+            u->effect[action-L]=false;
+            if (action==R) u->filter=0;
+            for (int i=UP; i<=RIGHT; i++) if (u->held[i]) u->consumed[i]=true;
+            if (!active && now-u->shoulder[action-L]<HOLD_MS) cycle(u,action==L ? -1 : 1);
+            controls(u);
         }
         return;
     }
-    if (action==HELP && (!u->held[NAV] || u->help)) { u->help=!u->help; return; }
+    if (!down) {
+        if (action==AUDITION) release_preview(u);
+        if (home(u)) controls(u);
+        return;
+    }
     if (u->help) {
         if (action==LEFT || action==RIGHT) u->help_fx=!u->help_fx;
+        if (action==HELP || action==CLEAR) transition(u);
         return;
     }
     if (action<=RIGHT) {
-        direction(u,action);
-        u->repeat=SDL_GetTicks()+350;
-    } else if (!ui_room(u)) return;
+        move(u,action);
+        u->repeat=now+350;
+    } else if (u->menu) menu_action(u,action);
+    else if (home(u) && (action==NAV || action==CLEAR)) controls(u);
+    else if (!ui_room(u)) return;
+    else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
         if (action==HELP || action==CLEAR) file_action(u,action==HELP);
         else if (action==AUDITION && u->screen==BUS && u->last_patch>=0) {
@@ -352,29 +590,32 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (action==CLEAR) change(u,0,false,true);
+    } else if (action==HELP) u->help=true;
+    else if (action==CLEAR) change(u,0,false,true);
     else if (action==AUDITION) preview(u);
     else if (action==START) {
-        if (u->screen==EXPORT) { ui_export(u); return; }
-        if (u->playing) { stop(u); return; }
-        int phrase=u->held[EDIT] ? selected_phrase(u) : EMPTY;
-        if (u->held[EDIT] && phrase==EMPTY) { ui_message(u,"No phrase selected"); return; }
-        u->playing=true;
-        u->looping=phrase!=EMPTY;
-        u->preview_track=-1;
-        send_command(u,(Command){.type=PLAY,.track=u->track,.row=row(u),.phrase=phrase});
+        if (u->screen==EXPORT) ui_export(u);
+        else transport(u);
     }
 }
 
 void ui_update(UI *u) {
     ui_receive(u);
     Uint32 now=SDL_GetTicks();
-    if (u->held[MENU] || (!u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START])) {
+    if (u->held[MENU] && now-u->menu_since>=1000) u->quit=true;
+    if (!u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) u->quit=true;
     } else u->exit_since=0;
-    if (!u->job.pending && !u->layer && !u->help && !u->held[NAV] && SDL_TICKS_PASSED(now,u->repeat)) {
-        for (int i=UP; i<=RIGHT; i++) if (u->held[i] && !u->consumed[i]) direction(u,i);
+    if (home(u)) for (int i=L; i<=R; i++) {
+        if (u->held[i] && !u->consumed[i] && !u->effect[i-L] && now-u->shoulder[i-L]>=HOLD_MS) {
+            u->effect[i-L]=true;
+            controls(u);
+        }
+    }
+    if (!u->job.pending && !u->layer && !u->help && (u->simple || !u->held[NAV]) &&
+        SDL_TICKS_PASSED(now,u->repeat)) {
+        for (int i=UP; i<=RIGHT; i++) if (u->held[i] && !u->consumed[i]) move(u,i);
         u->repeat=now+85;
     }
 }
