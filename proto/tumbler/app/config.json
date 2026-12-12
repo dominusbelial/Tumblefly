@@ -1,0 +1,6 @@
+{
+"label":"Tumbler",
+"icon":"",
+"launch":"launch.sh",
+"description":"Physics sequencer prototype: balls in a spinning polygon play notes"
+}
