@@ -76,6 +76,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         ui_action(&ui,START,true);
         ui_action(&ui,START,false);
     }
+    printf("mode=%s\n",ui.simple ? "Simple" : "Advanced");
     ui_draw(&ui,ren,0);
     printf("video=%s audio=%s hz=%d channels=%d buffer=%d demo=%ds\n",
            SDL_GetCurrentVideoDriver(),SDL_GetCurrentAudioDriver(),have.freq,have.channels,
@@ -86,6 +87,15 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     while (!ui.quit) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) input_event(&ui,map,&ev);
+        if (ui.setup) {
+            ui.setup=false;
+            ui_cancel_input(&ui);
+            for (int i=0; i<ACTIONS; i++) map[i].sources=0;
+            if (!SDL_WasInit(SDL_INIT_JOYSTICK)) SDL_InitSubSystem(SDL_INIT_JOYSTICK);
+            if (!joy && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
+            if (!joy) ui_message(&ui,"No gamepad connected");
+            else if (!run_setup(ren,joy,map,"buttons.cfg")) ui.quit=true;
+        }
         ui_update(&ui);
         ui_draw(&ui,ren,ui.live.position);
         if (demo_seconds && SDL_GetTicks()-start>=(Uint32)demo_seconds*1000) break;

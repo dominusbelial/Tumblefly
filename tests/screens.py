@@ -9,7 +9,8 @@ def chunk(name, data):
     return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
 
 
-for page in ("song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-fx", "progress"):
+for page in ("play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
+             "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-fx", "progress"):
     path = Path("build", page + ".bmp")
     bmp = path.read_bytes()
     offset, _, w, h, planes, bits = unpack_from("<IIIIHH", bmp, 10)

@@ -20,13 +20,15 @@ static const Prompt prompts[]={
     {DOWN,"PRESS DOWN","D-PAD DOWN - MOVE",false},
     {LEFT,"PRESS LEFT","D-PAD LEFT - MOVE",false},
     {RIGHT,"PRESS RIGHT","D-PAD RIGHT - MOVE",false},
-    {EDIT,"PRESS A","A - EDIT VALUES",false},
-    {CLEAR,"PRESS B","B - CLEAR",false},
-    {AUDITION,"PRESS X","X - PREVIEW A NOTE",true},
-    {HELP,"PRESS Y","Y - SHOW CONTROLS",true},
-    {NAV,"PRESS SELECT","SELECT - CHANGE PAGE",false},
+    {EDIT,"PRESS A","A - CHOOSE OR EDIT",false},
+    {CLEAR,"PRESS B","B - BACK OR CLEAR",false},
+    {AUDITION,"PRESS X","X - SOURCE OR PREVIEW",true},
+    {HELP,"PRESS Y","Y - SOUND OR HELP",true},
+    {NAV,"PRESS SELECT","SELECT - DELAY THROW OR SHORTCUTS",false},
     {START,"PRESS START","START - PLAY AND STOP",false},
-    {MENU,"PRESS MENU","MENU - HOLD TO EXIT",false},
+    {L,"PRESS L","L - PREVIOUS PAGE OR BEAT REPEAT",true},
+    {R,"PRESS R","R - NEXT PAGE OR FILTER",true},
+    {MENU,"PRESS MENU","MENU - PAGES OR HOLD TO EXIT",false},
 };
 enum { PROMPTS=sizeof prompts/sizeof prompts[0] };
 
@@ -47,7 +49,10 @@ static void draw(SDL_Renderer *r, int step, const char *note, int note_color, bo
     draw_text(r,48,380,3,MUTED,prompts[step].use);
     if (note) draw_text(r,48,470,3,note_color,note);
     if (can_skip) draw_text(r,48,560,3,GOLD,"NO SUCH BUTTON? PRESS A TO SKIP");
-    draw_text(r,48,700,2,MUTED,"ANALOG STICKS AND TRIGGERS WORK TOO");
+    SDL_SetRenderDrawColor(r,MINT>>16,(MINT>>8)&255,MINT&255,255);
+    SDL_RenderFillRect(r,&(SDL_Rect){0,670,1024,3});
+    draw_text(r,48,705,3,TEXT,can_skip ? "A  SKIP     OTHER BUTTON  ASSIGN" :
+              "PRESS AND RELEASE THE SHOWN CONTROL");
     SDL_RenderPresent(r);
 }
 

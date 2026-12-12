@@ -12,7 +12,7 @@ typedef struct {
     unsigned position;
     uint64_t frame;
     Scene scene[TRACKS];
-    float input[INPUTS];
+    float input[INPUTS], peak[TRACKS];
     int recorded, captured;
     Performance fx;
 } Snapshot;
@@ -56,7 +56,11 @@ static inline void publish(Queue *q, Engine *e) {
     s->fx=e->bus.active;
     s->captured=e->tape.frames;
     s->recorded=r->length ? r->count : 0;
-    for (int t=0; t<TRACKS; t++) s->scene[t]=e->generator[t].scene;
+    for (int t=0; t<TRACKS; t++) {
+        s->scene[t]=e->generator[t].scene;
+        s->peak[t]=e->peak[t];
+        e->peak[t]=0;
+    }
     for (int j=0; j<INPUTS; j++) s->input[j]=e->input[j];
     atomic_store_explicit(&q->write,next,memory_order_release);
 }
@@ -79,13 +83,21 @@ static inline void process_commands(Queue *q, Engine *e) {
     while (i!=end) {
         Command c=q->cmd[i];
         switch (c.type) {
-        case SYNC:
+        case SYNC: {
+            bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
             e->song=q->snapshot[i];
-            if (e->playing && e->loop_phrase==EMPTY) for (int t=0; t<TRACKS; t++)
+            if (e->playing && e->loop_phrase==EMPTY) for (int t=0; t<TRACKS; t++) {
                 if (e->generator[t].scene.type!=e->song.source[t].param[SOURCE_TYPE])
                     generator_reset(e,t);
+                else if (reseed) {
+                    // Redrop balls and reroll density without cutting ringing voices.
+                    e->generator[t].rng=(0x9e3779b9u*(t+1))^e->song.seed;
+                    e->generator[t].scene.count=e->generator[t].pending=0;
+                }
+            }
             break;
+        }
         case PLAY:
             engine_play(e,c.row,c.track,c.phrase);
             for (int t=0; t<TRACKS; t++) q->preview[t]=0;

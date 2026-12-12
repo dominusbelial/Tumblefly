@@ -18,7 +18,8 @@ make sanitize
 build/desktop/bricksynth
 ```
 
-Press **Enter** to start the song, **H** for controls, and hold **Esc** for one second to quit.
+Press **Start** (Enter) to play. Tap **Menu** (Esc) for pages, songs, export,
+button setup and the Simple/Advanced switch. Hold Menu for one second to quit.
 The x86-64 build uses the host SDL2 runtime. Use `--joystick` to enable joystick input on desktop.
 The handheld build enables it by default.
 
@@ -43,7 +44,48 @@ survive rebuilds. To exercise the editor and capture test screens in `build/`, r
 make ui-test
 ```
 
-## Controls
+## Simple mode
+
+A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
+and any buttons you hold. Tap **L / R** (Q / E) to cycle PLAY, SOUND and SONG.
+Tap **Menu** to choose a page or an action. Use the D-pad to move, A to choose,
+and B to close. **Mode** changes the interface while keeping the same song and
+transport. The app remembers this choice in `settings.cfg` beside the executable.
+
+| PLAY | Desktop | Action |
+| --- | --- | --- |
+| D-pad | Arrows | Select one of four tracks |
+| A | Z | Toggle mute until the next stop |
+| X | C | Cycle Tracker, Tumbler and Butterfly |
+| Y | H | Open SOUND for this track |
+| Start | Enter | Play from the top or stop |
+| Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
+| Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
+| Hold B | X | Tape stop |
+| Hold Select | Space | Delay throw |
+| Menu → Randomise | Esc, arrows, Z | Reroll the seed and melodic sounds in the same key |
+
+A shoulder hold takes 200 ms on PLAY. A direction with the shoulder down
+engages the effect immediately. Hold through a sixteenth boundary, longer
+for repeat to capture a slice. Release to return to the running song.
+
+**SOUND** uses up/down to select a control and left/right to change it.
+Pick a preset and adjust volume, tone, space and echo. Tumbler adds balls,
+spin and gravity. Butterfly adds chaos, speed and density. Preset and tone
+affect the main instrument on a Tracker track, leaving other kit voices alone.
+Changes to an instrument take effect on the next note. B returns to PLAY.
+
+**SONG** uses the same directions for tempo, key, scale, song choice, save
+slot and export time. Press A on a song or save slot and confirm with A.
+New creates four bars of bass, bells, drums and chords at your tempo, key
+and scale. On Export Time, A cycles seconds, hundredths and minutes. Start
+scores a WAV to that length. B returns to PLAY. For more export options
+or to write individual notes, use Menu → Mode to switch to Advanced.
+
+## Advanced controls
+
+Tap L / R for all eight pages. Menu also opens each page directly. Y
+opens the two help screens. The shortcuts below remain available.
 
 Hold the modifier first. Arrows repeat when held. The mint highlight marks the cursor and the
 gold arrow follows playback.
@@ -161,10 +203,12 @@ quitting. Select + left returns to FX and Select + right goes back to Song.
 
 Edit `buttons.cfg` beside the executable and restart. Each non-comment line contains the action,
 decimal joystick button (0–255) or axis direction (such as `a5+`), hat 0 direction (`up down left right`) and SDL key name. Use
-`-` to disable a binding. Include all eleven actions once. The default Brick Pro button numbers
-are **provisional**. The footer shows the last raw button, flags unmapped presses and displays
-the hat bit mask. With a joystick connected, the provisional map opens guided setup.
-Use `--setup` to repeat it. The setup saves the new map and keeps your keyboard keys.
+`-` to disable a binding. Include each action once. Older eleven-action maps work without the new
+`l` and `r` rows. Missing shoulders default to buttons 4 and 5 and Q and E
+when those bindings are free. The shipped button numbers are **provisional**.
+The Advanced grid sidebar shows the last button and hat. With a joystick
+connected, the provisional map opens guided setup. Use Menu → Button Setup
+or `--setup` to repeat it. The setup saves the map and keeps your keyboard keys.
 
 ## Playback and offline export
 
@@ -217,7 +261,7 @@ silent and marked MISSING on sample instruments.
 ### Songs
 
 A `.bsong` is a text file with one record per line. All file numbers are **decimal**.
-The UI uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
+Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
 starting with `#` are ignored. New saves use `BRICKSYNTH 3`, require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.

@@ -30,7 +30,7 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" bricksynth-desktop make ui-test
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/ui/*.c $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy ./build/ui-test
 	python3 tests/screens.py
 endif

@@ -36,7 +36,12 @@ void ui_export(UI *u) {
     if (u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
         ui_message(u,"Finish recording first"); return;
     }
-    if (!export_plan(&u->song,0,&j->plan)) { ui_message(u,"Too long for WAV"); return; }
+    // Simple always scores to time. Preserve the Advanced length selection.
+    int mode=u->song.output[LENGTH_MODE];
+    if (u->simple) u->song.output[LENGTH_MODE]=SCORE;
+    bool planned=export_plan(&u->song,0,&j->plan);
+    u->song.output[LENGTH_MODE]=mode;
+    if (!planned) { ui_message(u,"Too long for WAV"); return; }
     if (mkdir("exports",0755) && errno!=EEXIST) { ui_message(u,"Cannot create exports"); return; }
     for (int i=1; ; i++) {
         snprintf(j->path,sizeof j->path,"exports/%04d.wav",i);
@@ -100,7 +105,7 @@ static void install(UI *u, Tape t) {
         u->last_patch=patch;
         u->last_slot=slot;
         snprintf(label,sizeof label,"Tape %02X.wav  patch %02X  Select + X to hear",slot,patch);
-        ui_message(u,label);
+        ui_message(u,u->simple ? "Tape saved" : label);
         u->capture=NULL;
         return;
     }
