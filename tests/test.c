@@ -169,7 +169,7 @@ static void wav(void) {
     Voice *v=&e.voice[0][0];
     assert(v->position==1 && out[0]==0 && out[3]==0);
     float expected=0.25f*v->coeff[A3]*80*70*80*0.00000045f;
-    assert(fabsf(out[2]-expected/(1+expected))<1e-6f);
+    assert(fabsf(out[2]-expected)<1e-6f);
     advance(&e,3);
     assert(!v->stage);
     bank_free(&bank);
@@ -320,7 +320,7 @@ static void golden(void) {
     free(sample.pcm);
     printf("golden PCM hash %08x\n",hash);
     fflush(stdout);
-    assert(hash==0xe8399277u);
+    assert(hash==0xc29d9a0bu);
 }
 
 static void migration(void) {
@@ -365,7 +365,7 @@ static void migration(void) {
     assert(e.row==255);
     advance(&e,96000);
     assert(!e.row);
-    puts("v1 migration, v2 boundary round-trip, malformed v2 and 256-row traversal passed");
+    puts("v1 migration, v3 boundary round-trip, malformed v2 and 256-row traversal passed");
 }
 
 static void scales_and_voices(void) {
@@ -585,8 +585,8 @@ static void demo_golden(void) {
     assert(sample_load(&sample,"build/prism.wav") && sample.frames==8*RATE);
     uint32_t hash=2166136261u;
     for (int i=0; i<2*sample.frames; i++) hash=(hash^(uint16_t)sample.pcm[i])*16777619u;
-    printf("v2 demo golden PCM %08x\n",hash);
-    assert(hash==0x8209197cu);
+    printf("v3 demo golden PCM %08x\n",hash);
+    assert(hash==0xd8ff59a9u);
     free(sample.pcm);
     bank_free(&bank);
 }

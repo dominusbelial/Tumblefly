@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
+#include <math.h>
 
 static int duration(const char *arg) {
     char *end;
@@ -13,16 +14,67 @@ static int duration(const char *arg) {
     return *end || n<1 || n>21600 ? -1 : (int)n;
 }
 
+static int usage(void) {
+    fprintf(stderr,"Usage: bricksynth [--joystick | --setup | --demo seconds |\n"
+            "  --render song.bsong out.wav [--whole | --bars N | --seconds S | --score-to S]\n"
+            "  [--tempo-min A --tempo-max B] [--bits 16|24] [--rate 44100|48000] [--stems]]\n");
+    return 2;
+}
+
+static int offline_render(int argc, char **argv, Song *song, Bank *bank) {
+    int *v=song->output;
+    v[LENGTH_MODE]=WHOLE_SONG;
+    v[STEMS]=0;
+    bool length=false, range=false;
+    double seconds=0;
+    for (int i=4; i<argc; i++) {
+        const char *arg=argv[i];
+        if (!strcmp(arg,"--stems")) { v[STEMS]=1; continue; }
+        bool legacy=i==4 && argc==5 && *arg!='-';
+        if (!legacy && strcmp(arg,"--whole") && ++i>=argc) return usage();
+        const char *value=argv[i];
+        if (!strcmp(arg,"--bits") && (!strcmp(value,"16") || !strcmp(value,"24")))
+            v[BIT_DEPTH]=!strcmp(value,"24");
+        else if (!strcmp(arg,"--rate") && (!strcmp(value,"44100") || !strcmp(value,"48000")))
+            v[SAMPLE_RATE]=!strcmp(value,"44100");
+        else if (!strcmp(arg,"--tempo-min") || !strcmp(arg,"--tempo-max")) {
+            v[!strcmp(arg,"--tempo-min") ? BPM_MIN : BPM_MAX]=duration(value);
+            range=true;
+        } else {
+            if (length) return usage();
+            length=true;
+            if (!strcmp(arg,"--whole")) continue;
+            if (!strcmp(arg,"--bars")) {
+                v[LENGTH_MODE]=BY_BARS;
+                v[BARS]=duration(value);
+            } else if (legacy || !strcmp(arg,"--seconds") || !strcmp(arg,"--score-to")) {
+                v[LENGTH_MODE]=!strcmp(arg,"--score-to") ? SCORE : BY_TIME;
+                char *end;
+                seconds=strtod(value,&end);
+                if (*end || !isfinite(seconds) || seconds<=0) return usage();
+            } else return usage();
+        }
+    }
+    Plan plan;
+    if ((range && v[LENGTH_MODE]!=SCORE) || !export_plan(song,seconds,&plan)) return usage();
+    if (plan.score) printf("Score: %d BPM, %d bars, %.6f s tail\n",plan.bpm,plan.bars,
+                           plan.frames/(double)plan.rate-plan.music/(double)RATE);
+    printf("%u frames, %d Hz, %d bit%s\n",plan.frames,plan.rate,plan.bits,plan.stems ? " + stems" : "");
+    Engine *e=malloc(sizeof *e);
+    if (!e) return 1;
+    engine_init(e,song,bank);
+    bool ok=export_wav(e,argv[3],&plan,NULL,NULL);
+    free(e);
+    if (!ok) fprintf(stderr,"Failed to write %s\n",argv[3]);
+    return !ok;
+}
+
 int main(int argc, char **argv) {
     bool offline=argc>=2 && !strcmp(argv[1],"--render");
     bool setup=argc==2 && !strcmp(argv[1],"--setup");
     bool joystick=setup || (argc==2 && !strcmp(argv[1],"--joystick"));
     int demo=argc==3 && !strcmp(argv[1],"--demo") ? duration(argv[2]) : 0;
-    int seconds=offline && argc==5 ? duration(argv[4]) : 30;
-    if (seconds<0 || demo<0 || (offline ? argc<4 || argc>5 : argc>1 && !joystick && !setup && !demo)) {
-        fprintf(stderr,"Usage: bricksynth [--joystick | --setup | --demo seconds | --render song.bsong out.wav [seconds]]\n");
-        return 2;
-    }
+    if (demo<0 || (offline ? argc<4 : argc>1 && !joystick && !setup && !demo)) return usage();
 #ifdef BRICK
     joystick=true;
 #endif
@@ -46,12 +98,7 @@ int main(int argc, char **argv) {
         fprintf(stderr,"%s: %s\n",path,error);
         goto done;
     }
-    if (offline) {
-        Engine e;
-        engine_init(&e,&song,&bank);
-        if (render_wav(&e,argv[3],seconds)) status=0;
-        else fprintf(stderr,"Failed to write %s\n",argv[3]);
-    } else status=run_app(&song,&bank,demo,joystick,setup);
+    status=offline ? offline_render(argc,argv,&song,&bank) : run_app(&song,&bank,demo,joystick,setup);
 done:
     bank_free(&bank);
     SDL_free(base);

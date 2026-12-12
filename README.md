@@ -109,6 +109,54 @@ the selected slot. DEMO and NEW are load-only choices. Writes use a temporary fi
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
+### Perform and resample
+
+On Song press **Select + down** to open FX. Left/right selects a track. Edit the two
+sends for that track and use the master controls to set delay, room and filter.
+Negative filter values darken the mix, positive values cut bass. Delay sync offers
+eighth, dotted eighth and quarter notes. On Mods the two sends follow their target
+track and destinations marked BUS affect the whole mix.
+
+Start playback and **hold X on FX** (keyboard **C**) before pressing any of these
+controls. Release X to return to editing. The second help screen lists the mapping.
+Use left/right while help is open to change help screens.
+
+| While holding X | Keyboard while holding C | Effect |
+| --- | --- | --- |
+| Left / up / right / down | Same arrows | Repeat 1/4, 1/8, 1/16 or 1/32 |
+| A | Z | Slow to a stop over one beat. Release to rejoin the running song |
+| B | X | Bit and rate crush |
+| Y | H | Full delay send and feedback. Set DELAY OUT above zero |
+| Stick left / right | Left / right bracket | Low-pass / high-pass sweep |
+| Start | Enter | Toggle mute for selected track |
+| Select | Space | Toggle solo for selected track |
+
+Moves latch on sixteenths. Hold repeat through a full subdivision to capture the
+slice at the next matching grid line, then keep holding to repeat it. The stick uses
+unassigned joystick axis 0 with a center dead zone. Multiple solo tracks can sound
+together. Mute wins and the toggles reset on transport stop.
+
+- **Select + down on FX** starts a replacement automation pass from the top. Stop
+  with Start or let one order cycle finish. Save the song to keep the pass. Record
+  up to 1024 state changes, including the initial state. During playback live buttons
+  add effects, live repeat and sweep override the recorded values while active, and
+  mute/solo toggles invert the corresponding recorded bits.
+- **Select + up on FX** while playing arms the next bar for master resampling.
+  Choose 1–7 TAPE BARS first. Stop early to cancel. The longest capture is 42 seconds
+  at 40 BPM, 8,064,000 bytes of stereo PCM16. The editor writes the next free WAV
+  in `samples/` and sets up a free sample patch. Hold **Select + X** (Space + C)
+  on FX to hear it on C4. Use the displayed patch number in a phrase. Save the song
+  to retain its patch assignments. The WAV belongs to the shared bank.
+
+### Export a song or score a video
+
+Use **Select + right from FX** to reach Export. Choose Song, Bars, Seconds or Score.
+Set the bit depth, rate and stems option. On TIME use left/right for minutes, A +
+up/down for seconds and A + left/right for hundredths. Score also uses BPM MIN and
+BPM MAX. The page previews the plan. **Start** stops playback and renders to the
+next numbered WAV in `exports/` beside the executable. Let the worker finish before
+quitting. Select + left returns to FX and Select + right goes back to Song.
+
 ### Remap input
 
 Edit `buttons.cfg` beside the executable and restart. Each non-comment line contains the action,
@@ -122,14 +170,33 @@ Use `--setup` to repeat it. The setup saves the new map and keeps your keyboard 
 
 ```sh
 build/desktop/bricksynth --demo 16
-build/desktop/bricksynth --render app/songs/demo.bsong build/prism-drift.wav 16
+build/desktop/bricksynth --render app/songs/demo.bsong build/whole.wav
+build/desktop/bricksynth --render app/songs/demo.bsong build/loop.wav --bars 8 --stems
+build/desktop/bricksynth --render app/songs/demo.bsong build/cue.wav --seconds 12.5 --rate 44100
+build/desktop/bricksynth --render app/songs/demo.bsong build/video.wav \
+    --score-to 157.40 --tempo-min 105 --tempo-max 119 --bits 24 --rate 48000 --stems
 ```
 
 The timed demo opens the window and audio stream, plays automatically and skips autosave.
-The exit log counts callbacks exceeding their frame budget. Check backend error counters
-separately for scheduling or output underruns. Offline export opens no window or sound device.
-Both file arguments use the caller's working directory. Duration defaults to 30 seconds and
-accepts whole seconds from 1 through 21600. Output is 48 kHz stereo 16-bit PCM.
+The exit log counts callbacks exceeding their frame budget. Offline export opens no
+window or sound device. Both file arguments use the caller's working directory.
+The CLI defaults to one complete order cycle (`--whole`) and the master alone.
+The old positional seconds argument still works. Bit depth (16/24), rate (48000/44100)
+and score tempo limits default to the song settings. Each stereo RIFF file must fit
+the 32-bit chunk size and the duration limit of 21600 seconds.
+
+Whole and bar lengths follow phrase tempo commands. Bars and seconds loop the order
+as needed. Score locks an integer tempo within the chosen range, favoring the song
+tempo and space for about 1.5 seconds of decay. At the last bar it releases the
+voices, lets effects ring and fades to zero over at most 200 ms. Very short targets
+that cannot fit a bar and release use a partial bar. Time and score targets round to
+the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
+
+`--stems` adds `-T1.wav` through `-T4.wav` to the master basename. The five files
+share one render pass, clock, sample rate, length and any final fade. Tracks include
+patch processing, level, pan, mute and solo. They are tapped before sends, master
+filter, performance processing and limiting. For a clean sum keep levels below the
+master limiter knee (0.75). Hot individual tracks can exceed integer PCM headroom.
 
 The sequencer advances six ticks per step, four steps per beat. An integer accumulator carries
 the fractional time between frames. Each song row spans its longest chain through the last
@@ -152,11 +219,11 @@ silent and marked MISSING on sample instruments.
 A `.bsong` is a text file with one record per line. All file numbers are **decimal**.
 The UI uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. New saves use `BRICKSYNTH 2`, require `mix` and `key` records and finish with
+starting with `#` are ignored. New saves use `BRICKSYNTH 3`, require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-BRICKSYNTH 2
+BRICKSYNTH 3
 mix 120 80 80 80 80
 key 50 3 1
 order 0 0 0
@@ -178,8 +245,14 @@ end
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
 | `mod` | slot, source, target track, destination, signed amount |
 | `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot |
+| `bus` | delay division, feedback, tone, delay output, room decay, room output, signed filter |
+| `send` | track, delay send, room send |
+| `move` | order step, repeat division, effect flags, sweep, mute mask, solo mask |
+| `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-See [the complete v2 field reference](BS-M3-REPORT.md#song-format-v2) for generator
+Version 1 and 2 songs acquire zero sends, a neutral master filter and an empty
+performance track. See [v3 fields and defaults](BS-M4-REPORT.md#song-format-v3)
+for new records and [the complete v2 field reference](BS-M3-REPORT.md#song-format-v2) for generator
 parameters, modulation ranges and defaults. Omitted links are empty. Omitted steps keep the voice playing. Empty notes can still apply
 effects. Omitted instruments use the parameters `0 70 0 5 140 60 180 12000 10 50 2 25 0`.
 Types 0–6 are sine, variable-width square, saw, triangle, noise, two-operator FM and sample.

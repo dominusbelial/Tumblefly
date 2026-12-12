@@ -228,7 +228,7 @@ static void control(Engine *e) {
     float sum[TRACKS][DESTS]={0};
     for (int i=0; i<MODS; i++) {
         const int *m=e->song.mod[i];
-        sum[m[TARGET]][m[DEST]]+=e->input[m[FROM]]*m[AMOUNT]*0.01f;
+        sum[m[DEST]>=MOD_TIME ? 0 : m[TARGET]][m[DEST]]+=e->input[m[FROM]]*m[AMOUNT]*0.01f;
     }
     for (int t=0; t<TRACKS; t++) for (int i=0; i<DESTS; i++) {
         float *m=&e->mod[t][i];

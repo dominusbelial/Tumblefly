@@ -110,6 +110,17 @@ void note_off(Engine *e, int track) {
 
 void engine_stop(Engine *e) {
     e->playing=false;
+    if (e->writing) {
+        Automation *a=&e->pass;
+        Performance off={0};
+        if (a->count && a->count<MOVES && e->song_step+1<MAX_STEPS &&
+            memcmp(&a->move[a->count-1].fx,&off,sizeof off))
+            a->move[a->count++]=(Move){e->song_step+1,off};
+        e->writing=false;
+        e->pass_ready=true;
+    }
+    if (e->tape.pcm && !e->tape.done) { e->tape.frames=0; e->tape.done=true; }
+    memset(&e->bus,0,sizeof e->bus);
     e->recording.length=0;
     memset(e->voice,0,sizeof e->voice);
     memset(e->input,0,sizeof e->input);
@@ -127,6 +138,9 @@ void engine_init(Engine *e, const Song *song, const Bank *bank) {
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
     engine_stop(e);
     e->playing=true;
+    e->song_step=-1;
+    for (int i=0; i<row; i++) e->song_step+=STEPS*row_bars(&e->song,i);
+    e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
     e->bpm=e->song.bpm;
     e->row=row;
@@ -184,7 +198,7 @@ static void start_step(Engine *e, int t, int k, Voice *v) {
     if (v->arp) { v->arp=0; tune(e,v); }
     v->effect=f[FX];
     v->value=f[VALUE];
-    if (v->effect==TEMPO) e->bpm=v->value;
+    if (v->effect==TEMPO && !e->tempo_lock) e->bpm=v->value;
     if (v->effect==GATE) v->gate=v->value;
 }
 
@@ -294,19 +308,46 @@ static void mix(Engine *e, int t, Voice *v, float *out) {
     v->increment+=v->delta;
 }
 
+void engine_tail(Engine *e) {
+    e->playing=false;
+    e->bus.active.repeat=e->bus.active.flags=e->bus.active.sweep=0;
+    for (int t=0; t<TRACKS; t++) {
+        note_off(e,t);
+        for (int k=0; k<VOICES; k++) {
+            Voice *v=&e->voice[t][k];
+            memset(v->slope,0,sizeof v->slope);
+            v->delta=0;
+        }
+    }
+}
+
 void engine_render(Engine *e, float *out, size_t frames) {
     for (size_t i=0; i<frames; i++,out+=2) {
         if (e->playing) {
             bool boundary=e->clock>=PERIOD;
-            if (boundary) { e->clock-=PERIOD; tick(e); }
+            if (boundary) {
+                e->clock-=PERIOD;
+                tick(e);
+                if (!e->tick || e->tick==TICKS/2) performance_tick(e);
+            }
             generator_frame(e,boundary);
+        }
+        for (int t=0; t<TRACKS; t++) {
+            e->stem[t][0]=e->stem[t][1]=0;
+            for (int k=0; k<VOICES; k++)
+                if (e->voice[t][k].stage) mix(e,t,&e->voice[t][k],e->stem[t]);
+        }
+        bus_frame(e,out);
+        if (e->playing) {
             e->frame++;
             e->clock+=e->bpm;
             e->tempo_clock+=e->bpm;
+            Tape *t=&e->tape;
+            if (t->started && !t->done) {
+                for (int c=0; c<2; c++) t->pcm[2*t->frames+c]=(int16_t)(out[c]*32767);
+                t->frames++;
+                if (e->tempo_clock>=t->end || t->frames>=t->capacity) t->done=true;
+            }
         }
-        out[0]=out[1]=0;
-        for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
-            if (e->voice[t][k].stage) mix(e,t,&e->voice[t][k],out);
-        for (int c=0; c<2; c++) out[c]=out[c]/(1+fabsf(out[c]));
     }
 }

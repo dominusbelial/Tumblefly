@@ -22,6 +22,10 @@ int main(void) {
     for (int pass=0; pass<2; pass++) {
         if (pass) {
             s.bpm=240;
+            s.automation.count=0;
+            s.bus[ROOM_DECAY]=100;
+            s.bus[FEEDBACK]=95;
+            for (int i=0; i<TRACKS; i++) s.send[i][0]=s.send[i][1]=100;
             for (int t=0; t<TRACKS; t++) {
                 int *p=s.source[t].param;
                 p[SOURCE_TYPE]=t<2 ? TUMBLER : BUTTERFLY;
@@ -45,6 +49,10 @@ int main(void) {
         const int seconds=20;
         double start=now();
         for (int i=0; i<seconds*RATE/256; i++) {
+            if (pass) {
+                // Re-arm the brake every other beat so its interpolator stays busy.
+                e.bus.live=(Performance){4,CRUSH|THROW|((i%94)<80 ? TAPE_STOP : 0),i%200-100,0,0};
+            }
             engine_render(&e,out,256);
             int count=0;
             for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)

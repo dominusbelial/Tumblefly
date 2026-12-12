@@ -5,11 +5,24 @@
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, ACTIONS };
-enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, SCREENS, TRAIL=1024 };
+enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1024 };
+enum { SEND_DELAY=BUS_FIELDS, SEND_ROOM, TAPE_LENGTH, BUS_ROWS };
+typedef struct {
+    SDL_Thread *thread;
+    Engine *engine;
+    Plan plan;
+    char path[64];
+    atomic_int progress;
+    bool pending;
+} ExportJob;
 typedef struct {
     Song song;
     Queue *queue;
-    const Bank *bank;
+    Bank *bank;
+    ExportJob job;
+    int bars, sweep, mute, solo, last_slot, last_patch;
+    int16_t *capture;
+    bool writing, layer, consumed[ACTIONS], help_fx;
     int screen, cursor[SCREENS], track, column, file;
     int lane, mod_column, length, rec_row, rec_track;
     unsigned take_id;
@@ -23,7 +36,14 @@ typedef struct {
     char message[96];
 } UI;
 
-void ui_init(UI *u, Queue *q, const Bank *bank, const Song *song);
+void ui_init(UI *u, Queue *q, Bank *bank, const Song *song);
+void ui_message(UI *u, const char *msg);
+bool ui_room(UI *u);
+void ui_export(UI *u);
+void ui_tape(UI *u);
+void ui_jobs(UI *u);
+void ui_finish(UI *u);
+void ui_sweep(UI *u, int value);
 void ui_action(UI *u, int action, bool down);
 void ui_receive(UI *u);
 void ui_update(UI *u);

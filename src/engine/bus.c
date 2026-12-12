@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "engine.h"
+#include <math.h>
+#include <string.h>
+
+static float bound(float x, float lo, float hi) {
+    return x<lo ? lo : x>hi ? hi : x;
+}
+
+static float clean(float x) {
+    return fabsf(x)<1e-20f ? 0 : x;
+}
+
+static float ramp(float x, bool on) {
+    return bound(x+(on ? 1 : -1)/256.f,0,1);
+}
+
+void tape_arm(Engine *e, int16_t *pcm, int bars) {
+    if (e->playing && pcm && bars>=1 && bars<=TAPE_BARS)
+        e->tape=(Tape){.pcm=pcm,.bars=bars,.capacity=bars*4*MAX_BEAT};
+}
+
+// A pass is indexed by order step, independent of tempo and callback size.
+static Performance step_move(Engine *e) {
+    Bus *b=&e->bus;
+    e->song_step++;
+    if (e->song_step && !e->row && !e->chain_row && !e->step) {
+        e->song_step=e->move=0;
+        b->automated=(Performance){0};
+        if (e->writing) {
+            e->writing=false;
+            e->pass_ready=true;
+            e->song.automation=e->pass;
+        }
+    }
+    Performance live=b->live;
+    if (e->writing) {
+        Automation *a=&e->pass;
+        if (!a->count || memcmp(&live,&a->move[a->count-1].fx,sizeof live)) {
+            if (a->count<MOVES) a->move[a->count++]=(Move){e->song_step,live};
+            else { e->writing=false; e->pass_ready=true; }
+        }
+        return live;
+    }
+    const Automation *a=&e->song.automation;
+    if (e->loop_phrase==EMPTY) {
+        while (e->move<a->count && a->move[e->move].step<=e->song_step)
+            b->automated=a->move[e->move++].fx;
+    }
+    Performance p=b->automated;
+    if (live.repeat) p.repeat=live.repeat;
+    if (live.sweep) p.sweep=live.sweep;
+    p.flags|=live.flags;
+    p.mute^=live.mute;
+    p.solo^=live.solo;
+    return p;
+}
+
+void performance_tick(Engine *e) {
+    Bus *b=&e->bus;
+    if (!e->tick) {
+        Tape *t=&e->tape;
+        if (!e->step && t->pcm && !t->started && !t->done) {
+            t->started=true;
+            t->end=e->tempo_clock-e->clock+(uint64_t)t->bars*RATE*240;
+        }
+        Performance p=step_move(e);
+        if ((p.flags&TAPE_STOP) && !(b->active.flags&TAPE_STOP)) b->age=b->lag=0;
+        b->active=p;
+    }
+    int div=b->active.repeat;
+    // Capture one subdivision, then restart it at each real transport edge.
+    if (div && !((2*e->step+(e->tick!=0))%(16>>div))) {
+        if (b->repeat!=div) {
+            // Keep a short correction across a direct division switch.
+            if (b->mix[0]) {
+                for (int c=0; c<2; c++) b->seam[c]=b->last[c];
+                b->cross_repeat=true;
+            }
+            b->repeat=div;
+            b->length=0;
+            b->mix[0]=0;
+        } else if (!b->length) b->length=b->pos;
+        b->pos=0;
+    }
+}
+
+static void controls(Engine *e) {
+    Bus *b=&e->bus;
+    const int *p=e->song.bus;
+    const float *m=e->mod[0]+MOD_TIME;
+    int time=bound(p[0]+2*m[0]+0.5f,0,2);
+    int tap=(RATE*60*(2+time)+2*e->bpm)/(4*e->bpm);
+    if (!b->tap) b->tap=tap;
+    if (tap!=b->tap && !b->cross) {
+        b->old_tap=b->tap;
+        b->tap=tap;
+        b->cross=256;
+    }
+    for (int i=1; i<FILTER; i++)
+        b->param[i]=bound(p[i]*0.01f+m[i],0,bus_max[i]*0.01f);
+    float f=bound(p[FILTER]*0.01f+m[FILTER]+b->active.sweep*0.01f,-1,1);
+    b->lp_target=f<0 ? 1-expf(-6*exp2f(10*f)) : 1;
+    b->hp_target=f>0 ? 1-expf(-0.002f*exp2f(10*f)) : 0;
+    if (!b->frames) { b->lp=b->lp_target; b->hp=b->hp_target; }
+    for (int t=0; t<TRACKS; t++) for (int j=0; j<2; j++)
+        b->send[t][j]=bound(e->song.send[t][j]*0.01f+e->mod[t][MOD_DELAY_SEND+j],0,1);
+}
+
+// Four unequal lines. The reflection about their mean is orthogonal.
+// Damping and a loop gain below unity dissipate energy on every round trip.
+static void room(Bus *b, float *in, float *out) {
+    static const int length[]={1423,1699,1999,2309};
+    float sum=0;
+    for (int i=0; i<4; i++) {
+        float x=b->room[i][b->room_pos[i]];
+        b->damp[i]=clean(0.62f*b->damp[i]+0.38f*x);
+        sum+=b->damp[i];
+    }
+    float gain=0.28f+0.66f*b->param[ROOM_DECAY];
+    for (int i=0; i<4; i++) {
+        int c=i&1;
+        float x=0.45f*in[c]+gain*(sum*0.5f-b->damp[i]);
+        b->room[i][b->room_pos[i]]=clean(x);
+        if (++b->room_pos[i]==length[i]) b->room_pos[i]=0;
+        out[c]+=b->param[ROOM_MIX]*b->damp[i]*(i<2 ? 0.6f : -0.6f);
+    }
+}
+
+static void delay(Bus *b, float *in, float *out) {
+    const float *p=b->param;
+    int read=b->write-b->tap, old=b->write-b->old_tap;
+    if (read<0) read+=MAX_BEAT+1;
+    if (old<0) old+=MAX_BEAT+1;
+    float send=b->mix[3], feedback=p[FEEDBACK]+send*(1-p[FEEDBACK]);
+    for (int c=0; c<2; c++) {
+        float d=b->delay[read][c];
+        if (b->cross) d+=(b->delay[old][c]-d)*(b->cross/256.f);
+        float f=b->feedback[c];
+        b->feedback[c]=clean(f+(0.03f+0.94f*p[TONE])*(d-f));
+        float x=in[c]+send*(out[c]-in[c])+feedback*b->feedback[c];
+        b->delay[b->write][c]=clean(bound(x,-4,4));
+        out[c]+=p[DELAY_MIX]*d;
+    }
+    if (++b->write>MAX_BEAT) b->write=0;
+    if (b->cross) b->cross--;
+}
+
+static void perform(Engine *e, float *out) {
+    Bus *b=&e->bus;
+    float *mix=b->mix;
+    bool looping=b->repeat && b->repeat==b->active.repeat;
+    mix[0]=ramp(mix[0],looping && b->length);
+    if (!looping && !mix[0]) b->repeat=b->length=0;
+    mix[1]=ramp(mix[1],b->active.flags&TAPE_STOP);
+    mix[2]=ramp(mix[2],b->active.flags&CRUSH);
+    int i=(int)b->lag, j=b->history_pos-i;
+    if (j<0) j+=MAX_BEAT+2;
+    float frac=b->lag-i, brake=bound((1-b->age)*10,0,1);
+    b->lp+=0.01f*(b->lp_target-b->lp);
+    b->hp=clean(b->hp+0.01f*(b->hp_target-b->hp));
+    for (int c=0; c<2; c++) {
+        float x=out[c];
+        if (b->length) {
+            float y=b->loop[b->pos][c];
+            if (!b->pos) b->seam[c]=b->last[c]-y;
+            y+=b->seam[c];
+            b->seam[c]=clean(b->seam[c]*0.96f);
+            x+=mix[0]*(y-x);
+        } else if (b->repeat) {
+            if (b->pos<MAX_BEAT) b->loop[b->pos][c]=x;
+            if (b->cross_repeat) {
+                if (!b->pos) b->seam[c]-=x;
+                x+=b->seam[c];
+                b->seam[c]=clean(b->seam[c]*0.96f);
+            }
+        }
+        b->last[c]=x;
+        b->history[b->history_pos][c]=x;
+        if (mix[1]) {
+            float a=b->history[j][c], next=b->history[j ? j-1 : MAX_BEAT+1][c];
+            x+=mix[1]*((a+frac*(next-a))*brake-x);
+        }
+        if (!b->crush) b->held[c]=roundf(x*64)/64;
+        x+=mix[2]*(b->held[c]-x);
+        b->filter[c]=clean(b->filter[c]+b->lp*(x-b->filter[c]));
+        b->high[c]=clean(b->high[c]+b->hp*(b->filter[c]-b->high[c]));
+        if (!b->hp_target) b->high[c]=clean(0.98f*b->high[c]);
+        x=b->filter[c]-b->high[c];
+        // Unity gain below the knee preserves the sum of clean stems.
+        float over=fabsf(x)-0.75f;
+        out[c]=over>0 ? copysignf(0.75f+over/(1+4*over),x) : x;
+    }
+    if (!b->repeat || b->length) b->cross_repeat=false;
+    if (b->repeat && b->pos<(b->length ? b->length-1 : MAX_BEAT)) b->pos++;
+    if (mix[1] && b->age<1) {
+        b->lag+=b->age;
+        b->age+=e->bpm/(60.0*RATE);
+    }
+    if (++b->history_pos==MAX_BEAT+2) b->history_pos=0;
+    b->crush=(b->crush+1)%8;
+}
+
+void bus_frame(Engine *e, float *out) {
+    Bus *b=&e->bus;
+    if (!(b->frames%CONTROL)) controls(e);
+    b->frames++;
+    float echo[2]={0}, verb[2]={0};
+    out[0]=out[1]=0;
+    for (int t=0; t<TRACKS; t++) {
+        int bit=1<<t;
+        bool muted=(b->active.mute&bit) || (b->active.solo && !(b->active.solo&bit));
+        b->mute[t]=ramp(b->mute[t],muted);
+        for (int c=0; c<2; c++) {
+            float x=e->stem[t][c]*=1-b->mute[t];
+            out[c]+=x;
+            echo[c]+=x*b->send[t][0];
+            verb[c]+=x*b->send[t][1];
+        }
+    }
+    b->mix[3]=ramp(b->mix[3],b->active.flags&THROW);
+    delay(b,echo,out);
+    room(b,verb,out);
+    perform(e,out);
+}

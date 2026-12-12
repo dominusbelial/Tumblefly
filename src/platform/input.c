@@ -49,6 +49,19 @@ bool input_load(Binding map[ACTIONS], const char *path) {
 }
 
 void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
+    if (ev->type==SDL_JOYAXISMOTION && !ev->jaxis.axis) {
+        bool mapped=false;
+        for (int i=0; i<ACTIONS; i++) if (!map[i].axis) mapped=true;
+        int x=ev->jaxis.value;
+        if (!mapped) ui_sweep(u,abs(x)<4096 ? 0 : (x-(x<0 ? -4096 : 4096))*100/28671);
+    }
+    if ((ev->type==SDL_KEYDOWN || ev->type==SDL_KEYUP) && !ev->key.repeat) {
+        int k=ev->key.keysym.sym;
+        if (k==SDLK_LEFTBRACKET || k==SDLK_RIGHTBRACKET)
+            ui_sweep(u,ev->type==SDL_KEYUP ? 0 : k==SDLK_LEFTBRACKET ? -70 : 70);
+    }
+    if (ev->type==SDL_WINDOWEVENT && ev->window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+        ui_sweep(u,0);
     if (ev->type==SDL_QUIT) { u->quit=true; return; }
     if (ev->type==SDL_JOYBUTTONDOWN) {
         u->button=ev->jbutton.button;

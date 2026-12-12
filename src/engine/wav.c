@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "engine.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,24 +70,183 @@ static void put32(FILE *f, unsigned n) {
     put16(f,n>>16);
 }
 
-bool render_wav(Engine *e, const char *path, unsigned seconds) {
-    if (!seconds || seconds>21600) return false;
-    FILE *f=fopen(path,"wb");
-    if (!f) return false;
-    unsigned bytes=seconds*RATE*4;
+static void header(FILE *f, unsigned frames, int rate, int bits) {
+    int stride=bits/4;
+    unsigned bytes=frames*stride;
     fwrite("RIFF",1,4,f);
     put32(f,bytes+36);
     fwrite("WAVEfmt ",1,8,f);
     put32(f,16); put16(f,1); put16(f,2);
-    put32(f,RATE); put32(f,RATE*4); put16(f,4); put16(f,16);
+    put32(f,rate); put32(f,rate*stride); put16(f,stride); put16(f,bits);
     fwrite("data",1,4,f);
     put32(f,bytes);
-    engine_play(e,0,0,EMPTY);
-    float out[960];
-    for (unsigned i=0; i<seconds*100 && !ferror(f); i++) {
-        engine_render(e,out,480);
-        for (int j=0; j<960; j++) put16(f,(int)(out[j]*32767));
-    }
+}
+
+bool sample_save(const Sample *s, const char *path) {
+    if (!s->pcm || s->channels!=2 || s->frames<1 || s->frames>4*TAPE_BARS*MAX_BEAT) return false;
+    FILE *f=fopen(path,"wbx");
+    if (!f) return false;
+    header(f,s->frames,s->rate,16);
+    for (int i=0; i<2*s->frames; i++) put16(f,s->pcm[i]);
     bool ok=!ferror(f);
-    return fclose(f)==0 && ok;
+    if (!fclose(f) && ok) return true;
+    remove(path);
+    return false;
+}
+
+// Walk only the grid, carrying the same fractional tick debt as the player.
+static double bar_seconds(const Song *s, int bars) {
+    int bpm=s->bpm, residual=0, cycle=song_bars(s);
+    uint64_t frames=0;
+    for (int n=0,row=0,j=0; n<bars; n++) {
+        if (!(n%cycle)) row=j=0;
+        for (int i=0; i<STEPS; i++) {
+            for (int t=0; t<TRACKS; t++) {
+                int chain=s->order[row][t];
+                if (chain==EMPTY || s->source[t].param[SOURCE_TYPE]) continue;
+                int p=s->chain[chain][j];
+                if (p==EMPTY) continue;
+                for (int k=0; k<VOICES; k++) {
+                    const int *f=s->phrase[p][i][k].field;
+                    if (f[FX]==TEMPO) bpm=f[VALUE];
+                }
+            }
+            int count=(RATE*15-residual+bpm-1)/bpm;
+            residual+=count*bpm-RATE*15;
+            frames+=count;
+        }
+        if (++j==row_bars(s,row)) { row++; j=0; }
+    }
+    return (frames-residual/(double)bpm)/RATE;
+}
+
+bool export_plan(const Song *s, double seconds, Plan *p) {
+    const int *v=s->output;
+    for (int i=0; i<EXPORT_FIELDS; i++)
+        if (v[i]<output_min[i] || v[i]>output_max[i]) return false;
+    if (v[BPM_MIN]>v[BPM_MAX]) return false;
+    *p=(Plan){.bpm=s->bpm,.bits=v[BIT_DEPTH] ? 24 : 16,.rate=v[SAMPLE_RATE] ? 44100 : RATE,
+              .stems=v[STEMS],.score=v[LENGTH_MODE]==SCORE};
+    if (v[LENGTH_MODE]<=BY_BARS) {
+        p->bars=v[LENGTH_MODE]==BY_BARS ? v[BARS] : song_bars(s);
+        seconds=bar_seconds(s,p->bars);
+    } else if (!seconds) seconds=v[CENTISECONDS]/100.0;
+    if (!isfinite(seconds) || seconds<=0 || seconds>21600) return false;
+    p->frames=llround(seconds*p->rate);
+    if (!p->frames || p->frames>(UINT32_MAX-36)/(p->bits/4)) return false;
+    if (!p->score) return true;
+    // Prefer the original feel and about 1.5 seconds for the release.
+    double best=1e9, tail=fmin(1.5,seconds*0.15);
+    for (int bpm=v[BPM_MIN]; bpm<=v[BPM_MAX]; bpm++) {
+        int near=(int)((seconds-tail)*bpm/240);
+        for (int n=near; n<=near+1; n++) {
+            double remaining=seconds-n*240.0/bpm;
+            if (!n || remaining<fmin(0.25,seconds*0.05)) continue;
+            double cost=fabs(remaining-tail)+0.035*abs(bpm-s->bpm);
+            if (cost>=best) continue;
+            best=cost;
+            p->bpm=bpm;
+            p->bars=n;
+            p->music=((uint64_t)n*RATE*240+bpm-1)/bpm;
+        }
+    }
+    if (!p->bars) {
+        p->bpm=v[BPM_MAX];
+        p->music=llround(seconds*0.85*RATE);
+    }
+    return true;
+}
+
+enum { TAPS=32, PHASES=147, CHANNELS=2*(1+TRACKS) };
+// 48000 -> 44100 advances 160/147 samples per frame. Precompute a
+// normalized windowed sinc for each fractional position, shared by stems.
+static void kernels(float h[PHASES][TAPS]) {
+    const double pi=3.141592653589793;
+    for (int i=0; i<PHASES; i++) {
+        double sum=0;
+        for (int j=0; j<TAPS; j++) {
+            double x=j-(TAPS/2-1)-i/(double)PHASES;
+            double w=0.5+0.5*cos(2*pi*x/TAPS);
+            h[i][j]=w*(x ? sin(pi*0.88*x)/(pi*x) : 0.88);
+            sum+=h[i][j];
+        }
+        for (int j=0; j<TAPS; j++) h[i][j]/=sum;
+    }
+}
+
+static void pcm(FILE *f, int bits, float x) {
+    int n=(int)(fmaxf(-1,fminf(1,x))*(bits==16 ? 32767 : 8388607));
+    put16(f,n);
+    if (bits==24) fputc(((unsigned)n>>16)&255,f);
+}
+
+bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(void *,int), void *data) {
+    int files=p->stems ? 1+TRACKS : 1;
+    FILE *f[1+TRACKS]={0};
+    char name[1+TRACKS][4096], temp[1+TRACKS][4104];
+    size_t len=strlen(path);
+    if (len+12>=sizeof name[0]) return false;
+    if (len>=4 && !strcmp(path+len-4,".wav")) len-=4;
+    bool ok=true;
+    int opened=0;
+    for (int i=0; i<files; i++) {
+        if (i) snprintf(name[i],sizeof name[i],"%.*s-T%d.wav",(int)len,path,i);
+        else strcpy(name[i],path);
+        snprintf(temp[i],sizeof temp[i],"%.*s.tmp",(int)sizeof name[i]-1,name[i]);
+        f[i]=fopen(temp[i],"wbx");
+        if (!f[i]) { ok=false; break; }
+        opened++;
+        header(f[i],p->frames,p->rate,p->bits);
+    }
+    engine_play(e,0,0,EMPTY);
+    e->tempo_lock=p->score;
+    if (p->score) e->bpm=p->bpm;
+    float h[PHASES][TAPS], ring[TAPS][CHANNELS]={0};
+    bool convert=p->rate!=RATE;
+    if (convert) kernels(h);
+    unsigned src=0, fade=p->rate/5;
+    if (fade>p->frames/3) fade=p->frames/3;
+    if (!fade) fade=1;
+    for (unsigned n=0; ok && n<p->frames; n++) {
+        uint64_t time=(uint64_t)n*160;
+        unsigned center=convert ? time/PHASES : n;
+        while (src<=center+(convert ? TAPS/2 : 0)) {
+            if (p->score && src==p->music) engine_tail(e);
+            float *frame=ring[src%TAPS];
+            engine_render(e,frame,1);
+            if (p->stems) memcpy(frame+2,e->stem,sizeof e->stem);
+            src++;
+        }
+        float gain=1;
+        if (p->score && p->frames-n<=fade) gain=(p->frames-n-1)/(float)fade;
+        for (int c=0; c<2*files; c++) {
+            float x=ring[center%TAPS][c];
+            if (convert) {
+                x=0;
+                for (int j=0; j<TAPS; j++) x+=ring[(src+j)%TAPS][c]*h[time%PHASES][j];
+            }
+            pcm(f[c/2],p->bits,x*gain);
+        }
+        if (!(n%4096)) {
+            for (int i=0; i<files; i++) if (ferror(f[i])) ok=false;
+            if (progress) progress(data,(uint64_t)n*100/p->frames);
+        }
+    }
+    e->tempo_lock=false;
+    for (int i=0; i<opened; i++) {
+        if (ferror(f[i])) ok=false;
+        if (fclose(f[i])) ok=false;
+    }
+    for (int i=opened-1; i>=0; i--) {
+        if (ok && rename(temp[i],name[i])) ok=false;
+        if (!ok) remove(temp[i]);
+    }
+    if (ok && progress) progress(data,100);
+    return ok;
+}
+
+bool render_wav(Engine *e, const char *path, unsigned seconds) {
+    if (!seconds || seconds>21600) return false;
+    Plan plan={.frames=seconds*RATE,.rate=RATE,.bits=16};
+    return export_wav(e,path,&plan,NULL,NULL);
 }
