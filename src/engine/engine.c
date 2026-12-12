@@ -4,7 +4,7 @@
 #include <string.h>
 
 #define TAU 6.283185307179586
-enum { PERIOD=RATE*60/(4*TICKS), MS=RATE/1000 };
+enum { PERIOD=TICK_UNITS, MS=RATE/1000 };
 
 static float clamp(float x, float lo, float hi) {
     return x<lo ? lo : x>hi ? hi : x;
@@ -57,6 +57,10 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
 }
 
 void update_voices(Engine *e) {
+    for (int i=0; i<e->live_count; i++) {
+        LiveVoice *v=&e->live[i];
+        if (v->voice.stage) coefficients(e,v->track,&v->voice,false);
+    }
     for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (v->stage) coefficients(e,t,v,false);
@@ -108,7 +112,69 @@ void note_off(Engine *e, int track) {
     for (int k=0; k<VOICES; k++) release(&e->voice[track][k]);
 }
 
+static void live_release(Engine *e, LiveVoice *v) {
+    if (v->played) v->played->end=e->tempo_clock;
+    v->played=NULL;
+    v->held=0;
+    release(&v->voice);
+}
+
+void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
+    int ch=event.channel;
+    if (event.type==MIDI_RESET) {
+        if (ch!=PAD_CHANNEL) {
+            memset(e->pedal,0,sizeof e->pedal);
+            memset(e->bend,0,sizeof e->bend);
+        }
+        for (int i=0; i<VOICES; i++)
+            if ((e->live[i].channel==PAD_CHANNEL)==(ch==PAD_CHANNEL)) live_release(e,&e->live[i]);
+        return;
+    }
+    if (event.type==MIDI_PEDAL) e->pedal[ch]=event.value;
+    if (event.type==MIDI_BEND) e->bend[ch]=event.value*200/8192;
+    for (int i=0; i<VOICES; i++) {
+        LiveVoice *v=&e->live[i];
+        if (v->channel!=ch) continue;
+        if (event.type==MIDI_BEND && v->voice.stage) {
+            v->voice.pitch=e->bend[ch];
+            tune(e,&v->voice);
+        }
+        if (event.type==MIDI_PEDAL && !event.value && !v->held) live_release(e,v);
+        if ((event.type==MIDI_ON || event.type==MIDI_OFF) && v->key==event.key) {
+            v->held=0;
+            if (event.type==MIDI_ON || ch==PAD_CHANNEL || !e->pedal[ch]) live_release(e,v);
+        }
+    }
+    if (event.type!=MIDI_ON) return;
+    LiveVoice *pick=e->live;
+    for (int i=0; i<VOICES; i++) {
+        LiveVoice *v=&e->live[i];
+        if (!v->voice.stage && !v->played) { pick=v; break; }
+        if ((v->voice.stage==TAIL && pick->voice.stage!=TAIL) ||
+            ((v->voice.stage==TAIL)==(pick->voice.stage==TAIL) && v->voice.serial<pick->voice.serial))
+            pick=v;
+    }
+    live_release(e,pick);
+    *pick=(LiveVoice){.track=track,.channel=ch,.key=event.key,.held=1};
+    int level=(event.value*100+63)/127;
+    trigger(e,track,&pick->voice,note,inst,level,EMPTY);
+    if (ch!=PAD_CHANNEL && e->bend[ch]) {
+        pick->voice.pitch=e->bend[ch];
+        tune(e,&pick->voice);
+    }
+    e->live_count=VOICES;
+    NoteTake *a=e->take;
+    if (a && a->track==track) {
+        pick->played=&a->note[a->count++];
+        *pick->played=(Played){e->tempo_clock,0,note,inst,level};
+        if (a->count==MAX_NOTES) { a->full=true; notes_finish(e); }
+    }
+}
+
 void engine_stop(Engine *e) {
+    notes_finish(e);
+    memset(e->live,0,sizeof e->live);
+    e->live_count=0;
     e->playing=false;
     if (e->writing) {
         Automation *a=&e->pass;
@@ -140,6 +206,7 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->playing=true;
     e->song_step=-1;
     for (int i=0; i<row; i++) e->song_step+=STEPS*row_bars(&e->song,i);
+    e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
     e->bpm=e->song.bpm;
@@ -188,14 +255,20 @@ static void next_phrase(Engine *e) {
 
 static void start_step(Engine *e, int t, int k, Voice *v) {
     int phrase=phrase_at(e,t,e->chain_row);
-    if (phrase==EMPTY && e->step==0) release(v);
+    if (phrase==EMPTY && !e->tick && e->step==0) release(v);
     const int *f=phrase==EMPTY ? empty_step.field : e->song.phrase[phrase][e->step][k].field;
+    if (!e->tick && v->arp) { v->arp=0; tune(e,v); }
+    if (!e->tick) v->effect=NONE;
+    if ((unsigned)f[NOTE]<OFF && f[OFFSET]!=e->tick) return;
+    if (e->tick && (unsigned)f[NOTE]>=OFF) return;
     if (f[NOTE]==OFF) release(v);
     else if (f[NOTE]!=EMPTY) {
-        int note=e->song.source[t].param[LOCK] ? snap_note(&e->song,f[NOTE]) : f[NOTE];
+        bool lock=e->song.source[t].param[LOCK];
+        for (int i=0; i<e->song.pad_count[t]; i++)
+            if (f[INSTRUMENT]==e->song.pads[t][i]) lock=false;
+        int note=lock ? snap_note(&e->song,f[NOTE]) : f[NOTE];
         trigger(e,t,v,note,f[INSTRUMENT],f[LEVEL],EMPTY);
     }
-    if (v->arp) { v->arp=0; tune(e,v); }
     v->effect=f[FX];
     v->value=f[VALUE];
     if (v->effect==TEMPO && !e->tempo_lock) e->bpm=v->value;
@@ -210,7 +283,7 @@ static void tick(Engine *e) {
     for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (v->gate && !--v->gate) release(v);
-        if (!e->tick && (e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE]))
+        if (e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE])
             start_step(e,t,k,v);
         if (!v->stage) continue;
         int x=v->value & 255, delta=x>=128 ? x-256 : x;
@@ -337,11 +410,23 @@ void engine_render(Engine *e, float *out, size_t frames) {
             for (int k=0; k<VOICES; k++)
                 if (e->voice[t][k].stage) mix(e,t,&e->voice[t][k],e->stem[t]);
         }
+        if (e->live_count) {
+            int active=0;
+            for (int j=0; j<e->live_count; j++) {
+                LiveVoice *v=&e->live[j];
+                if (v->voice.stage) {
+                    mix(e,v->track,&v->voice,e->stem[v->track]);
+                    active=j+1;
+                }
+            }
+            e->live_count=active;
+        }
         bus_frame(e,out);
         if (e->playing) {
             e->frame++;
             e->clock+=e->bpm;
             e->tempo_clock+=e->bpm;
+            if (e->take && e->tempo_clock>=e->take->limit) notes_finish(e);
             Tape *t=&e->tape;
             if (t->started && !t->done) {
                 for (int c=0; c<2; c++) t->pcm[2*t->frames+c]=(int16_t)(out[c]*32767);

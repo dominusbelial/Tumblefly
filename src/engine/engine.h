@@ -5,15 +5,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include "midi.h"
 
 enum { RATE=48000, TRACKS=4, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
-       INSTRUMENTS=64, SAMPLES=64, TICKS=6, EMPTY=-1, OFF=128, VOICES=6,
+       INSTRUMENTS=64, SAMPLES=64, PADS=8, TICKS=6, EMPTY=-1, OFF=128, VOICES=6,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
 enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, TYPES };
 enum { NONE, ARP, PITCH, VOLUME, RETRIG, CUT, TEMPO, GATE, EFFECTS };
 enum { TYPE, GAIN, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF, RESONANCE,
        WIDTH, RATIO, INDEX, SLOT, PARAMS };
-enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, FIELDS };
+enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, OFFSET, FIELDS };
 enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT,
        HIRAJOSHI, WHOLE, SCALES };
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY };
@@ -43,6 +44,7 @@ typedef struct {
     Automation automation;
     Source source[TRACKS];
     int mod[MODS][ROUTE_FIELDS], lfo[LFOS][LFO_FIELDS];
+    int pads[TRACKS][PADS], pad_count[TRACKS];
     int order[ROWS][TRACKS], chain[CHAINS][STEPS];
     Step phrase[PHRASES][STEPS][VOICES];
     Instrument instrument[INSTRUMENTS];
@@ -88,6 +90,22 @@ typedef struct {
     unsigned id;
     Step step[TAKE][VOICES];
 } Recording;
+enum { MAX_NOTES=4096, TICK_UNITS=RATE*60/(4*TICKS) };
+typedef struct {
+    uint64_t start, end;
+    int note, instrument, level;
+} Played;
+typedef struct {
+    int track, grid, count, row;
+    uint64_t origin, limit, start, end;
+    bool done, full;
+    Played note[MAX_NOTES];
+} NoteTake;
+typedef struct { Song *before, *after; } Undo;
+bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped);
+bool notes_undo(Song *s, Undo *undo);
+void undo_free(Undo *undo);
+int pad_note(const Song *s, int pad, int octave);
 enum { IDLE, RISE, FALL, HOLD, TAIL };
 enum { A1, A2, A3, LEFT_GAIN, RIGHT_GAIN, DEPTH, DUTY, COEFFS };
 typedef struct {
@@ -116,6 +134,11 @@ typedef struct {
     bool started, done;
 } Tape;
 typedef struct {
+    Voice voice;
+    int track, channel, key, held;
+    Played *played;
+} LiveVoice;
+typedef struct {
     Song song;
     Bus bus;
     Tape tape;
@@ -129,12 +152,19 @@ typedef struct {
     LfoState lfo[LFOS];
     float input[INPUTS], mod[TRACKS][DESTS];
     Recording recording;
+    LiveVoice live[VOICES];
+    int bend[16], live_count, first_step;
+    bool pedal[16];
+    NoteTake *take;
     int bpm, row, chain_row, step, tick, loop_phrase, track;
     unsigned clock;
     uint64_t frame, serial, tempo_clock;
     bool playing;
 } Engine;
 
+void live_event(Engine *e, MidiEvent event, int track, int inst, int note);
+void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars);
+void notes_finish(Engine *e);
 int scale_note(const Song *s, int degree);
 int snap_note(const Song *s, int note);
 void lorenz_step(Lorenz *l, double rho, double h);

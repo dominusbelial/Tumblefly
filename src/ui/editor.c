@@ -31,12 +31,8 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->simple=true;
     u->division=3;
     u->save_slot=1;
-    FILE *f=fopen("settings.cfg","r");
-    if (f) {
-        char line[40];
-        if (fgets(line,sizeof line,f) && !strcmp(line,"mode advanced\n")) u->simple=false;
-        fclose(f);
-    }
+    settings_load(u);
+    ui_route(u);
     q->bank=*bank;
     atomic_init(&q->controls,0);
     atomic_init(&q->pass_ready,0);
@@ -66,6 +62,7 @@ static void send_command(UI *u, Command c) {
 
 void ui_receive(UI *u) {
     ui_jobs(u);
+    ui_record_jobs(u);
     Queue *q=u->queue;
     unsigned i=atomic_load_explicit(&q->read,memory_order_relaxed);
     unsigned end=atomic_load_explicit(&q->write,memory_order_acquire);
@@ -113,7 +110,7 @@ static void stop(UI *u) {
 }
 
 static void file_action(UI *u, bool save) {
-    if (u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
+    if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.bsong");
     else snprintf(path,sizeof path,"songs/%02d.bsong",u->file);
@@ -126,6 +123,8 @@ static void file_action(UI *u, bool save) {
             else song_init(&u->song);
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
         stop(u);
+        undo_free(&u->undo);
+        u->keys=u->input_page=false;
         u->take_id++;
         u->last_patch=EMPTY;
         u->lane=u->cursor[SOURCE]=0;
@@ -162,7 +161,7 @@ static void record(UI *u) {
         ui_message(u,"Play a generator first");
         return;
     }
-    if (u->recording || atomic_load(&u->queue->ready)) { ui_message(u,"Take pending"); return; }
+    if (u->notes || u->recording || atomic_load(&u->queue->ready)) { ui_message(u,"Take pending"); return; }
     u->recording=true;
     u->rec_row=row(u);
     u->rec_track=u->track;
@@ -196,7 +195,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     case SOURCE: {
         int field=source_field(u,y);
         if (field>=0) {
-            if (field==SOURCE_TYPE && u->recording && u->rec_track==u->track) {
+            if (field==SOURCE_TYPE && (u->notes || (u->recording && u->rec_track==u->track))) {
                 ui_message(u,"Finish recording first"); return;
             }
             v=&u->song.source[u->track].param[field];
@@ -240,9 +239,10 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int *fields=u->song.phrase[selected_phrase(u)][y][u->lane].field;
         v=&fields[i];
         min=field_min[i]; max=field_max[i]; def=empty_step.field[i];
+        if (i==OFFSET && fields[FX]==TEMPO) max=0;
         if (i==VALUE) {
-            if (fields[FX]==TEMPO) { min=40; def=u->song.bpm; jump=10; }
-            else max=255;
+            if (fields[FX]==TEMPO) { max=300; min=40; def=u->song.bpm; jump=10; }
+            else if (fields[FX]!=GATE) max=255;
         }
         if (i==NOTE) {
             jump=12;
@@ -259,8 +259,10 @@ static void change(UI *u, int d, bool coarse, bool reset) {
 sync:
     if (u->screen==PHRASE && u->column==FX) {
         int *fields=u->song.phrase[selected_phrase(u)][y][u->lane].field;
+        if (fields[FX]==TEMPO) fields[OFFSET]=0;
         if (fields[FX]==TEMPO && fields[VALUE]<40) fields[VALUE]=u->song.bpm;
-        if (fields[FX]!=TEMPO && fields[VALUE]>255) fields[VALUE]=255;
+        if (fields[FX]==TEMPO && fields[VALUE]>300) fields[VALUE]=300;
+        if (fields[FX]!=GATE && fields[FX]!=TEMPO && fields[VALUE]>255) fields[VALUE]=255;
     }
     send_command(u,(Command){.type=SYNC});
 }
@@ -275,7 +277,7 @@ static void direction(UI *u, int action) {
             else if (u->screen==BUS) {
                 if (!ui_room(u)) return;
                 if (action==UP) ui_tape(u);
-                else if (!u->writing && !u->capture && !u->recording) {
+                else if (!u->notes && !u->writing && !u->capture && !u->recording) {
                     u->playing=u->writing=true;
                     u->looping=false; u->preview_track=EMPTY;
                     send_command(u,(Command){.type=WRITE_FX});
@@ -317,7 +319,7 @@ static void direction(UI *u, int action) {
 }
 
 static bool home(const UI *u) {
-    return u->simple && u->page==HOME && !u->menu && !u->job.pending;
+    return !u->keys && !u->input_page && u->simple && u->page==HOME && !u->menu && !u->job.pending;
 }
 
 static void controls(UI *u) {
@@ -357,6 +359,7 @@ static void release_preview(UI *u) {
 
 void ui_cancel_input(UI *u) {
     release_preview(u);
+    if (u->keys && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL)) atomic_store(&u->queue->panic,1);
     memset(u->held,0,sizeof u->held);
     memset(u->consumed,0,sizeof u->consumed);
     u->layer=false;
@@ -368,6 +371,8 @@ void ui_cancel_input(UI *u) {
 // Ignore held controls until released across overlay and page transitions.
 static void transition(UI *u) {
     release_preview(u);
+    if (u->keys && u->menu==PAGES && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL))
+        atomic_store(&u->queue->panic,1);
     u->help=u->layer=false;
     u->filter=0;
     memcpy(u->consumed,u->held,sizeof u->held);
@@ -377,6 +382,7 @@ static void transition(UI *u) {
 
 static void page(UI *u, int index) {
     u->menu=CLOSED;
+    u->keys=u->input_page=false;
     if (u->simple) u->page=index;
     else {
         if (index==PATCH) u->patch_source=u->screen!=PHRASE && u->song.source[u->track].param[SOURCE_TYPE];
@@ -395,14 +401,7 @@ static void switch_mode(UI *u) {
     u->message_until=0;
     u->cursor[SOURCE]=u->sound_row=0;
     page(u,0);
-    FILE *f=fopen("settings.cfg.tmp","w");
-    bool ok=false;
-    if (f) {
-        ok=fprintf(f,"mode %s\n",u->simple ? "simple" : "advanced")>0;
-        ok=!fclose(f) && ok && !rename("settings.cfg.tmp","settings.cfg");
-        if (!ok) remove("settings.cfg.tmp");
-    }
-    if (!ok) ui_message(u,"Could not save mode");
+    settings_save(u);
 }
 
 int menu_pages(const UI *u) {
@@ -416,7 +415,10 @@ static void menu_action(UI *u, int action) {
         transition(u);
     } else if (action<=RIGHT) {
         int d=action==UP || action==LEFT ? -1 : 1;
-        if (u->menu==PAGES) u->item=(u->item+n+d)%n;
+        if (u->menu==PAGES) {
+            if (action>=LEFT) u->item=u->item>=10 ? u->item-10 : bound(u->item+10,0,n-1);
+            else u->item=(u->item+n+d)%n;
+        }
         if (u->menu==LOAD_SLOT) u->choice=(u->choice+17+d)%17;
         if (u->menu==SAVE_SLOT) u->save_slot=1+(u->save_slot-1+16+d)%16;
     } else if (action==EDIT && ui_room(u)) {
@@ -435,6 +437,25 @@ static void menu_action(UI *u, int action) {
                 send_command(u,(Command){.type=SYNC});
             } else page(u,u->item);
         } else switch (u->item-pages) {
+        case REC_JAM: ui_jam(u); break;
+        case KEYS_MODE:
+            u->input_page=false;
+            if (u->keys) { page(u,0); break; }
+            if (u->notes) u->track=u->armed_track;
+            u->keys=true;
+            u->page=HOME;
+            u->screen=SONG;
+            u->message_until=0;
+            controls(u);
+            break;
+        case INPUT_PAGE:
+            u->keys=false;
+            u->input_page=true;
+            u->message_until=0;
+            ui_scan(u,0);
+            break;
+        case NOTE_RECORD: ui_notes(u); break;
+        case UNDO_TAKE: ui_undo(u); break;
         case LOAD_SONG:
             if (u->choice==17) u->choice=0;
             u->menu=LOAD_SLOT;
@@ -479,7 +500,7 @@ static void simple_direction(UI *u, int action) {
 
 static void transport(UI *u) {
     if (u->playing) { stop(u); return; }
-    bool loop=!u->simple && u->held[EDIT] && !u->consumed[EDIT];
+    bool loop=!u->keys && !u->input_page && !u->simple && u->held[EDIT] && !u->consumed[EDIT];
     int phrase=loop ? selected_phrase(u) : EMPTY;
     if (loop && phrase==EMPTY) { ui_message(u,"No phrase selected"); return; }
     u->playing=true;
@@ -497,7 +518,7 @@ static void simple_action(UI *u, int action) {
     } else if (u->page==HOME) {
         if (action==EDIT) u->mute^=1<<u->track;
         if (action==AUDITION) {
-            if (u->recording && u->track==u->rec_track) {
+            if (u->notes || (u->recording && u->track==u->rec_track)) {
                 ui_message(u,"Finish recording first"); return;
             }
             int *type=&u->song.source[u->track].param[SOURCE_TYPE];
@@ -517,6 +538,7 @@ static void simple_action(UI *u, int action) {
 
 static void move(UI *u, int action) {
     if (u->menu) menu_action(u,action);
+    else if (u->input_page) ui_input_action(u,action);
     else if (u->simple) simple_direction(u,action);
     else direction(u,action);
 }
@@ -527,20 +549,46 @@ void ui_action(UI *u, int action, bool down) {
     u->held[action]=down;
     bool consumed=u->consumed[action];
     if (!down) u->consumed[action]=false;
+    if (action==START && down && u->held[MENU] && !u->menu && !u->job.pending) {
+        u->consumed[MENU]=u->consumed[START]=true;
+        ui_jam(u);
+        return;
+    }
     if (action==MENU) {
+        if (consumed) return;
         if (down) u->menu_since=now;
         else if (now-u->menu_since>=1000) u->quit=true;
         else if (!u->job.pending) {
             if (u->menu) menu_action(u,MENU);
             else {
                 u->menu=PAGES;
-                u->item=u->simple ? u->page : u->screen==EXPORT ? menu_pages(u)+EXPORT_WAV : u->screen;
+                u->item=u->input_page ? menu_pages(u)+INPUT_PAGE : u->keys ? menu_pages(u)+KEYS_MODE :
+                        u->simple ? u->page : u->screen==EXPORT ? menu_pages(u)+EXPORT_WAV : u->screen;
                 transition(u);
             }
         }
         return;
     }
     if (u->job.pending) { u->consumed[action]=down; return; }
+    if (!u->menu && u->keys) {
+        if (!down && consumed) return;
+        if (action<=HELP) ui_pad(u,action,down);
+        else if (down && (action==L || action==R)) u->octave=bound(u->octave+(action==L ? -1 : 1),-5,5);
+        else if (down && ui_room(u)) {
+            if (action==NAV) ui_notes(u);
+            if (action==START) transport(u);
+        }
+        return;
+    }
+    if (!u->menu && u->input_page) {
+        if (down) {
+            if (action==CLEAR && !u->sampler.edit) page(u,0);
+            else if (action==START && ui_room(u)) transport(u);
+            else ui_input_action(u,action);
+            if (action<=RIGHT) u->repeat=now+350;
+        }
+        return;
+    }
     if (!u->simple && !u->menu && u->screen==BUS && !u->help &&
         action==AUDITION && down && !u->held[NAV]) u->layer=true;
     if (u->layer) {
@@ -602,8 +650,8 @@ void ui_action(UI *u, int action, bool down) {
 void ui_update(UI *u) {
     ui_receive(u);
     Uint32 now=SDL_GetTicks();
-    if (u->held[MENU] && now-u->menu_since>=1000) u->quit=true;
-    if (!u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
+    if (u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) u->quit=true;
+    if (!u->keys && !u->input_page && !u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) u->quit=true;
     } else u->exit_since=0;
@@ -613,7 +661,7 @@ void ui_update(UI *u) {
             controls(u);
         }
     }
-    if (!u->job.pending && !u->layer && !u->help && (u->simple || !u->held[NAV]) &&
+    if ((!u->keys || u->menu) && !u->job.pending && !u->layer && !u->help && (u->input_page || u->simple || !u->held[NAV]) &&
         SDL_TICKS_PASSED(now,u->repeat)) {
         for (int i=UP; i<=RIGHT; i++) if (u->held[i] && !u->consumed[i]) move(u,i);
         u->repeat=now+85;

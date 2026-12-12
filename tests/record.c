@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#define _POSIX_C_SOURCE 200809L
+#include "../src/engine/audio_io.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <signal.h>
+#include <sys/resource.h>
+
+static Engine engine;
+static Song song;
+static NoteTake take;
+
+static void parser(void) {
+    MidiParser p={0};
+    uint8_t bytes[]={42,0x92,60,0xf8,100,61,0,0xfa,62,0xfc,90,0xf0,42,43,0xf8,0xf7,12,13,
+                     0xb0,64,127,64,63,7,110,0xe1,0,0,0,64,127,127,0xc0,10,0x80,50,23};
+    MidiEvent want[]={{MIDI_CLOCK,0,0,0},{MIDI_ON,2,60,100},{MIDI_OFF,2,61,0},{MIDI_START,0,0,0},
+        {MIDI_STOP,0,0,0},{MIDI_ON,2,62,90},{MIDI_CLOCK,0,0,0},{MIDI_PEDAL,0,64,1},
+        {MIDI_PEDAL,0,64,0},{MIDI_BEND,1,0,-8192},{MIDI_BEND,1,0,0},{MIDI_BEND,1,127,8191},
+        {MIDI_OFF,0,50,23}};
+    unsigned j=0;
+    for (unsigned i=0; i<sizeof bytes; i++) {
+        MidiEvent m;
+        if (!midi_parse(&p,bytes[i],&m)) continue;
+        assert(j<sizeof want/sizeof *want && !memcmp(&m,&want[j],sizeof m));
+        j++;
+    }
+    assert(j==sizeof want/sizeof *want);
+    puts("MIDI running status, realtime, SysEx, velocities, pedal, bend passed");
+}
+
+static void advance(int frames) {
+    float buf[512];
+    for (; frames>0; frames-=256) engine_render(&engine,buf,frames>256 ? 256 : frames);
+}
+
+static void notes(void) {
+    Song *s=&song;
+    Engine *e=&engine;
+    song_init(s);
+    s->root=60;
+    for (int scale=0; scale<SCALES; scale++) {
+        s->scale=scale;
+        for (int i=0; i<8; i++) {
+            int key=pad_note(s,i,0);
+            assert(key==snap_note(s,key) && pad_note(s,i,-1)==key-12 && pad_note(s,i,1)==key+12);
+        }
+    }
+    s->scale=MAJOR;
+    assert(pad_note(s,7,0)==72);
+    engine_init(e,s,NULL);
+    engine_play(e,0,0,EMPTY);
+    notes_arm(e,&take,0,0,1);
+    advance(4000);
+    live_event(e,(MidiEvent){MIDI_ON,0,62,64},0,1,62);
+    LiveVoice *v=e->live;
+    double base=v->voice.base;
+    live_event(e,(MidiEvent){MIDI_BEND,0,0,-8192},0,1,0);
+    assert(v->voice.base<base && v->voice.level==50);
+    advance(2000);
+    live_event(e,(MidiEvent){MIDI_PEDAL,0,64,1},0,1,0);
+    live_event(e,(MidiEvent){MIDI_OFF,0,62,0},0,1,0);
+    advance(3000);
+    assert(v->voice.stage!=TAIL && v->played);
+    live_event(e,(MidiEvent){MIDI_PEDAL,0,64,0},0,1,0);
+    assert(v->voice.stage==TAIL && !v->played);
+    advance(87000);
+    assert(take.done && !e->take && take.count==1 && take.note[0].end==9000*120);
+    Undo undo={0};
+    int skipped;
+    assert(notes_apply(s,&take,&undo,&skipped) && !skipped);
+    Step *a=&s->phrase[0][0][0];
+    assert(a->field[NOTE]==62 && a->field[OFFSET]==4 && a->field[VALUE]==5);
+    engine_init(e,s,NULL);
+    engine_play(e,0,0,EMPTY);
+    advance(4000);
+    assert(!e->serial);
+    advance(5000);
+    assert(e->serial==1 && e->voice[0][0].stage!=TAIL);
+    advance(1);
+    assert(e->voice[0][0].stage==TAIL);
+    assert(notes_undo(s,&undo) && !notes_undo(s,&undo) && s->order[0][0]==EMPTY);
+    s->order[0][0]=s->order[0][1]=0;
+    s->chain[0][0]=s->chain[0][1]=0;
+    s->phrase[0][0][0]=(Step){{55,0,90,GATE,18}};
+    for (int grid=1; grid<=2; grid++) {
+        take.grid=grid;
+        take.note[0].start=7000*120;
+        take.note[0].end=19000*120;
+        assert(notes_apply(s,&take,&undo,&skipped) && !skipped);
+        int c=s->order[0][0], p=s->chain[c][0];
+        assert(c!=0 && p!=0 && s->chain[c][1]==0 && s->order[0][1]==0);
+        assert(s->phrase[p][0][0].field[NOTE]==55);
+        assert(s->phrase[p][grid][1].field[NOTE]==62 && s->phrase[p][grid][1].field[VALUE]==12);
+        assert(s->phrase[0][grid][1].field[NOTE]==EMPTY);
+        s->bpm=140;
+        assert(notes_undo(s,&undo) && s->order[0][0]==0 && s->bpm==140);
+    }
+    for (int i=0; i<CHAINS; i++) s->chain[i][0]=0;
+    assert(!notes_apply(s,&take,&undo,&skipped) && s->order[0][0]==0);
+    song_init(s);
+    engine_init(e,s,NULL);
+    engine_play(e,3,0,EMPTY);
+    notes_arm(e,&take,0,1,2);
+    for (int i=0; i<2; i++) {
+        live_event(e,(MidiEvent){MIDI_ON,1,60+i,100},0,1,60+i);
+        advance(6000);
+        live_event(e,(MidiEvent){MIDI_OFF,1,60+i,0},0,1,0);
+        advance(90000);
+    }
+    assert(take.done && notes_apply(s,&take,&undo,&skipped));
+    int chain=s->order[3][0];
+    assert(chain>=0 && row_bars(s,3)==2);
+    for (int i=0; i<2; i++) assert(s->phrase[s->chain[chain][i]][0][0].field[NOTE]==60+i);
+    assert(notes_undo(s,&undo));
+    puts("Keys in 10 scales, pedal-held note, bend, 1-bar finish, tick replay, both grids, copy/undo and capacity passed");
+}
+
+static void format(void) {
+    Song original;
+    char error[96];
+    song_init(&original);
+    original.pad_count[1]=2;
+    original.pads[1][1]=63;
+    original.phrase[2][3][4]=(Step){{60,1,50,GATE,65535,5}};
+    assert(song_save(&original,"take.bsong") && song_load(&song,"take.bsong",error,sizeof error));
+    assert(!memcmp(&original,&song,sizeof song));
+    const char *bad[]={"pads 4 0","pads 1 64","pads 0 0 1 2 3 4 5 6 7 8","step 0 0 60 0 80 7 1 6",
+        "step 0 0 60 0 80 7 65536 0","step 0 0 60 0 80 6 301 0","step 0 0 60 0 80 7 1"};
+    for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
+        FILE *f=fopen("take.bsong","w");
+        assert(f);
+        fprintf(f,"BRICKSYNTH 4\nmix 120 0 0 0 0\nkey 60 0 1\n%s\nend\n",bad[i]);
+        fclose(f);
+        assert(!song_load(&song,"take.bsong",error,sizeof error) && strstr(error,"line 4"));
+        assert(!memcmp(&original,&song,sizeof song));
+    }
+    remove("take.bsong");
+    puts("v4 pad map, offset and gate round trip, malformed transactional rejection passed");
+}
+
+static void sampling(void) {
+    Capture c={0};
+    static float in[RATE*2], out[RATE*2];
+    static int16_t pcm[2*RATE];
+    capture_arm(&c,pcm,1,25,1,120);
+    in[0]=0.9f;
+    in[2*24000]=0.2f;
+    in[2*24200+1]=-0.5f;
+    capture_feed(&c,in,RATE);
+    assert(!c.wait && c.frames==RATE-24200 && pcm[1]==-16383);
+    atomic_store(&c.gain,50);
+    monitor_mix(&c,out,RATE);
+    capture_feed(&c,in,256);
+    monitor_mix(&c,out,256);
+    assert(fabsf(out[0]-0.45f)<1e-6f);
+    capture_feed(&c,in,RATE);
+    assert(atomic_load(&c.state)==CAP_DONE && c.frames==RATE);
+    memset(pcm,0,sizeof pcm);
+    pcm[2400]=pcm[2*7000+1]=pcm[2*16000]=10000;
+    Sample s={RATE,2,RATE,pcm}, part=sample_trim(&s,1200,2200,true);
+    assert(part.frames==1000 && part.pcm[0]==32767 && s.pcm[2400]==10000);
+    free(part.pcm);
+    assert(!sample_trim(&s,200,200,true).pcm);
+    int cuts[9];
+    assert(sample_cuts(&s,1200,21200,4,false,cuts)==4 && cuts[1]==6200 && cuts[4]==21200);
+    assert(sample_cuts(&s,1200,21200,8,true,cuts)==3 && cuts[1]==7000 && cuts[2]==16000);
+    puts("Count-in, threshold crossing on right, cap, gain, trim, normalise, equal and transient slices passed");
+}
+
+static unsigned read32(const unsigned char *p) {
+    return p[0]+256u*p[1]+65536u*p[2]+16777216u*p[3];
+}
+
+static void streamer(void) {
+    static Jam j;
+    assert(jam_begin(&j));
+    float block[BLOCK*2];
+    // Hold the consumer back 13 blocks past capacity on every wrap.
+    for (int pass=0; pass<24; pass++) {
+        for (int i=0; i<BLOCKS+13; i++) {
+            for (int k=0; k<BLOCK*2; k++) block[k]=((i+pass+k)%512-256)/256.f;
+            jam_push(&j,block,BLOCK);
+        }
+        assert(jam_drain(&j));
+        if (!pass) {
+            unsigned char h[80];
+            FILE *f=fopen(j.temp,"rb");
+            assert(f && fread(h,1,80,f)==80 && !memcmp(h,"RIFF",4));
+            assert(read32(h+76)==2*RATE*4 && read32(h+4)==2*RATE*4+72);
+            fclose(f);
+        }
+    }
+    atomic_store(&j.enabled,0);
+    assert(jam_end(&j) && access(j.temp,F_OK) && j.frames==24*BLOCKS*BLOCK && atomic_load(&j.drops)==24*13);
+    unsigned char h[80];
+    FILE *f=fopen(j.path,"rb");
+    assert(f && fread(h,1,80,f)==80 && read32(h+76)==j.frames*4 && read32(h+4)==j.frames*4+72);
+    for (int pass=0; pass<24; pass++) for (int i=0; i<BLOCKS; i++) for (int k=0; k<BLOCK*2; k++) {
+        int lo=fgetc(f), hi=fgetc(f);
+        assert(lo>=0 && hi>=0 && (int16_t)(lo+256*hi)==(int16_t)(((i+pass+k)%512-256)/256.f*32767));
+    }
+    assert(fgetc(f)==EOF);
+    fclose(f);
+    remove(j.path);
+    assert(jam_begin(&j));
+    j.frames=1ull<<30; // Sparse file exercises the 4 GiB boundary.
+    atomic_store(&j.enabled,0);
+    assert(jam_end(&j));
+    f=fopen(j.path,"rb");
+    assert(f && fread(h,1,80,f)==80 && !memcmp(h,"RF64",4) && !memcmp(h+12,"ds64",4) && read32(h+32)==1);
+    fclose(f);
+    remove(j.path);
+    // A deterministic short write inside a stereo frame, without filling disk.
+    struct rlimit old;
+    assert(!getrlimit(RLIMIT_FSIZE,&old));
+    assert(jam_begin(&j));
+    struct rlimit cap={80+4*BLOCK+7,old.rlim_max};
+    assert(signal(SIGXFSZ,SIG_IGN)!=SIG_ERR && !setrlimit(RLIMIT_FSIZE,&cap));
+    jam_push(&j,block,BLOCK);
+    jam_push(&j,block,BLOCK);
+    assert(!jam_drain(&j) && atomic_load(&j.failed) && !atomic_load(&j.enabled));
+    assert(!jam_end(&j) && !setrlimit(RLIMIT_FSIZE,&old));
+    Sample partial={0};
+    assert(sample_load(&partial,j.path) && partial.frames==BLOCK+1);
+    free(partial.pcm);
+    remove(j.path);
+    puts("Partial stereo write recovered to last complete frame");
+    puts("65.536 s streamed, 312 forced drops counted, every PCM sample, checkpoint, rename and sparse RF64 passed");
+}
+
+int main(void) {
+    assert(!chdir("build/record-fixture"));
+    parser(); notes(); format(); sampling(); streamer();
+    return 0;
+}

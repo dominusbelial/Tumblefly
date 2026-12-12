@@ -82,6 +82,56 @@ and scale. On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
 
+## Record a performance
+
+These menu actions work in Simple and Advanced. Up/down steps through the
+menu, left/right crosses columns, A selects and B closes.
+
+**Jam to WAV.** Hold Menu and tap Start to toggle REC, or choose **Rec Jam WAV**
+in the menu. Release Menu after the shortcut. Start alone controls the song.
+The red strip shows elapsed audio time and file name. Live FX, mutes, keys,
+MIDI and monitored input all reach the stereo 48 kHz PCM16 file. Stopping REC
+or quitting normally finishes `exports/jam-NNNN.wav`. Check the drop count
+after stopping. Allow about 11 MiB per minute. On an interrupted run, copy
+the `.wav.tmp` file and open it as WAV to hear through the last two-second
+checkpoint. Very long takes automatically use RF64 at the RIFF size limit.
+
+**Keys and MIDI.** Choose a track on PLAY or Advanced Song. On PLAY, X cycles
+to Tracker. In Advanced choose Phrases on Source. Menu → Keys opens the pad
+layout. Up, down, left, right, A, B, X, Y play the first eight scale degrees.
+Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
+MIDI works with Keys off too. The first readable raw MIDI port drives the
+track's main sound, with velocity, sustain and two-semitone bend. The MIDI
+line shows the device and last note. To test with a FIFO set
+`BRICKSYNTH_MIDI_GLOB` to an absolute path or glob before launch.
+
+**Overdub.** Start the song, then tap Select in Keys or choose Menu → Record
+Notes. Play the pads or a USB keyboard. Tap Select again, choose End Notes,
+stop the song, or wait for the selected number of bars. Menu → Undo Note Take
+restores the previous patterns while their links and notes are unchanged.
+Set Note Grid, Note Take and MIDI Channel in INPUT even without audio input.
+Off keeps timing to the nearest tracker tick. 1/16 and 1/8 snap both ends.
+The live instrument responds immediately. The saved take uses gates for
+note releases, including pedal holds. Repeated patterns are copied for the
+edited occurrence. A full six-lane pattern can skip notes, reported on completion.
+
+**Sample audio.** Connect a USB audio device and choose Menu → Input.
+Use up/down for rows and left/right for values. On Device, A scans again.
+The meter follows the raw signal. Start with Monitor off, then raise Monitor
+Gain as needed. X arms a capture on the selected track. Count In waits the
+chosen beats at the current tempo, then Start Level waits for a peak on either
+channel. Zero disables each option. X stops early. The cap is 1–30 seconds.
+The take becomes a new sample patch and opens the editor. Each bank slot
+from 02 through 3F appears in SOUND as Rec 1 through Rec 62 when populated.
+
+In the editor, trim either end in 10 ms steps or hold Select for 1 ms.
+Choose Normalise and the number of slices. Transient mode looks for attacks
+up to that count. The gold markers preview the cuts. A writes new WAVs and
+maps up to eight slices to Keys and MIDI notes C4 through G4. One slice
+plays chromatically. B backs out and Y on INPUT reopens the latest sample.
+The original WAV stays in the shared bank. Selecting another SOUND preset
+clears this track's pad map. Save the song to retain assignments.
+
 ## Advanced controls
 
 Tap L / R for all eight pages. Menu also opens each page directly. Y
@@ -263,7 +313,7 @@ silent and marked MISSING on sample instruments.
 A `.bsong` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. New saves use `BRICKSYNTH 3`, require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `BRICKSYNTH 3` or `BRICKSYNTH 4`, require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
@@ -294,6 +344,12 @@ end
 | `move` | order step, repeat division, effect flags, sweep, mute mask, solo mask |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
+Saves stay at v3 unless they need a pad map, delayed note or gate above 255.
+In v4, append a tick offset (0–5) to every step and lane. It delays a note
+within its step. Tempo commands require zero offset. A `pads` record contains
+a track followed by one to eight instrument IDs in pad order. The editor
+displays the offset in TICK. v1–v3 default to zero offset and no pads.
+
 Version 1 and 2 songs acquire zero sends, a neutral master filter and an empty
 performance track. See [v3 fields and defaults](BS-M4-REPORT.md#song-format-v3)
 for new records and [the complete v2 field reference](BS-M3-REPORT.md#song-format-v2) for generator
@@ -313,17 +369,17 @@ in tenths, and sample slot 0–63.
 | 4 | RTR | Restart on multiples of the interval 1–5 within this step |
 | 5 | CUT | Silence immediately at tick 0–5 |
 | 6 | BPM | Set tempo at tick 0, decimal 40–300 |
-| 7 | GAT | Release this lane after 1–255 ticks, 0 disables the gate |
+| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4), 0 disables the gate |
 
-Non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
+Except for v4 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
 `FC` on screen is 252 in the file and subtracts four per tick. For simultaneous tempo
 commands the highest track number wins.
 
 ## Code and credits
 
 The C11 engine in `src/engine/` owns the audio clock and voice state. SDL2 code in
-`src/platform/` consumes a lock-free single-producer/single-consumer queue from the editor
-in `src/ui/`. Only the audio thread mutates the running engine. Samples are immutable during
+`src/platform/` consumes independent lock-free queues from the editor
+in `src/ui/` and the raw MIDI reader. Only the audio thread mutates the running engine. Samples are immutable during
 playback. The callback performs no file access, heap allocation or locking in application code.
 
 BrickSynth is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE). The original 5×7 glyphs
