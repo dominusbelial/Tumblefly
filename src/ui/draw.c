@@ -312,7 +312,7 @@ static void bus_page(const UI *u, SDL_Renderer *r) {
         cell(r,310,y,160,u->cursor[BUS]==i,buf);
     }
     rect(r,512,86,486,327,PANEL);
-    text(r,546,111,3,u->layer ? GOLD : MINT,"%s",u->layer ? "LIVE" : "HOLD X / C TO PERFORM");
+    text(r,546,111,3,u->layer ? GOLD : MINT,"%s",u->layer ? "LIVE" : "HOLD X TO PERFORM");
     performance(u,r,546,166);
     text(r,538,442,2,TEXT,"D-PAD REPEAT   A STOP   B CRUSH");
     text(r,538,473,2,TEXT,"Y THROW   STICK FILTER   START MUTE");
@@ -375,36 +375,36 @@ static void help(SDL_Renderer *r, bool second) {
         "FX SELECT+DOWN      REPLACE FX FROM TOP",
         "FX SELECT+UP        TAPE NEXT N BARS",
         "FX SELECT+X         PREVIEW NEW SAMPLE",
-        "HOLD X / C ON FX    PERFORMANCE LAYER",
+        "HOLD X ON FX        PERFORMANCE LAYER",
         "LEFT UP RIGHT DOWN  1/4 1/8 1/16 1/32",
-        "A / Z               TAPE STOP",
-        "B / X               BIT + RATE CRUSH",
-        "Y / H               DELAY THROW",
+        "A                   TAPE STOP",
+        "B                   BIT + RATE CRUSH",
+        "Y                   DELAY THROW",
         "STICK X             LP LEFT / HP RIGHT",
         "START / SELECT      MUTE / SOLO TRACK",
         "RELEASE X           RETURN TO EDIT",
         "EXPORT START        WRITE WAV FILES",
         "SCORE MODE          TIME + TEMPO RANGE",
-        "LEFT RIGHT   EDIT HELP     Y / H CLOSE"
+        "LEFT RIGHT   EDIT HELP     Y CLOSE"
     };
     static const char *const lines[]={
-        "D-PAD / ARROWS      MOVE CURSOR",
-        "A / Z + LEFT RIGHT  EDIT BY ONE",
-        "A / Z + UP DOWN     LARGE CHANGE",
-        "B / X               RESET CELL OR ADD OFF",
-        "X / C               HOLD TO PREVIEW",
-        "SELECT / SPACE      + LEFT RIGHT FOR PAGE",
-        "START / ENTER       PLAY FROM ROW OR STOP",
+        "D-PAD               MOVE CURSOR",
+        "A + LEFT RIGHT      EDIT BY ONE",
+        "A + UP DOWN         LARGE CHANGE",
+        "B                   RESET CELL OR ADD OFF",
+        "X                   HOLD TO PREVIEW",
+        "SELECT              + LEFT RIGHT FOR PAGE",
+        "START               PLAY FROM ROW OR STOP",
         "A + START           LOOP SELECTED PHRASE",
         "SONG FILE           01-16 / DEMO / NEW",
         "SELECT + Y          SAVE TO FILE SLOT",
         "SELECT + B          LOAD OR START NEW",
-        "MENU / ESC          HOLD 1 SECOND TO EXIT",
+        "MENU                HOLD 1 SECOND TO EXIT",
         "SONG SELECT + LEFT  SOURCE THEN MODS",
         "SOURCE LEFT RIGHT   CHANGE TRACK",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
         "PHRASE SELECT+U/D   CHANGE NOTE LANE",
-        "LEFT RIGHT   FX HELP       Y / H CLOSE"
+        "LEFT RIGHT   FX HELP       Y CLOSE"
     };
     rect(r,0,63,1024,655,BG);
     rect(r,64,65,896,640,MINT);
@@ -441,7 +441,7 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
     text(r,685,507,2,MUTED,"A + D-PAD     EDIT");
     text(r,685,540,2,MUTED,"SELECT + L/R  PAGE");
     text(r,685,573,2,MUTED,"X   PREVIEW   B   RESET");
-    text(r,685,613,2,MINT,"Y / H   CONTROLS");
+    text(r,685,613,2,MINT,"Y   CONTROLS");
 }
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
@@ -469,10 +469,10 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
              u->live.fx.flags&TAPE_STOP ? "STOP " : "",u->live.fx.flags&CRUSH ? "CRUSH " : "",
              u->live.fx.flags&THROW ? "THROW " : "",u->live.fx.sweep ? "FILTER " : "",
              (u->live.fx.mute || u->live.fx.solo) ? "MIX" : "");
-    else text(r,32,681,2,TEXT,"START / ENTER   PLAY-STOP       A + START   PHRASE LOOP");
+    else text(r,32,681,2,TEXT,"START   PLAY-STOP       A + START   PHRASE LOOP");
     if (u->help) help(r,u->help_fx);
     text(r,32,730,2,u->unmapped ? GOLD : MUTED,"BUTTON #%d %s   HAT %d",u->button,
          u->unmapped ? "UNMAPPED" : "",u->hat);
-    text(r,666,730,2,MUTED,"HOLD MENU / ESC TO EXIT");
+    text(r,666,730,2,MUTED,"HOLD MENU TO EXIT");
     SDL_RenderPresent(r);
 }
