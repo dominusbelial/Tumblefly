@@ -261,8 +261,8 @@ static void play_hit(int wall, int ball, double strength, void *vctx) {
 }
 
 /* Provisional "TRIMUI Player1" indices, same guesses as the hello synth. */
-enum { BTN_A = 0, BTN_B = 1, BTN_X = 2, BTN_Y = 3, BTN_L = 4, BTN_R = 5,
-       BTN_SELECT = 6, BTN_START = 7, BTN_MENU = 8 };
+enum { BTN_A = 1, BTN_B = 0, BTN_X = 3, BTN_Y = 2, BTN_L = 4, BTN_R = 5,
+       BTN_SELECT = 6, BTN_START = 7, BTN_MENU = 8 }; /* A/B/X/Y from the Brick Pro setup */
 
 int main(void) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK) != 0) {

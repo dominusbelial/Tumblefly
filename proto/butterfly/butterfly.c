@@ -257,8 +257,8 @@ static void draw_text(SDL_Renderer *r, TTF_Font *f, int x, int y, SDL_Color c, c
 
 /* ---------- main ---------- */
 
-enum { BTN_A = 0, BTN_B = 1, BTN_X = 2, BTN_Y = 3, BTN_L = 4, BTN_R = 5,
-       BTN_SELECT = 6, BTN_START = 7, BTN_MENU = 8 };
+enum { BTN_A = 1, BTN_B = 0, BTN_X = 3, BTN_Y = 2, BTN_L = 4, BTN_R = 5,
+       BTN_SELECT = 6, BTN_START = 7, BTN_MENU = 8 }; /* A/B/X/Y from the Brick Pro setup */
 enum { ACT_NONE, ACT_SOUND, ACT_TWIN, ACT_SCALE, ACT_FLAP, ACT_SLOWER, ACT_FASTER,
        ACT_RHO_UP, ACT_RHO_DOWN, ACT_SPEED_UP, ACT_SPEED_DOWN };
 
