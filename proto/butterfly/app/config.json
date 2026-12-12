@@ -1,0 +1,6 @@
+{
+"label":"Butterfly",
+"icon":"",
+"launch":"launch.sh",
+"description":"Lorenz attractor instrument prototype: chaos plays and shapes the sound"
+}
