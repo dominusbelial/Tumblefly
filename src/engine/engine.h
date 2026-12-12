@@ -22,14 +22,25 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
 enum { FREE, SIXTEENTH, THIRTY_SECOND };
 enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
 enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
-       MOD_SPIN, MOD_GRAVITY, MOD_CHAOS, MOD_SPEED, DESTS };
+       MOD_SPIN, MOD_GRAVITY, MOD_CHAOS, MOD_SPEED, MOD_DELAY_SEND, MOD_ROOM_SEND,
+       MOD_TIME, MOD_FEEDBACK, MOD_TONE, MOD_DELAY, MOD_DECAY, MOD_ROOM, MOD_FILTER, DESTS };
 enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, INPUTS=LFOS+TRACKS*6 };
 enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
+enum { DELAY_TIME, FEEDBACK, TONE, DELAY_MIX, ROOM_DECAY, ROOM_MIX, FILTER, BUS_FIELDS };
+enum { LENGTH_MODE, BARS, CENTISECONDS, BIT_DEPTH, SAMPLE_RATE, STEMS, BPM_MIN, BPM_MAX, EXPORT_FIELDS };
+enum { WHOLE_SONG, BY_BARS, BY_TIME, SCORE };
+enum { MOVES=1024, TAPE_BARS=7, MAX_BEAT=RATE*60/40, MAX_STEPS=ROWS*STEPS*STEPS };
+enum { TAPE_STOP=1, CRUSH=2, THROW=4 };
+typedef struct { int repeat, flags, sweep, mute, solo; } Performance;
+typedef struct { int step; Performance fx; } Move;
+typedef struct { int count; Move move[MOVES]; } Automation;
 typedef struct { int field[FIELDS]; } Step;
 typedef struct { int param[PARAMS]; } Instrument;
 typedef struct { int param[SETTINGS]; } Source;
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed;
+    int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
+    Automation automation;
     Source source[TRACKS];
     int mod[MODS][ROUTE_FIELDS], lfo[LFOS][LFO_FIELDS];
     int order[ROWS][TRACKS], chain[CHAINS][STEPS];
@@ -37,6 +48,8 @@ typedef struct {
     Instrument instrument[INSTRUMENTS];
 } Song;
 
+extern const int bus_min[], bus_max[], default_bus[];
+extern const int output_min[], output_max[], default_output[];
 extern const int param_min[PARAMS], param_max[PARAMS];
 extern const int field_min[FIELDS], field_max[FIELDS];
 extern const int source_min[SETTINGS], source_max[SETTINGS];
@@ -52,6 +65,7 @@ bool song_save(const Song *s, const char *path);
 typedef struct { int rate, channels, frames; int16_t *pcm; } Sample;
 typedef struct { Sample slot[SAMPLES]; } Bank;
 bool sample_load(Sample *out, const char *path);
+bool sample_save(const Sample *s, const char *path);
 void bank_free(Bank *bank);
 
 typedef struct { double x,y,z; } Lorenz;
@@ -85,7 +99,30 @@ typedef struct {
     uint64_t serial;
 } Voice;
 typedef struct {
+    float delay[MAX_BEAT+1][2], history[MAX_BEAT+2][2], loop[MAX_BEAT][2];
+    float room[4][2309], damp[4], feedback[2], filter[2], high[2];
+    float mute[TRACKS], mix[4], held[2], last[2], seam[2], lp, hp;
+    float lp_target, hp_target, param[BUS_FIELDS], send[TRACKS][2];
+    bool cross_repeat;
+    unsigned frames;
+    int history_pos, write, room_pos[4], length, pos, repeat, tap, old_tap, cross, crush;
+    double age, lag;
+    Performance active, automated, live;
+} Bus;
+typedef struct {
+    int16_t *pcm;
+    int bars, frames, capacity;
+    uint64_t end;
+    bool started, done;
+} Tape;
+typedef struct {
     Song song;
+    Bus bus;
+    Tape tape;
+    Automation pass;
+    int song_step, move;
+    bool writing, pass_ready, tempo_lock;
+    float stem[TRACKS][2];
     const Bank *bank;
     Voice voice[TRACKS][VOICES];
     Generator generator[TRACKS];
@@ -113,5 +150,18 @@ void note_off(Engine *e, int track);
 void generate_note(Engine *e, int t, Step note, int stream);
 void update_voices(Engine *e);
 void engine_render(Engine *e, float *out, size_t frames);
+int row_bars(const Song *s, int row);
+int song_bars(const Song *s);
+void performance_tick(Engine *e);
+void bus_frame(Engine *e, float *out);
+void tape_arm(Engine *e, int16_t *pcm, int bars);
+void engine_tail(Engine *e);
+typedef struct {
+    int bpm, bars, rate, bits;
+    unsigned frames, music; // Output frames and 48 kHz source frames before score release
+    bool stems, score;
+} Plan;
+bool export_plan(const Song *s, double seconds, Plan *plan);
+bool export_wav(Engine *e, const char *path, const Plan *plan, void (*progress)(void *,int), void *data);
 bool render_wav(Engine *e, const char *path, unsigned seconds);
 #endif

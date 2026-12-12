@@ -5,18 +5,23 @@
 #include <stdatomic.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD };
-typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; } Command;
+enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP };
+typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16 };
 typedef struct {
     unsigned position;
     uint64_t frame;
     Scene scene[TRACKS];
     float input[INPUTS];
-    int recorded;
+    int recorded, captured;
+    Performance fx;
 } Snapshot;
 typedef struct {
     atomic_uint head, tail, write, read, ready;
+    atomic_uint controls, tape_ready, pass_ready, stopped;
+    Tape tape;
+    Automation pass;
+    Bank bank; // Audio-owned slot metadata, PCM remains immutable.
     Snapshot live[CAPACITY];
     Recording result;
     uint64_t preview[TRACKS];
@@ -27,6 +32,16 @@ typedef struct {
 // Audio -> editor. Skip a visual update if the reader falls behind. A
 // completed take has a separate mailbox and stays pending until delivered.
 static inline void publish(Queue *q, Engine *e) {
+    if (e->pass_ready && !atomic_load_explicit(&q->pass_ready,memory_order_acquire)) {
+        q->pass=e->pass;
+        e->pass_ready=false;
+        atomic_store_explicit(&q->pass_ready,1,memory_order_release);
+    }
+    if (e->tape.done && !atomic_load_explicit(&q->tape_ready,memory_order_acquire)) {
+        q->tape=e->tape;
+        e->tape=(Tape){0};
+        atomic_store_explicit(&q->tape_ready,1,memory_order_release);
+    }
     Recording *r=&e->recording;
     if (r->length && r->count==r->length && !atomic_load_explicit(&q->ready,memory_order_acquire)) {
         q->result=*r;
@@ -38,6 +53,8 @@ static inline void publish(Queue *q, Engine *e) {
     Snapshot *s=&q->live[i];
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
+    s->fx=e->bus.active;
+    s->captured=e->tape.frames;
     s->recorded=r->length ? r->count : 0;
     for (int t=0; t<TRACKS; t++) s->scene[t]=e->generator[t].scene;
     for (int j=0; j<INPUTS; j++) s->input[j]=e->input[j];
@@ -86,10 +103,29 @@ static inline void process_commands(Queue *q, Engine *e) {
                 }
             }
             break;
+        case WRITE_FX:
+            engine_play(e,0,0,EMPTY);
+            e->writing=true;
+            e->pass=(Automation){0};
+            break;
+        case ARM: tape_arm(e,c.sample.pcm,c.length); break;
+        case INSTALL:
+            q->bank.slot[c.instrument]=c.sample;
+            e->bank=&q->bank;
+            break;
+        case EXPORT_STOP:
+            engine_stop(e);
+            atomic_store_explicit(&q->stopped,1,memory_order_release);
+            break;
         case RECORD: engine_record(e,c.track,c.length,c.id); break;
         }
         i=(i+1)%CAPACITY;
         atomic_store_explicit(&q->tail,i,memory_order_release);
     }
+    // A dense stream of stick changes must never crowd out a button release.
+    unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
+    int sweep=(bits>>6)&255;
+    e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,
+                              (bits>>14)&15,(bits>>18)&15};
 }
 #endif

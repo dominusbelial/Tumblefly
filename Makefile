@@ -16,6 +16,8 @@ test:
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
 	./build/tests
+	$(CC) $(CFLAGS) $(WARN) -o build/performance tests/performance.c $(ENGINE) -lm
+	./build/performance
 	$(CC) $(CFLAGS) $(WARN) -o build/budget tests/budget.c $(ENGINE) -lm
 	./build/budget
 
@@ -27,7 +29,7 @@ ui-test:
 ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" bricksynth-desktop make ui-test
 else
-	mkdir -p build/ui-fixture/songs
+	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy ./build/ui-test
 	python3 tests/screens.py
@@ -36,4 +38,4 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/bricksynth build/BrickSynth/bricksynth build/desktop/bricksynth build/tests build/budget build/ui-test
+	$(RM) build/bricksynth build/BrickSynth/bricksynth build/desktop/bricksynth build/tests build/performance build/budget build/ui-test

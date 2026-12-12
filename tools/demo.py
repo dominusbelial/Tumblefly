@@ -21,10 +21,22 @@ for slot, length in enumerate([0.29, 0.15]):
                 pcm.extend(struct.pack("<h", round(31400*x)))
         wav.writeframes(pcm)
 
-song = ["""BRICKSYNTH 2
+song = ["""BRICKSYNTH 3
 # Prism Drift
 mix 112 76 58 96 72
 key 50 3 7321
+bus 1 40 54 35 60 34 0
+send 0 28 25
+send 1 36 42
+send 2 0 9
+send 3 13 27
+export 0 8 15740 0 0 0 105 119
+move 28 0 4 0 0 0
+move 30 0 0 0 0 0
+move 60 3 0 0 0 0
+move 64 0 0 0 0 0
+move 122 0 0 -42 0 0
+move 126 0 0 0 0 0
 source 0 2 0 0 6 6 900 1 70 100 2 0 31 14 1 2 88 1 1
 source 1 1 1 0 7 8 1050 4 105 87 3 2 28 5 2 2 100 1 0
 source 2 0 2 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0
@@ -35,6 +47,7 @@ mod 0 3 3 0 43
 mod 1 0 1 7 18
 mod 2 1 1 3 53
 mod 3 4 0 1 16
+mod 4 1 0 12 12
 inst 0 2 46 0 9 150 32 235 940 36 50 2 25 0
 inst 1 5 58 0 3 200 33 815 6300 16 50 3 15 0
 inst 2 6 100 0 0 0 100 0 9500 0 50 2 25 0

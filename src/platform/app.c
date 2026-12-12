@@ -29,7 +29,7 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     if (elapsed*RATE>a->frequency*count) a->overruns++;
 }
 
-int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick, bool setup) {
+int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool setup) {
     SDL_Window *win=NULL;
     SDL_Renderer *ren=NULL;
     SDL_Joystick *joy=NULL;
@@ -64,13 +64,14 @@ int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick,
     if (joy && !demo_seconds && (setup || input_provisional("buttons.cfg"))) {
         if (!run_setup(ren,joy,map,"buttons.cfg")) { status=0; goto done; }
     }
-    SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=512,
+    SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=256,
                         .callback=callback,.userdata=a}, have;
     device=SDL_OpenAudioDevice(NULL,0,&want,&have,0);
     if (!device) goto fail;
     a->frequency=SDL_GetPerformanceFrequency();
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
+    a->engine.bank=&a->queue.bank;
     if (demo_seconds) {
         ui_action(&ui,START,true);
         ui_action(&ui,START,false);
@@ -91,7 +92,11 @@ int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick,
         SDL_Delay(8);
     }
     SDL_CloseAudioDevice(device);
-    ui_receive(&ui);
+    if (a->engine.writing) {
+        engine_stop(&a->engine);
+        publish(&a->queue,&a->engine);
+    }
+    ui_finish(&ui);
     printf("elapsed=%ums frames=%llu peak=%.4f callback_underruns=%u (render deadline misses) "
            "max_callback=%.3fms\n",SDL_GetTicks()-start,(unsigned long long)a->frames,
            a->peak,a->overruns,1000.0*a->worst/a->frequency);

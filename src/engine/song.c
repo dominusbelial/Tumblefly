@@ -21,9 +21,32 @@ const int route_max[ROUTE_FIELDS]={INPUTS-1,TRACKS-1,DESTS-1,100};
 const int lfo_min[LFO_FIELDS]={0,1,0}, lfo_max[LFO_FIELDS]={SHAPES-1,2000,64};
 const int default_lfo[LFO_FIELDS]={LFO_SINE,100,0};
 
+const int bus_min[]={0,0,0,0,0,0,-100}, bus_max[]={2,95,100,100,100,100,100};
+const int default_bus[]={1,42,65,40,60,32,0};
+const int output_min[]={0,1,1,0,0,0,40,40}, output_max[]={SCORE,20000,2160000,1,1,1,300,300};
+const int default_output[]={WHOLE_SONG,8,15740,0,0,0,100,125};
+
+int row_bars(const Song *s, int row) {
+    for (int j=STEPS-1; j>0; j--) for (int t=0; t<TRACKS; t++) {
+        int chain=s->order[row][t];
+        if (chain!=EMPTY && s->chain[chain][j]!=EMPTY) return j+1;
+    }
+    return 1;
+}
+
+int song_bars(const Song *s) {
+    int last=0, bars=0;
+    for (int i=0; i<ROWS; i++) for (int t=0; t<TRACKS; t++)
+        if (s->order[i][t]!=EMPTY) last=i;
+    for (int i=0; i<=last; i++) bars+=row_bars(s,i);
+    return bars;
+}
+
 void song_init(Song *s) {
     memset(s,0,sizeof *s);
     s->bpm=120;
+    memcpy(s->bus,default_bus,sizeof s->bus);
+    memcpy(s->output,default_output,sizeof s->output);
     s->root=50;
     s->seed=1;
     for (int t=0; t<TRACKS; t++) s->source[t]=default_source;
@@ -56,7 +79,7 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
     } else if (!strcmp(key,"chain") && n==3 &&
                (unsigned)v[0]<CHAINS && (unsigned)v[1]<STEPS && (unsigned)v[2]<PHRASES) {
         s->chain[v[0]][v[1]] = v[2];
-    } else if (!strcmp(key,"step") || (version==2 && !strcmp(key,"lane"))) {
+    } else if (!strcmp(key,"step") || (version>=2 && !strcmp(key,"lane"))) {
         int extra=!strcmp(key,"lane");
         if (n!=FIELDS+2+extra || (unsigned)v[0]>=PHRASES || (unsigned)v[1]>=STEPS) return false;
         int lane=extra ? v[2] : 0;
@@ -65,18 +88,32 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         if (version==1 && f[FX]>=GATE) return false;
         if (f[FX]==TEMPO ? f[VALUE]<40 : f[VALUE]>255) return false;
         memcpy(s->phrase[v[0]][v[1]][lane].field,f,FIELDS*sizeof(int));
-    } else if (version==2 && !strcmp(key,"key") && n==3 &&
-               (unsigned)v[0]<128 && (unsigned)v[1]<SCALES && v[2]>0) {
+    } else if (version>=2 && !strcmp(key,"key") && n==3 &&
+               (unsigned)v[0]<128 && (unsigned)v[1]<SCALES && v[2]>0 && v[2]<=20000) {
         s->root=v[0]; s->scale=v[1]; s->seed=v[2];
-    } else if (version==2 && !strcmp(key,"source") && n==SETTINGS+1 && (unsigned)v[0]<TRACKS &&
+    } else if (version>=2 && !strcmp(key,"source") && n==SETTINGS+1 && (unsigned)v[0]<TRACKS &&
                valid(v+1,source_min,source_max,SETTINGS)) {
         memcpy(s->source[v[0]].param,v+1,SETTINGS*sizeof(int));
-    } else if (version==2 && !strcmp(key,"lfo") && n==LFO_FIELDS+1 && (unsigned)v[0]<LFOS &&
+    } else if (version>=2 && !strcmp(key,"lfo") && n==LFO_FIELDS+1 && (unsigned)v[0]<LFOS &&
                valid(v+1,lfo_min,lfo_max,LFO_FIELDS)) {
         memcpy(s->lfo[v[0]],v+1,LFO_FIELDS*sizeof(int));
-    } else if (version==2 && !strcmp(key,"mod") && n==ROUTE_FIELDS+1 && (unsigned)v[0]<MODS &&
-               valid(v+1,route_min,route_max,ROUTE_FIELDS)) {
+    } else if (version>=2 && !strcmp(key,"mod") && n==ROUTE_FIELDS+1 && (unsigned)v[0]<MODS &&
+               valid(v+1,route_min,route_max,ROUTE_FIELDS) && (version==3 || v[1+DEST]<=MOD_SPEED)) {
         memcpy(s->mod[v[0]],v+1,ROUTE_FIELDS*sizeof(int));
+    } else if (version==3 && !strcmp(key,"bus") && n==BUS_FIELDS && valid(v,bus_min,bus_max,n)) {
+        memcpy(s->bus,v,sizeof s->bus);
+    } else if (version==3 && !strcmp(key,"send") && n==3 && (unsigned)v[0]<TRACKS &&
+               (unsigned)v[1]<=100 && (unsigned)v[2]<=100) {
+        memcpy(s->send[v[0]],v+1,sizeof s->send[0]);
+    } else if (version==3 && !strcmp(key,"export") && n==EXPORT_FIELDS &&
+               valid(v,output_min,output_max,n) && v[BPM_MIN]<=v[BPM_MAX]) {
+        memcpy(s->output,v,sizeof s->output);
+    } else if (version==3 && !strcmp(key,"move") && n==6 && (unsigned)v[0]<MAX_STEPS &&
+               (unsigned)v[1]<=4 && (unsigned)v[2]<=7 && abs(v[3])<=100 &&
+               (unsigned)v[4]<16 && (unsigned)v[5]<16) {
+        Automation *a=&s->automation;
+        if (a->count==MOVES || (a->count && a->move[a->count-1].step>=v[0])) return false;
+        a->move[a->count++]=(Move){v[0],{v[1],v[2],v[3],v[4],v[5]}};
     } else if (!strcmp(key,"inst") && n==PARAMS+1 && (unsigned)v[0]<INSTRUMENTS &&
                valid(v+1, param_min, param_max, PARAMS)) {
         memcpy(s->instrument[v[0]].param, v+1, PARAMS*sizeof(int));
@@ -107,11 +144,11 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
             long x=strtol(p,&tail,10);
-            if (*tail || x < -100 || x > 20000 || n==SETTINGS+1) goto bad;
+            if (*tail || x < -100 || x > 2160000 || n==SETTINGS+1) goto bad;
             v[n++]=(int)x;
         }
         if (!version) {
-            if (strcmp(key,"BRICKSYNTH") || n!=1 || (v[0]!=1 && v[0]!=2)) goto bad;
+            if (strcmp(key,"BRICKSYNTH") || n!=1 || (v[0]<1 || v[0]>3)) goto bad;
             version=v[0];
         } else if (end) goto bad;
         else if (!strcmp(key,"end") && !n) end=true;
@@ -121,7 +158,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             if (!strcmp(key,"key")) have_key=true;
         }
     }
-    if ((version==2 && !have_key) || !mix || !end || ferror(f)) goto bad;
+    if ((version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
     fclose(f);
     *s=tmp;
     return true;
@@ -136,10 +173,21 @@ bool song_save(const Song *s, const char *path) {
     if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
     FILE *f=fopen(temp,"w");
     if (!f) return false;
-    fprintf(f,"BRICKSYNTH 2\nmix %d",s->bpm);
+    fprintf(f,"BRICKSYNTH 3\nmix %d",s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
+    fprintf(f,"bus");
+    for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
+    fprintf(f,"\nexport");
+    for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);
+    fprintf(f,"\n");
+    for (int i=0; i<s->automation.count; i++) {
+        const Move *m=&s->automation.move[i];
+        Performance p=m->fx;
+        fprintf(f,"move %d %d %d %d %d %d\n",m->step,p.repeat,p.flags,p.sweep,p.mute,p.solo);
+    }
     for (int i=0; i<TRACKS; i++) {
+        fprintf(f,"send %d %d %d\n",i,s->send[i][0],s->send[i][1]);
         fprintf(f,"source %d",i);
         for (int j=0; j<SETTINGS; j++) fprintf(f," %d",s->source[i].param[j]);
         fprintf(f,"\n");
