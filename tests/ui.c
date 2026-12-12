@@ -14,7 +14,7 @@ static void chord(UI *u, int mod, int action) {
     ui_action(u,mod,false);
 }
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    ui_draw(u,r,120<<12);
+    ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
 }
 int main(void) {
@@ -30,7 +30,9 @@ int main(void) {
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;
-    Queue q={0};
+    static Queue q;
+    static Engine e;
+    engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     SDL_Event ev={.jbutton={.type=SDL_JOYBUTTONDOWN,.button=255}};
     input_event(&u,map,&ev);
@@ -48,9 +50,58 @@ int main(void) {
     input_event(&u,map,&ev);
     tap(&u,UP);
     capture(&u,s,r,"build/song.bmp");
+    chord(&u,NAV,LEFT);
+    assert(u.screen==SOURCE);
+    tap(&u,START);
+    process_commands(&q,&e);
+    float audio[1024];
+    for (int i=0; i<1750; i++) {
+        engine_render(&e,audio,512);
+        publish(&q,&e);
+        ui_receive(&u);
+    }
+    assert(u.count[0]==TRAIL && u.live.scene[0].twin && u.live.scene[1].count==4);
+    capture(&u,s,r,"build/butterfly.bmp");
+    tap(&u,RIGHT);
+    capture(&u,s,r,"build/tumbler.bmp");
+    tap(&u,UP);
+    chord(&u,EDIT,LEFT);
+    assert(u.song.source[1].param[TIMING]==SIXTEENTH);
+    chord(&u,NAV,LEFT);
+    assert(u.screen==MATRIX);
+    capture(&u,s,r,"build/mods.bmp");
+    tap(&u,RIGHT);
+    chord(&u,EDIT,LEFT);
+    assert(u.song.mod[0][TARGET]==2);
+    tap(&u,UP);
+    chord(&u,EDIT,RIGHT);
+    assert(u.song.lfo[1][HZ100]==14);
+    chord(&u,NAV,RIGHT);
+    tap(&u,LEFT);
+    chord(&u,NAV,DOWN);
+    assert(u.recording);
+    process_commands(&q,&e);
+    for (int i=0; i<210; i++) {
+        engine_render(&e,audio,512);
+        publish(&q,&e);
+        ui_receive(&u);
+    }
+    assert(!u.recording && selected_phrase(&u)!=EMPTY);
+    tap(&u,START);
+    process_commands(&q,&e);
+    assert(!e.playing && e.song.order[0][0]==selected_chain(&u));
+    chord(&u,NAV,RIGHT);
+    tap(&u,RIGHT);
+    tap(&u,RIGHT);
+    tap(&u,RIGHT);
+    u.message_until=0;
     for (int i=CHAIN; i<=PATCH; i++) {
         chord(&u,NAV,RIGHT);
         assert(u.screen==i);
+        if (i==PHRASE) {
+            chord(&u,NAV,UP);
+            assert(u.lane==1 && selected_step(&u)->field[NOTE]==53);
+        }
         const char *files[]={NULL,"build/chain.bmp","build/phrase.bmp","build/patch.bmp"};
         capture(&u,s,r,files[i]);
     }
@@ -58,14 +109,30 @@ int main(void) {
     capture(&u,s,r,"build/help.bmp");
     tap(&u,HELP);
     chord(&u,EDIT,RIGHT);
-    assert(u.song.instrument[0].param[TYPE]==NOISE);
+    assert(u.song.instrument[5].param[TYPE]==SAW);
     tap(&u,AUDITION);
     chord(&u,EDIT,START);
     assert(u.looping);
     tap(&u,START);
     assert(!u.playing);
+    process_commands(&q,&e);
     song_init(&song);
     ui_init(&u,&q,&bank,&song);
+    for (int i=0; i<4; i++) tap(&u,UP);
+    assert(u.cursor[SONG]==ROWS+2);
+    for (int i=0; i<4; i++) tap(&u,DOWN);
+    map[DOWN].button=-1;
+    map[DOWN].axis=5;
+    map[DOWN].dir=1;
+    assert(input_save(map,"build/axis.cfg") && input_load(map,"build/axis.cfg"));
+    assert(!input_provisional("build/axis.cfg") && input_provisional("app/buttons.cfg"));
+    ev=(SDL_Event){.jaxis={.type=SDL_JOYAXISMOTION,.axis=5,.value=21000}};
+    input_event(&u,map,&ev);
+    assert(u.cursor[SONG]==4 && u.held[DOWN]);
+    ev.jaxis.value=0;
+    input_event(&u,map,&ev);
+    assert(!u.held[DOWN]);
+    tap(&u,UP);
     chord(&u,NAV,RIGHT);
     assert(u.screen==SONG);
     for (int i=SONG; i<=PHRASE; i++) {
@@ -82,7 +149,7 @@ int main(void) {
     assert(chdir("build/ui-fixture")==0);
     chord(&u,NAV,HELP);
     assert(song_load(&song,"songs/01.bsong",error,sizeof error));
-    assert(song.phrase[0][0].field[NOTE]==OFF);
+    assert(song.phrase[0][0][0].field[NOTE]==OFF);
     tap(&u,CLEAR);
     chord(&u,NAV,CLEAR);
     assert(u.screen==SONG && selected_step(&u)->field[NOTE]==OFF);

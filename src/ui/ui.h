@@ -5,12 +5,18 @@
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, ACTIONS };
-enum { SONG, CHAIN, PHRASE, PATCH, SCREENS };
+enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, SCREENS, TRAIL=1024 };
 typedef struct {
     Song song;
     Queue *queue;
     const Bank *bank;
     int screen, cursor[SCREENS], track, column, file;
+    int lane, mod_column, length, rec_row, rec_track;
+    unsigned take_id;
+    bool recording, patch_source;
+    Snapshot live;
+    Lorenz trail[TRACKS][2][TRAIL];
+    int head[TRACKS], count[TRACKS];
     int button, hat, preview_track;
     bool help, playing, looping, quit, unmapped, held[ACTIONS];
     Uint32 exit_since, repeat, message_until;
@@ -19,8 +25,10 @@ typedef struct {
 
 void ui_init(UI *u, Queue *q, const Bank *bank, const Song *song);
 void ui_action(UI *u, int action, bool down);
+void ui_receive(UI *u);
 void ui_update(UI *u);
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned position);
+int source_field(const UI *u, int y);
 int selected_chain(const UI *u);
 int selected_phrase(const UI *u);
 const Step *selected_step(const UI *u);

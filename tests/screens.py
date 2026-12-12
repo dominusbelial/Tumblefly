@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Convert the UI test's 32-bit SDL software surfaces to RGB PNGs."""
+from pathlib import Path
+from struct import pack, unpack_from
+from zlib import compress, crc32
+
+
+def chunk(name, data):
+    return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
+
+
+for page in ("song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods"):
+    path = Path("build", page + ".bmp")
+    bmp = path.read_bytes()
+    offset, _, w, h, planes, bits = unpack_from("<IIIIHH", bmp, 10)
+    assert (planes, bits) == (1, 32)
+    rows = bytearray()
+    for y in reversed(range(h)):
+        start = offset + y * w * 4
+        row = bmp[start:start + w * 4]
+        rgb = bytearray(3 * w)
+        for c in range(3):
+            rgb[c::3] = row[2-c::4]
+        rows.append(0)
+        rows.extend(rgb)
+    header = pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    path.with_suffix(".png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                                         + chunk(b"IDAT", compress(rows)) + chunk(b"IEND", b""))

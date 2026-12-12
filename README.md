@@ -1,13 +1,15 @@
 # BrickSynth
 
 BrickSynth is a four-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
-Each track plays one voice. Chain and phrase numbers are shared, so editing a repeated phrase
-changes every occurrence. The original eight-bar demo **Night Relay** uses all seven sound sources.
+Each track has six voices. Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
+attractor (**Butterfly**) for each track. The eight-bar demo **Prism Drift** puts a twin
+Butterfly over Tumbler bells, drums and chord phrases in D Dorian. Chain and phrase numbers
+are shared, so editing a repeated phrase changes every occurrence.
 
 ## Build and play
 
 Run these commands from the checkout. Docker supplies both compiler environments and SDL2 headers.
-The tests only need a Linux C11 compiler, Make, pthreads and libm.
+The engine tests only need a Linux C11 compiler, Make, pthreads and libm.
 
 ```sh
 make test
@@ -38,7 +40,7 @@ Rebuilding refreshes the shipped configuration, demo and two samples. Keep custo
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
 ```sh
-docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" bricksynth-desktop make ui-test
+make ui-test
 ```
 
 ## Controls
@@ -62,6 +64,32 @@ gold arrow follows playback.
 | Load the selected slot, demo or new song | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
 
+### Play and record a generator
+
+- From Song, use **Select + left** (Space + left) for Source. Repeat to reach Mods,
+  then Patch for the generator instrument. Select + up jumps to Source from Song,
+  Chain, Patch or Mods. Select + right from Source returns to Song.
+- On Source, left/right changes tracks. Up/down chooses a field. Hold A (Z) with the
+  arrows to edit. Song root, scale and seed apply to all tracks. Restart playback to
+  repeat the seeded drops, density choices and sample-and-hold sequence.
+- Tumbler assigns each wall a scale degree. Timing can play hits immediately or on the
+  next sixteenth or thirty-second. Spread distributes balls over successive octaves.
+  Butterfly uses X for pitch, Y for filter movement and Z for velocity and FM depth.
+  Density thins the melody. Bass follows wing changes. Twin adds a second orbit.
+- On Mods, edit source, destination track, parameter and signed amount. Zero amount
+  mutes the slot. Below the routes, choose each LFO's shape, free rate and cycle length
+  in sixteenth notes. Zero length uses the free rate.
+- Set **Rec Steps** (1–256). While the song plays, press **Select + down** on Source.
+  A single take captures the next N sixteenth boundaries. Stopping early cancels it.
+  The result goes into unused patterns on the first free row of that track starting
+  at the selected song row and wrapping around. The message gives the row in hex.
+  Save the song to keep it. Switch the track to Phrases to play the take in the song,
+  or loop a linked phrase directly. Recording keeps notes, levels, instruments and
+  gates. Live movement of controls and twin panning are outside the note data.
+- On Phrase, **Select + up/down** switches among six note lanes. Gold squares show
+  other populated lanes. Set Phrase Lock on Source for in-key playback without
+  rewriting the stored notes.
+
 ### Write a pattern
 
 1. On **Song**, go up three rows from row 00 to FILE. Choose NEW with A and the D-pad,
@@ -70,7 +98,7 @@ gold arrow follows playback.
 3. A + right links phrase 00. Select + right opens **Phrase**. A + right in an empty note
    cell inserts C4. Subsequent left/right edits change semitones and up/down changes octaves.
 4. Move across to choose instrument, note volume, effect and value. Select + right opens
-   **Instrument** for that step. Edit the sound, then hold X to preview. Preview uses the
+   **Patch** for that step. Edit the sound, then hold X to preview. Preview uses the
    selected track, playing C4 for empty or off cells. Patch changes apply on the next trigger.
 5. A + Start loops this phrase in isolation. Stop, then Start plays the full arrangement.
    Edit track volumes on MIX and starting tempo on BPM above the Song grid.
@@ -84,16 +112,17 @@ under a different name to reopen the demo.
 ### Remap input
 
 Edit `buttons.cfg` beside the executable and restart. Each non-comment line contains the action,
-decimal joystick button (0–255), hat 0 direction (`up down left right`) and SDL key name. Use
+decimal joystick button (0–255) or axis direction (such as `a5+`), hat 0 direction (`up down left right`) and SDL key name. Use
 `-` to disable a binding. Include all eleven actions once. The default Brick Pro button numbers
 are **provisional**. The footer shows the last raw button, flags unmapped presses and displays
-the hat bit mask.
+the hat bit mask. With a joystick connected, the provisional map opens guided setup.
+Use `--setup` to repeat it. The setup saves the new map and keeps your keyboard keys.
 
 ## Playback and offline export
 
 ```sh
 build/desktop/bricksynth --demo 16
-build/desktop/bricksynth --render app/songs/demo.bsong build/night-relay.wav 16
+build/desktop/bricksynth --render app/songs/demo.bsong build/prism-drift.wav 16
 ```
 
 The timed demo opens the window and audio stream, plays automatically and skips autosave.
@@ -123,12 +152,13 @@ silent and marked MISSING on sample instruments.
 A `.bsong` is a text file with one record per line. All file numbers are **decimal**.
 The UI uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Start with `BRICKSYNTH 1`, include a mix record and finish with
-`end`. This minimal song plays middle C and releases it four steps later.
+starting with `#` are ignored. New saves use `BRICKSYNTH 2`, require `mix` and `key` records and finish with
+`end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-BRICKSYNTH 1
+BRICKSYNTH 2
 mix 120 80 80 80 80
+key 50 3 1
 order 0 0 0
 chain 0 0 0
 step 0 0 60 0 90 0 0
@@ -139,12 +169,18 @@ end
 | Record | Fields in order |
 | --- | --- |
 | `mix` | BPM 40–300, four track levels 0–100 |
-| `order` | song row 0–15, track 0–3, chain 0–127 |
+| `order` | song row 0–255, track 0–3, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value |
+| `lane` | phrase, position, additional lane 1–5, then the same note fields as `step` (lane 0) |
+| `key` | root MIDI 0–127, scale 0–9, seed 1–20000 |
+| `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings |
+| `lfo` | index, shape, hundredths of Hz, steps per cycle |
+| `mod` | slot, source, target track, destination, signed amount |
 | `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot |
 
-Omitted links are empty. Omitted steps keep the voice playing. Empty notes can still apply
+See [the complete v2 field reference](BS-M3-REPORT.md#song-format-v2) for generator
+parameters, modulation ranges and defaults. Omitted links are empty. Omitted steps keep the voice playing. Empty notes can still apply
 effects. Omitted instruments use the parameters `0 70 0 5 140 60 180 12000 10 50 2 25 0`.
 Types 0–6 are sine, variable-width square, saw, triangle, noise, two-operator FM and sample.
 Gain, sustain and resonance run 0–100. Pan runs −100 (left) to 100 (right). Envelope times
@@ -160,6 +196,7 @@ in tenths, and sample slot 0–63.
 | 4 | RTR | Restart on multiples of the interval 1–5 within this step |
 | 5 | CUT | Silence immediately at tick 0–5 |
 | 6 | BPM | Set tempo at tick 0, decimal 40–300 |
+| 7 | GAT | Release this lane after 1–255 ticks, 0 disables the gate |
 
 Non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
 `FC` on screen is 252 in the file and subtracts four per tick. For simultaneous tempo
@@ -174,6 +211,6 @@ playback. The callback performs no file access, heap allocation or locking in ap
 
 BrickSynth is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE). The original 5×7 glyphs
 in [font.h](src/ui/font.h) are also dedicated to the public domain under CC0 1.0.
-Night Relay, the mono kick and stereo snare were created for BrickSynth and ship under the
+Prism Drift, the mono kick and stereo snare were created for BrickSynth and ship under the
 project license. Run `python3 tools/demo.py` from the root to regenerate them using the Python
 standard library. SDL2 is dynamically linked. No external fonts are needed.

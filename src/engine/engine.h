@@ -6,24 +6,43 @@
 #include <stdint.h>
 #include <stddef.h>
 
-enum { RATE=48000, TRACKS=4, ROWS=16, CHAINS=128, PHRASES=128, STEPS=16,
-       INSTRUMENTS=64, SAMPLES=64, TICKS=6, EMPTY=-1, OFF=128 };
+enum { RATE=48000, TRACKS=4, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
+       INSTRUMENTS=64, SAMPLES=64, TICKS=6, EMPTY=-1, OFF=128, VOICES=6,
+       BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
 enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, TYPES };
-enum { NONE, ARP, PITCH, VOLUME, RETRIG, CUT, TEMPO, EFFECTS };
+enum { NONE, ARP, PITCH, VOLUME, RETRIG, CUT, TEMPO, GATE, EFFECTS };
 enum { TYPE, GAIN, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF, RESONANCE,
        WIDTH, RATIO, INDEX, SLOT, PARAMS };
 enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, FIELDS };
+enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT,
+       HIRAJOSHI, WHOLE, SCALES };
+enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY };
+enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
+       SENSITIVITY, SPREAD, TIMING, CHAOS, SPEED, DIVISION, OCTAVES, DENSITY, BASS, TWIN, SETTINGS };
+enum { FREE, SIXTEENTH, THIRTY_SECOND };
+enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
+enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
+       MOD_SPIN, MOD_GRAVITY, MOD_CHAOS, MOD_SPEED, DESTS };
+enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, INPUTS=LFOS+TRACKS*6 };
+enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
 typedef struct { int field[FIELDS]; } Step;
 typedef struct { int param[PARAMS]; } Instrument;
+typedef struct { int param[SETTINGS]; } Source;
 typedef struct {
-    int bpm, volume[TRACKS];
-    int order[ROWS][TRACKS], chain[CHAINS][ROWS];
-    Step phrase[PHRASES][STEPS];
+    int bpm, volume[TRACKS], root, scale, seed;
+    Source source[TRACKS];
+    int mod[MODS][ROUTE_FIELDS], lfo[LFOS][LFO_FIELDS];
+    int order[ROWS][TRACKS], chain[CHAINS][STEPS];
+    Step phrase[PHRASES][STEPS][VOICES];
     Instrument instrument[INSTRUMENTS];
 } Song;
 
 extern const int param_min[PARAMS], param_max[PARAMS];
 extern const int field_min[FIELDS], field_max[FIELDS];
+extern const int source_min[SETTINGS], source_max[SETTINGS];
+extern const int route_min[ROUTE_FIELDS], route_max[ROUTE_FIELDS];
+extern const int lfo_min[LFO_FIELDS], lfo_max[LFO_FIELDS], default_lfo[LFO_FIELDS];
+extern const Source default_source;
 extern const Instrument default_instrument;
 extern const Step empty_step;
 void song_init(Song *s);
@@ -35,28 +54,64 @@ typedef struct { Sample slot[SAMPLES]; } Bank;
 bool sample_load(Sample *out, const char *path);
 void bank_free(Bank *bank);
 
+typedef struct { double x,y,z; } Lorenz;
+typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
+typedef struct {
+    int type, sides, count, twin;
+    double angle, flash[SIDES], x[BALLS], y[BALLS];
+    Lorenz orbit[2];
+} Scene;
+typedef struct {
+    Scene scene;
+    Ball ball[BALLS];
+    uint32_t rng;
+    int pending;
+    Step hit[VOICES];
+} Generator;
+typedef struct { double phase; uint32_t rng; float held; } LfoState;
+typedef struct {
+    int track, length, count;
+    unsigned id;
+    Step step[TAKE][VOICES];
+} Recording;
 enum { IDLE, RISE, FALL, HOLD, TAIL };
+enum { A1, A2, A3, LEFT_GAIN, RIGHT_GAIN, DEPTH, DUTY, COEFFS };
 typedef struct {
     Instrument patch;
-    int stage, age, note, instrument, level, effect, value, pitch, arp;
-    double phase, position, increment;
-    float env, release_start, g, k, a, low[2], band[2];
+    int stage, age, note, instrument, level, effect, value, pitch, arp, gate, stream, pan;
+    double phase, position, increment, base, delta;
+    float env, release_start, low[2], band[2], coeff[COEFFS], slope[COEFFS];
     uint32_t noise;
+    uint64_t serial;
 } Voice;
 typedef struct {
     Song song;
     const Bank *bank;
-    Voice voice[TRACKS];
+    Voice voice[TRACKS][VOICES];
+    Generator generator[TRACKS];
+    LfoState lfo[LFOS];
+    float input[INPUTS], mod[TRACKS][DESTS];
+    Recording recording;
     int bpm, row, chain_row, step, tick, loop_phrase, track;
     unsigned clock;
+    uint64_t frame, serial, tempo_clock;
     bool playing;
 } Engine;
 
+int scale_note(const Song *s, int degree);
+int snap_note(const Song *s, int note);
+void lorenz_step(Lorenz *l, double rho, double h);
+void generator_reset(Engine *e, int t);
+void generator_frame(Engine *e, bool boundary);
+void engine_record(Engine *e, int track, int length, unsigned id);
+int song_insert(Song *s, const Recording *r, int row);
 void engine_init(Engine *e, const Song *song, const Bank *bank);
 void engine_play(Engine *e, int row, int track, int loop_phrase);
 void engine_stop(Engine *e);
 void note_on(Engine *e, int track, int note, int instrument, int level);
 void note_off(Engine *e, int track);
+void generate_note(Engine *e, int t, Step note, int stream);
+void update_voices(Engine *e);
 void engine_render(Engine *e, float *out, size_t frames);
 bool render_wav(Engine *e, const char *path, unsigned seconds);
 #endif

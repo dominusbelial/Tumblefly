@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Regenerate the original 'Night Relay' demo and percussion from the project root."""
+"""Regenerate the original 'Prism Drift' demo and percussion from the project root."""
 import math
 import random
 import struct
@@ -21,43 +21,47 @@ for slot, length in enumerate([0.29, 0.15]):
                 pcm.extend(struct.pack("<h", round(31400*x)))
         wav.writeframes(pcm)
 
-song = ["""BRICKSYNTH 1
-# Night Relay
-mix 124 80 66 72 90
-inst 0 3 95 0 3 125 48 80 820 26 50 2 25 0
-inst 1 1 43 -32 3 90 12 60 3400 18 28 2 25 0
-inst 2 5 63 25 2 230 12 240 6400 20 50 3 14 0
-inst 3 6 100 0 0 0 100 0 9500 0 50 2 25 0
-inst 4 6 84 0 0 0 100 0 14000 12 50 2 25 1
-inst 5 4 25 20 1 36 0 30 15500 10 50 2 25 0
-inst 6 2 44 -21 12 140 16 120 1600 40 50 2 25 0
-inst 7 0 82 36 5 180 20 180 5000 0 50 2 25 0"""]
-for track in range(4):
-    song.append(f"order 0 {track} {track}")
+song = ["""BRICKSYNTH 2
+# Prism Drift
+mix 112 76 58 96 72
+key 50 3 7321
+source 0 2 0 0 6 6 900 1 70 100 2 0 31 14 1 2 88 1 1
+source 1 1 1 0 7 8 1050 4 105 87 3 2 28 5 2 2 100 1 0
+source 2 0 2 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0
+source 3 0 5 1 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0
+lfo 0 0 20 48
+lfo 1 1 13 0
+mod 0 3 3 0 43
+mod 1 0 1 7 18
+mod 2 1 1 3 53
+mod 3 4 0 1 16
+inst 0 2 46 0 9 150 32 235 940 36 50 2 25 0
+inst 1 5 58 0 3 200 33 815 6300 16 50 3 15 0
+inst 2 6 100 0 0 0 100 0 9500 0 50 2 25 0
+inst 3 6 94 0 0 0 100 0 14000 12 50 2 25 1
+inst 4 4 30 24 1 38 0 30 15500 10 50 2 25 0
+inst 5 1 34 -14 42 320 43 310 820 28 32 2 25 0
+inst 6 3 88 6 12 260 63 290 1800 24 50 2 25 0"""]
+for track in range(2):
+    song.append(f"order 0 {track+2} {track}")
     for bar in range(8):
         song.append(f"chain {track} {bar} {8*track+bar}")
 
-
-def step(track, i, note, inst, vol=90, fx=0, value=0):
-    song.append(f"step {8*track+bar} {i} {note} {inst} {vol} {fx} {value}")
-
-
+# Dm9, G6, Cmaj7, Am7. The upper voices answer in syncopation.
+changes = [(38, 53, 60, 64), (43, 55, 59, 64), (36, 52, 59, 67), (45, 55, 60, 64)]
 for bar in range(8):
-    root, third = [(38, 3), (34, 4), (41, 4), (36, 4)][bar % 4]
-    for i, pitch in [(0, 0), (3, 12), (6, 7), (8, 0), (11, 12), (14, 7)]:
-        step(0, i, root+pitch, 0, 95 if not pitch else 76, 5, 3 if pitch else 5)
-    for i in [2, 6, 10, 13]:
-        step(1, i, root+24, 1 if bar < 4 else 6, 78, 1, third*16+7)
-    melody = [[74, 77, 81, 79, 77], [74, 72, 70, 74, 77],
-              [72, 69, 72, 77, 81], [79, 76, 74, 72, 69]][bar % 4]
-    for i, note in zip([0, 3, 7, 10, 14], melody):
-        step(2, i, note, 7 if bar >= 4 and i in (3, 10) else 2,
-             76 if i == 3 else 92, 2 if i == 14 else 0, 251 if i == 14 else 0)
     for i in range(0, 16, 2):
-        inst = 4 if i in (4, 12) else 3 if i % 8 == 0 or i == 6 else 5
-        step(3, i, 60, inst, 95 if inst == 3 else 82)
+        inst = 3 if i in (4, 12) else 2 if i in (0, 8, 10 if bar % 2 else 6) else 4
+        song.append(f"step {bar} {i} 60 {inst} {99 if inst == 2 else 78} 0 0")
     if bar % 4 == 3:
-        step(3, 15, 63, 4, 54, 4, 3)
+        song.append(f"step {bar} 15 63 3 56 4 3")
+    bass, *chord = changes[bar % 4]
+    song.append(f"step {8+bar} 0 {bass} 6 96 7 84")
+    for i, gate in [(0, 32), (7, 15), (11 if bar % 2 else 12, 19)]:
+        for lane, note in enumerate(chord, 1):
+            if bar >= 4 and lane == 3:
+                note += 12
+            song.append(f"lane {8+bar} {i} {lane} {note} 5 {78 if i == 0 else 65} 7 {gate}")
 
 with open("app/songs/demo.bsong", "w", encoding="ascii") as out:
     out.write("\n".join(song)+"\nend\n")
