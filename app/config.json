@@ -1,0 +1,6 @@
+{
+"label":"BrickSynth",
+"icon":"",
+"launch":"launch.sh",
+"description":"Hello synth: play notes from the face buttons"
+}
