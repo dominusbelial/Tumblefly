@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "app.h"
+#include "input.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct {
+    Queue queue;
+    Engine engine;
+    atomic_uint position;
+    Uint64 frames, frequency, worst;
+    unsigned overruns;
+    float peak;
+} Audio;
+
+static void callback(void *userdata, Uint8 *stream, int len) {
+    Audio *a=userdata;
+    Uint64 start=SDL_GetPerformanceCounter();
+    int count=len/(2*(int)sizeof(float));
+    Engine *e=&a->engine;
+    process_commands(&a->queue,e);
+    float *samples=(float *)stream;
+    engine_render(e,samples,count);
+    for (int i=0; i<2*count; i++) if (samples[i]>a->peak) a->peak=samples[i];
+    atomic_store(&a->position,(unsigned)(e->bpm<<12 | e->row<<8 | e->chain_row<<4 | e->step));
+    a->frames+=count;
+    Uint64 elapsed=SDL_GetPerformanceCounter()-start;
+    if (elapsed>a->worst) a->worst=elapsed;
+    if (elapsed*RATE>a->frequency*count) a->overruns++;
+}
+
+int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick) {
+    SDL_Window *win=NULL;
+    SDL_Renderer *ren=NULL;
+    SDL_Joystick *joy=NULL;
+    SDL_AudioDeviceID device=0;
+    int status=1;
+    Audio *a=calloc(1,sizeof *a);
+    if (!a) return 1;
+    atomic_init(&a->queue.head,0);
+    atomic_init(&a->queue.tail,0);
+    atomic_init(&a->position,0);
+    engine_init(&a->engine,song,bank);
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | (joystick ? SDL_INIT_JOYSTICK : 0))) goto fail;
+    Binding map[ACTIONS];
+    if (!input_load(map,"buttons.cfg")) {
+        fprintf(stderr,"Invalid or missing buttons.cfg\n");
+        goto done;
+    }
+#ifdef BRICK
+    Uint32 flags=SDL_WINDOW_FULLSCREEN;
+#else
+    Uint32 flags=SDL_WINDOW_RESIZABLE;
+#endif
+    win=SDL_CreateWindow("BrickSynth",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1024,768,flags);
+    if (!win) goto fail;
+    ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!ren) ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
+    if (!ren || SDL_RenderSetLogicalSize(ren,1024,768)) goto fail;
+    if (joystick && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
+    SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=512,
+                        .callback=callback,.userdata=a}, have;
+    device=SDL_OpenAudioDevice(NULL,0,&want,&have,0);
+    if (!device) goto fail;
+    a->frequency=SDL_GetPerformanceFrequency();
+    UI ui;
+    ui_init(&ui,&a->queue,bank,song);
+    if (demo_seconds) {
+        ui_action(&ui,START,true);
+        ui_action(&ui,START,false);
+    }
+    ui_draw(&ui,ren,0);
+    printf("video=%s audio=%s hz=%d channels=%d buffer=%d demo=%ds\n",
+           SDL_GetCurrentVideoDriver(),SDL_GetCurrentAudioDriver(),have.freq,have.channels,
+           have.samples,demo_seconds);
+    fflush(stdout);
+    Uint32 start=SDL_GetTicks();
+    SDL_PauseAudioDevice(device,0);
+    while (!ui.quit) {
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) input_event(&ui,map,&ev);
+        ui_update(&ui);
+        ui_draw(&ui,ren,atomic_load(&a->position));
+        if (demo_seconds && SDL_GetTicks()-start>=(Uint32)demo_seconds*1000) break;
+        SDL_Delay(8);
+    }
+    SDL_CloseAudioDevice(device);
+    printf("elapsed=%ums frames=%llu peak=%.4f callback_underruns=%u (render deadline misses) "
+           "max_callback=%.3fms\n",SDL_GetTicks()-start,(unsigned long long)a->frames,
+           a->peak,a->overruns,1000.0*a->worst/a->frequency);
+    status=0;
+    if (!demo_seconds && !song_save(&ui.song,"songs/autosave.bsong")) {
+        fprintf(stderr,"Autosave failed\n");
+        status=1;
+    }
+    goto done;
+fail:
+    fprintf(stderr,"SDL error: %s\n",SDL_GetError());
+done:
+    if (joy) SDL_JoystickClose(joy);
+    if (ren) SDL_DestroyRenderer(ren);
+    if (win) SDL_DestroyWindow(win);
+    SDL_Quit();
+    free(a);
+    return status;
+}
