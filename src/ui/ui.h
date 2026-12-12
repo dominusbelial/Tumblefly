@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef BRICKSYNTH_UI_H
 #define BRICKSYNTH_UI_H
-#include "../platform/queue.h"
+#include "../platform/devices.h"
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
@@ -10,7 +10,21 @@ enum { HOME, SOUND, SIMPLE_SONG, SIMPLE_PAGES };
 enum { PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE };
-enum { LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
+enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
+enum { DEVICE, MONITOR, MON_GAIN, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
+enum { TRIM_START, TRIM_END, NORMALISE, SLICE_MODE, SLICE_COUNT, APPLY, EDIT_ROWS };
+typedef struct {
+    int gain, channel, grid, beats, threshold, seconds, bars;
+    char device[256];
+} Preferences;
+typedef struct {
+    SDL_AudioDeviceID device;
+    bool monitor, edit, normalise, transient;
+    int devices, index, row, edit_row, target, slot, start, end, slices, count, cuts[PADS+1];
+    float meter;
+    int wave[480];
+    char name[256];
+} Sampler;
 enum { HOLD_MS=200 };
 enum { SEND_DELAY=BUS_FIELDS, SEND_ROOM, TAPE_LENGTH, BUS_ROWS };
 typedef struct {
@@ -26,6 +40,14 @@ typedef struct {
     Queue *queue;
     Bank *bank;
     ExportJob job;
+    SDL_Thread *writer;
+    MidiDevice midi;
+    Preferences prefs;
+    Sampler sampler;
+    char midi_name[48];
+    Undo undo;
+    bool input_page, keys, notes;
+    int octave, armed_track;
     bool simple, setup, effect[2];
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
@@ -47,6 +69,22 @@ typedef struct {
     char message[96];
 } UI;
 
+void settings_load(UI *u);
+void settings_save(UI *u);
+void ui_jam(UI *u);
+void ui_devices(UI *u);
+void ui_scan(UI *u, int delta);
+void ui_record_jobs(UI *u);
+void ui_record_finish(UI *u);
+void sampler_jobs(UI *u);
+void sampler_disconnect(UI *u);
+void ui_input_action(UI *u, int action);
+void ui_notes(UI *u);
+void ui_undo(UI *u);
+void ui_route(UI *u);
+void ui_pad(UI *u, int action, bool down);
+int free_patch(const Song *s);
+Instrument *simple_editable(UI *u, int t, bool fresh);
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song);
 void ui_cancel_input(UI *u);
 int menu_pages(const UI *u);

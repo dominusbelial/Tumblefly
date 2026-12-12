@@ -58,6 +58,12 @@ bool input_load(Binding map[ACTIONS], const char *path) {
 }
 
 void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
+    if (ev->type==SDL_AUDIODEVICEREMOVED && ev->adevice.iscapture &&
+        ev->adevice.which==u->sampler.device) {
+        sampler_disconnect(u);
+        ui_message(u,"Audio input disconnected");
+        return;
+    }
     if (ev->type==SDL_JOYAXISMOTION && !ev->jaxis.axis) {
         bool mapped=false;
         for (int i=0; i<ACTIONS; i++) if (!map[i].axis) mapped=true;

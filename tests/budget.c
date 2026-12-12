@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
-#include "../src/engine/engine.h"
+#include "../src/engine/audio_io.h"
+#include <pthread.h>
+#include <unistd.h>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -12,6 +14,19 @@ static double now(void) {
     return t.tv_sec+t.tv_nsec*1e-9;
 }
 
+static Jam jam;
+static Capture input;
+
+static void *writer(void *arg) {
+    (void)arg;
+    while (atomic_load(&jam.enabled)) {
+        assert(jam_drain(&jam));
+        nanosleep(&(struct timespec){.tv_nsec=4000000},NULL);
+    }
+    assert(jam_end(&jam));
+    return NULL;
+}
+
 int main(void) {
     Song s;
     Bank bank={0};
@@ -19,7 +34,7 @@ int main(void) {
     assert(song_load(&s,"app/songs/demo.bsong",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
-    for (int pass=0; pass<2; pass++) {
+    for (int pass=0; pass<3; pass++) {
         if (pass) {
             s.bpm=240;
             s.automation.count=0;
@@ -47,6 +62,14 @@ int main(void) {
         float out[512];
         int full=0;
         const int seconds=20;
+        pthread_t thread;
+        float src[512];
+        for (int i=0; i<512; i++) src[i]=0.15f*sinf(0.025f*i);
+        if (pass==2) {
+            assert(!chdir("build/record-fixture") && jam_begin(&jam));
+            atomic_store(&input.gain,80);
+            assert(!pthread_create(&thread,NULL,writer,NULL));
+        }
         double start=now();
         for (int i=0; i<seconds*RATE/256; i++) {
             if (pass) {
@@ -54,6 +77,11 @@ int main(void) {
                 e.bus.live=(Performance){4,CRUSH|THROW|((i%94)<80 ? TAPE_STOP : 0),i%200-100,0,0};
             }
             engine_render(&e,out,256);
+            if (pass==2) {
+                capture_feed(&input,src,256);
+                monitor_mix(&input,out,256);
+                jam_push(&jam,out,256);
+            }
             int count=0;
             for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
                 if (e.voice[t][k].stage) count++;
@@ -61,8 +89,14 @@ int main(void) {
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
         double elapsed=now()-start;
+        if (pass==2) {
+            atomic_store(&jam.enabled,0);
+            assert(!pthread_join(thread,NULL));
+            assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
+            remove(jam.path);
+        }
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
-               pass ? "worst" : "demo",seconds,elapsed,seconds/elapsed,full,(unsigned long long)e.serial);
+               pass==2 ? "worst + REC + monitor (0 drops)" : pass ? "worst" : "demo",seconds,elapsed,seconds/elapsed,full,(unsigned long long)e.serial);
         assert(e.serial && (!pass || full>3000));
     }
     bank_free(&bank);

@@ -36,6 +36,11 @@ static int preset_id(const Instrument *inst) {
 const char *preset_name(const Instrument *inst) {
     static const char *const custom[]={"Sine","Pulse","Saw","Triangle","Noise","FM","Sample"};
     int id=preset_id(inst);
+    if (inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=2) {
+        static char name[16];
+        SDL_snprintf(name,sizeof name,"Rec %d",inst->param[SLOT]-1);
+        return name;
+    }
     return id==EMPTY ? custom[inst->param[TYPE]] : preset[id].name;
 }
 
@@ -123,7 +128,7 @@ static bool isolate(Song *s, int t, int id, int copy, const unsigned *chains, co
 }
 
 // Do not overwrite unlinked custom sounds or edits on another track.
-static Instrument *editable(UI *u, int t) {
+Instrument *simple_editable(UI *u, int t, bool fresh) {
     Song *s=&u->song;
     int id=simple_patch(s,t);
     bool used[INSTRUMENTS]={0}, shared=false;
@@ -131,6 +136,10 @@ static Instrument *editable(UI *u, int t) {
     for (int a=0; a<TRACKS; a++) {
         int patch=s->source[a].param[PATCH_ID];
         used[patch]=true;
+        for (int i=0; i<s->pad_count[a]; i++) {
+            used[s->pads[a][i]]=true;
+            if (a!=t && s->pads[a][i]==id) shared=true;
+        }
         if (patch==id && a!=t) shared=true;
         for (int i=0; i<ROWS; i++) {
             int c=s->order[i][a];
@@ -147,7 +156,7 @@ static Instrument *editable(UI *u, int t) {
         used[a->field[INSTRUMENT]]=true;
         if (a->field[INSTRUMENT]==id && owners[p]!=(1u<<t)) shared=true;
     }
-    if (!shared) return &s->instrument[id];
+    if (!fresh && !shared) return &s->instrument[id];
     int copy=0;
     while (copy<INSTRUMENTS && (used[copy] ||
            memcmp(&s->instrument[copy],&default_instrument,sizeof(Instrument)))) copy++;
@@ -157,6 +166,7 @@ static Instrument *editable(UI *u, int t) {
         return NULL;
     }
     s->instrument[copy]=s->instrument[id];
+    for (int i=0; i<s->pad_count[t]; i++) if (s->pads[t][i]==id) s->pads[t][i]=copy;
     if (s->source[t].param[PATCH_ID]==id) s->source[t].param[PATCH_ID]=copy;
     return &s->instrument[copy];
 }
@@ -212,7 +222,7 @@ void simple_randomise(UI *u) {
         // Keep percussion intact. Tracker notes and their tuning stay put.
         int patch=simple_patch(s,t), wave=s->instrument[patch].param[TYPE];
         if (!type && (wave==SAMPLE || wave==NOISE)) continue;
-        Instrument *a=editable(u,t);
+        Instrument *a=simple_editable(u,t,false);
         if (!a) continue;
         int lo=type==BUTTERFLY ? REED : type==TUMBLER ? BELL : LEAD;
         int n=type ? 5 : 4;
@@ -249,12 +259,18 @@ bool simple_change(UI *u, int d) {
         }
         }
     } else if (y==PRESET || y==TONE_ROW) {
-        Instrument *a=editable(u,t);
+        Instrument *a=simple_editable(u,t,false);
         if (!a) return false;
         if (y==PRESET) {
             int i=preset_id(a);
+            if (a->param[TYPE]==SAMPLE && a->param[SLOT]>=2) i=PRESETS+a->param[SLOT]-2;
             if (i==EMPTY && d<0) i=0;
-            *a=preset[(i+d+PRESETS)%PRESETS].sound;
+            int n=PRESETS+SAMPLES-2;
+            do { i=(i+d+n)%n; } while (i>=PRESETS && (!u->bank || !u->bank->slot[2+i-PRESETS].pcm));
+            if (i<PRESETS) *a=preset[i].sound;
+            else { *a=preset[KICK].sound; a->param[SLOT]=2+i-PRESETS; }
+            s->pad_count[t]=0;
+            memset(s->pads[t],0,sizeof s->pads[t]);
         } else {
             int hz=a->param[CUTOFF];
             a->param[CUTOFF]=clamp(hz+d*(hz/10+5),30,20000);

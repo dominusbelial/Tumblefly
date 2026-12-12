@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef BRICKSYNTH_QUEUE_H
 #define BRICKSYNTH_QUEUE_H
-#include "../engine/engine.h"
+#include "../engine/audio_io.h"
 #include <stdatomic.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP };
+enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
-enum { CAPACITY=16 };
+enum { CAPACITY=16, MIDI_RING=512 };
 typedef struct {
     unsigned position;
     uint64_t frame;
@@ -19,6 +19,13 @@ typedef struct {
 typedef struct {
     atomic_uint head, tail, write, read, ready;
     atomic_uint controls, tape_ready, pass_ready, stopped;
+    Jam jam;
+    Capture input;
+    // A second SPSC lane keeps the device reader independent of UI traffic.
+    atomic_uint midi_head, midi_tail, destination, last_note, panic;
+    MidiEvent midi[MIDI_RING];
+    NoteTake take;
+    atomic_uint notes_ready;
     Tape tape;
     Automation pass;
     Bank bank; // Audio-owned slot metadata, PCM remains immutable.
@@ -32,6 +39,10 @@ typedef struct {
 // Audio -> editor. Skip a visual update if the reader falls behind. A
 // completed take has a separate mailbox and stays pending until delivered.
 static inline void publish(Queue *q, Engine *e) {
+    if (!atomic_load(&q->notes_ready) && q->take.done) {
+        q->take.done=false;
+        atomic_store(&q->notes_ready,1);
+    }
     if (e->pass_ready && !atomic_load_explicit(&q->pass_ready,memory_order_acquire)) {
         q->pass=e->pass;
         e->pass_ready=false;
@@ -76,6 +87,24 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     return true;
 }
 
+static inline bool midi_enqueue(Queue *q, MidiEvent m) {
+    unsigned head=atomic_load(&q->midi_head);
+    if (head-atomic_load(&q->midi_tail)==MIDI_RING) return false;
+    q->midi[head%MIDI_RING]=m;
+    atomic_store(&q->midi_head,head+1);
+    return true;
+}
+
+static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, int inst, int note) {
+    int pad=m.channel==PAD_CHANNEL ? m.key : m.key-60;
+    if (pad>=0 && pad<e->song.pad_count[track]) {
+        inst=e->song.pads[track][pad];
+        note=60;
+    }
+    live_event(e,m,track,inst,note);
+    if (m.type==MIDI_ON && m.channel!=PAD_CHANNEL) atomic_store(&q->last_note,m.key+1);
+}
+
 // Consume at most one ring per callback, even under continuous input.
 static inline void process_commands(Queue *q, Engine *e) {
     unsigned i=atomic_load_explicit(&q->tail,memory_order_relaxed);
@@ -83,6 +112,13 @@ static inline void process_commands(Queue *q, Engine *e) {
     while (i!=end) {
         Command c=q->cmd[i];
         switch (c.type) {
+        case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
+        case NOTES_END: notes_finish(e); break;
+        case PAD_RESET: live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0); break;
+        case PAD_ON: case PAD_OFF:
+            musical_event(q,e,(MidiEvent){c.type==PAD_ON ? MIDI_ON : MIDI_OFF,PAD_CHANNEL,c.row,115},
+                          c.track,c.instrument,c.note);
+            break;
         case SYNC: {
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
@@ -134,10 +170,25 @@ static inline void process_commands(Queue *q, Engine *e) {
         i=(i+1)%CAPACITY;
         atomic_store_explicit(&q->tail,i,memory_order_release);
     }
+    unsigned tail=atomic_load(&q->midi_tail), head=atomic_load(&q->midi_head);
+    unsigned dest=atomic_load(&q->destination);
+    for (; tail!=head; tail++) {
+        MidiEvent m=q->midi[tail%MIDI_RING];
+        musical_event(q,e,m,dest%TRACKS,dest/TRACKS,m.key);
+    }
+    atomic_store(&q->midi_tail,tail);
+    if (atomic_exchange(&q->panic,0)) live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0);
     // A dense stream of stick changes must never crowd out a button release.
     unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
     int sweep=(bits>>6)&255;
     e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,
                               (bits>>14)&15,(bits>>18)&15};
+}
+static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
+    process_commands(q,e);
+    engine_render(e,samples,count);
+    monitor_mix(&q->input,samples,count);
+    jam_push(&q->jam,samples,count);
+    publish(q,e);
 }
 #endif

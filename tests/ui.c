@@ -5,6 +5,9 @@
 #include <math.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <stdlib.h>
 
 static void tap(UI *u, int action) {
     ui_action(u,action,true);
@@ -69,7 +72,7 @@ static void press(UI *u, int key) {
 static void choose(UI *u, int item) {
     press(u,MENU);
     assert(u->menu==PAGES && !u->quit);
-    for (int i=0; i<16 && u->item!=item; i++) press(u,DOWN);
+    for (int i=0; i<menu_pages(u)+MENU_ITEMS && u->item!=item; i++) press(u,DOWN);
     assert(u->item==item);
     press(u,EDIT);
 }
@@ -281,6 +284,196 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     puts("Simple pages, shoulders, live FX, menu, randomise, mode restart, save/load, score and quit passed");
 }
 
+static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    static Song song, before;
+    Bank bank={0};
+    assert(chdir("build/ui-fixture")==0);
+    for (int i=2; i<8; i++) {
+        char file[32];
+        snprintf(file,sizeof file,"samples/%02X.wav",i);
+        remove(file);
+    }
+    song_init(&song);
+    song.root=60; song.scale=MINOR;
+    engine_init(&e,&song,&q.bank);
+    ui_init(&u,&q,&bank,&song);
+    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    assert(u.input_page && !u.sampler.device);
+    capture(&u,surface,renderer,"../no-input.bmp");
+    press(&u,CLEAR);
+    assert(!SDL_InitSubSystem(SDL_INIT_AUDIO));
+    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    assert(u.sampler.device);
+    SDL_PauseAudioDevice(u.sampler.device,1); // Inject exact callback buffers instead of dummy silence.
+    press(&u,DOWN); press(&u,RIGHT);
+    assert(u.sampler.monitor && atomic_load(&q.input.gain)==75);
+    static float src[512], audio[512];
+    for (int i=0; i<512; i++) src[i]=0.51f*sinf(0.05f*(i/2));
+    capture_callback(&q.input,(Uint8 *)src,sizeof src);
+    render_block(&q,&e,audio,256);
+    ui_receive(&u);
+    assert(u.sampler.meter>0.5f && audio[50]>0.35f);
+    capture(&u,surface,renderer,"../input.bmp");
+    press(&u,AUDITION);
+    assert(atomic_load(&q.input.state)==CAP_ARMED);
+    for (int i=0; i<100; i++) {
+        for (int j=0; j<512; j++)
+            src[j]=0.92f*sinf(0.05f*(j/2))*expf(-(i%25)*0.115f);
+        capture_callback(&q.input,(Uint8 *)src,sizeof src);
+        render_block(&q,&e,audio,256);
+        ui_receive(&u);
+    }
+    press(&u,AUDITION);
+    capture_callback(&q.input,(Uint8 *)src,sizeof src);
+    ui_receive(&u);
+    assert(u.sampler.edit && u.sampler.slot==2 && bank.slot[2].frames==25600);
+    assert(!strcmp(preset_name(&u.song.instrument[simple_patch(&u.song,0)]),"Rec 1"));
+    press(&u,RIGHT);
+    press(&u,DOWN); press(&u,LEFT);
+    press(&u,DOWN); press(&u,RIGHT);
+    press(&u,DOWN); press(&u,DOWN);
+    for (int i=0; i<3; i++) press(&u,RIGHT);
+    assert(u.sampler.count==4 && u.sampler.normalise);
+    u.message_until=0;
+    capture(&u,surface,renderer,"../slices.bmp");
+    press(&u,EDIT);
+    assert(!u.sampler.edit && u.song.pad_count[0]==4);
+    assert(bank.slot[3].frames==(25600-960)/4 && bank.slot[6].pcm);
+    Sample check={0};
+    assert(sample_load(&check,"samples/06.wav") && check.frames==bank.slot[6].frames);
+    play_blocks(&u,&e,1);
+    press(&u,LEFT);
+    assert(!u.sampler.monitor);
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    assert(u.keys && u.simple);
+    button(&u,DOWN,true);
+    assert(play_blocks(&u,&e,4)>0.01f && e.live[0].voice.patch.param[SLOT]==4);
+    button(&u,DOWN,false);
+    play_blocks(&u,&e,10);
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    press(&u,HELP);
+    assert(u.page==SOUND);
+    press(&u,LEFT);
+    assert(!u.song.pad_count[0] && u.song.instrument[simple_patch(&u.song,0)].param[SLOT]==2);
+    press(&u,LEFT);
+    press(&u,RIGHT);
+    assert(u.song.instrument[simple_patch(&u.song,0)].param[SLOT]==2);
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    // Restore the blank synth track for live note and FIFO tests.
+    u.song=song;
+    assert(enqueue(&q,(Command){.type=SYNC},&song));
+    ui_receive(&u);
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    press(&u,R);
+    assert(u.octave==1 && u.keys && !u.page);
+    press(&u,L);
+    press(&u,START);
+    press(&u,NAV);
+    assert(u.notes);
+    button(&u,EDIT,true);
+    assert(play_blocks(&u,&e,30)>0.01f && e.live[0].voice.note==67);
+    u.message_until=0;
+    capture(&u,surface,renderer,"../keys.bmp");
+    button(&u,EDIT,false);
+    press(&u,NAV);
+    play_blocks(&u,&e,1);
+    assert(!u.notes && u.song.phrase[0][0][0].field[NOTE]==67);
+    choose(&u,menu_pages(&u)+UNDO_TAKE);
+    assert(!memcmp(&u.song,&song,sizeof song));
+    play_blocks(&u,&e,1);
+    press(&u,START);
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    assert(!u.keys && !u.playing);
+    play_blocks(&u,&e,1);
+
+    const char *fifo="midiC7D2";
+    assert(getenv("BRICKSYNTH_MIDI_GLOB") && !strcmp(getenv("BRICKSYNTH_MIDI_GLOB"),"midiC*D*"));
+    remove(fifo);
+    assert(!mkfifo(fifo,0600));
+    assert(midi_start(&u.midi,&q,2));
+    int fd=-1;
+    for (int i=0; i<500 && fd<0; i++) { SDL_Delay(2); fd=open(fifo,O_WRONLY|O_NONBLOCK); }
+    assert(fd>=0);
+    press(&u,START);
+    choose(&u,menu_pages(&u)+NOTE_RECORD);
+    play_blocks(&u,&e,1);
+    uint8_t chord[]={0x90,70,100,0x91,64,0xf8,95,67,120};
+    assert(write(fd,chord,sizeof chord)==sizeof chord);
+    for (int i=0; i<500 && atomic_load(&q.midi_head)<2; i++) SDL_Delay(2);
+    assert(play_blocks(&u,&e,30)>0.01f && e.serial==2 && atomic_load(&q.last_note)==68);
+    assert(!strcmp(u.midi_name,fifo));
+    u.message_until=0;
+    capture(&u,surface,renderer,"../midi.bmp");
+    close(fd);
+    unlink(fifo);
+    for (int i=0; i<500 && u.midi_name[0]; i++) { SDL_Delay(2); ui_receive(&u); }
+    play_blocks(&u,&e,1);
+    assert(!u.midi_name[0] && e.live[0].voice.stage==TAIL);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    assert(!u.notes && u.song.phrase[0][0][0].field[NOTE]==64 && u.song.phrase[0][0][1].field[NOTE]==67);
+    assert(!mkfifo(fifo,0600));
+    for (int i=0; i<400 && !u.midi_name[0]; i++) { SDL_Delay(10); ui_receive(&u); }
+    assert(!strcmp(u.midi_name,fifo));
+    midi_stop(&u.midi);
+    unlink(fifo);
+    u.midi_name[0]=0;
+    before=u.song;
+    press(&u,START);
+    choose(&u,menu_pages(&u)+REC_JAM);
+    assert(u.writer);
+    u.message_until=0;
+    int16_t expected[2*BLOCK];
+    for (int i=0; i<375; i++) {
+        if (i==100) button(&u,CLEAR,true);
+        if (i==200) button(&u,CLEAR,false);
+        capture_callback(&q.input,(Uint8 *)src,sizeof src);
+        atomic_store(&q.input.gain,25);
+        render_block(&q,&e,audio,BLOCK);
+        if (i==150) for (int j=0; j<2*BLOCK; j++) expected[j]=(int16_t)(audio[j]*32767);
+        ui_receive(&u);
+    }
+    assert(atomic_load(&q.jam.elapsed)==2*RATE);
+    capture(&u,surface,renderer,"../rec.bmp");
+    button(&u,MENU,true); press(&u,START); button(&u,MENU,false);
+    assert(!u.writer && !u.menu && u.playing && !atomic_load(&q.jam.drops));
+    assert(sample_load(&check,q.jam.path) && check.frames==2*RATE && !memcmp(check.pcm+300*BLOCK,expected,sizeof expected));
+    remove(q.jam.path);
+    choose(&u,menu_pages(&u)+MODE);
+    assert(!u.simple && !memcmp(&u.song,&before,sizeof before));
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    assert(u.keys && !u.simple);
+    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    assert(u.input_page && !u.keys);
+    SDL_Event lost={.adevice={.type=SDL_AUDIODEVICEREMOVED,.which=u.sampler.device,.iscapture=1}};
+    input_event(&u,pad,&lost);
+    assert(!u.sampler.device && !u.sampler.monitor);
+    press(&u,CLEAR);
+    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    assert(u.sampler.device);
+    press(&u,CLEAR);
+    choose(&u,menu_pages(&u)+REC_JAM);
+    assert(u.writer);
+    render_block(&q,&e,audio,BLOCK);
+    ui_finish(&u);
+    assert(sample_load(&check,q.jam.path) && check.frames==BLOCK);
+    remove(q.jam.path);
+    free(check.pcm);
+    u.prefs.grid=2; u.prefs.channel=13; u.prefs.beats=4; u.prefs.gain=125;
+    settings_save(&u);
+    ui_init(&u,&q,&bank,&song);
+    assert(!u.simple && u.prefs.grid==2 && u.prefs.channel==13 && u.prefs.beats==4 &&
+           u.prefs.gain==125 && u.prefs.device[0] && access("settings.cfg.tmp",F_OK));
+    remove("settings.cfg");
+    bank_free(&bank);
+    assert(chdir("../..")==0);
+    puts("INPUT absent/present, monitor, injected capture, edit, slice, pads, keys take, undo, FIFO filter/chord/unplug, REC PCM/time/quit and preferences passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -294,6 +487,7 @@ int main(void) {
     shared_test();
     setup_test(r);
     simple_test(s,r,&song);
+    recording_test(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

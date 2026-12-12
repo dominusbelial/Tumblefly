@@ -33,7 +33,7 @@ static void finish_export(UI *u) {
 
 void ui_export(UI *u) {
     ExportJob *j=&u->job;
-    if (u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
+    if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
         ui_message(u,"Finish recording first"); return;
     }
     // Simple always scores to time. Preserve the Advanced length selection.
@@ -69,9 +69,10 @@ void ui_export(UI *u) {
         j->plan.frames/(double)j->plan.rate-j->plan.music/(double)RATE);
 }
 
-static int free_patch(const Song *s) {
+int free_patch(const Song *s) {
     bool used[INSTRUMENTS]={0};
     for (int t=0; t<TRACKS; t++) used[s->source[t].param[PATCH_ID]]=true;
+    for (int t=0; t<TRACKS; t++) for (int i=0; i<s->pad_count[t]; i++) used[s->pads[t][i]]=true;
     for (int i=0; i<PHRASES; i++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
         used[s->phrase[i][j][k].field[INSTRUMENT]]=true;
     for (int i=INSTRUMENTS-1; i>=0; i--)
@@ -150,6 +151,7 @@ void ui_finish(UI *u) {
     u->quit=true;
     atomic_store(&u->queue->stopped,1);
     ui_receive(u);
+    ui_record_finish(u);
     if (u->job.pending) finish_export(u);
     free(u->capture);
     u->capture=NULL;

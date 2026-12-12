@@ -18,11 +18,9 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     Uint64 start=SDL_GetPerformanceCounter();
     int count=len/(2*(int)sizeof(float));
     Engine *e=&a->engine;
-    process_commands(&a->queue,e);
     float *samples=(float *)stream;
-    engine_render(e,samples,count);
+    render_block(&a->queue,e,samples,count);
     for (int i=0; i<2*count; i++) if (samples[i]>a->peak) a->peak=samples[i];
-    publish(&a->queue,e);
     a->frames+=count;
     Uint64 elapsed=SDL_GetPerformanceCounter()-start;
     if (elapsed>a->worst) a->worst=elapsed;
@@ -72,7 +70,9 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
     a->engine.bank=&a->queue.bank;
+    ui_devices(&ui);
     if (demo_seconds) {
+        if (getenv("BRICKSYNTH_DEMO_REC")) ui_jam(&ui);
         ui_action(&ui,START,true);
         ui_action(&ui,START,false);
     }
@@ -102,7 +102,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         SDL_Delay(8);
     }
     SDL_CloseAudioDevice(device);
-    if (a->engine.writing) {
+    if (a->engine.writing || ui.notes) {
         engine_stop(&a->engine);
         publish(&a->queue,&a->engine);
     }

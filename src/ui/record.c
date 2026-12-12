@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ui.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void settings_load(UI *u) {
+    Preferences *p=&u->prefs;
+    *p=(Preferences){.gain=75,.grid=1,.seconds=10,.bars=4};
+    u->sampler=(Sampler){.slot=EMPTY,.slices=1};
+    FILE *f=fopen("settings.cfg","r");
+    if (!f) return;
+    char line[320];
+    while (fgets(line,sizeof line,f)) {
+        line[strcspn(line,"\r\n")]=0;
+        if (!strcmp(line,"mode advanced")) u->simple=false;
+        if (!strncmp(line,"device ",7) && strlen(line+7)<sizeof p->device) strcpy(p->device,line+7);
+        struct { const char *key; int *value, lo, hi; } fields[]={
+            {"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
+            {"count",&p->beats,0,8},{"threshold",&p->threshold,0,100},
+            {"seconds",&p->seconds,1,MAX_SECONDS},{"bars",&p->bars,0,16}
+        };
+        for (unsigned i=0; i<SDL_arraysize(fields); i++) {
+            size_t n=strlen(fields[i].key);
+            if (strncmp(line,fields[i].key,n) || line[n]!=' ') continue;
+            char *end;
+            long v=strtol(line+n+1,&end,10);
+            if (!*end && end!=line+n+1 && v>=fields[i].lo && v<=fields[i].hi) *fields[i].value=v;
+        }
+    }
+    fclose(f);
+}
+
+void settings_save(UI *u) {
+    Preferences *p=&u->prefs;
+    FILE *f=fopen("settings.cfg.tmp","w");
+    if (f) {
+        bool ok=fprintf(f,"mode %s\ndevice %s\ngain %d\nchannel %d\nquantise %d\ncount %d\n"
+                          "threshold %d\nseconds %d\nbars %d\n",u->simple ? "simple" : "advanced",
+                          p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars)>0;
+        if (!fclose(f) && ok && !rename("settings.cfg.tmp","settings.cfg")) return;
+        remove("settings.cfg.tmp");
+    }
+    ui_message(u,"Cannot save settings");
+}
+
+static int write_jam(void *data) {
+    Jam *j=data;
+    while (atomic_load(&j->enabled)) {
+        if (!jam_drain(j)) break;
+        SDL_Delay(4);
+    }
+    while (atomic_load(&j->copying)) SDL_Delay(1);
+    return !jam_end(j);
+}
+
+void ui_jam(UI *u) {
+    Jam *j=&u->queue->jam;
+    if (u->writer) {
+        atomic_store(&j->enabled,0);
+        int error;
+        SDL_WaitThread(u->writer,&error);
+        u->writer=NULL;
+        char message[96];
+        snprintf(message,sizeof message,"%s  %u drops",error ? "REC write error - check exports" :
+                 j->path,atomic_load(&j->drops));
+        printf("%s  frames=%llu\n",message,(unsigned long long)j->frames);
+        ui_message(u,message);
+    } else if (jam_begin(j)) {
+        u->writer=SDL_CreateThread(write_jam,"jam",j);
+        if (!u->writer) {
+            atomic_store(&j->enabled,0);
+            write_jam(j);
+            ui_message(u,"Cannot start REC writer");
+        }
+    } else ui_message(u,"Cannot create jam file");
+}
+
+void ui_route(UI *u) {
+    int t=u->notes ? u->armed_track : u->track;
+    atomic_store(&u->queue->destination,t+TRACKS*simple_patch(&u->song,t));
+}
+
+void ui_pad(UI *u, int action, bool down) {
+    int track=u->notes ? u->armed_track : u->track;
+    Command c={.type=down ? PAD_ON : PAD_OFF,.track=track,.row=action,
+               .instrument=simple_patch(&u->song,track),.note=pad_note(&u->song,action,u->octave)};
+    if (!enqueue(u->queue,c,NULL)) {
+        atomic_store(&u->queue->panic,1);
+        ui_message(u,"Audio queue busy");
+    }
+}
+
+void ui_notes(UI *u) {
+    if (u->notes) {
+        enqueue(u->queue,(Command){.type=NOTES_END},NULL);
+        return;
+    }
+    if (!u->playing || u->looping) { ui_message(u,"Start song first"); return; }
+    if (u->song.source[u->track].param[SOURCE_TYPE]) {
+        ui_message(u,u->simple ? "On Play use X to choose Tracker" : "Set Source to Phrases first"); return;
+    }
+    if (u->recording || u->writing || atomic_load(&u->queue->input.state)) { ui_message(u,"Finish recording first"); return; }
+    u->notes=true;
+    u->armed_track=u->track;
+    ui_route(u);
+    enqueue(u->queue,(Command){.type=NOTES_ARM,.track=u->track,.level=u->prefs.grid,
+                               .length=u->prefs.bars},NULL);
+    ui_message(u,"Recording notes - Select in Keys to end");
+}
+
+void ui_undo(UI *u) {
+    if (u->notes || !notes_undo(&u->song,&u->undo)) {
+        ui_message(u,"No unchanged take to undo"); return;
+    }
+    enqueue(u->queue,(Command){.type=SYNC},&u->song);
+    ui_message(u,"Last note take undone");
+}
+
+void ui_devices(UI *u) {
+    if (!midi_start(&u->midi,u->queue,u->prefs.channel)) ui_message(u,"Cannot start MIDI reader");
+    ui_scan(u,0);
+}
+
+void ui_record_jobs(UI *u) {
+    Queue *q=u->queue;
+    if (u->writer && atomic_load(&q->jam.failed)) ui_jam(u);
+    if (u->midi.lock) {
+        SDL_LockMutex(u->midi.lock);
+        strcpy(u->midi_name,u->midi.name);
+        SDL_UnlockMutex(u->midi.lock);
+    }
+    if (atomic_load(&q->notes_ready) && (u->quit || ui_room(u))) {
+        int skipped=0;
+        if (notes_apply(&u->song,&q->take,&u->undo,&skipped)) {
+            enqueue(q,(Command){.type=SYNC},&u->song);
+            char msg[96];
+            snprintf(msg,sizeof msg,"%d notes saved  %d skipped%s",q->take.count-skipped,skipped,
+                     q->take.full ? "  take full" : "");
+            ui_message(u,msg);
+        } else ui_message(u,q->take.count ? "No room for notes" : "Empty take");
+        u->notes=false;
+        atomic_store(&q->notes_ready,0);
+    }
+    sampler_jobs(u);
+    ui_route(u);
+}
+
+void ui_record_finish(UI *u) {
+    if (u->writer) ui_jam(u);
+    midi_stop(&u->midi);
+    sampler_disconnect(u);
+    Capture *c=&u->queue->input;
+    if (atomic_load(&c->state)!=CAP_IDLE) {
+        atomic_store(&c->state,CAP_DONE);
+        sampler_jobs(u);
+    }
+    undo_free(&u->undo);
+}
