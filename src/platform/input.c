@@ -4,10 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+static const char *const names[]={"up","down","left","right","edit","clear","audition",
+                                  "help","nav","start","menu"};
+static const int hats[]={SDL_HAT_UP,SDL_HAT_DOWN,SDL_HAT_LEFT,SDL_HAT_RIGHT};
+
 bool input_load(Binding map[ACTIONS], const char *path) {
-    static const char *const names[]={"up","down","left","right","edit","clear","audition",
-                                      "help","nav","start","menu"};
-    const int hats[]={SDL_HAT_UP,SDL_HAT_DOWN,SDL_HAT_LEFT,SDL_HAT_RIGHT};
     FILE *f=fopen(path,"r");
     if (!f) return false;
     char line[160], action[24], btn[16], hat[16], key[64];
@@ -18,8 +19,14 @@ bool input_load(Binding map[ACTIONS], const char *path) {
         int i=0;
         while (i<ACTIONS && strcmp(action,names[i])) i++;
         if (i==ACTIONS || (seen&(1u<<i))) break;
-        Binding b={.button=-1};
-        if (strcmp(btn,"-")) {
+        Binding b={.button=-1,.axis=-1};
+        if (btn[0]=='a') { /* axis direction, e.g. a2+ */
+            char *end;
+            long n=strtol(btn+1,&end,10);
+            if (end==btn+1 || n<0 || n>255 || (*end!='+' && *end!='-') || end[1]) break;
+            b.axis=(int)n;
+            b.dir=*end=='+' ? 1 : -1;
+        } else if (strcmp(btn,"-")) {
             char *end;
             long n=strtol(btn,&end,10);
             if (*end || n<0 || n>255) break;
@@ -66,9 +73,14 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
             if (ev->jhat.hat || !b->hat) continue;
             source=4; down=(ev->jhat.value&b->hat)!=0;
             break;
+        case SDL_JOYAXISMOTION:
+            if (b->axis<0 || ev->jaxis.axis!=b->axis) continue;
+            source=8; down=ev->jaxis.value*b->dir>AXIS_PRESS;
+            if (down==((b->sources&8)!=0)) continue; /* only report edges */
+            break;
         case SDL_WINDOWEVENT:
             if (ev->window.event!=SDL_WINDOWEVENT_FOCUS_LOST) continue;
-            source=7; down=false;
+            source=15; down=false;
             break;
         default: return;
         }
@@ -76,4 +88,41 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
         else b->sources&=~source;
         ui_action(u,i,b->sources!=0);
     }
+}
+
+bool input_provisional(const char *path) {
+    FILE *f=fopen(path,"r");
+    if (!f) return false;
+    char line[160];
+    bool provisional=false;
+    while (fgets(line,sizeof line,f))
+        if (line[0]=='#' && strstr(line,"provisional")) provisional=true;
+    fclose(f);
+    return provisional;
+}
+
+/* Write the map atomically: a temporary file renamed over the old one. */
+bool input_save(const Binding map[ACTIONS], const char *path) {
+    char tmp[512];
+    if (snprintf(tmp,sizeof tmp,"%s.tmp",path)>=(int)sizeof tmp) return false;
+    FILE *f=fopen(tmp,"w");
+    if (!f) return false;
+    fprintf(f,"# SPDX-License-Identifier: GPL-3.0-or-later\n"
+              "# Action   button   hat0    SDL key name\n"
+              "# Written by the button setup screen. A dash disables a binding.\n");
+    for (int i=0; i<ACTIONS; i++) {
+        const Binding *b=&map[i];
+        char btn[16]="-";
+        const char *hat="-";
+        if (b->button>=0) snprintf(btn,sizeof btn,"%d",b->button);
+        else if (b->axis>=0) snprintf(btn,sizeof btn,"a%d%c",b->axis,b->dir>0 ? '+' : '-');
+        for (int j=0; j<4; j++) if (b->hat==hats[j]) hat=names[j];
+        const char *key=b->key ? SDL_GetKeyName(b->key) : "-";
+        fprintf(f,"%-10s %-8s %-7s %s\n",names[i],btn,hat,*key ? key : "-");
+    }
+    bool ok=!ferror(f);
+    ok=!fclose(f) && ok;
+    if (ok && rename(tmp,path)) ok=false;
+    if (!ok) remove(tmp);
+    return ok;
 }

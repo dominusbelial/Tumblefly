@@ -25,4 +25,6 @@ int selected_chain(const UI *u);
 int selected_phrase(const UI *u);
 const Step *selected_step(const UI *u);
 int selected_instrument(const UI *u);
+/* Draw capitals, digits and a little punctuation with the built-in bitmap font. */
+void draw_text(SDL_Renderer *r, int x, int y, int scale, int rgb, const char *s);
 #endif

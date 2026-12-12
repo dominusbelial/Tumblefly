@@ -15,11 +15,12 @@ static int duration(const char *arg) {
 
 int main(int argc, char **argv) {
     bool offline=argc>=2 && !strcmp(argv[1],"--render");
-    bool joystick=argc==2 && !strcmp(argv[1],"--joystick");
+    bool setup=argc==2 && !strcmp(argv[1],"--setup");
+    bool joystick=setup || (argc==2 && !strcmp(argv[1],"--joystick"));
     int demo=argc==3 && !strcmp(argv[1],"--demo") ? duration(argv[2]) : 0;
     int seconds=offline && argc==5 ? duration(argv[4]) : 30;
-    if (seconds<0 || demo<0 || (offline ? argc<4 || argc>5 : argc>1 && !joystick && !demo)) {
-        fprintf(stderr,"Usage: bricksynth [--joystick | --demo seconds | --render song.bsong out.wav [seconds]]\n");
+    if (seconds<0 || demo<0 || (offline ? argc<4 || argc>5 : argc>1 && !joystick && !setup && !demo)) {
+        fprintf(stderr,"Usage: bricksynth [--joystick | --setup | --demo seconds | --render song.bsong out.wav [seconds]]\n");
         return 2;
     }
 #ifdef BRICK
@@ -50,7 +51,7 @@ int main(int argc, char **argv) {
         engine_init(&e,&song,&bank);
         if (render_wav(&e,argv[3],seconds)) status=0;
         else fprintf(stderr,"Failed to write %s\n",argv[3]);
-    } else status=run_app(&song,&bank,demo,joystick);
+    } else status=run_app(&song,&bank,demo,joystick,setup);
 done:
     bank_free(&bank);
     SDL_free(base);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app.h"
 #include "input.h"
+#include "setup.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -29,7 +30,7 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     if (elapsed*RATE>a->frequency*count) a->overruns++;
 }
 
-int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick) {
+int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick, bool setup) {
     SDL_Window *win=NULL;
     SDL_Renderer *ren=NULL;
     SDL_Joystick *joy=NULL;
@@ -58,6 +59,10 @@ int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick)
     if (!ren) ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
     if (!ren || SDL_RenderSetLogicalSize(ren,1024,768)) goto fail;
     if (joystick && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
+    /* First run on a device (the shipped map is marked provisional) or --setup. */
+    if (joy && !demo_seconds && (setup || input_provisional("buttons.cfg"))) {
+        if (!run_setup(ren,joy,map,"buttons.cfg")) { status=0; goto done; }
+    }
     SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=512,
                         .callback=callback,.userdata=a}, have;
     device=SDL_OpenAudioDevice(NULL,0,&want,&have,0);

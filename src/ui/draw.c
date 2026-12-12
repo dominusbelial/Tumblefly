@@ -40,6 +40,10 @@ static void text(SDL_Renderer *r, int x, int y, int scale, int c, const char *fm
     if (n) SDL_RenderFillRects(r,pixels,n);
 }
 
+void draw_text(SDL_Renderer *r, int x, int y, int scale, int rgb, const char *s) {
+    text(r,x,y,scale,rgb,"%s",s);
+}
+
 static void cell(SDL_Renderer *r, int x, int y, int w, bool active, const char *s) {
     if (active) rect(r,x-10,y-4,w,28,MINT);
     text(r,x,y,3,active ? BG : TEXT,"%s",s);
