@@ -6,54 +6,128 @@
 #define TAU 6.283185307179586
 enum { PERIOD=RATE*60/(4*TICKS), MS=RATE/1000 };
 
-static int clamp(int x, int lo, int hi) {
+static float clamp(float x, float lo, float hi) {
     return x<lo ? lo : x>hi ? hi : x;
 }
 
 static void tune(Engine *e, Voice *v) {
+    double old=v->base;
     double key=v->note+v->arp+v->pitch/100.0;
     const int *p=v->patch.param;
     if (p[TYPE]==SAMPLE) {
         int rate=e->bank ? e->bank->slot[p[SLOT]].rate : 0;
-        v->increment=exp2((key-60)/12)*rate/RATE;
-    } else {
-        v->increment=440*exp2((key-69)/12)/RATE;
+        v->base=exp2((key-60)/12)*rate/RATE;
+    } else v->base=440*exp2((key-69)/12)/RATE;
+    // Phrase slides and arpeggios transpose an in-progress pitch ramp too.
+    if (old>0) {
+        double factor=v->base/old;
+        v->increment*=factor;
+        v->delta*=factor;
     }
 }
 
-void note_on(Engine *e, int track, int note, int instrument, int level) {
-    Voice *v=&e->voice[track];
-    *v=(Voice){.stage=RISE,.note=note,.instrument=instrument,.level=level,
-               .noise=0x12345678u+track};
-    v->patch=e->song.instrument[instrument];
+// Interpolate the three state-variable filter coefficients together, as well
+// as pitch, stereo gains and oscillator controls. No transcendental work per
+// sample for modulation. New voices start at the current modulation value.
+static void coefficients(Engine *e, int t, Voice *v, bool init) {
     const int *p=v->patch.param;
-    // Trapezoidal state-variable filter. Damping stays positive at maximum Q.
-    v->g=tanf((float)(TAU/2)*p[CUTOFF]/RATE);
-    v->k=2-0.018f*p[RESONANCE];
-    v->a=1/(1+v->g*(v->g+v->k));
-    tune(e,v);
+    const float *m=e->mod[t];
+    float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
+    if (v->stream>=0) {
+        Lorenz l=e->generator[t].scene.orbit[v->stream];
+        oct+=2.661f*clamp(l.y/27,-1,1);
+        index+=40*(clamp(l.z/50,0,1)-0.5f);
+    }
+    float hz=clamp(p[CUTOFF]*exp2f(oct),30,20000);
+    float g=tanf((float)(TAU/2)*hz/RATE);
+    float k=2-0.018f*clamp(p[RESONANCE]+100*m[MOD_RES],0,100);
+    float a=1/(1+g*(g+k));
+    float pan=clamp((p[PAN]+v->pan)*0.01f+m[MOD_PAN],-1,1);
+    float gain=clamp(p[GAIN]+100*m[MOD_GAIN],0,100);
+    float target[COEFFS]={a,g*a,g*g*a,gain*(pan>0 ? 1-pan : 1),gain*(pan<0 ? 1+pan : 1),
+                          clamp(index,0,100)*0.1f,clamp(p[WIDTH]+100*m[MOD_WIDTH],1,99)*0.01f};
+    double inc=v->base*exp2f(m[MOD_PITCH]);
+    if (init) {
+        memcpy(v->coeff,target,sizeof target);
+        v->increment=inc;
+    } else {
+        for (int i=0; i<COEFFS; i++) v->slope[i]=(target[i]-v->coeff[i])/CONTROL;
+        v->delta=(inc-v->increment)/CONTROL;
+    }
 }
 
-void note_off(Engine *e, int track) {
-    Voice *v=&e->voice[track];
+void update_voices(Engine *e) {
+    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+        Voice *v=&e->voice[t][k];
+        if (v->stage) coefficients(e,t,v,false);
+    }
+}
+
+static void trigger(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
+    *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
+               .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
+    if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
+    tune(e,v);
+    coefficients(e,t,v,true);
+}
+
+static Voice *allocate(Engine *e, int t) {
+    Voice *pick=e->voice[t];
+    for (int k=0; k<VOICES; k++) {
+        Voice *v=&e->voice[t][k];
+        if (!v->stage) return v;
+        if (v->serial<pick->serial) pick=v;
+    }
+    return pick;
+}
+
+void note_on(Engine *e, int t, int note, int inst, int level) {
+    trigger(e,t,allocate(e,t),note,inst,level,EMPTY);
+}
+
+void generate_note(Engine *e, int t, Step note, int stream) {
+    const int *f=note.field;
+    Voice *v=allocate(e,t);
+    trigger(e,t,v,f[NOTE],f[INSTRUMENT],f[LEVEL],stream);
+    v->gate=f[VALUE];
+    Recording *r=&e->recording;
+    if (t!=r->track || r->count>=r->length) return;
+    // Keep a ringing bass or bell on its voice lane across step boundaries.
+    // A second trigger of that voice within one bin replaces the stolen note.
+    r->step[r->count][v-e->voice[t]]=note;
+}
+
+static void release(Voice *v) {
     if (v->stage==IDLE || v->stage==TAIL) return;
     v->release_start=v->env;
     v->stage=TAIL;
     v->age=0;
 }
 
+void note_off(Engine *e, int track) {
+    for (int k=0; k<VOICES; k++) release(&e->voice[track][k]);
+}
+
 void engine_stop(Engine *e) {
     e->playing=false;
+    e->recording.length=0;
     memset(e->voice,0,sizeof e->voice);
+    memset(e->input,0,sizeof e->input);
+    memset(e->mod,0,sizeof e->mod);
 }
 
 void engine_init(Engine *e, const Song *song, const Bank *bank) {
-    *e=(Engine){.song=*song,.bank=bank,.bpm=song->bpm,.loop_phrase=EMPTY};
+    memset(e,0,sizeof *e);
+    e->song=*song;
+    e->bank=bank;
+    e->bpm=song->bpm;
+    e->loop_phrase=EMPTY;
 }
 
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
     engine_stop(e);
     e->playing=true;
+    e->frame=e->serial=e->tempo_clock=0;
     e->bpm=e->song.bpm;
     e->row=row;
     e->chain_row=0;
@@ -62,6 +136,20 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->clock=PERIOD;
     e->loop_phrase=loop_phrase;
     e->track=track;
+    for (int i=0; i<LFOS; i++)
+        e->lfo[i]=(LfoState){.rng=0x37af501du*(i+1)^e->song.seed};
+    for (int t=0; t<TRACKS; t++) generator_reset(e,t);
+}
+
+void engine_record(Engine *e, int track, int length, unsigned id) {
+    if (!e->playing || e->loop_phrase!=EMPTY || (unsigned)track>=TRACKS ||
+        !e->song.source[track].param[SOURCE_TYPE] || length<1 || length>TAKE) return;
+    Recording *r=&e->recording;
+    r->id=id;
+    r->track=track;
+    r->length=length;
+    r->count=0;
+    for (int i=0; i<length; i++) for (int k=0; k<VOICES; k++) r->step[i][k]=empty_step;
 }
 
 static int phrase_at(const Engine *e, int track, int pos) {
@@ -74,7 +162,7 @@ static int phrase_at(const Engine *e, int track, int pos) {
 static void next_phrase(Engine *e) {
     if (e->loop_phrase!=EMPTY) return;
     e->chain_row++;
-    for (int i=e->chain_row; i<ROWS; i++)
+    for (int i=e->chain_row; i<STEPS; i++)
         for (int t=0; t<TRACKS; t++)
             if (phrase_at(e,t,i)!=EMPTY) return;
     e->chain_row=0;
@@ -84,27 +172,32 @@ static void next_phrase(Engine *e) {
     e->row=0;
 }
 
-static void start_step(Engine *e, int t) {
-    Voice *v=&e->voice[t];
+static void start_step(Engine *e, int t, int k, Voice *v) {
     int phrase=phrase_at(e,t,e->chain_row);
-    if (phrase==EMPTY && e->step==0) note_off(e,t);
-    const int *f=phrase==EMPTY ? empty_step.field : e->song.phrase[phrase][e->step].field;
-    if (f[NOTE]==OFF) note_off(e,t);
-    else if (f[NOTE]!=EMPTY) note_on(e,t,f[NOTE],f[INSTRUMENT],f[LEVEL]);
+    if (phrase==EMPTY && e->step==0) release(v);
+    const int *f=phrase==EMPTY ? empty_step.field : e->song.phrase[phrase][e->step][k].field;
+    if (f[NOTE]==OFF) release(v);
+    else if (f[NOTE]!=EMPTY) {
+        int note=e->song.source[t].param[LOCK] ? snap_note(&e->song,f[NOTE]) : f[NOTE];
+        trigger(e,t,v,note,f[INSTRUMENT],f[LEVEL],EMPTY);
+    }
     if (v->arp) { v->arp=0; tune(e,v); }
     v->effect=f[FX];
     v->value=f[VALUE];
-    if (v->effect==TEMPO) e->bpm=clamp(v->value,40,300);
+    if (v->effect==TEMPO) e->bpm=v->value;
+    if (v->effect==GATE) v->gate=v->value;
 }
 
 static void tick(Engine *e) {
     if (++e->tick==TICKS) {
         e->tick=0;
         if (++e->step==STEPS) { e->step=0; next_phrase(e); }
-        for (int i=0; i<TRACKS; i++) start_step(e,i);
     }
-    for (int t=0; t<TRACKS; t++) {
-        Voice *v=&e->voice[t];
+    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+        Voice *v=&e->voice[t][k];
+        if (v->gate && !--v->gate) release(v);
+        if (!e->tick && (e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE]))
+            start_step(e,t,k,v);
         if (!v->stage) continue;
         int x=v->value & 255, delta=x>=128 ? x-256 : x;
         if (v->effect==CUT && e->tick==x) { v->stage=IDLE; v->env=0; }
@@ -112,6 +205,8 @@ static void tick(Engine *e) {
         switch (v->effect) {
         case ARP:
             v->arp=e->tick%3==1 ? x>>4 : e->tick%3==2 ? x&15 : 0;
+            if (e->song.source[t].param[LOCK])
+                v->arp=snap_note(&e->song,v->note+v->arp)-v->note;
             tune(e,v);
             break;
         case PITCH:
@@ -121,7 +216,7 @@ static void tick(Engine *e) {
         case VOLUME: v->level=clamp(v->level+delta,0,100); break;
         case RETRIG:
             if (x && e->tick%x==0) {
-                note_on(e,t,v->note,v->instrument,v->level);
+                trigger(e,t,v,v->note,v->instrument,v->level,EMPTY);
                 v->effect=RETRIG;
                 v->value=x;
             }
@@ -129,7 +224,6 @@ static void tick(Engine *e) {
         }
     }
 }
-
 static void envelope(Voice *v, const int *p) {
     int attack=p[ATTACK]*MS, decay=p[DECAY]*MS, release=p[RELEASE]*MS;
     float sustain=p[SUSTAIN]*0.01f;
@@ -156,7 +250,7 @@ static float oscillator(Voice *v, const int *p) {
     v->phase-=floor(v->phase);
     switch (p[TYPE]) {
     case SINE: return sin(TAU*x);
-    case PULSE: return x<p[WIDTH]*0.01 ? 1 : -1;
+    case PULSE: return x<v->coeff[DUTY] ? 1 : -1;
     case SAW: return 2*x-1;
     case TRIANGLE: return 1-4*fabs(x-0.5);
     case NOISE:
@@ -164,14 +258,12 @@ static float oscillator(Voice *v, const int *p) {
         v->noise^=v->noise>>17;
         v->noise^=v->noise<<5;
         return (v->noise&65535)/32767.5f-1;
-    case FM: return sin(TAU*x+p[INDEX]*0.1*sin(TAU*x*p[RATIO]));
+    case FM: return sin(TAU*x+v->coeff[DEPTH]*sin(TAU*x*p[RATIO]));
     default: return 0;
     }
 }
 
-static void mix(Engine *e, int t, float *out) {
-    Voice *v=&e->voice[t];
-    if (!v->stage) return;
+static void mix(Engine *e, int t, Voice *v, float *out) {
     const int *p=v->patch.param;
     envelope(v,p);
     float src[2];
@@ -188,27 +280,33 @@ static void mix(Engine *e, int t, float *out) {
         v->position+=v->increment;
     } else src[0]=src[1]=oscillator(v,p);
 
-    float gain=v->env*v->level*p[GAIN]*e->song.volume[t]*0.00000045f;
+    float *c=v->coeff;
+    float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
     for (int ch=0; ch<2; ch++) {
         float diff=src[ch]-v->low[ch];
-        float band=v->a*(v->band[ch]+v->g*diff);
-        float low=v->low[ch]+v->g*band;
+        float band=c[A1]*v->band[ch]+c[A2]*diff;
+        float low=v->low[ch]+c[A2]*v->band[ch]+c[A3]*diff;
         v->band[ch]=2*band-v->band[ch];
         v->low[ch]=2*low-v->low[ch];
-        int pan=ch ? p[PAN] : -p[PAN];
-        out[ch]+=low*gain*(pan<0 ? 1+pan*0.01f : 1);
+        out[ch]+=low*gain*c[LEFT_GAIN+ch];
     }
+    for (int i=0; i<COEFFS; i++) c[i]+=v->slope[i];
+    v->increment+=v->delta;
 }
 
 void engine_render(Engine *e, float *out, size_t frames) {
     for (size_t i=0; i<frames; i++,out+=2) {
         if (e->playing) {
-            // Keep the fractional tick across callbacks and tempo changes.
-            if (e->clock>=PERIOD) { e->clock-=PERIOD; tick(e); }
+            bool boundary=e->clock>=PERIOD;
+            if (boundary) { e->clock-=PERIOD; tick(e); }
+            generator_frame(e,boundary);
+            e->frame++;
             e->clock+=e->bpm;
+            e->tempo_clock+=e->bpm;
         }
         out[0]=out[1]=0;
-        for (int t=0; t<TRACKS; t++) mix(e,t,out);
+        for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
+            if (e->voice[t][k].stage) mix(e,t,&e->voice[t][k],out);
         for (int c=0; c<2; c++) out[c]=out[c]/(1+fabsf(out[c]));
     }
 }

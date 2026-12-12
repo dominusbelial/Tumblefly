@@ -8,7 +8,6 @@
 typedef struct {
     Queue queue;
     Engine engine;
-    atomic_uint position;
     Uint64 frames, frequency, worst;
     unsigned overruns;
     float peak;
@@ -23,7 +22,7 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     float *samples=(float *)stream;
     engine_render(e,samples,count);
     for (int i=0; i<2*count; i++) if (samples[i]>a->peak) a->peak=samples[i];
-    atomic_store(&a->position,(unsigned)(e->bpm<<12 | e->row<<8 | e->chain_row<<4 | e->step));
+    publish(&a->queue,e);
     a->frames+=count;
     Uint64 elapsed=SDL_GetPerformanceCounter()-start;
     if (elapsed>a->worst) a->worst=elapsed;
@@ -40,7 +39,9 @@ int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick,
     if (!a) return 1;
     atomic_init(&a->queue.head,0);
     atomic_init(&a->queue.tail,0);
-    atomic_init(&a->position,0);
+    atomic_init(&a->queue.read,0);
+    atomic_init(&a->queue.write,0);
+    atomic_init(&a->queue.ready,0);
     engine_init(&a->engine,song,bank);
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | (joystick ? SDL_INIT_JOYSTICK : 0))) goto fail;
     Binding map[ACTIONS];
@@ -85,11 +86,12 @@ int run_app(const Song *song, const Bank *bank, int demo_seconds, bool joystick,
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) input_event(&ui,map,&ev);
         ui_update(&ui);
-        ui_draw(&ui,ren,atomic_load(&a->position));
+        ui_draw(&ui,ren,ui.live.position);
         if (demo_seconds && SDL_GetTicks()-start>=(Uint32)demo_seconds*1000) break;
         SDL_Delay(8);
     }
     SDL_CloseAudioDevice(device);
+    ui_receive(&ui);
     printf("elapsed=%ums frames=%llu peak=%.4f callback_underruns=%u (render deadline misses) "
            "max_callback=%.3fms\n",SDL_GetTicks()-start,(unsigned long long)a->frames,
            a->peak,a->overruns,1000.0*a->worst/a->frequency);
