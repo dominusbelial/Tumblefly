@@ -9,7 +9,8 @@ def chunk(name, data):
     return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
 
 
-for page in ("picker", "picker-add", "picker-advanced", "picker-off", "picker-remove",
+for page in ("mic-listen", "mic-level", "mic-warning", "mic-clip",
+             "picker", "picker-add", "picker-advanced", "picker-off", "picker-remove",
              "motion-play", "pendulums", "double", "rain", "rain-edit", "swarm", "rings", "rings-edit", "motion-mods",
              "sound-pendulums", "sound-double", "sound-rain", "sound-swarm", "sound-rings", "tools-play", "orrery", "fireflies", "life", "life-draw", "tools-mods",
              "sound-orrery", "sound-fireflies", "sound-life", "patch-sample", "patch-pluck", "patch-drum", "patch-wavetable", "patch-supersaw",

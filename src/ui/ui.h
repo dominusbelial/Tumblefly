@@ -14,17 +14,20 @@ enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
-enum { DEVICE, MONITOR, MON_GAIN, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
+enum { DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
+       START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
 enum { TRIM_START, TRIM_END, NORMALISE, SLICE_MODE, SLICE_COUNT, APPLY, EDIT_ROWS };
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
+    int mode, db, duck;
     char device[256];
 } Preferences;
 typedef struct {
     SDL_AudioDeviceID device;
-    bool monitor, edit, normalise, transient;
+    bool builtin, monitor, edit, normalise, transient, leveling;
     int devices, index, row, edit_row, target, slot, start, end, slices, count, cuts[PADS+1];
-    float meter;
+    float meter[2];
+    Uint32 clip_until;
     int wave[480];
     char name[256];
 } Sampler;
@@ -84,6 +87,7 @@ void ui_devices(UI *u);
 void ui_scan(UI *u, int delta);
 void ui_record_jobs(UI *u);
 void ui_record_finish(UI *u);
+const char *monitor_warning(const Sampler *a);
 void sampler_jobs(UI *u);
 void sampler_disconnect(UI *u);
 void ui_input_action(UI *u, int action);

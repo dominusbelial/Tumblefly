@@ -13,5 +13,6 @@ typedef struct {
 } MidiDevice;
 bool midi_start(MidiDevice *d, Queue *q, int channel);
 void midi_stop(MidiDevice *d);
+bool capture_builtin(const char *name);
 void capture_callback(void *data, Uint8 *stream, int bytes);
 #endif

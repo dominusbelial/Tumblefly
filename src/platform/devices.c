@@ -9,6 +9,22 @@
 #include <string.h>
 #include <unistd.h>
 
+// SDL enumeration order need not match ALSA card numbers. Match explicit
+// card identifiers and codec names only. USB Audio CODEC is a common USB name.
+bool capture_builtin(const char *name) {
+    static const char *const names[]={"sunxi","codec","hw:0","card 0","card=0","pcmC0D"};
+    bool matched=false;
+    for (const char *s=name; *s; s++) {
+        if (!SDL_strncasecmp(s,"usb",3)) return false;
+        for (unsigned i=0; i<SDL_arraysize(names); i++) {
+            size_t n=strlen(names[i]);
+            if (!SDL_strncasecmp(s,names[i],n) &&
+                (names[i][n-1]!='0' || s[n]<'0' || s[n]>'9')) matched=true;
+        }
+    }
+    return matched;
+}
+
 void capture_callback(void *data, Uint8 *stream, int bytes) {
     capture_feed(data,(float *)stream,bytes/(2*sizeof(float)));
 }

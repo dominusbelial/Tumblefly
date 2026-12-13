@@ -211,6 +211,112 @@ static void sampling(void) {
     puts("Count-in, threshold crossing on right, cap, gain, trim, normalise, equal and transient slices passed");
 }
 
+static void microphone(void) {
+    const struct { int mode, expected; float l, r; } cases[]={
+        {INPUT_AUTO,INPUT_LEFT,-0.5f,50/32767.f}, {INPUT_AUTO,INPUT_RIGHT,0,0.25f},
+        {INPUT_AUTO,INPUT_STEREO,0.5f,-0.2f}, {INPUT_AUTO,INPUT_STEREO,0,0},
+        {INPUT_AUTO,INPUT_STEREO,0.1f,104/32767.f}, {INPUT_LEFT,INPUT_LEFT,0.5f,-0.3f},
+        {INPUT_RIGHT,INPUT_RIGHT,0.6f,-0.4f}, {INPUT_STEREO,INPUT_STEREO,0.5f,0}
+    };
+    static int16_t pcm[RATE*2];
+    for (unsigned i=0; i<sizeof cases/sizeof *cases; i++) {
+        Capture c={0};
+        float l=cases[i].l, r=cases[i].r, in[]={l,r,-l,-r}, out[4]={0};
+        int mode=cases[i].expected;
+        capture_config(&c,cases[i].mode,0,false);
+        atomic_store(&c.gain,100);
+        capture_arm(&c,pcm,1,0,0,120);
+        capture_feed(&c,in,2);
+        assert(capture_mode(&c)==mode && pcm[0]==(int16_t)(l*32767) && pcm[1]==(int16_t)(r*32767));
+        monitor_mix(&c,out,2);
+        assert(out[0]==(mode==INPUT_RIGHT ? r : l) && out[1]==(mode==INPUT_LEFT ? l : r));
+        atomic_store(&c.state,CAP_STOP);
+        capture_feed(&c,in,2);
+        Sample s=capture_finish(&c);
+        assert(s.frames==2 && s.channels==(mode==INPUT_STEREO ? 2 : 1));
+        for (int j=0; j<2*s.channels; j++) {
+            int k=s.channels==2 ? j : 2*j+(mode==INPUT_RIGHT);
+            assert(s.pcm[j]==(int16_t)(in[k]*32767));
+        }
+    }
+    Capture c={0};
+    static float in[2*RATE];
+    in[0]=0.5f; in[2*RATE-1]=-0.25f;
+    capture_arm(&c,pcm,1,0,0,120);
+    capture_feed(&c,in,RATE/2);
+    capture_feed(&c,in+RATE,RATE/2);
+    assert(capture_mode(&c)==INPUT_RIGHT && capture_finish(&c).channels==2);
+    int db=0;
+    assert(capture_level(&c,&db) && db==0);
+    capture_config(&c,INPUT_RIGHT,-24,false);
+    assert(capture_level(&c,&db) && db==6);
+    assert(capture_finish(&c).pcm[RATE-1]==(int16_t)(-8191*powf(10,-1.2f)));
+    capture_config(&c,INPUT_LEFT,12,false);
+    in[0]=0.01f; in[2]=0.9f; in[4]=-0.9f;
+    capture_arm(&c,pcm,1,0,0,120);
+    capture_feed(&c,in,RATE);
+    assert(capture_level(&c,&db) && db==-5);
+    Sample mono=capture_finish(&c);
+    assert(mono.channels==1 && pcm[0]==(int16_t)(327*powf(10,0.6f)) && pcm[1]==32767 && pcm[2]==-32768);
+    Sample part=sample_trim(&mono,1,4,true);
+    assert(part.channels==1 && part.frames==3 && part.pcm[1]==-32767);
+    free(part.pcm);
+    pcm[12000]=28000;
+    int cuts[9];
+    assert(sample_cuts(&mono,0,RATE,8,true,cuts)==2 && cuts[1]==12000);
+    remove("mono.wav");
+    assert(sample_save(&mono,"mono.wav"));
+    Bank bank={0};
+    assert(sample_load(&bank.slot[0],"mono.wav"));
+    assert(bank.slot[0].channels==1 && bank.slot[0].frames==RATE && !memcmp(bank.slot[0].pcm,pcm,RATE*2));
+    remove("mono.wav");
+    song_init(&song);
+    int *p=song.instrument[0].param;
+    p[TYPE]=SAMPLE; p[SLOT]=p[ATTACK]=p[DECAY]=p[PAN]=0; p[SUSTAIN]=100;
+    engine_init(&engine,&song,&bank);
+    live_event(&engine,(MidiEvent){MIDI_ON,0,60,100},0,0,60);
+    float out[2*BLOCK];
+    engine_render(&engine,out,BLOCK);
+    assert(out[2]!=0);
+    for (int i=0; i<BLOCK; i++) assert(out[2*i]==out[2*i+1]);
+    bank_free(&bank);
+    memset(in,0,sizeof in);
+    in[0]=0.01f;
+    capture_arm(&c,pcm,1,0,0,120);
+    capture_feed(&c,in,RATE);
+    assert(capture_level(&c,&db) && db==MAX_DB);
+    capture_config(&c,INPUT_RIGHT,0,false);
+    assert(!capture_level(&c,&db) && db==MAX_DB);
+    puts("AUTO L/R/stereo/silent, forced modes, whole-take peaks, level, clip, mono WAV/edit/centred playback passed");
+}
+
+static void ducking(void) {
+    static int16_t pcm[2*RATE];
+    float in[2*BLOCK]={0}, out[2*BLOCK];
+    for (int duck=0; duck<=1; duck++) {
+        Capture c={0};
+        capture_config(&c,INPUT_LEFT,6,duck);
+        capture_arm(&c,pcm,1,35,0,120);
+        atomic_store(&c.gain,50);
+        for (int i=0; i<BLOCK; i++) { in[2*i]=0; in[2*i+1]=1; }
+        for (int i=0; i<2*BLOCK; i++) out[i]=0.5f;
+        capture_feed(&c,in,BLOCK);
+        monitor_mix(&c,out,BLOCK);
+        assert(!c.frames && out[2*BLOCK-1]==0.5f);
+        for (int i=0; i<BLOCK; i++) in[2*i]=0.2f;
+        capture_feed(&c,in,BLOCK);
+        assert(c.frames==BLOCK);
+        monitor_mix(&c,out,BLOCK);
+        float expected=0.5f*(duck ? powf(10,-0.6f) : 1)+0.1f*powf(10,0.3f);
+        assert(fabsf(out[2*BLOCK-1]-expected)<1e-6f && out[2*BLOCK-2]==out[2*BLOCK-1]);
+        atomic_store(&c.state,CAP_STOP);
+        for (int i=0; i<2*BLOCK; i++) out[i]=0.5f;
+        monitor_mix(&c,out,BLOCK);
+        assert(out[2*BLOCK-1]==0.5f);
+    }
+    puts("Selected channel and gain at threshold, centred monitor, -12 dB duck on/off and release passed");
+}
+
 static unsigned read32(const unsigned char *p) {
     return p[0]+256u*p[1]+65536u*p[2]+16777216u*p[3];
 }
@@ -274,6 +380,6 @@ static void streamer(void) {
 
 int main(void) {
     assert(!chdir("build/record-fixture"));
-    parser(); notes(); format(); sampling(); streamer();
+    parser(); notes(); format(); sampling(); microphone(); ducking(); streamer();
     return 0;
 }

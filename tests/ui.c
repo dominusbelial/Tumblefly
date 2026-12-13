@@ -692,7 +692,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     capture_callback(&q.input,(Uint8 *)src,sizeof src);
     render_block(&q,&e,audio,256);
     ui_receive(&u);
-    assert(u.sampler.meter>0.5f && audio[50]>0.35f);
+    assert(u.sampler.meter[0]>0.5f && u.sampler.meter[1]>0.5f && audio[50]>0.35f);
     capture(&u,surface,renderer,"../input.bmp");
     press(&u,AUDITION);
     assert(atomic_load(&q.input.state)==CAP_ARMED);
@@ -855,6 +855,100 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     bank_free(&bank);
     assert(chdir("../..")==0);
     puts("INPUT absent/present, monitor, injected capture, edit, slice, pads, keys take, undo, FIFO filter/chord/unplug, REC PCM/time/quit and preferences passed");
+}
+
+static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
+    static Queue q;
+    static UI u;
+    static Song song;
+    Bank bank={0};
+    assert(capture_builtin("sUnXi") && capture_builtin("Internal CODEC") && capture_builtin("plughw:0,0"));
+    assert(capture_builtin("card 0") && capture_builtin("hw:CARD=0,DEV=0"));
+    assert(!capture_builtin("USB Audio CODEC") && !capture_builtin("FP-60X") && !capture_builtin("hw:01,0"));
+    assert(!chdir("build/ui-fixture"));
+    remove("samples/02.wav");
+    remove("samples/03.wav");
+    remove("settings.cfg");
+    song_init(&song);
+    ui_init(&u,&q,&bank,&song);
+    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    Sampler *a=&u.sampler;
+    Capture *c=&q.input;
+    assert(a->device && !a->monitor && !monitor_warning(a) && !atomic_load(&c->duck));
+    SDL_PauseAudioDevice(a->device,1);
+    // Retain the dummy SDL handle and inject the Brick's name and channel levels.
+    strcpy(a->name,"SUNXI-CODEC (hw:0,0)");
+    press(&u,DOWN); press(&u,DOWN); press(&u,RIGHT); press(&u,LEFT);
+    assert(a->builtin && !a->monitor && !monitor_warning(a) && atomic_load(&c->duck));
+    assert(u.prefs.mode==INPUT_AUTO && !u.prefs.db && u.prefs.duck);
+    press(&u,DOWN); press(&u,RIGHT);
+    assert(a->row==CHANNEL_MODE && capture_mode(c)==INPUT_LEFT);
+    press(&u,LEFT); press(&u,DOWN); press(&u,LEFT);
+    assert(a->row==INPUT_GAIN && u.prefs.db==-1);
+    press(&u,DOWN); press(&u,EDIT);
+    assert(a->leveling && !atomic_load(&c->duck));
+    static float src[2*LEVEL_SECONDS*RATE];
+    for (int i=0; i<LEVEL_SECONDS*RATE; i++) {
+        src[2*i]=0.25f*sinf(0.045f*i);
+        src[2*i+1]=50/32767.f;
+    }
+    capture_feed(c,src,RATE);
+    ui_receive(&u);
+    assert(a->leveling && capture_mode(c)==INPUT_LEFT);
+    capture(&u,surface,renderer,"../mic-listen.bmp");
+    capture_feed(c,src,2*RATE-1);
+    ui_receive(&u);
+    assert(a->leveling && u.prefs.db==-1);
+    capture_feed(c,src,1);
+    ui_receive(&u);
+    assert(!a->leveling && u.prefs.db==6 && strstr(u.message,"+6 dB") && !bank.slot[2].pcm);
+    static UI loaded;
+    settings_load(&loaded);
+    assert(loaded.prefs.db==6 && loaded.prefs.duck && loaded.prefs.mode==INPUT_AUTO);
+    capture_feed(c,src,BLOCK);
+    ui_receive(&u);
+    assert(a->meter[0]>0.49f && a->meter[0]<0.51f && !a->clip_until);
+    capture(&u,surface,renderer,"../mic-level.bmp");
+    for (int i=0; i<4; i++) press(&u,UP);
+    press(&u,EDIT);
+    assert(a->monitor && !strcmp(monitor_warning(a),"SPEAKER FEEDS THE MIC: USE HEADPHONES"));
+    u.message_until=0;
+    capture(&u,surface,renderer,"../mic-warning.bmp");
+    float hot[]={-0.75f,0};
+    capture_feed(c,hot,1);
+    ui_receive(&u);
+    assert(!SDL_TICKS_PASSED(SDL_GetTicks(),a->clip_until));
+    capture(&u,surface,renderer,"../mic-clip.bmp");
+    press(&u,EDIT);
+    assert(!a->monitor && !monitor_warning(a));
+    press(&u,AUDITION);
+    assert(atomic_load(&c->duck) && atomic_load(&c->state)==CAP_ARMED);
+    capture_feed(c,src,RATE);
+    press(&u,AUDITION);
+    capture_feed(c,src,BLOCK);
+    ui_receive(&u);
+    assert(a->edit && a->wave[1]>30 && bank.slot[2].channels==1 && bank.slot[2].frames==RATE);
+    assert(bank.slot[2].pcm[35]>16000 && bank.slot[2].pcm[35]<16400);
+    press(&u,RIGHT); press(&u,EDIT);
+    Sample saved={0};
+    assert(sample_load(&saved,"samples/03.wav") && saved.channels==1 && saved.frames==RATE-480);
+    free(saved.pcm);
+    press(&u,DOWN); press(&u,DOWN); press(&u,LEFT);
+    assert(u.prefs.mode==INPUT_STEREO);
+    press(&u,DOWN); press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+    assert(a->row==MIC_DUCK && !atomic_load(&c->duck));
+    settings_load(&loaded);
+    assert(loaded.prefs.db==6 && !loaded.prefs.duck && loaded.prefs.mode==INPUT_STEREO);
+    press(&u,UP); press(&u,EDIT);
+    capture_feed(c,src,BLOCK);
+    sampler_disconnect(&u);
+    ui_receive(&u);
+    assert(!a->leveling && !a->device && !a->monitor && !atomic_load(&c->state) && u.prefs.db==6);
+    ui_finish(&u);
+    bank_free(&bank);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Built-in mic detection, monitor safety, three-second level, clip, mono edit, duck, settings and unplug passed");
 }
 
 static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
@@ -1195,6 +1289,7 @@ int main(void) {
     track_test(s,r);
     picker_test(s,r);
     recording_test(s,r);
+    mic_test(s,r);
     sound_pack(s,r);
     tools_song(s,r);
     motion_song(s,r);

@@ -13,6 +13,7 @@ $(OUT): $(APP) $(HEADERS) Makefile
 
 .PHONY: test sanitize
 test:
+	sh tests/mixer.sh
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
 	./build/tests

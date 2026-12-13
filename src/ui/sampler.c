@@ -6,14 +6,33 @@
 #include <string.h>
 #include <unistd.h>
 
+const char *monitor_warning(const Sampler *a) {
+    return a->builtin && a->monitor ? "SPEAKER FEEDS THE MIC: USE HEADPHONES" : NULL;
+}
+
+static void configure(UI *u) {
+    Sampler *a=&u->sampler;
+    Preferences *p=&u->prefs;
+    a->builtin=a->device && capture_builtin(a->name);
+    capture_config(&u->queue->input,p->mode,p->db,a->builtin && p->duck && !a->leveling);
+    atomic_store(&u->queue->input.gain,a->monitor ? p->gain : 0);
+}
+
 void sampler_disconnect(UI *u) {
     Sampler *a=&u->sampler;
     Capture *c=&u->queue->input;
     if (a->device) SDL_CloseAudioDevice(a->device);
     a->device=0;
     a->devices=0;
-    a->monitor=false;
+    a->monitor=a->builtin=false;
+    a->clip_until=0;
     atomic_store(&c->gain,0);
+    atomic_store(&c->detected,INPUT_STEREO);
+    for (int i=0; i<2; i++) {
+        a->meter[i]=0;
+        c->active[i]=0;
+        atomic_store(&c->peak[i],0);
+    }
     if (atomic_load(&c->state)!=CAP_IDLE) atomic_store(&c->state,CAP_DONE);
 }
 
@@ -39,7 +58,7 @@ void ui_scan(UI *u, int delta) {
         sampler_disconnect(u);
         a->devices=total;
         a->device=SDL_OpenAudioDevice(a->name,1,&want,NULL,0);
-        if (a->device) { SDL_PauseAudioDevice(a->device,0); break; }
+        if (a->device) { configure(u); SDL_PauseAudioDevice(a->device,0); break; }
     }
     // A temporary fallback must not discard a remembered USB device.
     if (a->device && (delta || !u->prefs.device[0])) {
@@ -99,9 +118,10 @@ static bool install(UI *u, Sample *samples, int n, int t) {
     Sampler *a=&u->sampler;
     if (n==1) {
         a->slot=slot[0]; a->start=0; a->end=samples[0].frames;
+        int channels=samples[0].channels;
         for (int j=0; j<480; j++) {
             int peak=0;
-            for (int i=2*(a->end*j/480); i<2*(a->end*(j+1)/480); i++) {
+            for (int i=channels*(a->end*j/480); i<channels*(a->end*(j+1)/480); i++) {
                 int v=abs(samples[0].pcm[i]);
                 if (v>peak) peak=v;
             }
@@ -145,32 +165,64 @@ void sampler_jobs(UI *u) {
         sampler_disconnect(u);
         ui_message(u,"Audio input disconnected");
     }
-    float peak=atomic_exchange(&c->peak,0)*0.001f;
-    a->meter*=0.91f;
-    if (peak>a->meter) a->meter=peak;
-    if (atomic_load(&c->state)!=CAP_DONE || (!u->quit && !ui_room(u))) return;
-    Sample s={RATE,2,c->frames,c->pcm};
+    int mode=u->prefs.mode;
+    float gain=capture_multiplier(c);
+    for (int k=0; k<2; k++) {
+        unsigned raw=atomic_exchange(&c->peak[k],0);
+        float level=raw*(gain/32768);
+        a->meter[k]*=0.91f;
+        if (level>a->meter[k]) a->meter[k]=level;
+        if ((mode==INPUT_AUTO || mode==INPUT_STEREO || mode==INPUT_LEFT+k) && (raw>=32767 || level>=1))
+            a->clip_until=SDL_GetTicks()+1200;
+    }
+    if (atomic_load(&c->state)!=CAP_DONE) return;
+    if (a->leveling) {
+        a->leveling=false;
+        if (c->frames==c->limit && a->device) {
+            if (capture_level(c,&u->prefs.db)) {
+                char msg[64];
+                snprintf(msg,sizeof msg,"Auto level   Input gain %+d dB",u->prefs.db);
+                ui_message(u,msg);
+                settings_save(u);
+            } else ui_message(u,"Too quiet - gain unchanged");
+        } else if (a->device) ui_message(u,"Auto level cancelled");
+        free(c->pcm);
+        c->pcm=NULL;
+        atomic_store(&c->state,CAP_IDLE);
+        configure(u);
+        return;
+    }
+    if (!u->quit && !ui_room(u)) return;
+    Sample s=capture_finish(c);
     if (!s.frames) ui_message(u,"Sample cancelled");
+    else if (s.channels==1 || s.frames<c->limit) {
+        // Release unused capacity before handing this immutable sample to audio.
+        int16_t *pcm=realloc(s.pcm,sizeof *pcm*s.channels*s.frames);
+        if (pcm) s.pcm=pcm;
+    }
     if (s.frames && install(u,&s,1,a->target)) {
         a->edit=true;
         a->edit_row=0;
-    } else free(c->pcm);
+    } else free(s.pcm);
     c->pcm=NULL;
     atomic_store(&c->state,CAP_IDLE);
 }
 
-static void record_input(UI *u) {
+static void record_input(UI *u, bool leveling) {
     Capture *c=&u->queue->input;
     unsigned state=CAP_ARMED;
     if (atomic_compare_exchange_strong(&c->state,&state,CAP_STOP) || state!=CAP_IDLE) return;
     if (!u->sampler.device) { ui_scan(u,0); return; }
     if (u->notes || u->recording) { ui_message(u,"Finish note take first"); return; }
     Preferences *p=&u->prefs;
-    int16_t *pcm=malloc(4u*p->seconds*RATE);
+    int seconds=leveling ? LEVEL_SECONDS : p->seconds;
+    int16_t *pcm=malloc(4u*seconds*RATE);
     if (!pcm) { ui_message(u,"Out of memory"); return; }
     int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
     u->sampler.target=u->track;
-    capture_arm(c,pcm,p->seconds,p->threshold,p->beats,bpm);
+    u->sampler.leveling=leveling;
+    configure(u);
+    capture_arm(c,pcm,seconds,leveling ? 0 : p->threshold,leveling ? 0 : p->beats,bpm);
     u->message_until=0;
 }
 
@@ -181,7 +233,7 @@ void ui_input_action(UI *u, int action) {
     Preferences *p=&u->prefs;
     int d=action==LEFT || action==UP ? -1 : 1;
     if (action==CLEAR && a->edit) { a->edit=false; return; }
-    if (!a->edit && action==AUDITION) { record_input(u); return; }
+    if (!a->edit && action==AUDITION) { record_input(u,false); return; }
     if (atomic_load(&u->queue->input.state)) return;
     if (action==HELP && a->slot>=0) { a->edit=!a->edit; return; }
     if (action<=DOWN) {
@@ -210,6 +262,10 @@ void ui_input_action(UI *u, int action) {
     case DEVICE: ui_scan(u,action==EDIT ? 0 : d); return;
     case MONITOR: if (a->device) a->monitor=!a->monitor; break;
     case MON_GAIN: p->gain=clamp(p->gain+5*d,0,200); break;
+    case CHANNEL_MODE: p->mode=(p->mode+d+4)%4; break;
+    case INPUT_GAIN: p->db=clamp(p->db+d,MIN_DB,MAX_DB); break;
+    case AUTO_LEVEL: if (action==EDIT) record_input(u,true); return;
+    case MIC_DUCK: p->duck=!p->duck; break;
     case START_LEVEL: p->threshold=clamp(p->threshold+d,0,100); break;
     case COUNT_IN: p->beats=clamp(p->beats+d,0,8); break;
     case LIMIT: p->seconds=clamp(p->seconds+d,1,MAX_SECONDS); break;
@@ -217,7 +273,7 @@ void ui_input_action(UI *u, int action) {
     case QUANTISE: p->grid=(p->grid+d+3)%3; break;
     case NOTE_BARS: p->bars=clamp(p->bars+d,0,16); break;
     }
-    atomic_store(&u->queue->input.gain,a->monitor ? p->gain : 0);
+    configure(u);
     atomic_store(&u->midi.channel,p->channel);
     settings_save(u);
 }

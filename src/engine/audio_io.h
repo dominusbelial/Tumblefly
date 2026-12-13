@@ -20,13 +20,24 @@ void jam_push(Jam *j, const float *pcm, unsigned frames);
 bool jam_drain(Jam *j);
 bool jam_end(Jam *j);
 
+enum { INPUT_AUTO, INPUT_LEFT, INPUT_RIGHT, INPUT_STEREO };
+enum { MIN_DB=-24, MAX_DB=12, LEVEL_SECONDS=3 };
 enum { CAP_IDLE, CAP_ARMED, CAP_STOP, CAP_DONE };
 typedef struct {
-    atomic_uint gain, peak, head, tail, state, progress, remaining;
+    atomic_uint gain, peak[2], head, tail, state, progress, remaining;
+    atomic_uint mode, detected, duck;
+    _Atomic float input_gain;
+    int active[2]; // Capture thread, recent activity in frames.
+    int duck_frames; // Output thread, ramp position.
     float monitor[2*MONITOR_FRAMES];
     int16_t *pcm;
     int wait, frames, limit, threshold;
 } Capture;
+void capture_config(Capture *c, int mode, int db, bool duck);
+float capture_multiplier(const Capture *c);
+int capture_mode(const Capture *c);
+Sample capture_finish(Capture *c);
+bool capture_level(const Capture *c, int *db);
 void capture_arm(Capture *c, int16_t *pcm, int seconds, int threshold, int beats, int bpm);
 void capture_feed(Capture *c, const float *src, int frames);
 void monitor_mix(Capture *c, float *dst, int frames);
