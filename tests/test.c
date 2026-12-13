@@ -336,11 +336,13 @@ static void migration(void) {
     Song a,b;
     write_file(path,v1,strlen(v1));
     assert(song_load(&a,path,error,sizeof error));
+    assert(a.enabled==8);
     assert(a.order[15][3]==7 && a.order[16][3]==EMPTY && a.order[255][3]==EMPTY);
     assert(a.chain[7][15]==5 && a.phrase[5][2][0].field[NOTE]==64);
     assert(!a.source[3].param[SOURCE_TYPE] && !a.scale && !a.mod[0][AMOUNT]);
     for (int t=4; t<TRACKS; t++)
         assert(a.order[15][t]==EMPTY && !a.source[t].param[SOURCE_TYPE]);
+    a.enabled|=128;
     a.order[255][7]=127;
     a.mod[7][AMOUNT]=-100;
     a.mod[7][FROM]=INPUTS-1;
@@ -638,6 +640,99 @@ static void recording(void) {
     puts("17-step polyphonic take, storage isolation, playback and full order passed");
 }
 
+static void track_switches(void) {
+    static Engine e, ref;
+    static Queue q;
+    Song s;
+    song_init(&s);
+    s.enabled=1;
+    s.source[1].param[SOURCE_TYPE]=BUTTERFLY;
+    s.source[2].param[SOURCE_TYPE]=TUMBLER;
+    s.source[2].param[N_BALLS]=BALLS;
+    s.send[1][0]=s.send[2][1]=100;
+    s.order[0][7]=s.order[255][7]=0;
+    s.chain[0][0]=s.chain[0][15]=0;
+    s.phrase[0][0][0]=(Step){{60,0,90,TEMPO,240}};
+    s.automation.count=1;
+    s.automation.move[0].fx=(Performance){.mute=128,.solo=2};
+    Plan plan;
+    assert(export_plan(&s,0,&plan) && plan.frames==2*RATE && plan.bars==1);
+    engine_init(&e,&s,NULL);
+    engine_play(&e,0,0,EMPTY);
+    note_on(&e,7,60,0,100);
+    live_event(&e,(MidiEvent){MIDI_ON,0,60,100},1,0,60);
+    engine_record(&e,2,16,1);
+    float out[2];
+    for (int i=0; i<2*RATE+1; i++) {
+        engine_render(&e,out,1);
+        assert(!out[0] && !out[1]);
+        for (int t=1; t<TRACKS; t++) assert(!e.stem[t][0] && !e.stem[t][1]);
+    }
+    assert(!e.serial && !e.live_count && !e.recording.length && !e.row && !e.chain_row && !e.step);
+    assert(!e.bus.active.solo && !e.bus.active.mute && !e.bus.send[1][0] && !e.bus.send[2][1]);
+    assert(!e.generator[1].rng && !e.generator[2].rng && !e.generator[2].scene.count);
+    assert(!e.input[LFOS+6] && e.bpm==120);
+
+    // Rejoin in the middle of a non-integral step. Another SYNC before
+    // the edge must not bypass the pending reset, even with a seed edit.
+    s.bpm=137;
+    s.instrument[0].param[TYPE]=PULSE;
+    s.instrument[0].param[ATTACK]=s.instrument[0].param[DECAY]=0;
+    s.instrument[0].param[SUSTAIN]=100;
+    s.source[1].param[DIVISION]=2;
+    s.source[1].param[BASS]=0;
+    s.root=0;
+    engine_init(&e,&s,NULL);
+    engine_play(&e,0,0,EMPTY);
+    advance(&e,1234);
+    s.enabled=7;
+    assert(enqueue(&q,(Command){.type=SYNC},&s));
+    s.seed++;
+    assert(enqueue(&q,(Command){.type=SYNC},&s));
+    process_commands(&q,&e);
+    int edge=(RATE*15+s.bpm-1)/s.bpm;
+    advance(&e,edge-1234);
+    assert(!e.step && !e.serial && e.pending==6 && !e.generator[1].rng && !e.generator[2].rng);
+    float prev=0, delta=0;
+    for (int i=0; i<300; i++) {
+        engine_render(&e,out,1);
+        if (!i) assert(e.step==1 && !e.tick && e.serial==1 && e.generator[1].scene.orbit[0].x==1);
+        delta=fmaxf(delta,fabsf(out[0]-prev));
+        prev=out[0];
+    }
+    assert(!e.pending && e.generator[2].scene.count==BALLS && fabsf(prev)>0.05f);
+    live_event(&e,(MidiEvent){MIDI_ON,PAD_CHANNEL,0,115},1,0,12);
+    advance(&e,32);
+    prev=e.stem[1][0];
+    assert(fabsf(prev)>0.12f);
+    s.enabled=1;
+    assert(enqueue(&q,(Command){.type=SYNC},&s));
+    process_commands(&q,&e);
+    for (int i=0; i<300; i++) {
+        engine_render(&e,out,1);
+        delta=fmaxf(delta,fabsf(out[0]-prev));
+        prev=out[0];
+        assert(!e.stem[1][0] && !e.stem[1][1] && !e.peak[1]);
+        if (i>=255) assert(!out[0] && !out[1]);
+    }
+    for (int k=0; k<VOICES; k++) assert(!e.voice[1][k].stage && !e.live[k].voice.stage);
+    assert(!e.live_count && delta<0.005f);
+    printf("Disabled voices, stems, sends, solo and tempo, synced restart and fade peak step %.6f passed\n",delta);
+
+    s.enabled=0x82;
+    engine_init(&e,&s,NULL);
+    engine_init(&ref,&s,NULL);
+    engine_play(&e,0,0,EMPTY);
+    engine_play(&ref,0,0,EMPTY);
+    float a[512], b[512];
+    for (int block=0; block<128; block++) {
+        engine_render(&e,a,256);
+        for (int n=0; n<256; n++) engine_render(&ref,b+2*n,1);
+        assert(!memcmp(a,b,sizeof a));
+    }
+    assert(!e.generator[2].rng && e.generator[1].rng && e.serial);
+}
+
 static void demo_golden(void) {
     Bank bank={0};
     Song s;
@@ -647,6 +742,7 @@ static void demo_golden(void) {
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
     Engine e;
     engine_init(&e,&s,&bank);
+    assert(s.enabled==15);
     assert(render_wav(&e,"build/prism.wav",8));
     Sample sample={0};
     assert(sample_load(&sample,"build/prism.wav") && sample.frames==8*RATE);
@@ -654,6 +750,16 @@ static void demo_golden(void) {
     for (int i=0; i<2*sample.frames; i++) hash=(hash^(uint16_t)sample.pcm[i])*16777619u;
     printf("v3 demo golden PCM %08x\n",hash);
     assert(hash==0xd8ff59a9u);
+    assert(song_load(&s,"app/songs/demo.tfly",error,sizeof error) && s.enabled==7);
+    engine_init(&e,&s,&bank);
+    Plan plan;
+    assert(export_plan(&s,0,&plan) && plan.frames==102857);
+    assert(export_wav(&e,"build/startup.wav",&plan,NULL,NULL));
+    assert(sample_load(&sample,"build/startup.wav") && sample.frames==102857);
+    hash=2166136261u;
+    for (int i=0; i<2*sample.frames; i++) hash=(hash^(uint16_t)sample.pcm[i])*16777619u;
+    printf("startup demo golden PCM %08x\n",hash);
+    assert(hash==0x63078316u);
     free(sample.pcm);
     bank_free(&bank);
 }
@@ -671,6 +777,7 @@ int main(void) {
     scales_and_voices();
     polyphony();
     upper_tracks();
+    track_switches();
     for (int timing=FREE; timing<=THIRTY_SECOND; timing++) {
         uint32_t hash=tumbler(333,timing);
         assert(hash==tumbler(333,timing) && hash!=tumbler(334,timing));

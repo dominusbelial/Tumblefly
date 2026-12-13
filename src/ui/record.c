@@ -78,11 +78,15 @@ void ui_jam(UI *u) {
 
 void ui_route(UI *u) {
     int t=u->notes ? u->armed_track : u->track;
-    atomic_store(&u->queue->destination,t+TRACKS*simple_patch(&u->song,t));
+    // A disabled Advanced column has no instrument destination. Still send
+    // note-offs, pedal and reset events so notes held elsewhere can end.
+    bool valid=track_enabled(&u->song,t) && (!u->add_tile || u->notes);
+    atomic_store(&u->queue->destination,t+TRACKS*(valid ? simple_patch(&u->song,t) : INSTRUMENTS));
 }
 
 void ui_pad(UI *u, int action, bool down) {
     int track=u->notes ? u->armed_track : u->track;
+    if (down && !track_enabled(&u->song,track)) return;
     Command c={.type=down ? PAD_ON : PAD_OFF,.track=track,.row=action,
                .instrument=simple_patch(&u->song,track),.note=pad_note(&u->song,action,u->octave)};
     if (!enqueue(u->queue,c,NULL)) {
@@ -96,6 +100,7 @@ void ui_notes(UI *u) {
         enqueue(u->queue,(Command){.type=NOTES_END},NULL);
         return;
     }
+    if (u->add_tile || !track_enabled(&u->song,u->track)) { ui_message(u,"Select an enabled track first"); return; }
     if (!u->playing || u->looping) { ui_message(u,"Start song first"); return; }
     if (u->song.source[u->track].param[SOURCE_TYPE]) {
         ui_message(u,u->simple ? "On Play use X to choose Tracker" : "Set Source to Phrases first"); return;

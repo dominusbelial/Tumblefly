@@ -61,7 +61,7 @@ void update_voices(Engine *e) {
         LiveVoice *v=&e->live[i];
         if (v->voice.stage) coefficients(e,v->track,&v->voice,false);
     }
-    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (v->stage) coefficients(e,t,v,false);
     }
@@ -81,7 +81,7 @@ static void reserve_voice(Engine *e, int track) {
     _Static_assert(VOICE_BUDGET>=3*TRACKS,"Need spare lanes to protect newest notes");
     int total=0, count[TRACKS]={0}, largest=0;
     uint64_t newest[TRACKS]={0};
-    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (!v->stage) continue;
         total++;
@@ -127,10 +127,12 @@ static Voice *allocate(Engine *e, int t) {
 }
 
 void note_on(Engine *e, int t, int note, int inst, int level) {
+    if (!track_enabled(&e->song,t)) return;
     trigger(e,t,allocate(e,t),note,inst,level,EMPTY);
 }
 
 void generate_note(Engine *e, int t, Step note, int stream) {
+    if (!track_enabled(&e->song,t)) return;
     const int *f=note.field;
     Voice *v=allocate(e,t);
     trigger(e,t,v,f[NOTE],f[INSTRUMENT],f[LEVEL],stream);
@@ -186,7 +188,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
             if (event.type==MIDI_ON || ch==PAD_CHANNEL || !e->pedal[ch]) live_release(e,v);
         }
     }
-    if (event.type!=MIDI_ON) return;
+    if (event.type!=MIDI_ON || !track_enabled(&e->song,track)) return;
     LiveVoice *pick=e->live;
     for (int i=0; i<VOICES; i++) {
         LiveVoice *v=&e->live[i];
@@ -217,6 +219,10 @@ void engine_stop(Engine *e) {
     memset(e->live,0,sizeof e->live);
     e->live_count=0;
     e->playing=false;
+    e->enabled=e->song.enabled;
+    e->pending=0;
+    memset(e->stem,0,sizeof e->stem);
+    memset(e->peak,0,sizeof e->peak);
     if (e->writing) {
         Automation *a=&e->pass;
         Performance off={0};
@@ -238,9 +244,45 @@ void engine_init(Engine *e, const Song *song, const Bank *bank) {
     memset(e,0,sizeof *e);
     for (int i=0; i<SINE_SIZE; i++) e->sine[i]=sin(TAU*i/SINE_SIZE);
     e->song=*song;
+    e->enabled=song->enabled;
     e->bank=bank;
     e->bpm=song->bpm;
     e->loop_phrase=EMPTY;
+}
+
+// Apply edits between blocks. Preserve a short stereo correction on the
+// master so even a held sample can stop without retaining any voice or send.
+void engine_tracks(Engine *e) {
+    int mask=e->song.enabled, changed=mask^e->enabled;
+    Bus *b=&e->bus;
+    e->pending&=mask;
+    b->active.mute&=mask;
+    b->active.solo&=mask;
+    for (int t=0; t<TRACKS; t++) if (changed&(1<<t)) {
+        if (track_enabled(&e->song,t)) {
+            if (e->playing) {
+                e->pending|=1<<t;
+                b->mute[t]=1; // Hold silence until the grid, then use the normal fade.
+            }
+            continue;
+        }
+        for (int c=0; c<2; c++) {
+            b->residual[c]=b->residual[c]*(b->fade/256.f)+e->stem[t][c];
+            e->stem[t][c]=b->send[t][c]=0;
+        }
+        b->fade=256;
+        e->peak[t]=b->mute[t]=0;
+        memset(e->voice[t],0,sizeof e->voice[t]);
+        e->generator[t]=(Generator){0};
+        memset(e->input+LFOS+6*t,0,6*sizeof(float));
+        // Global bus modulation lives in the last fields of mod[0].
+        memset(e->mod[t],0,MOD_TIME*sizeof(float));
+        if (e->take && e->take->track==t) notes_finish(e);
+        if (e->recording.track==t) e->recording.length=0;
+        for (int i=0; i<e->live_count; i++)
+            if (e->live[i].track==t) e->live[i]=(LiveVoice){0};
+    }
+    e->enabled=mask;
 }
 
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
@@ -261,12 +303,15 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->track=track;
     for (int i=0; i<LFOS; i++)
         e->lfo[i]=(LfoState){.rng=0x37af501du*(i+1)^e->song.seed};
-    for (int t=0; t<TRACKS; t++) generator_reset(e,t);
+    for (int t=0; t<TRACKS; t++) {
+        if (track_enabled(&e->song,t)) generator_reset(e,t);
+        else e->generator[t]=(Generator){0};
+    }
 }
 
 void engine_record(Engine *e, int track, int length, unsigned id) {
     if (!e->playing || e->loop_phrase!=EMPTY || (unsigned)track>=TRACKS ||
-        !e->song.source[track].param[SOURCE_TYPE] || length<1 || length>TAKE) return;
+        !track_enabled(&e->song,track) || !e->song.source[track].param[SOURCE_TYPE] || length<1 || length>TAKE) return;
     Recording *r=&e->recording;
     r->id=id;
     r->track=track;
@@ -287,11 +332,11 @@ static void next_phrase(Engine *e) {
     e->chain_row++;
     for (int i=e->chain_row; i<STEPS; i++)
         for (int t=0; t<TRACKS; t++)
-            if (phrase_at(e,t,i)!=EMPTY) return;
+            if (track_enabled(&e->song,t) && phrase_at(e,t,i)!=EMPTY) return;
     e->chain_row=0;
     for (int i=e->row+1; i<ROWS; i++)
         for (int t=0; t<TRACKS; t++)
-            if (e->song.order[i][t]!=EMPTY) { e->row++; return; }
+            if (track_enabled(&e->song,t) && e->song.order[i][t]!=EMPTY) { e->row++; return; }
     e->row=0;
 }
 
@@ -321,8 +366,13 @@ static void tick(Engine *e) {
     if (++e->tick==TICKS) {
         e->tick=0;
         if (++e->step==STEPS) { e->step=0; next_phrase(e); }
+        if (e->pending) {
+            for (int t=0; t<TRACKS; t++) if (e->pending&(1<<t)) generator_reset(e,t);
+            e->pending=0;
+        }
     }
-    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+    int ready=e->enabled & ~e->pending;
+    for (int t=0; t<TRACKS; t++) if (ready&(1<<t)) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (v->gate && !--v->gate) release(v);
         if (e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE])
@@ -452,6 +502,7 @@ void engine_tail(Engine *e) {
 }
 
 void engine_render(Engine *e, float *out, size_t frames) {
+    if (e->enabled!=e->song.enabled) engine_tracks(e);
     for (size_t i=0; i<frames; i++,out+=2) {
         if (e->playing) {
             bool boundary=e->clock>=PERIOD;
@@ -463,6 +514,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
             generator_frame(e,boundary);
         }
         for (int t=0; t<TRACKS; t++) {
+            if (!track_enabled(&e->song,t)) continue;
             e->stem[t][0]=e->stem[t][1]=0;
             for (int k=0; k<VOICES; k++)
                 if (e->voice[t][k].stage) mix(e,t,&e->voice[t][k],e->stem[t]);

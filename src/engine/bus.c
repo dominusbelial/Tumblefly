@@ -34,6 +34,8 @@ static Performance step_move(Engine *e) {
         }
     }
     Performance live=b->live;
+    live.mute&=e->song.enabled;
+    live.solo&=e->song.enabled;
     if (e->writing) {
         Automation *a=&e->pass;
         if (!a->count || memcmp(&live,&a->move[a->count-1].fx,sizeof live)) {
@@ -53,6 +55,8 @@ static Performance step_move(Engine *e) {
     p.flags|=live.flags;
     p.mute^=live.mute;
     p.solo^=live.solo;
+    p.mute&=e->song.enabled;
+    p.solo&=e->song.enabled;
     return p;
 }
 
@@ -103,7 +107,7 @@ static void controls(Engine *e) {
     b->lp_target=f<0 ? 1-expf(-6*exp2f(10*f)) : 1;
     b->hp_target=f>0 ? 1-expf(-0.002f*exp2f(10*f)) : 0;
     if (!b->frames) { b->lp=b->lp_target; b->hp=b->hp_target; }
-    for (int t=0; t<TRACKS; t++) for (int j=0; j<2; j++)
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) for (int j=0; j<2; j++)
         b->send[t][j]=bound(e->song.send[t][j]*0.01f+e->mod[t][MOD_DELAY_SEND+j],0,1);
 }
 
@@ -208,8 +212,9 @@ void bus_frame(Engine *e, float *out) {
     float echo[2]={0}, verb[2]={0};
     out[0]=out[1]=0;
     for (int t=0; t<TRACKS; t++) {
+        if (!track_enabled(&e->song,t)) continue;
         int bit=1<<t;
-        bool muted=(b->active.mute&bit) || (b->active.solo && !(b->active.solo&bit));
+        bool muted=((b->active.mute|e->pending)&bit) || (b->active.solo && !(b->active.solo&bit));
         b->mute[t]=ramp(b->mute[t],muted);
         for (int c=0; c<2; c++) {
             float x=e->stem[t][c]*=1-b->mute[t];
@@ -218,6 +223,10 @@ void bus_frame(Engine *e, float *out) {
             echo[c]+=x*b->send[t][0];
             verb[c]+=x*b->send[t][1];
         }
+    }
+    if (b->fade) {
+        float gain=--b->fade/256.f;
+        for (int c=0; c<2; c++) out[c]+=gain*b->residual[c];
     }
     b->mix[3]=ramp(b->mix[3],b->active.flags&THROW);
     delay(b,echo,out);

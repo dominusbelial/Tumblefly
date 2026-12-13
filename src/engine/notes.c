@@ -17,7 +17,7 @@ void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars) {
     take->start=take->end=e->tempo_clock;
     take->count=0;
     take->full=false;
-    take->done=!e->playing || e->loop_phrase!=EMPTY;
+    take->done=!e->playing || e->loop_phrase!=EMPTY || !track_enabled(&e->song,track);
     take->origin=(uint64_t)e->first_step*TICKS*TICK_UNITS;
     take->limit=bars ? e->tempo_clock+(uint64_t)bars*RATE*240 : UINT64_MAX;
     if (!take->done) e->take=take;
@@ -143,7 +143,7 @@ bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped) {
     // chain from the elapsed bars instead of stacking them on that first bar.
     bool blank=true;
     for (int r=0; r<ROWS; r++) for (int i=0; i<TRACKS; i++)
-        if (s->order[r][i]!=EMPTY) blank=false;
+        if (track_enabled(s,i) && s->order[r][i]!=EMPTY) blank=false;
     if (blank) {
         uint64_t bar=RATE*240, bars=(take->end-take->start+bar-1)/bar;
         if (!bars) bars=1;

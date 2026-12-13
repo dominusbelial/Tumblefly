@@ -7,8 +7,7 @@
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
 enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
-enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS,
-       TRACK_MASK=(1u<<TRACKS)-1 };
+enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
 typedef struct {
     unsigned position;
@@ -104,6 +103,7 @@ static inline bool midi_enqueue(Queue *q, MidiEvent m) {
 }
 
 static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, int inst, int note) {
+    if (m.type==MIDI_ON && (inst==INSTRUMENTS || !track_enabled(&e->song,track))) return;
     int pad=m.channel==PAD_CHANNEL ? m.key : m.key-60;
     if (pad>=0 && pad<e->song.pad_count[track]) {
         inst=e->song.pads[track][pad];
@@ -131,7 +131,9 @@ static inline void process_commands(Queue *q, Engine *e) {
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
             e->song=q->snapshot[i];
+            engine_tracks(e);
             if (e->playing && e->loop_phrase==EMPTY) for (int t=0; t<TRACKS; t++) {
+                if (!track_enabled(&e->song,t) || (e->pending&(1<<t))) continue;
                 if (e->generator[t].scene.type!=e->song.source[t].param[SOURCE_TYPE])
                     generator_reset(e,t);
                 else if (reseed) {
@@ -190,7 +192,7 @@ static inline void process_commands(Queue *q, Engine *e) {
     unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
     int sweep=(bits>>6)&255;
     e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,
-                              (bits>>MUTE_SHIFT)&TRACK_MASK,(bits>>SOLO_SHIFT)&TRACK_MASK};
+                              (bits>>MUTE_SHIFT)&e->song.enabled,(bits>>SOLO_SHIFT)&e->song.enabled};
 }
 static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
     process_commands(q,e);

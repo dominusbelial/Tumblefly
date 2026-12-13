@@ -26,8 +26,23 @@ const int default_bus[]={1,42,65,40,60,32,0};
 const int output_min[]={0,1,1,0,0,0,40,40}, output_max[]={SCORE,20000,2160000,1,1,1,300,300};
 const int default_output[]={WHOLE_SONG,8,15740,0,0,0,100,125};
 
+bool track_has_notes(const Song *s, int t) {
+    for (int row=0; row<ROWS; row++) {
+        int c=s->order[row][t];
+        if (c==EMPTY) continue;
+        for (int i=0; i<STEPS; i++) {
+            int p=s->chain[c][i];
+            if (p==EMPTY) continue;
+            for (int k=0; k<STEPS*VOICES; k++)
+                if ((unsigned)s->phrase[p][k/VOICES][k%VOICES].field[NOTE]<OFF) return true;
+        }
+    }
+    return false;
+}
+
 int row_bars(const Song *s, int row) {
     for (int j=STEPS-1; j>0; j--) for (int t=0; t<TRACKS; t++) {
+        if (!track_enabled(s,t)) continue;
         int chain=s->order[row][t];
         if (chain!=EMPTY && s->chain[chain][j]!=EMPTY) return j+1;
     }
@@ -37,7 +52,7 @@ int row_bars(const Song *s, int row) {
 int song_bars(const Song *s) {
     int last=0, bars=0;
     for (int i=0; i<ROWS; i++) for (int t=0; t<TRACKS; t++)
-        if (s->order[i][t]!=EMPTY) last=i;
+        if (track_enabled(s,t) && s->order[i][t]!=EMPTY) last=i;
     for (int i=0; i<=last; i++) bars+=row_bars(s,i);
     return bars;
 }
@@ -45,6 +60,7 @@ int song_bars(const Song *s) {
 void song_init(Song *s) {
     memset(s,0,sizeof *s);
     s->bpm=120;
+    s->enabled=TRACK_MASK;
     memcpy(s->bus,default_bus,sizeof s->bus);
     memcpy(s->output,default_output,sizeof s->output);
     s->root=50;
@@ -136,7 +152,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     Song tmp;
     song_init(&tmp);
     int line=0, version=0;
-    bool have_key=false, mix=false, end=false;
+    bool have_key=false, mix=false, end=false, enabled=false;
     unsigned tracks=4;
     for (;;) {
         char buf[256];
@@ -161,7 +177,11 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>4)) goto bad;
             version=v[0];
         } else if (end) goto bad;
-        else if (!strcmp(key,"end") && !n) end=true;
+        else if (!strcmp(key,"enabled")) {
+            if (version!=4 || enabled || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
+            enabled=true;
+            tmp.enabled=v[0];
+        } else if (!strcmp(key,"end") && !n) end=true;
         else {
             // M6 also used v4 for offsets, long gates and pads. Its four
             // levels disambiguate those files from eight-track v4.
@@ -180,7 +200,13 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         }
     }
     if ((version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
+    if (enabled && tmp.enabled>=(1<<tracks)) goto bad;
     fclose(f);
+    if (!enabled) {
+        tmp.enabled=0;
+        for (int t=0; t<TRACKS; t++)
+            if (tmp.source[t].param[SOURCE_TYPE] || track_has_notes(&tmp,t)) tmp.enabled|=1<<t;
+    }
     *s=tmp;
     return true;
 bad:
@@ -197,7 +223,7 @@ bool song_save(const Song *s, const char *path) {
     fprintf(f,"TUMBLEFLY 4\nmix %d",s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
-    fprintf(f,"bus");
+    fprintf(f,"enabled %d\nbus",s->enabled);
     for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
     fprintf(f,"\nexport");
     for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);

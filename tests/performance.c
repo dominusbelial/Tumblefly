@@ -271,6 +271,17 @@ static void exports(void) {
     check("build/score.wav",152444,44100,24,true);
     check("build/score-T8.wav",152444,44100,24,true);
     assert(!e.playing && e.bpm==plan.bpm);
+    s->enabled=0x84;
+    const char *paths[]={"build/sparse-T1.wav","build/sparse-T2.wav","build/sparse-T3.wav",
+        "build/sparse-T4.wav","build/sparse-T5.wav","build/sparse-T6.wav","build/sparse-T7.wav","build/sparse-T8.wav"};
+    for (int t=0; t<TRACKS; t++) remove(paths[t]);
+    assert(export_wav(&e,"build/sparse.wav",&plan,NULL,NULL));
+    check("build/sparse.wav",152444,44100,24,true);
+    for (int t=0; t<TRACKS; t++) {
+        if (track_enabled(s,t)) check(paths[t],152444,44100,24,true);
+        else assert(!fopen(paths[t],"rb"));
+    }
+    puts("Sparse export kept only T3 and T8 stems");
     assert(!export_plan(s,21600,&plan));
     printf("whole order, variable tempo bars, seconds, dry sum %d LSB, score length/fade 24/44100 passed\n",max);
 }
@@ -308,9 +319,10 @@ static void format(void) {
     FILE *f=fopen(path,"w");
     char error[128];
     assert(f);
-    fputs("BRICKSYNTH 2\nmix 120 80 80 80 80\nkey 50 3 99\nlane 0 1 2 60 2 70 7 9\nend\n",f);
+    fputs("BRICKSYNTH 2\nmix 120 80 80 80 80\nkey 50 3 99\norder 0 2 1\nchain 1 15 0\nlane 0 1 2 60 2 70 7 9\nend\n",f);
     fclose(f);
     assert(song_load(&song,path,error,sizeof error) && song.phrase[0][1][2].field[NOTE]==60);
+    assert(song.enabled==4);
     for (int t=4; t<TRACKS; t++)
         assert(song.order[0][t]==EMPTY && !song.source[t].param[SOURCE_TYPE]);
     assert(!song.send[0][0] && !song.automation.count && !song.bus[FILTER]);

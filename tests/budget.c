@@ -34,8 +34,10 @@ int main(void) {
     assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
-    for (int pass=0; pass<4; pass++) {
-        int tracks=pass==3 ? TRACKS : 4;
+    for (int pass=0; pass<5; pass++) {
+        int tracks=pass==4 ? 3 : pass==3 ? TRACKS : 4;
+        // Last pass leaves five expensive generators in the song but switches them off.
+        s.enabled=(1<<tracks)-1;
         if (pass) {
             s.bpm=240;
             s.automation.count=0;
@@ -88,7 +90,7 @@ int main(void) {
             for (int t=0; t<tracks; t++) for (int k=0; k<VOICES; k++)
                 if (e.voice[t][k].stage) count++;
             assert(count<=VOICE_BUDGET);
-            if (count==(pass==3 ? VOICE_BUDGET : 4*VOICES)) full++;
+            if (count==(pass==3 ? VOICE_BUDGET : tracks*VOICES)) full++;
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
         double elapsed=now()-start;
@@ -99,6 +101,7 @@ int main(void) {
             remove(jam.path);
         }
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
+               pass==4 ? "3-track worst + REC + monitor (0 drops)" :
                pass==3 ? "8-track worst + REC + monitor (0 drops)" :
                pass==2 ? "worst + REC + monitor (0 drops)" : pass ? "worst" : "demo",seconds,elapsed,seconds/elapsed,full,(unsigned long long)e.serial);
         assert(e.serial && (!pass || full>3000));
