@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/engine/presets.h"
+#include "../src/engine/tools.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -10,13 +11,14 @@ static Song song;
 static Engine e;
 typedef struct { uint64_t frame; Step step; } Event;
 static Event logbook[EVENTS], reference[EVENTS];
-static int events;
+static int events, streams[EVENTS];
 
 // The test linker wraps the shared trigger so simultaneous notes and
 // stolen voices still count, without adding hooks to the audio callback.
 void __real_generate_note(Engine *, int, Step, int);
 void __wrap_generate_note(Engine *engine, int track, Step note, int stream) {
     assert(events<EVENTS);
+    streams[events]=stream;
     logbook[events++]=(Event){engine->frame,note};
     __real_generate_note(engine,track,note,stream);
 }
@@ -56,7 +58,11 @@ static void repeat(int type, int mode) {
     p[N_FLIES]=FLIES; p[FLASH_GRID]=mode%3;
     p[GENERATION]=0; p[RULE]=mode%3; p[NOTE_CAP]=VOICES;
     int source=type==ORRERY ? ALIGNMENT : type==FIREFLIES ? ORDER_PARAM : POPULATION;
-    song.mod[0][FROM]=signal_base(0)+source;
+    p[EXTREMES]=mode%2; p[SECOND_PAIR]=1;
+    p[RAIN_GRID]=p[FLOCK_GRID]=mode%3; p[DROP_RATE]=33; p[N_BOIDS]=48; p[FLOCK_SPEED]=90;
+    p[N_RINGS]=LOOPS;
+    const int signal[]={IN_PHASE,ENERGY,RIPPLE_ENERGY,COMPACTNESS,HIT_DENSITY};
+    song.mod[0][FROM]=type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
     song.mod[0][DEST]=MOD_PAN;
     song.mod[0][AMOUNT]=60;
     start();
@@ -260,7 +266,7 @@ static void signals(void) {
 static void instruments(void) {
     Bank bank={0};
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
-    for (int type=ORRERY; type<=LIFE; type++) {
+    for (int type=ORRERY; type<=RINGS; type++) {
         int *p=setup(type);
         p[DRAWN]=1;
         song.source[0].cells[0]=1;
@@ -282,7 +288,215 @@ static void instruments(void) {
         }
     }
     bank_free(&bank);
-    puts("All 42 generator/instrument pairs produced finite nonzero audio");
+    puts("All 112 generator/instrument pairs produced finite nonzero audio");
+}
+
+static void waves(void) {
+    int *p=setup(PENDULUMS);
+    p[N_BOBS]=BOBS;
+    song.bpm=120;
+    for (int cycle=0; cycle<=2; cycle++) {
+        int bars=8<<cycle, frames=bars*(BAR/120);
+        p[CYCLE]=cycle;
+        start();
+        render(1,1,NULL);
+        assert(events==BOBS && e.generator[0].scene.order==1);
+        render(frames/2,509,NULL);
+        assert(e.generator[0].scene.order<1e-5);
+        render(frames/2,509,NULL);
+        assert(e.generator[0].scene.order==1);
+        for (int i=0; i<BOBS; i++) {
+            assert(!e.generator[0].scene.swing[i]);
+            assert(logbook[events-BOBS+i].frame==(unsigned)frames);
+            assert(logbook[events-BOBS+i].step.field[NOTE]==scale_note(&song,i*p[INTERVAL]));
+        }
+        assert(events==BOBS*(2*bars+BOBS));
+    }
+    p[CYCLE]=0; p[EXTREMES]=1;
+    song.bpm=137;
+    start();
+    enum { CHANGE=123457 };
+    render(CHANGE,509,NULL);
+    e.bpm=91;
+    render((8*BAR-CHANGE*137+90)/91,256,NULL);
+    for (int i=0; i<BOBS; i++) {
+        int k=0;
+        for (int j=0; j<events; j++) if (logbook[j].step.field[NOTE]==scale_note(&song,i*p[INTERVAL])) {
+            int div=4*(8+i);
+            uint64_t target=((uint64_t)8*BAR*(2*k+1)+div-1)/div;
+            uint64_t expected=target<=137*CHANGE ? (target+136)/137 : CHANGE+(target-137*CHANGE+90)/91;
+            assert(logbook[j].frame==expected);
+            k++;
+        }
+        assert(k==2*(8+i));
+    }
+    puts("Pendulums: all 16 realign at 8/16/32 bars, exact extreme crossings with tempo change");
+}
+
+static void chaos(void) {
+    int *p=setup(DOUBLE_PENDULUM);
+    p[SECOND_PAIR]=1;
+    start();
+    DoubleBob *z=e.generator[0].scene.pair;
+    double initial=bob_energy(z[0],p), drift=0, separation=0;
+    assert(fabs(z[0].b-z[1].b)<0.000011);
+    for (int i=0; i<120*RATE/CONTROL; i++,e.frame+=CONTROL) {
+        motion_control(&e,0);
+        double energy=bob_energy(z[0],p);
+        assert(isfinite(energy));
+        drift=fmax(drift,fabs(energy/initial-1));
+        if (i==20*RATE/CONTROL-1)
+            separation=hypot(sin(z[0].b)-sin(z[1].b),cos(z[0].b)-cos(z[1].b));
+    }
+    printf("Double: peak relative drift %.9g over 120s, outer direction separation %.6f at 20s\n",drift,separation);
+    assert(drift<1e-4 && separation>0.1);
+    uint64_t next[2]={0};
+    for (int i=0; i<events; i++) {
+        int b=streams[i];
+        assert((unsigned)b<2 && logbook[i].frame>=next[b]);
+        next[b]=logbook[i].frame+RATE/p[NOTE_RATE];
+    }
+    assert(next[0] && next[1]);
+    bool left=false, right=false;
+    for (int k=0; k<VOICES; k++) {
+        left|=e.voice[0][k].pan==-70;
+        right|=e.voice[0][k].pan==70;
+    }
+    assert(left && right);
+    double before=bob_energy(z[0],p);
+    e.song.source[0].param[IMPULSE]++;
+    generator_edit(&e,0,&song.source[0],false);
+    assert(bob_energy(z[0],p)>before);
+    e.song.source[0].param[FRICTION]=100;
+    for (int i=0; i<10*RATE/CONTROL; i++,e.frame+=CONTROL) motion_control(&e,0);
+    assert(bob_energy(z[0],p)<before*0.2);
+}
+
+static void showers(void) {
+    int *p=setup(RAIN);
+    p[N_STONES]=3; p[DROP_RATE]=20;
+    start();
+    Generator *g=e.generator;
+    double mean=0, square=0;
+    for (int second=0; second<400; second++) {
+        int count=g->arrivals;
+        for (int i=0; i<RATE/CONTROL; i++,e.frame+=CONTROL) motion_control(&e,0);
+        count=g->arrivals-count;
+        mean+=count/400.; square+=count*count/400.;
+    }
+    printf("Rain: %u drops over 400s, mean %.4f, variance %.4f\n",g->arrivals,mean,square-mean*mean);
+    assert(fabs(mean-2)<0.25 && fabs(square-mean*mean-2)<0.55);
+    p[RIPPLE_SPEED]=100;
+    start();
+    render(1,1,NULL);
+    g->wait=100;
+    g->scene.count=1;
+    g->scene.wave[0]=(Ripple){0.19f,0.46f,0};
+    render(RATE*2,256,NULL);
+    assert(events==3);
+    for (int i=0; i<3; i++) {
+        int c=song.source[0].stone[i];
+        double d=hypot((c%16+0.5)/8-0.19,(c/16+0.5)/8-0.46);
+        int j=0;
+        while (j<events && logbook[j].step.field[NOTE]!=scale_note(&song,5+i)) j++;
+        assert(j<events && logbook[j].frame==CONTROL*(unsigned)ceil(d*RATE/CONTROL));
+        assert(logbook[j].step.field[LEVEL]==(int)(96/(1+2.05*d)));
+    }
+    p[RAIN_GRID]=2; p[DROP_RATE]=60;
+    start();
+    for (int i=1; i<=28; i++) {
+        unsigned old=g->arrivals;
+        unsigned frame=(i*RATE*30+song.bpm-1)/song.bpm;
+        render(frame-e.frame,509,NULL);
+        assert(g->arrivals==old);
+        render(1,1,NULL);
+    }
+    assert(g->arrivals>15);
+    puts("Rain: 3 isolated stone timings and distance velocities, eighth-grid drops passed");
+}
+
+static void bounds(void) {
+    int *p=setup(SWARM);
+    p[N_BOIDS]=BOIDS; p[FLOCK_SPEED]=100; p[BANDS]=8; p[ZONE_RATE]=5;
+    for (int mode=0; mode<=2; mode++) {
+        p[FLOCK_GRID]=mode; p[COHESION]=50*mode;
+        start();
+        for (int i=0; i<20*RATE/CONTROL; i++) {
+            render(CONTROL,CONTROL,NULL);
+            for (int j=0; j<BOIDS; j++) {
+                Boid b=e.generator->scene.flock[j];
+                assert(b.x>=0 && b.x<1 && b.y>=0 && b.y<1 && isfinite(b.vx) && isfinite(b.vy));
+            }
+        }
+        assert(events>50);
+        uint64_t next[128]={0};
+        for (int i=0; i<events; i++) {
+            int key=logbook[i].step.field[NOTE];
+            uint64_t frame=logbook[i].frame;
+            assert(frame>=next[key]);
+            next[key]=frame+RATE/5;
+            if (mode) assert(frame*song.bpm%(RATE*15*mode)<(unsigned)song.bpm);
+        }
+    }
+    puts("Swarm: 48 bounded boids, per-zone rate and free/16th/8th grids over 60 seconds passed");
+}
+
+static void euclidean(void) {
+    for (int n=1; n<=32; n++) for (int k=0; k<=n; k++) for (int rot=0; rot<n; rot++) {
+        bool reference[32]={0};
+        // Place onset j at the next whole step after j*n/k.
+        for (int j=0; j<k; j++) reference[((j*n+k-1)/k+rot)%n]=true;
+        for (int j=0; j<n; j++) assert(euclidean_hit(j,n,k,rot)==reference[j]);
+    }
+    int *p=setup(RINGS);
+    p[N_RINGS]=1; p[R_STEPS]=13; p[R_HITS]=5; p[ROTATION]=4;
+    start();
+    enum { CHANGE=123457 };
+    render(CHANGE,256,NULL);
+    e.bpm=91;
+    render((8*BAR-CHANGE*137+90)/91,256,NULL);
+    int hits=0;
+    for (int i=0; i<128; i++) if (euclidean_hit(i%13,13,5,4)) {
+        int target=i*RATE*15;
+        int expected=target<=CHANGE*137 ? (target+136)/137 : CHANGE+(target-CHANGE*137+90)/91;
+        assert(logbook[hits].frame==(unsigned)expected);
+        assert(logbook[hits++].step.field[LEVEL]==p[VELOCITY]+(i%13==4 ? p[ACCENT] : 0));
+    }
+    assert(hits==events);
+    p[PROBABILITY]=0;
+    start(); render(RATE,509,NULL);
+    assert(!events);
+    puts("Rings: every n, k and rotation through 32, 13-step phase across tempo change, accents and probability passed");
+}
+
+static void motion_signals(void) {
+    char error[96];
+    assert(song_load(&song,"app/songs/motion.tfly",error,sizeof error));
+    song.source[4].param[N_RINGS]=LOOPS;
+    start();
+    bool seen[MOTION_SIGNALS]={0};
+    for (int i=0; i<6*RATE/CONTROL; i++) {
+        render(CONTROL,CONTROL,NULL);
+        for (int t=0; t<TRACKS; t++) for (int j=0; j<MOTION_SIGNALS; j++) {
+            float x=e.input[motion_base(t)+j];
+            assert(x>=((j>=MEAN_ANGLE && j<=OUTER_SPEED) || j==HEADING ? -1 : 0) && x<=1);
+            if (x) {
+                assert(t==(j<INNER_SIN ? 0 : j<DROPLETS ? 1 : j<COMPACTNESS ? 2 : j<RING_PHASE ? 3 : 4));
+                seen[j]=true;
+            }
+        }
+    }
+    for (int i=0; i<MOTION_SIGNALS; i++) assert(seen[i]);
+    e.bus.live=(Performance){.mute=1,.solo=16};
+    render(RATE,256,NULL);
+    for (int i=0; i<4; i++) assert(!e.stem[i][0] && e.generator[i].scene.type);
+    e.song.enabled=0;
+    uint64_t count=e.serial;
+    render(RATE,256,NULL);
+    assert(count==e.serial);
+    for (int j=V6_INPUTS; j<INPUTS; j++) assert(!e.input[j]);
+    for (int t=0; t<TRACKS; t++) assert(!e.generator[t].scene.type);
+    puts("All 17 motion signals bounded, isolated, mute/solo, disabled cleanup passed");
 }
 
 static void format(void) {
@@ -291,6 +505,9 @@ static void format(void) {
     const char *path="build/roundtrip.tfly";
     assert(song_load(&song,"app/songs/tools.tfly",error,sizeof error));
     assert(song_bars(&song)==12 && song.enabled==15);
+    assert(song_load(&song,"app/songs/motion.tfly",error,sizeof error));
+    assert(song.enabled==31 && song_bars(&song)==16);
+    song.source[2].stone[0]=127;
     memcpy(song.source[7].param,source_max,sizeof source_max);
     memset(song.source[7].cells,255,STEPS);
     song.mod[7][FROM]=INPUTS-1;
@@ -302,17 +519,34 @@ static void format(void) {
         song.source[7].param[i]--;
         assert(!memcmp(&loaded,&song,sizeof song));
     }
+    Source *src=&song.source[7];
+    src->stone[0]=src->stone[1];
+    assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
+    src->stone[0]=128;
+    assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
+    src->stone[0]=default_source.stone[0];
+    int *p=src->param;
+    p[N_RINGS]=3;
+    assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
+    p[N_RINGS]=4; p[R_STEPS]=7;
+    assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
+    p[R_HITS]=7;
+    assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
+    p[R_STEPS]=p[R_HITS]=32;
+    assert(!memcmp(&loaded,&song,sizeof song));
     const char *bad[]={"mod 0 50 0 0 100","source 0 3 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0",
-        "mod 0 226 0 0 100","cells 0 1","cells 0 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 256"};
-    for (int i=0; i<5; i++) {
+        "mod 0 226 0 0 100","cells 0 1","cells 0 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 256",
+        "source 0 6 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0 3 0 2 1 0 0 12 34 70 1 0 28 1 3 0 1 0 0 0",
+        "motion 0 4", "rings 8", "mod 0 362 0 0 100"};
+    for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         FILE *file=fopen(path,"w");
         assert(file);
-        fprintf(file,"TUMBLEFLY %d\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\n%s\nend\n",i<2 ? 5 : 6,bad[i]);
+        fprintf(file,"TUMBLEFLY %d\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\n%s\nend\n",i<2 ? 5 : i<6 ? 6 : 7,bad[i]);
         assert(!fclose(file) && !song_load(&loaded,path,error,sizeof error) && strstr(error,"line 4"));
         assert(!memcmp(&loaded,&song,sizeof song));
     }
     remove(path);
-    puts("v6 full source and drawn cells round trip, malformed v5/v6 rejection passed");
+    puts("v7 full source and drawn cells round trip, malformed v5/v6/v7 rejection passed");
 }
 
 int main(void) {
@@ -321,6 +555,14 @@ int main(void) {
         repeat(FIREFLIES,i);
         repeat(LIFE,i);
     }
+    for (int type=PENDULUMS; type<=RINGS; type++) repeat(type,0);
+    repeat(PENDULUMS,1); repeat(RAIN,2); repeat(SWARM,1);
+    waves();
+    chaos();
+    showers();
+    bounds();
+    euclidean();
+    motion_signals();
     timing();
     synchrony();
     patterns();

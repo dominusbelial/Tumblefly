@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 
 static int bound(int x, int min, int max) {
@@ -89,10 +90,19 @@ void ui_receive(UI *u) {
             u->meter[t]*=0.96f;
             if (s->peak[t]>u->meter[t]) u->meter[t]=s->peak[t];
             Scene *a=&s->scene[t];
-            if (s->frame<u->live.frame || a->type!=BUTTERFLY || a->twin!=u->live.scene[t].twin)
+            bool trail=a->type==BUTTERFLY || a->type==DOUBLE_PENDULUM;
+            if (!trail || s->frame<u->live.frame || a->type!=u->live.scene[t].type || a->twin!=u->live.scene[t].twin)
                 u->count[t]=0;
-            if (a->type==BUTTERFLY && s->frame!=u->live.frame) {
-                for (int b=0; b<=a->twin; b++) u->trail[t][b][u->head[t]]=a->orbit[b];
+            if (trail && s->frame!=u->live.frame) {
+                for (int b=0; b<=a->twin; b++) {
+                    Lorenz point=a->orbit[b];
+                    if (a->type==DOUBLE_PENDULUM) {
+                        DoubleBob z=a->pair[b];
+                        double l=0.01*u->song.source[t].param[ARM_RATIO];
+                        point=(Lorenz){(sin(z.a)+l*sin(z.b))/(1+l),(cos(z.a)+l*cos(z.b))/(1+l),0};
+                    }
+                    u->trail[t][b][u->head[t]]=point;
+                }
                 u->head[t]=(u->head[t]+1)%TRAIL;
                 if (u->count[t]<TRAIL) u->count[t]++;
             }
@@ -130,11 +140,12 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==MOTION_FILE) strcpy(path,"songs/motion.tfly");
     else if (u->file==TOOLS_FILE) strcpy(path,"songs/tools.tfly");
     else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file>=TOOLS_FILE) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=MOTION_FILE) ui_message(u,"Choose slot 01-16");
         else ui_message(u,song_save(&u->song,path) ? "Saved" : "Save failed");
     } else {
         if (u->file==NEW_FILE) {
@@ -154,7 +165,7 @@ static void file_action(UI *u, bool save) {
         u->page=HOME;
         if (u->simple) select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<TOOLS_FILE) u->save_slot=u->file;
+        if (u->file>0 && u->file<MOTION_FILE) u->save_slot=u->file;
         u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
     }
@@ -193,9 +204,11 @@ int patch_field(int type, int row) {
     return row<WIDTH ? row : extra[type][row-WIDTH];
 }
 
-static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,SCATTER};
+static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS};
 
 int source_rows(int type) {
+    if (type==RINGS) return 8+2+RING_FIELDS;
+    if (type==LIFE) return 8+SCATTER-RULE;
     return type ? 8+first_field[type+1]-first_field[type] : 8;
 }
 
@@ -205,6 +218,7 @@ int source_field(const UI *u, int y) {
     if (y>TRACK_ROW) y--;
     if (y<3) return y;
     if (y<7) return EMPTY;
+    if (type==RINGS && y>=9) return R_STEPS+ring_offset(u->song.source[u->track].param)+y-9;
     return first_field[type]+y-7;
 }
 
@@ -287,6 +301,11 @@ static void change(UI *u, int d, bool coarse, bool reset) {
             }
             v=&u->song.source[u->track].param[field];
             min=source_min[field]; max=source_max[field]; def=default_source.param[field];
+            int *p=u->song.source[u->track].param;
+            int f=ring_field(field);
+            if (f==SELECT_RING) max=p[N_RINGS];
+            if (f==R_HITS || f==ROTATION) max=p[R_STEPS+ring_offset(p)]-(f==ROTATION);
+            def=bound(def,min,max);
             jump=max>=1000 ? 100 : max>30 ? 10 : 2;
         } else if (y==3) { v=&u->song.root; max=127; def=50; jump=12; }
         else if (y==4) { v=&u->song.scale; max=SCALES-1; def=0; jump=3; }
@@ -301,7 +320,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int i=u->mod_column;
         if (y<MODS) {
             v=&u->song.mod[y][i]; min=route_min[i]; max=route_max[i]; def=0;
-            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=V5_INPUTS ? SIGNALS : 6) : 2;
+            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
         } else {
             v=&u->song.lfo[y-MODS][i]; min=lfo_min[i]; max=lfo_max[i]; def=default_lfo[i];
             jump=i==HZ100 ? 100 : 4;
@@ -356,6 +375,13 @@ sync:
     if (u->screen==SOURCE) {
         int field=source_field(u,u->cursor[SOURCE]);
         int *p=u->song.source[u->track].param;
+        if (field==LAYOUT) pond_layout(&u->song.source[u->track]);
+        if (field==N_RINGS && p[SELECT_RING]>p[N_RINGS]) p[SELECT_RING]=p[N_RINGS];
+        if (ring_field(field)==R_STEPS) {
+            int *r=p+ring_offset(p);
+            r[R_HITS]=bound(r[R_HITS],0,r[R_STEPS]);
+            r[ROTATION]=bound(r[ROTATION],0,r[R_STEPS]-1);
+        }
         if (field==PATTERN || field==FILL) {
             p[DRAWN]=0;
             if (field==FILL && (p[PATTERN]==GLIDER || p[PATTERN]==R_PENT)) p[PATTERN]=RANDOM_GRID;
@@ -651,12 +677,45 @@ static void scatter_flies(UI *u) {
     ui_message(u,"Scattered");
 }
 
+static void motion_action(UI *u) {
+    int *p=u->song.source[u->track].param;
+    if (p[SOURCE_TYPE]==DOUBLE_PENDULUM) {
+        if (!u->playing || u->looping || !track_enabled(&u->song,u->track)) {
+            ui_message(u,"Play the pendulum first"); return;
+        }
+        p[IMPULSE]=(p[IMPULSE]+1)&65535;
+    } else ring_preset(p);
+    send_command(u,(Command){.type=SYNC});
+}
+
+static void stone_action(UI *u) {
+    Source *src=&u->song.source[u->track];
+    int *n=&src->param[N_STONES], cell=u->cell_y*STEPS+u->cell_x;
+    int i=0;
+    while (i<STONES && src->stone[i]!=cell) i++;
+    if (i<*n) {
+        if (*n==3) { ui_message(u,"Keep at least 3 stones"); return; }
+        src->stone[i]=src->stone[--*n];
+        src->stone[*n]=cell;
+    } else {
+        if (*n==STONES) { ui_message(u,"Remove a stone first"); return; }
+        if (i<STONES) src->stone[i]=src->stone[*n];
+        src->stone[(*n)++]=cell;
+    }
+    send_command(u,(Command){.type=SYNC});
+}
+
 static void draw_action(UI *u, int action) {
     Source *src=&u->song.source[u->track];
     int *p=src->param;
     const Scene *s=&u->live.scene[u->track];
     if (!track_enabled(&u->song,u->track)) { ui_message(u,"Track off"); return; }
     if (action==AUDITION) { u->drawing=!u->drawing; return; }
+    if (p[SOURCE_TYPE]==RAIN) {
+        if (action==EDIT) stone_action(u);
+        else if (action==CLEAR) u->drawing=false;
+        return;
+    }
     if (action==EDIT) {
         // Base a live stroke on the visible generation. If another edit
         // is in flight, keep working on the newer editor copy instead.
@@ -671,7 +730,10 @@ static void draw_action(UI *u, int action) {
 }
 
 static void simple_action(UI *u, int action) {
-    if (u->page==SOUND && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
+    int type=u->song.source[u->track].param[SOURCE_TYPE];
+    if (u->page==SOUND && action==AUDITION && (type==DOUBLE_PENDULUM || type==RINGS))
+        motion_action(u);
+    else if (u->page==SOUND && action==AUDITION && type==FIREFLIES)
         scatter_flies(u);
     else if (action==CLEAR && u->page!=HOME) page(u,HOME);
     else if (action==START) {
@@ -811,7 +873,11 @@ void ui_action(UI *u, int action, bool down) {
         }
     } else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
         scatter_flies(u);
-    else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LIFE &&
+    else if (u->screen==SOURCE && action==AUDITION &&
+             (u->song.source[u->track].param[SOURCE_TYPE]==DOUBLE_PENDULUM ||
+              u->song.source[u->track].param[SOURCE_TYPE]==RINGS)) motion_action(u);
+    else if (u->screen==SOURCE && (u->song.source[u->track].param[SOURCE_TYPE]==LIFE ||
+                                    u->song.source[u->track].param[SOURCE_TYPE]==RAIN) &&
              (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
     else if (action==HELP) u->help=true;
     else if (action==CLEAR) change(u,0,false,true);

@@ -223,6 +223,15 @@ void simple_add(UI *u) {
     ui_message(u,"X SOURCE  Y SOUND");
 }
 
+void ring_preset(int *p) {
+    static const int pattern[][2]={{3,8},{5,8},{4,16},{5,16},{7,16},{5,12},{7,12},{2,5}};
+    int *r=p+ring_offset(p);
+    int n=sizeof pattern/sizeof *pattern, next=0;
+    for (int i=0; i<n; i++) if (r[R_HITS]==pattern[i][0] && r[R_STEPS]==pattern[i][1])
+        next=(i+1)%n;
+    r[R_HITS]=pattern[next][0]; r[R_STEPS]=pattern[next][1]; r[ROTATION]=0;
+}
+
 void simple_randomise(UI *u) {
     Song *s=&u->song;
     if (!s->enabled) { ui_message(u,"Add a track first"); return; }
@@ -249,6 +258,26 @@ void simple_randomise(UI *u) {
             p[GENERATION]=1+roll/7%3;
             p[NOTE_CAP]=1+roll/19%3;
             if (!p[DRAWN]) p[PATTERN]=roll/17%4;
+        } else if (type==PENDULUMS) {
+            p[N_BOBS]=4+roll%7; p[CYCLE]=(p[CYCLE]+1+roll/7%2)%3;
+            p[INTERVAL]=1+roll/11%3; p[EXTREMES]=roll%2;
+        } else if (type==DOUBLE_PENDULUM) {
+            int angle=110+roll%60;
+            p[START_ANGLE]=angle==p[START_ANGLE] ? angle+1 : angle;
+            p[NOTE_RATE]=2+roll/7%6;
+            p[ARM_RATIO]=70+roll/5%71;
+        } else if (type==RAIN) {
+            p[DROP_RATE]=6+roll%23; p[RIPPLE_SPEED]=65+roll/7%76; p[RAIN_GRID]=(p[RAIN_GRID]+1+roll%2)%3;
+        } else if (type==SWARM) {
+            p[N_BOIDS]=10+roll%23; p[COHESION]=30+roll/7%61;
+            p[FLOCK_SPEED]=25+roll/3%47; p[ZONE_RATE]=1+(p[ZONE_RATE]+roll%3)%4;
+        } else if (type==RINGS) {
+            for (int i=0; i<p[N_RINGS]; i++) {
+                int *r=p+i*RING_FIELDS;
+                r[R_HITS]=1+(roll+3*i)%(1+r[R_STEPS]/2);
+                r[ROTATION]=(roll/5+3*i)%r[R_STEPS];
+                r[PROBABILITY]=70+(roll+13*i)%31;
+            }
         }
         // Leave unplayed Tracker tiles and their assigned sounds untouched.
         int patch=main_sound(s,t);
@@ -273,7 +302,10 @@ void simple_randomise(UI *u) {
 
 int sound_field(int type, int row) {
     const int fields[][3]={{0},{N_BALLS,SPIN,GRAVITY},{CHAOS,SPEED,DENSITY},
-                          {N_PLANETS,RATIO_SET,NOTE_SPREAD},{N_FLIES,COUPLING,FREQ_SPREAD},{RULE,FILL,GENERATION}};
+                          {N_PLANETS,RATIO_SET,NOTE_SPREAD},{N_FLIES,COUPLING,FREQ_SPREAD},{RULE,FILL,GENERATION},
+                          {N_BOBS,CYCLE,INTERVAL},{START_ANGLE,ARM_RATIO,NOTE_RATE},
+                          {DROP_RATE,RIPPLE_SPEED,N_STONES},{N_BOIDS,COHESION,FLOCK_SPEED},
+                          {SELECT_RING,R_HITS,PROBABILITY}};
     return fields[type][row-EXTRA];
 }
 
@@ -336,7 +368,12 @@ bool simple_change(UI *u, int d) {
             if (p[PATTERN]!=MIRROR) p[PATTERN]=RANDOM_GRID;
             p[ROLL]=(p[ROLL]+1)&65535;
         }
-        p[field]=clamp(p[field]+d*jump,source_min[field],source_max[field]);
+        if (field==START_ANGLE || field==ARM_RATIO || field==RIPPLE_SPEED ||
+            field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) jump=5;
+        if (field>=R_STEPS) field+=ring_offset(p);
+        int max=field==SELECT_RING ? p[N_RINGS] : ring_field(field)==R_HITS ?
+            p[R_STEPS+ring_offset(p)] : source_max[field];
+        p[field]=clamp(p[field]+d*jump,source_min[field],max);
     }
     return true;
 }

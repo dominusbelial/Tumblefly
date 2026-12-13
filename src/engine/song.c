@@ -38,12 +38,25 @@ bool sample_reserved(const Song *s, int slot) {
 const Step empty_step = {{EMPTY,0,100,NONE,0}};
 
 const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
-    1,0,1,1,0,0, 4,0,0,0, 0,1,0,1,0,0};
-const int source_max[SETTINGS]={LIFE,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
+    1,0,1,1,0,0, 4,0,0,0, 0,1,0,1,0,0,
+    [N_BOBS]=4,0,1,10,0,0, 50,50,30,0,1,0, 1,40,3,0,0,0, 8,0,10,4,1,0, 1,1,0,
+    1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0};
+const int source_max[SETTINGS]={RINGS,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
                                 45,30,2,4,100,1,1,
-    PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1};
+    PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
+    BOBS,2,4,100,100,1, 200,200,175,100,20,1, 60,180,STONES,2,100,2, BOIDS,100,100,8,12,2, LOOPS,LOOPS,65535,
+    32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
-    3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1}};
+    3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
+    [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
+    8,3,0,0,83,100,15, 16,5,2,4,67,85,20, 12,5,1,7,55,75,25, 16,7,3,10,50,70,20},
+    .stone={34,92,82,44,71,23,105,54}};
+
+void pond_layout(Source *src) {
+    static const uint8_t rows[2][STONES]={{17,52,87,122,29,74,101,40},{55,41,89,85,37,60,19,108}};
+    int layout=src->param[LAYOUT];
+    memcpy(src->stone,layout ? rows[layout-1] : default_source.stone,STONES);
+}
 const int route_min[ROUTE_FIELDS]={0,0,0,-100};
 const int route_max[ROUTE_FIELDS]={INPUTS-1,TRACKS-1,DESTS-1,100};
 const int lfo_min[LFO_FIELDS]={0,1,0}, lfo_max[LFO_FIELDS]={SHAPES-1,2000,64};
@@ -143,10 +156,25 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
     } else if (version>=2 && !strcmp(key,"key") && n==3 &&
                (unsigned)v[0]<128 && (unsigned)v[1]<SCALES && v[2]>0 && v[2]<=20000) {
         s->root=v[0]; s->scale=v[1]; s->seed=v[2];
-    } else if (version>=2 && !strcmp(key,"source") && n==1+(version>=6 ? SETTINGS : TWIN+1) &&
-               (unsigned)v[0]<tracks && (version>=6 || v[1]<=BUTTERFLY) &&
+    } else if (version>=2 && !strcmp(key,"source") && n==1+(version>=6 ? V6_SETTINGS : TWIN+1) &&
+               (unsigned)v[0]<tracks && v[1]<=(version>=7 ? RINGS : version==6 ? LIFE : BUTTERFLY) &&
                valid(v+1,source_min,source_max,n-1)) {
         memcpy(s->source[v[0]].param,v+1,(n-1)*sizeof(int));
+    } else if (version>=7 && !strcmp(key,"motion") && n==1+R_STEPS-V6_SETTINGS+STONES &&
+               (unsigned)v[0]<tracks && valid(v+1,source_min+V6_SETTINGS,source_max+V6_SETTINGS,R_STEPS-V6_SETTINGS)) {
+        Source *src=&s->source[v[0]];
+        memcpy(src->param+V6_SETTINGS,v+1,(R_STEPS-V6_SETTINGS)*sizeof(int));
+        if (src->param[SELECT_RING]>src->param[N_RINGS]) return false;
+        for (int i=0; i<STONES; i++) {
+            int cell=v[1+R_STEPS-V6_SETTINGS+i];
+            if ((unsigned)cell>=STEPS*LIFE_ROWS || memchr(src->stone,cell,i)) return false;
+            src->stone[i]=cell;
+        }
+    } else if (version>=7 && !strcmp(key,"rings") && n==1+LOOPS*RING_FIELDS && (unsigned)v[0]<tracks &&
+               valid(v+1,source_min+R_STEPS,source_max+R_STEPS,n-1)) {
+        for (int i=1; i<n; i+=RING_FIELDS)
+            if (v[i+1]>v[i] || v[i+2]>=v[i]) return false;
+        memcpy(s->source[v[0]].param+R_STEPS,v+1,(n-1)*sizeof(int));
     } else if (version>=6 && !strcmp(key,"cells") && n==1+STEPS && (unsigned)v[0]<tracks) {
         for (int i=0; i<STEPS; i++) {
             if ((unsigned)v[i+1]>255) return false;
@@ -156,7 +184,7 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
                valid(v+1,lfo_min,lfo_max,LFO_FIELDS)) {
         memcpy(s->lfo[v[0]],v+1,LFO_FIELDS*sizeof(int));
     } else if (version>=2 && !strcmp(key,"mod") && n==ROUTE_FIELDS+1 && (unsigned)v[0]<MODS &&
-               valid(v+1,route_min,route_max,ROUTE_FIELDS) && (version>=6 || (unsigned)v[1+FROM]<LFOS+6*tracks) &&
+               valid(v+1,route_min,route_max,ROUTE_FIELDS) && (version>=7 || (unsigned)v[1+FROM]<(version==6 ? V6_INPUTS : LFOS+6*tracks)) &&
                (unsigned)v[1+TARGET]<tracks && (version>=3 || v[1+DEST]<=MOD_SPEED) &&
                (version>=5 || v[1+DEST]<=MOD_FILTER)) {
         memcpy(s->mod[v[0]],v+1,ROUTE_FIELDS*sizeof(int));
@@ -213,7 +241,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             v[n++]=(int)x;
         }
         if (!version) {
-            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>6)) goto bad;
+            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>7)) goto bad;
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
@@ -264,7 +292,7 @@ bool song_save(const Song *s, const char *path) {
     if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
     FILE *f=fopen(temp,"w");
     if (!f) return false;
-    fprintf(f,"TUMBLEFLY 6\nmix %d",s->bpm);
+    fprintf(f,"TUMBLEFLY 7\nmix %d",s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
     fprintf(f,"enabled %d\nbus",s->enabled);
@@ -285,9 +313,14 @@ bool song_save(const Song *s, const char *path) {
         }
         fprintf(f,"send %d %d %d\n",i,s->send[i][0],s->send[i][1]);
         fprintf(f,"source %d",i);
-        for (int j=0; j<SETTINGS; j++) fprintf(f," %d",s->source[i].param[j]);
+        for (int j=0; j<V6_SETTINGS; j++) fprintf(f," %d",s->source[i].param[j]);
         fprintf(f,"\ncells %d",i);
         for (int j=0; j<STEPS; j++) fprintf(f," %u",s->source[i].cells[j]);
+        fprintf(f,"\nmotion %d",i);
+        for (int j=V6_SETTINGS; j<R_STEPS; j++) fprintf(f," %d",s->source[i].param[j]);
+        for (int j=0; j<STONES; j++) fprintf(f," %u",s->source[i].stone[j]);
+        fprintf(f,"\nrings %d",i);
+        for (int j=R_STEPS; j<SETTINGS; j++) fprintf(f," %d",s->source[i].param[j]);
         fprintf(f,"\n");
     }
     for (int i=0; i<LFOS; i++)

@@ -31,8 +31,8 @@ int sample_zone(const int *p, int note);
 enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, OFFSET, FIELDS };
 enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT,
        HIRAJOSHI, WHOLE, SCALES };
-enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, SOURCES };
-enum { PLANETS=8, FLIES=32, LIFE_ROWS=8 };
+enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, SOURCES };
+enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
 enum { RANDOM_GRID, GLIDER, R_PENT, MIRROR };
@@ -41,7 +41,14 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        N_PLANETS, RATIO_SET, NOTE_SPREAD, PICKUPS, ECCENTRICITY, SWING,
        N_FLIES, COUPLING, FREQ_SPREAD, FLASH_GRID,
        RULE, FILL, GENERATION, NOTE_CAP, PATTERN, AUTO_SEED,
-       SCATTER, ROLL, DRAWN, SETTINGS };
+       SCATTER, ROLL, DRAWN, V6_SETTINGS,
+       N_BOBS=V6_SETTINGS, CYCLE, INTERVAL, AMPLITUDE, WAVE_DAMP, EXTREMES,
+       ARM_RATIO, MASS_RATIO, START_ANGLE, FRICTION, NOTE_RATE, SECOND_PAIR,
+       DROP_RATE, RIPPLE_SPEED, N_STONES, LAYOUT, WATER_DAMP, RAIN_GRID,
+       N_BOIDS, COHESION, FLOCK_SPEED, BANDS, ZONE_RATE, FLOCK_GRID,
+       N_RINGS, SELECT_RING, IMPULSE,
+       R_STEPS, R_HITS, ROTATION, DEGREE, VELOCITY, PROBABILITY, ACCENT,
+       RING_FIELDS=ACCENT-R_STEPS+1, SETTINGS=R_STEPS+LOOPS*RING_FIELDS };
 enum { FREE, SIXTEENTH, THIRTY_SECOND };
 enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
 enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
@@ -52,7 +59,11 @@ enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
 static inline bool bus_dest(int dest) { return dest>=MOD_TIME && dest<=MOD_FILTER; }
 enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, V5_INPUTS=LFOS+TRACKS*6,
        ALIGNMENT=2*PLANETS, ORDER_PARAM, MEAN_PHASE, POPULATION, BIRTHS, COLUMN_DENSITY,
-       SIGNALS, INPUTS=V5_INPUTS+TRACKS*SIGNALS };
+       SIGNALS, V6_INPUTS=V5_INPUTS+TRACKS*SIGNALS };
+enum { IN_PHASE, MEAN_ANGLE, INNER_SIN, OUTER_SIN, INNER_SPEED, OUTER_SPEED, ENERGY,
+       DROPLETS, RIPPLE_ENERGY, COMPACTNESS, DISPERSION, HEADING, RING_PHASE,
+       HIT_DENSITY=RING_PHASE+LOOPS, MOTION_SIGNALS, INPUTS=V6_INPUTS+TRACKS*MOTION_SIGNALS };
+static inline int motion_base(int t) { return V6_INPUTS+t*MOTION_SIGNALS; }
 static inline int signal_base(int t) { return V5_INPUTS+t*SIGNALS; }
 enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
 enum { DELAY_TIME, FEEDBACK, TONE, DELAY_MIX, ROOM_DECAY, ROOM_MIX, FILTER, BUS_FIELDS };
@@ -65,7 +76,9 @@ typedef struct { int step; Performance fx; } Move;
 typedef struct { int count; Move move[MOVES]; } Automation;
 typedef struct { int field[FIELDS]; } Step;
 typedef struct { int param[PARAMS]; } Instrument;
-typedef struct { int param[SETTINGS]; uint8_t cells[STEPS]; } Source;
+typedef struct { int param[SETTINGS]; uint8_t cells[STEPS], stone[STONES]; } Source;
+void pond_layout(Source *src);
+bool euclidean_hit(int step, int n, int k, int rotation);
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
@@ -103,6 +116,9 @@ bool sample_save(const Sample *s, const char *path);
 void bank_free(Bank *bank);
 
 typedef struct { double x,y,z; } Lorenz;
+typedef struct { double a,b,u,v; } DoubleBob;
+typedef struct { float x,y,vx,vy; } Boid;
+typedef struct { float x,y; double r; } Ripple;
 typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
 typedef struct {
     int type, sides, count, twin;
@@ -111,13 +127,24 @@ typedef struct {
     float glow[FLIES], phase[PLANETS], order;
     uint8_t cells[STEPS], sounding;
     int column, births, population, roll;
+    union {
+        float swing[BOBS];
+        DoubleBob pair[2];
+        Ripple wave[DROPS];
+        Boid flock[BOIDS];
+    };
 } Scene;
 typedef struct {
     uint64_t period, divisor, pulse, next;
 } Planet;
 typedef struct {
     Scene scene;
-    Planet planet[PLANETS];
+    Planet planet[BOBS];
+    uint64_t ready[8];
+    double wait;
+    unsigned arrivals;
+    float rate, energy, heading, spread;
+    uint8_t reached[DROPS];
     double phase[FLIES], detune[FLIES];
     uint64_t last_clock;
     uint32_t flashes;

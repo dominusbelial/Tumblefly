@@ -44,29 +44,33 @@ int main(void) {
     calls=0;
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
-    assert(song_load(&song,"app/songs/tools.tfly",error,sizeof error));
-    ui_init(&u,&q,&bank,&song);
-    engine_init(&e,&song,&bank);
-    u.simple=true;
-    calls=0;
-    ui_draw(&u,r,0);
-    printf("Tools stopped PLAY draw calls: %u\n",calls);
-    ui_action(&u,START,true);
-    ui_action(&u,START,false);
-    unsigned peak=0;
-    for (int i=0; i<TRAIL+256; i++) {
-        float audio[512];
-        render_block(&q,&e,audio,256);
-        ui_receive(&u);
-        if (i+1<TRAIL) continue;
-        assert(u.count[3]==TRAIL);
+    const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly"};
+    const char *label[]={"Tools","Motion"};
+    for (int j=0; j<2; j++) {
+        assert(song_load(&song,file[j],error,sizeof error));
+        ui_init(&u,&q,&bank,&song);
+        engine_init(&e,&song,&bank);
+        u.simple=true;
         calls=0;
-        ui_draw(&u,r,u.live.position);
-        if (i+1==TRAIL) printf("Tools playing PLAY draw calls: %u\n",calls);
-        if (calls>peak) peak=calls;
+        ui_draw(&u,r,0);
+        printf("%s stopped PLAY draw calls: %u\n",label[j],calls);
+        ui_action(&u,START,true);
+        ui_action(&u,START,false);
+        unsigned peak=0;
+        for (int i=0; i<TRAIL+256; i++) {
+            float audio[512];
+            render_block(&q,&e,audio,256);
+            ui_receive(&u);
+            if (i+1<TRAIL) continue;
+            assert(u.count[j ? 1 : 3]==TRAIL);
+            calls=0;
+            ui_draw(&u,r,u.live.position);
+            if (i+1==TRAIL) printf("%s playing PLAY draw calls: %u\n",label[j],calls);
+            if (calls>peak) peak=calls;
+        }
+        printf("%s playing peak over 257 frames: %u\n",label[j],peak);
+        assert(peak<=842);
     }
-    printf("Tools playing peak over 257 frames: %u\n",peak);
-    assert(peak<=842);
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(s);
     bank_free(&bank);

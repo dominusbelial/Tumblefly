@@ -909,6 +909,119 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     puts("Tools menu, cycle, SOUND, advanced controls, scatter, Life drawing, Mods and Randomise passed");
 }
 
+static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,menu_pages(&u)+LOAD_SONG);
+    for (int i=0; i<3; i++) press(&u,LEFT);
+    assert(u.choice==MOTION_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==MOTION_FILE && u.song.enabled==31 && song_bars(&u.song)==16);
+    press(&u,START);
+    assert(play_blocks(&u,&e,1360)>0.01f);
+    u.message_until=0;
+    capture(&u,s,r,"../motion-play.bmp");
+    const char *name[]={"pendulums","double","rain","swarm","rings"};
+    char path[64];
+    for (int i=0; i<5; i++) {
+        if (i==4) { for (int j=0; j<3; j++) press(&u,LEFT); press(&u,DOWN); }
+        else if (i) press(&u,RIGHT);
+        int type=PENDULUMS+i, *p=u.song.source[i].param;
+        assert(u.track==i && p[SOURCE_TYPE]==type && u.live.scene[i].type==type);
+        press(&u,HELP);
+        for (int j=PRESET; j<EXTRA; j++) press(&u,DOWN);
+        snprintf(path,sizeof path,"../sound-%s.bmp",name[i]);
+        capture(&u,s,r,path);
+        for (int j=EXTRA; j<EXTRA+3; j++) {
+            int f=sound_field(type,j);
+            if (f>=R_STEPS) f+=ring_offset(p);
+            int value=p[f], dir=value==source_max[f] ? LEFT : RIGHT;
+            press(&u,dir);
+            assert(p[f]!=value);
+            press(&u,dir==LEFT ? RIGHT : LEFT);
+            assert(p[f]==value);
+            press(&u,DOWN);
+        }
+        press(&u,CLEAR);
+        play_blocks(&u,&e,1);
+    }
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,SOURCE);
+    for (int i=0; i<4; i++) press(&u,LEFT);
+    for (int i=0; i<5; i++) {
+        if (i) press(&u,RIGHT);
+        int type=PENDULUMS+i, *p=u.song.source[i].param;
+        assert(u.track==i && p[SOURCE_TYPE]==type);
+        play_blocks(&u,&e,64);
+        snprintf(path,sizeof path,"../%s.bmp",name[i]);
+        capture(&u,s,r,path);
+        if (type==DOUBLE_PENDULUM) {
+            double v=u.live.scene[i].pair[0].v;
+            press(&u,AUDITION);
+            process_commands(&q,&e);
+            assert(p[IMPULSE]==1 && fabs(e.generator[i].scene.pair[0].v-v)>2.99);
+        }
+        if (type==RAIN) {
+            press(&u,AUDITION);
+            assert(u.drawing);
+            for (int j=0; j<6; j++) press(&u,RIGHT);
+            for (int j=0; j<3; j++) press(&u,UP);
+            press(&u,EDIT);
+            assert(p[N_STONES]==6 && u.song.source[i].stone[5]==54);
+            capture(&u,s,r,"../rain-edit.bmp");
+            press(&u,EDIT);
+            assert(p[N_STONES]==5);
+            press(&u,RIGHT); press(&u,EDIT);
+            press(&u,AUDITION);
+            assert(!u.drawing && p[N_STONES]==6 && u.song.source[i].stone[5]==55);
+            play_blocks(&u,&e,1);
+            assert(!memcmp(u.song.source[i].stone,e.song.source[i].stone,STONES));
+        }
+        for (int j=1; j<source_rows(type); j++) {
+            press(&u,DOWN);
+            if (j<8) continue;
+            int f=source_field(&u,j), value=p[f];
+            int dir=value==source_max[f] ? LEFT : RIGHT;
+            chord(&u,EDIT,dir);
+            assert(p[f]!=value);
+            if (f==SELECT_RING) continue;
+            if (ring_field(f)==R_HITS) capture(&u,s,r,"../rings-edit.bmp");
+            chord(&u,EDIT,dir==LEFT ? RIGHT : LEFT);
+            assert(p[f]==value);
+            play_blocks(&u,&e,1);
+        }
+        if (type==RINGS) {
+            assert(p[SELECT_RING]==2);
+            for (int j=0; j<8; j++) {
+                press(&u,AUDITION);
+                assert(!p[ROTATION+RING_FIELDS] && p[R_HITS]==2);
+            }
+            play_blocks(&u,&e,1);
+        }
+    }
+    chord(&u,NAV,LEFT);
+    capture(&u,s,r,"../motion-mods.bmp");
+    chord(&u,EDIT,UP);
+    assert(u.song.mod[0][FROM]==motion_base(1)+MEAN_ANGLE);
+    press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE);
+    song=u.song;
+    choose(&u,RANDOMISE);
+    for (int i=0; i<5; i++) assert(memcmp(&song.source[i],&u.song.source[i],sizeof(Source)));
+    assert(!memcmp(song.source[2].stone,u.song.source[2].stone,STONES));
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Motion menu, SOUND, advanced fields, kick, stones, ring presets, Mods and Randomise passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -926,6 +1039,7 @@ int main(void) {
     recording_test(s,r);
     sound_pack(s,r);
     tools_song(s,r);
+    motion_song(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

@@ -105,6 +105,7 @@ static void note_name(char *s, size_t len, int n) {
 
 static const char *file_label(int file, char *buf, size_t size) {
     if (file==0) return "DEMO";
+    if (file==MOTION_FILE) return "MOTION";
     if (file==TOOLS_FILE) return "TOOLS";
     if (file==SOUNDS_FILE) return "SOUNDS";
     if (file==NEW_FILE) return "NEW";
@@ -131,7 +132,7 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,38,145,2,GOLD,"MIX");
         for (int t=0; t<TRACKS; t++) {
             int x=113+t*66;
-            const char *short_name[]={"PHR","TMB","BFL","ORR","FLY","LIF"};
+            const char *short_name[]={"PHR","TMB","BFL","ORR","FLY","LIF","PEN","DBL","RAN","SWM","RNG"};
             bool enabled=track_enabled(&u->song,t);
             text(r,x,120,2,u->track==t ? MINT : enabled ? MUTED : DIM,"%d %s",t+1,
                  enabled ? short_name[u->song.source[t].param[SOURCE_TYPE]] : "OFF");
@@ -396,6 +397,190 @@ static void garden(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, 
     text(r,52,587,2,MUTED,"X  %s",u->drawing ? "BACK TO PARAMETERS" : "DRAW CELLS");
 }
 
+static void wave_row(SDL_Renderer *r, const int *p, const Scene *s, int cx, int cy, bool full) {
+    int n=p[N_BOBS], w=full ? 302 : 140, h=full ? 318 : 96, top=cy-h/2;
+    int bars=8<<p[CYCLE];
+    rect(r,cx-w/2-9,top-4,w+18,5,0x64829c);
+    Discs b;
+    b.n=0;
+    SDL_Point pos[BOBS];
+    for (int i=0; i<n; i++) {
+        double ratio=bars/(double)(bars+i);
+        double a=(s ? s->swing[i] : 0.01*p[AMPLITUDE]*sin(0.83*i))*(full ? 0.21 : 0.36);
+        int x=cx-w/2+w*i/(n-1);
+        int dx=h*ratio*ratio*sin(a), dy=h*ratio*ratio*cos(a);
+        pos[i]=(SDL_Point){x+dx,top+dy};
+        color(r,0x7199ad);
+        SDL_RenderDrawLine(r,x,top,x+dx,top+dy);
+        disc(&b,x,top,full ? 4 : 2);
+    }
+    paint(r,&b,MUTED);
+    for (int k=0; k<3; k++) {
+        for (int i=0; i<n; i++) {
+            float f=s ? s->glow[i] : 0;
+            if (k==1 && f<0.05f) continue;
+            int size=k==2 ? 3 : 8+6*f;
+            disc(&b,pos[i].x,pos[i].y,full ? size : (size+1)/2);
+        }
+        paint(r,&b,k==0 ? MINT : k==1 ? GOLD : TEXT);
+    }
+    if (full) {
+        text(r,54,572,2,MUTED,"ALIGNMENT");
+        rect(r,181,574,286,8,LINE);
+        rect(r,181,574,s ? s->order*286 : 0,8,GOLD);
+    }
+}
+
+static void arms(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, int cy, bool full) {
+    const int *p=u->song.source[t].param;
+    int radius=full ? 192 : 55;
+    double l=p[ARM_RATIO]*0.01, len=radius/(1+l);
+    for (int b=s ? s->twin : 0; b>=0; b--) {
+        int tint=b ? 0xff8e9c : MINT;
+        double angle=p[START_ANGLE]*6.283185307179586/360;
+        DoubleBob z=s ? s->pair[b] : (DoubleBob){angle,0.75*angle,0,0};
+        int n=s ? (u->count[t]<384 ? u->count[t] : 384) : 0;
+        for (int i=0; i<n-1; i+=32) {
+            SDL_Point line[33];
+            int end=i+32<n ? i+32 : n-1;
+            for (int j=i; j<=end; j++) {
+                Lorenz a=u->trail[t][b][(u->head[t]+TRAIL-n+j)%TRAIL];
+                line[j-i]=(SDL_Point){cx+radius*a.x,cy+radius*a.y};
+            }
+            int v=25+140*end/n;
+            color(r,b ? ((68+v)<<16 | (39+v/3)<<8 | (55+v/3)) :
+                       ((26+v/4)<<16 | (57+v)<<8 | (72+v*3/4)));
+            SDL_RenderDrawLines(r,line,end-i+1);
+        }
+        int x=cx+len*sin(z.a),y=cy+len*cos(z.a);
+        int a=x+len*l*sin(z.b),d=y+len*l*cos(z.b);
+        SDL_Point arm[]={{cx,cy},{x,y},{a,d}};
+        color(r,tint);
+        SDL_RenderDrawLines(r,arm,3);
+        Discs bob;
+        bob.n=0;
+        disc(&bob,x,y,full ? 8 : 3);
+        disc(&bob,a,d,full ? 12 : 5);
+        paint(r,&bob,tint);
+        disc(&bob,cx,cy,full ? 5 : 2);
+        disc(&bob,a,d,full ? 6 : 2);
+        paint(r,&bob,s && s->glow[b]>0 ? GOLD : TEXT);
+    }
+    if (full) text(r,54,584,2,MUTED,"X  KICK     %s",p[SECOND_PAIR] ? "STEREO TWINS" : "SINGLE PAIR");
+}
+
+static void pond(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, int cy, bool full) {
+    const Source *src=&u->song.source[t];
+    int pitch=full ? 28 : 13, h=pitch*8, x=cx-h,y=cy-h/2;
+    bool edit=full && u->drawing;
+    rect(r,x-2,y-2,h*2+4,h+4,0x36546c);
+    rect(r,x,y,h*2,h,0x122034);
+    SDL_RenderSetClipRect(r,&(SDL_Rect){x,y,h*2,h});
+    if (edit) {
+        SDL_Rect points[128];
+        for (int i=0; i<128; i++)
+            points[i]=(SDL_Rect){x+pitch*(i%16)+pitch/2-1,y+pitch*(i/16)+pitch/2-1,3,3};
+        color(r,0x406680);
+        SDL_RenderFillRects(r,points,128);
+    }
+    for (int i=0; i<(s ? s->count : 3); i++) {
+        Ripple w=s ? s->wave[i] : (Ripple){0.49f+i*0.52f,0.45f+0.23f*(i%2),0.4f-i*0.12f};
+        SDL_Point arc[97];
+        int n=full ? 96 : 48;
+        for (int j=0; j<=n; j++) arc[j]=ellipse(x+w.x*h,y+(1-w.y)*h,w.r*h,1,j/(double)n);
+        color(r,w.r<0.3 ? 0x67cce5 : w.r<0.8 ? 0x4086aa : 0x2b5470);
+        SDL_RenderDrawLines(r,arc,n+1);
+    }
+    SDL_RenderSetClipRect(r,NULL);
+    for (int i=0; i<src->param[N_STONES]; i++) {
+        int j=src->stone[i], a=x+pitch*(j%16)+pitch/2, b=y+pitch*(7-j/16)+pitch/2;
+        float glow=s ? s->glow[i] : 0;
+        Discs layer;
+        layer.n=0;
+        disc(&layer,a,b,full ? 11+6*glow : 5+3*glow);
+        paint(r,&layer,glow>0 ? GOLD : MINT);
+        if (full) text(r,a-5,b-7,2,BG,"%d",i+1);
+    }
+    if (full) {
+        for (int i=0; i<src->param[N_STONES]; i++) {
+            char note[8];
+            note_name(note,sizeof note,scale_note(&u->song,5+i));
+            text(r,51+54*i,511,2,MINT,"%s",note);
+        }
+        if (edit) {
+            int a=x+pitch*u->cell_x-2,b=y+pitch*(7-u->cell_y)-2;
+            SDL_Rect cursor[]={{a,b,32,4},{a,b+28,32,4},{a,b,4,32},{a+28,b,4,32}};
+            color(r,0xff7594);
+            SDL_RenderFillRects(r,cursor,4);
+            text(r,54,564,3,0xff96b0,"EDIT STONES    %d / 8",src->param[N_STONES]);
+        } else text(r,54,567,2,MUTED,"X  EDIT STONES");
+    }
+}
+
+static void birds(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, int cy, bool full) {
+    const int *p=u->song.source[t].param;
+    int w=full ? 370 : 194, h=full ? 360 : 112, x=cx-w/2+(full ? 20 : 0), y=cy-h/2;
+    for (int i=0; i<p[BANDS]; i++) {
+        int row=y+h-(i+1)*h/p[BANDS];
+        rect(r,x,row,w,h/p[BANDS]-1,s && s->glow[i]>0 ? 0x5b5144 : i%2 ? 0x21324a : 0x192c41);
+        if (full) {
+            char note[8];
+            note_name(note,sizeof note,scale_note(&u->song,i));
+            text(r,x-55,row+h/(2*p[BANDS])-7,2,MUTED,"%s",note);
+        }
+    }
+    SDL_RenderSetClipRect(r,&(SDL_Rect){x,y,w,h});
+    Discs b;
+    b.n=0;
+    const int tint[]={TEXT,MINT,0x449d94,0x36697a,0x304d65};
+    for (int k=4; k>=0; k--) {
+        for (int i=0; i<p[N_BOIDS]; i++) {
+            Boid a=s ? s->flock[i] : (Boid){0.5+0.34*sin(i*2.4),0.5+0.34*cos(i*3.1),0.25,0.2};
+            float f=k*(full ? 7 : 3)/sqrtf(a.vx*a.vx+a.vy*a.vy+1e-8f);
+            disc(&b,x+w*a.x-f*a.vx,y+h-h*a.y+f*a.vy,full ? 5-k : k ? 1 : 2);
+        }
+        paint(r,&b,tint[k]);
+    }
+    SDL_RenderSetClipRect(r,NULL);
+    if (full) text(r,54,579,2,MUTED,"FLOCK DENSITY   %d%%",s ? (int)(100*u->live.input[motion_base(t)+COMPACTNESS]) : 0);
+}
+
+static void loops(SDL_Renderer *r, const int *p, const Scene *s, int cx, int cy, bool full) {
+    int radius=full ? 181 : 53;
+    for (int i=0; i<p[N_RINGS]; i++) {
+        const int *q=p+i*RING_FIELDS;
+        int size=radius-i*(full ? 42 : 12), n=q[R_STEPS];
+        bool selected=i+1==p[SELECT_RING];
+        SDL_Point arc[97];
+        for (int j=0; j<=96; j++) arc[j]=ellipse(cx,cy,size,1,j/96.);
+        color(r,selected ? 0x669ab0 : 0x3e5570);
+        SDL_RenderDrawLines(r,arc,97);
+        Discs b;
+        b.n=0;
+        for (int k=0; k<3; k++) {
+            for (int j=0; j<n; j++) {
+                bool hit=euclidean_hit(j,n,q[R_HITS],q[ROTATION]);
+                if (k!=(hit ? (j==q[ROTATION] ? 2 : 1) : 0)) continue;
+                SDL_Point pt=ellipse(cx,cy,size,1,0.25+(s ? s->phase[i] : 0)-(double)j/n);
+                int rad=full ? (k ? 8 : 4) : (k ? 3 : 1);
+                if (rad*n>size*3) rad=size*3/n;
+                disc(&b,pt.x,pt.y,rad);
+            }
+            paint(r,&b,k==2 ? GOLD : k ? (selected ? MINT : 0x73b1bf) : 0x516984);
+        }
+        if (s && s->glow[i]>0) {
+            disc(&b,cx,cy-size,full ? 5+7*s->glow[i] : 4);
+            paint(r,&b,TEXT);
+        }
+    }
+    rect(r,cx-1,cy-radius-(full ? 22 : 7),3,radius+(full ? 22 : 7),GOLD);
+    if (full) {
+        const int *q=p+ring_offset(p);
+        text(r,53,575,3,MINT,"RING %d    %d IN %d",p[SELECT_RING],q[R_HITS],q[R_STEPS]);
+        text(r,53,605,2,MUTED,"X  NEXT PATTERN");
+    }
+}
+
 static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool full) {
     const int *p=u->song.source[t].param;
     const Scene *s=&u->live.scene[t];
@@ -408,20 +593,32 @@ static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool
             text(r,48+55*i,586,2,i%2 ? TEXT : MINT,"%s",note);
         }
     } else if (p[SOURCE_TYPE]==FIREFLIES) swarm(r,p,s,cx,cy,full,s ? u->live.frame/(double)RATE : 0);
-    else garden(u,r,t,s,cx,cy,full);
+    else if (p[SOURCE_TYPE]==LIFE) garden(u,r,t,s,cx,cy,full);
+    else if (p[SOURCE_TYPE]==PENDULUMS) wave_row(r,p,s,cx,cy,full);
+    else if (p[SOURCE_TYPE]==DOUBLE_PENDULUM) arms(u,r,t,s,cx,cy,full);
+    else if (p[SOURCE_TYPE]==RAIN) pond(u,r,t,s,cx,cy,full);
+    else if (p[SOURCE_TYPE]==SWARM) birds(u,r,t,s,cx,cy,full);
+    else loops(r,p,s,cx,cy,full);
 }
 
 static void source_value(char *buf, size_t size, int field, int value) {
+    field=ring_field(field);
+    const char *layout[]={"POOL","ZIGZAG","CLUSTER"};
     const char *ratios[]={"3:4:5","2:3","4:5:6:7","FRACTIONS","GOLDEN"};
     const char *rules[]={"CONWAY","HIGHLIFE","SEEDS"}, *period[]={"EACH STEP","1 BAR","2 BARS","4 BARS"};
     const char *pattern[]={"RANDOM","GLIDER","R-PENT","MIRROR"}, *grid[]={"FREE","1/16","1/8"};
     const char *name=field==RATIO_SET ? ratios[value] : field==RULE ? rules[value] :
         field==GENERATION ? period[value] : field==PATTERN ? pattern[value] :
-        field==FLASH_GRID ? grid[value] : NULL;
+        field==LAYOUT ? layout[value] : field==EXTREMES ? (value ? "EXTREMES" : "BOTTOM") :
+        field==SECOND_PAIR ? (value ? "ON" : "OFF") :
+        (field==FLASH_GRID || field==RAIN_GRID || field==FLOCK_GRID) ? grid[value] : NULL;
     if (name) snprintf(buf,size,"%s",name);
-    else if (field==SPIN || field==SPEED) snprintf(buf,size,"%.1f",0.1*value);
+    else if (field==CYCLE) snprintf(buf,size,"%d BARS",8<<value);
+    else if (field==ARM_RATIO || field==MASS_RATIO || field==RIPPLE_SPEED) snprintf(buf,size,"%.2f",0.01*value);
+    else if (field==SPIN || field==SPEED || field==DROP_RATE) snprintf(buf,size,"%.1f",0.1*value);
     else if (field==DENSITY || field==FILL || field==FREQ_SPREAD || field==COUPLING ||
-             field==SWING || field==ECCENTRICITY) snprintf(buf,size,"%d%%",value);
+             field==SWING || field==ECCENTRICITY || field==AMPLITUDE || field==WAVE_DAMP ||
+             field==FRICTION || field==WATER_DAMP || field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) snprintf(buf,size,"%d%%",value);
     else snprintf(buf,size,"%d",value);
 }
 
@@ -433,16 +630,21 @@ static void source(const UI *u, SDL_Renderer *r) {
         "OCTAVES","DENSITY %","WING BASS","TWIN",
         "PLANETS","RATIO SET","SPREAD STEPS","PICKUPS","ECCENTRICITY","SWING",
         "COUNT","COUPLING","FREQ SPREAD","QUANTISE",
-        "RULE","DENSITY","GENERATION","MAX NOTES","SEED PATTERN","AUTO RE-SEED"};
+        "RULE","DENSITY","GENERATION","MAX NOTES","SEED PATTERN","AUTO RE-SEED",
+        [N_BOBS]="COUNT","CYCLE","SPREAD STEPS","AMPLITUDE","DAMPING","TRIGGER",
+        "ARM RATIO","MASS RATIO","START DEGREES","DAMPING","NOTES / SEC","TWIN",
+        "DROPS / SEC","RIPPLE SPEED","STONES","LAYOUT","DAMPING","QUANTISE",
+        "BOIDS","COHESION","SPEED","ZONES","ZONE HITS / SEC","QUANTISE",
+        "RINGS","EDIT RING",[R_STEPS]="STEPS","HITS","ROTATION","NOTE DEGREE","VELOCITY","PROBABILITY","ACCENT"};
     const char *global[]={"SONG ROOT","SONG SCALE","SONG SEED","REC STEPS"};
-    const char *kind[]={"PHRASES","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE"};
+    const char *kind[]={"PHRASES","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE","PENDULUMS","DOUBLE","RAIN","SWARM","RINGS"};
     const char *timing[]={"FREE","1/16","1/32"}, *rate[]={"1/4","1/8","1/16"};
     const int *p=u->song.source[u->track].param;
     int type=p[SOURCE_TYPE], height=source_rows(type);
     const Scene *s=&u->live.scene[u->track];
     rect(r,26,86,480,570,PANEL);
-    text(r,52,106,3,MINT,"T%d  %s",u->track+1,kind[type]);
-    text(r,380,110,2,GOLD,"%d BPM",u->playing ? (int)(u->live.position>>16) : u->song.bpm);
+    text(r,52,106,3,MINT,"T%d  %s",u->track+1,type==DOUBLE_PENDULUM ? "DOUBLE PENDULUM" : kind[type]);
+    text(r,410,110,2,GOLD,"%d BPM",u->playing ? (int)(u->live.position>>16) : u->song.bpm);
     if (!track_enabled(&u->song,u->track)) {
         text(r,63,315,3,MUTED,"TRACK OFF");
         text(r,63,360,2,TEXT,"TRACK ROW   A + RIGHT TO ENABLE");
@@ -457,7 +659,7 @@ static void source(const UI *u, SDL_Renderer *r) {
     if (u->recording) text(r,52,623,2,GOLD,"REC T%d   %d / %d STEPS",u->rec_track+1,u->live.recorded,u->length);
 
     for (int row=0; row<height; row++) {
-        int y=100+35*row, field=source_field(u,row);
+        int y=100+(height>16 ? 33 : 35)*row, field=source_field(u,row);
         bool active=!u->drawing && row==u->cursor[SOURCE];
         if (row==TRACK_ROW) {
             text(r,538,y+3,2,active ? MINT : MUTED,"TRACK ON/OFF");
@@ -476,8 +678,17 @@ static void source(const UI *u, SDL_Renderer *r) {
         else if (field==TIMING) snprintf(buf,sizeof buf,"%s",timing[v]);
         else if (field==DIVISION) snprintf(buf,sizeof buf,"%s",rate[v]);
         else if (field==PATTERN && p[DRAWN]) snprintf(buf,sizeof buf,"DRAWN");
-        else source_value(buf,sizeof buf,field,v);
-        text(r,538,y+3,2,active ? MINT : MUTED,"%s",field<0 ? global[i-3] : labels[field]);
+        else if (ring_field(field)==DEGREE) {
+            char note[8];
+            note_name(note,sizeof note,scale_note(&u->song,v));
+            snprintf(buf,sizeof buf,"%d  %s",v,note);
+        } else if (field==LAYOUT) {
+            Source tmp=u->song.source[u->track];
+            pond_layout(&tmp);
+            if (memcmp(tmp.stone,u->song.source[u->track].stone,STONES)) snprintf(buf,sizeof buf,"CUSTOM");
+            else source_value(buf,sizeof buf,field,v);
+        } else source_value(buf,sizeof buf,field,v);
+        text(r,538,y+3,2,active ? MINT : MUTED,"%s",field<0 ? global[i-3] : labels[ring_field(field)]);
         cell(r,763,y,235,active,buf);
     }
 }
@@ -499,7 +710,12 @@ static void matrix(const UI *u, SDL_Renderer *r) {
         if (row==i || !(i%2)) rect(r,26,y-8,972,37,row==i ? LINE : PANEL);
         text(r,50,y,3,m[AMOUNT] ? GOLD : MUTED,"%d",i+1);
         if (src<LFOS) snprintf(buf,sizeof buf,"LFO %d",src+1);
-        else if (src>=V5_INPUTS) {
+        else if (src>=V6_INPUTS) {
+            const char *signal[]={"W ALIGN","ANGLE","SIN 1","SIN 2","SPEED 1","SPEED 2","ENERGY",
+                "DROPS","RIPPLES","DENSE","SPREAD","HEADING","PHASE 1","PHASE 2","PHASE 3","PHASE 4","HITS"};
+            int id=src-V6_INPUTS;
+            snprintf(buf,sizeof buf,"T%d %s",1+id/MOTION_SIGNALS,signal[id%MOTION_SIGNALS]);
+        } else if (src>=V5_INPUTS) {
             const char *signal[]={"ALIGN","SYNC","PHASE","POP","BIRTHS","COLUMN"};
             int t=(src-V5_INPUTS)/SIGNALS, id=(src-V5_INPUTS)%SIGNALS;
             if (id<ALIGNMENT) snprintf(buf,sizeof buf,"T%d P%d %s",t+1,id/2+1,id%2 ? "COS" : "SIN");
@@ -699,7 +915,7 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
 
 static const char *const tabs[]={"SONG","CHAIN","PHRASE","PATCH","MODS","SOURCE","FX","EXPORT"};
 static const char *const simple_tabs[]={"PLAY","SOUND","SONG","RANDOMISE","REMOVE TRACK"};
-static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE"};
+static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE","PENDULUMS","DOUBLE","RAIN","SWARM","RINGS"};
 static const int accents[]={MINT,0x91bcff,GOLD,0xe0a6ff,0xff9985,0x71dafa,0xb5eb77,0xffa9d3};
 
 static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accent) {
@@ -814,7 +1030,10 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
     } else if (u->page==SOUND) {
         const char *label[]={"CATEGORY","PRESET","VOLUME","TONE","SPACE","ECHO","BALLS","SPIN","GRAVITY",
                              "CHAOS","SPEED","DENSITY","PLANETS","RATIO SET","SPREAD",
-                             "COUNT","COUPLING","SPREAD","RULE","DENSITY","GENERATION"};
+                             "COUNT","COUPLING","SPREAD","RULE","DENSITY","GENERATION",
+                             "COUNT","CYCLE","SPREAD","START DEGREES","ARM RATIO","NOTES / SEC",
+                             "DROPS / SEC","RIPPLE SPEED","STONES","BOIDS","COHESION","SPEED",
+                             "EDIT RING","HITS","PROBABILITY"};
         const Instrument *a=&s->instrument[simple_patch(s,u->track)];
         text(r,36,103,4,accents[u->track],"TRACK %d   /   %s",u->track+1,sources[type]);
         text(r,968-18*(int)strlen(type_name[a->param[TYPE]]),109,3,MUTED,"%s",type_name[a->param[TYPE]]);
@@ -826,7 +1045,10 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                                       s->send[u->track][i==SPACE]);
             else {
                 int field=sound_field(type,i);
-                source_value(buf,sizeof buf,field,p[field]);
+                if (field>=R_STEPS) field+=ring_offset(p);
+                if (ring_field(field)==R_HITS)
+                    snprintf(buf,sizeof buf,"%d IN %d",p[field],p[R_STEPS+ring_offset(p)]);
+                else source_value(buf,sizeof buf,field,p[field]);
             }
             simple_row(r,i,u->sound_row==i,label[i+(i>=EXTRA ? 3*(type-1) : 0)],buf);
         }
@@ -841,7 +1063,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
             case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scales[s->scale]); break;
             case CHOOSE:
-                if (!u->choice || u->choice>=TOOLS_FILE) snprintf(buf,sizeof buf,"%s",file_label(u->choice,NULL,0));
+                if (!u->choice || u->choice>=MOTION_FILE) snprintf(buf,sizeof buf,"%s",file_label(u->choice,NULL,0));
                 else snprintf(buf,sizeof buf,"SLOT %02d",u->choice);
                 break;
             case SAVE_ROW: snprintf(buf,sizeof buf,"SLOT %02d",u->save_slot); break;
@@ -1012,7 +1234,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         rect(r,150,200,724,266,MINT);
         rect(r,154,204,716,258,BG);
         text(r,199,238,4,TEXT,"%s",file==NEW_FILE ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
-        if (file==SOUNDS_FILE || file==TOOLS_FILE) snprintf(buf,sizeof buf,"%s",file_label(file,NULL,0));
+        if (file>=MOTION_FILE && file<NEW_FILE) snprintf(buf,sizeof buf,"%s",file_label(file,NULL,0));
         else if (file && file!=NEW_FILE) snprintf(buf,sizeof buf,"SLOT %02d",file);
         else snprintf(buf,sizeof buf,"%s",file ? u->simple ? "STARTER SONG" : "BLANK SONG" : "DEMO");
         text(r,199,308,5,MINT,"%s",buf);
@@ -1045,8 +1267,14 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     int screen=u->screen;
     const char *move="MOVE", *clear="RESET";
     int source_type=u->song.source[u->track].param[SOURCE_TYPE];
-    const char *x_action=screen==BUS ? "HOLD FX" : screen==SOURCE && source_type==LIFE ? "DRAW" :
-                         screen==SOURCE && source_type==FIREFLIES ? "SCATTER" : "PREVIEW";
+    const char *x_action=screen==BUS ? "HOLD FX" : "PREVIEW";
+    if (screen==SOURCE || u->simple) {
+        if (source_type==DOUBLE_PENDULUM) x_action="KICK";
+        if (source_type==RINGS) x_action="PATTERN";
+        if (source_type==RAIN) x_action="STONES";
+        if (source_type==LIFE) x_action="DRAW";
+        if (source_type==FIREFLIES) x_action="SCATTER";
+    }
     if (screen==SONG || screen==BUS || screen==SOURCE) move="ROW / TRACK";
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
@@ -1104,8 +1332,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (u->page==SIMPLE_SONG && u->song_row>=CHOOSE) {
             const char *edit=u->song_row==CHOOSE ? "CHOOSE" : u->song_row==SAVE_ROW ? "SAVE" : "TIME UNIT";
             hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"A",edit,"B","PLAY PAGE",NULL);
-        } else if (u->page==SOUND && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
-            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"X","SCATTER","B","PLAY PAGE",NULL);
+        } else if (u->page==SOUND && (source_type==FIREFLIES || source_type==DOUBLE_PENDULUM || source_type==RINGS))
+            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"X",x_action,"B","PLAY PAGE",NULL);
         else hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"B","PLAY PAGE",NULL);
         hints(r,1,"L/R","PAGE","START",u->page==SIMPLE_SONG && u->song_row==TARGET_TIME ? "EXPORT WAV" : start,"MENU","PAGES",NULL);
     } else if (u->layer) {
@@ -1123,7 +1351,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         hints(r,0,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES","Y","HELP",NULL);
         hints(r,1,"MENU",selected_chain(u)==EMPTY ? "GO TO SONG TO LINK A CHAIN" : "GO TO CHAIN TO LINK A PHRASE",NULL);
     } else if (screen==SOURCE && u->drawing) {
-        hints(r,0,"D-PAD","MOVE","A","TOGGLE","B","CLEAR ALL","Y","RE-SEED","X","PARAMETERS",NULL);
+        if (source_type==RAIN) hints(r,0,"D-PAD","MOVE","A","PLACE / REMOVE","X / B","PARAMETERS",NULL);
+        else hints(r,0,"D-PAD","MOVE","A","TOGGLE","B","CLEAR ALL","Y","RE-SEED","X","PARAMETERS",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
     } else if (screen==SOURCE && u->cursor[SOURCE]==TRACK_ROW) {
         hints(r,0,"A + LEFT","TRACK OFF","A + RIGHT","TRACK ON","UP / DOWN","ROW",NULL);
