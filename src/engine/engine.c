@@ -38,7 +38,7 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     const int *p=v->patch.param;
     const float *m=e->mod[t];
     float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
-    if (v->stream>=0) {
+    if (v->stream>=0 && e->generator[t].scene.type==BUTTERFLY) {
         Lorenz l=e->generator[t].scene.orbit[v->stream];
         oct+=2.661f*clamp(l.y/27,-1,1);
         index+=40*(clamp(l.z/50,0,1)-0.5f);
@@ -284,6 +284,7 @@ void engine_tracks(Engine *e) {
         e->generator[t]=(Generator){0};
         memset(e->input+LFOS+6*t,0,6*sizeof(float));
         memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
+        memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
         // Preserve the shared bus destinations on track zero.
         memset(e->mod[t],0,MOD_TIME*sizeof(float));
         memset(e->mod[t]+MOD_BRIGHT,0,(DESTS-MOD_BRIGHT)*sizeof(float));

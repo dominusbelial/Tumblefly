@@ -70,7 +70,7 @@ int main(void) {
         printf("%-10s %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (i>=PLUCK && sec>worst) { worst=sec; heavy=i; }
     }
-    for (int pass=0; pass<7; pass++) {
+    for (int pass=0; pass<8; pass++) {
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
         // Pass 4 leaves five expensive generators in the song but switches them off.
         s.enabled=(1<<tracks)-1;
@@ -87,6 +87,20 @@ int main(void) {
                 p[GRAVITY]=2500; p[SPIN]=36;
                 p[TWIN]=p[BASS]=1; p[SPEED]=30; p[CHAOS]=40;
                 p[DIVISION]=2; p[DENSITY]=100; p[PATCH_ID]=1;
+                if (pass==7) {
+                    static const int motion[]={SWARM,SWARM,SWARM,PENDULUMS,PENDULUMS,RAIN,DOUBLE_PENDULUM,RINGS};
+                    p[SOURCE_TYPE]=motion[t];
+                    p[N_BOBS]=BOBS; p[CYCLE]=0;
+                    p[N_BOIDS]=BOIDS; p[COHESION]=p[FLOCK_SPEED]=100;
+                    p[BANDS]=8; p[ZONE_RATE]=12; p[FLOCK_GRID]=FREE;
+                    p[DROP_RATE]=60; p[RIPPLE_SPEED]=40; p[N_STONES]=STONES;
+                    p[SECOND_PAIR]=1; p[NOTE_RATE]=20; p[START_ANGLE]=175;
+                    p[N_RINGS]=LOOPS;
+                    for (int j=0; j<LOOPS; j++) {
+                        int *r=p+j*RING_FIELDS;
+                        r[R_STEPS]=r[R_HITS]=32; r[PROBABILITY]=100;
+                    }
+                }
                 if (pass==6) {
                     p[SOURCE_TYPE]=ORRERY+t%3;
                     p[N_PLANETS]=PLANETS; p[PICKUPS]=4; p[RATIO_SET]=FOUR_TO_SEVEN;
@@ -109,6 +123,11 @@ int main(void) {
                 int *m=s.mod[i];
                 m[FROM]=i<2 ? i : LFOS+3*tracks+i;
                 if (pass==6) m[FROM]=signal_base(i)+(i%3==0 ? ALIGNMENT : i%3==1 ? ORDER_PARAM : POPULATION);
+                if (pass==7) {
+                    static const int signals[]={HEADING,COMPACTNESS,DISPERSION,MEAN_ANGLE,IN_PHASE,
+                                                RIPPLE_ENERGY,OUTER_SIN,HIT_DENSITY};
+                    m[FROM]=motion_base(i)+signals[i];
+                }
                 m[TARGET]=i%tracks; m[DEST]=i; m[AMOUNT]=40;
             }
         }
@@ -153,6 +172,7 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
+        if (pass==7) printf("Motion + ");
         if (pass==6) printf("New sources + ");
         if (pass>=5) printf("%s 32 voices + ",type_name[heavy]);
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",

@@ -7,7 +7,9 @@
 Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
 Each track can play phrases, a rotating polygon (**Tumbler**), a Lorenz
 attractor (**Butterfly**), orbiting planets (**Orrery**), coupled oscillators
-(**Fireflies**) or a cellular sequencer (**Life**). The startup song, made on the device,
+(**Fireflies**), a cellular sequencer (**Life**), a phasing wave (**Pendulums**),
+a chaotic **Double Pendulum**, ripples (**Rain**), a flock (**Swarm**) or
+Euclidean rhythms (**Rings**). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -47,7 +49,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, three songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, four songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs and autosave
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -67,7 +69,7 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 | --- | --- | --- |
 | D-pad | Arrows | Move between visible tiles in the 4 × 2 grid |
 | A | Z | Toggle mute until the next stop, or activate ADD TRACK |
-| X | C | Cycle Tracker, Tumbler, Butterfly, Orrery, Fireflies and Life |
+| X | C | Cycle Tracker, Tumbler, Butterfly, Orrery, Fireflies, Life, Pendulums, Double, Rain, Swarm and Rings |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
@@ -94,8 +96,8 @@ appears grey with no animation or meter.
 
 Randomise skips disabled tracks and empty Tracker tiles. It changes melodic
 presets and varies the room send slightly on Sample, Granular, Drum and Noise Tracker tracks
-to preserve percussion. On Orrery, Fireflies and Life it also varies the rhythm
-controls. Drawn Life grids stay in the song.
+to preserve percussion. On Orrery through Rings it also varies the generator controls.
+Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on PLAY and Advanced shows the smoothed percentage of
 each audio buffer spent in the output callback. Gold starts at 75% and
@@ -119,9 +121,19 @@ generation rate. Changing density starts a fresh random or mirrored grid.
 Preset and tone affect the main instrument on a Tracker track, leaving other kit voices alone.
 Changes to an instrument take effect on the next note. B returns to PLAY.
 
-Choose **Menu → Load Song** to try either showcase.
-From Demo, press left once for **Sounds** or twice for **Tools**, then A twice
-and Start. Tools plays Orrery, Fireflies and Life over a Butterfly bass. Save
+| Source | Extra SOUND controls | X on SOUND |
+| --- | --- | --- |
+| Pendulums | Count, Cycle, Spread | |
+| Double | Start Degrees, Arm Ratio, Notes / Sec | Kick during playback |
+| Rain | Drops / Sec, Ripple Speed, Stones | |
+| Swarm | Boids, Cohesion, Speed | |
+| Rings | Edit Ring, Hits, Probability | Next pattern on the selected ring |
+
+Choose **Menu → Load Song** to try a showcase.
+From Demo, press left once for **Sounds**, twice for **Tools** or three times
+for **Motion**, then A twice and Start. Tools plays Orrery, Fireflies and Life
+over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
+and a three-ring bass line. Save
 your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, song choice, save
@@ -203,7 +215,7 @@ gold arrow follows playback.
 | Play from the selected song row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
 | Save to the selected file slot | Select + Y | Space + H |
-| Load a slot, Demo, Sounds, Tools or New | Select + B | Space + X |
+| Load a slot, Demo, Sounds, Tools, Motion or New | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
 
 ### Edit an instrument
@@ -304,6 +316,36 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   visible generation as its starting point. The saved song starts from the
   last edit or seed. Evolution alone leaves that starting grid intact.
 
+- **Pendulums** complete slightly different numbers of swings in 8, 16
+  or 32 bars. They line up again on the downbeat. Each bob plays at the
+  bottom in either direction or at both extremes. Spread sets the pitch
+  interval in scale degrees. Higher damping fades the swing and the note
+  level during the cycle. The energy returns at the next cycle.
+- **Double** plays when the outer arm crosses a 30-degree boundary. Its
+  angle picks the note and speed controls the level. Set the outer arm
+  length and mass relative to the first. Changing either ratio, the start
+  angle or Twin restarts the swing. Twin adds a slightly different swing
+  in the opposite stereo channel. Notes / Sec caps each pair separately.
+  Press **X** during playback to kick both outer bobs.
+- **Rain** drops land freely or on a sixteenth or eighth. Each expanding
+  ring plays a stone when it arrives. Distant strikes are softer. Choose
+  Pool, Zigzag or Cluster for a fresh layout. Press **X** on SOURCE to
+  edit the 16 × 8 pond. Move with the D-pad and press **A** to place or
+  remove a stone. Keep 3–8 stones. A removal gives the last stone the
+  vacated number. Numbers correspond to the pitches below the pond.
+  **X** or **B** returns to the settings.
+- **Swarm** plays an ascending scale across 4–8 horizontal zones. Boids
+  steer toward a moving target while keeping apart. Turn up Cohesion
+  to bring them together. Zone Hits / Sec caps each band separately.
+  Quantise waits for a sixteenth or eighth. Try routing Dense to Cutoff.
+- **Rings** advance one step per sixteenth under the gold playhead.
+  On SOURCE set Rings, then choose Edit Ring (1 is outermost). Move
+  up/down to Steps, Hits, Rotation, Note Degree, Velocity, Probability
+  or Accent. Use **A + D-pad** to edit. Positive rotation delays the
+  pattern. Accent adds velocity to the gold hit. **X** cycles 3 in 8,
+  5 in 8, 4 in 16, 5 in 16, 7 in 16, 5 in 12, 7 in 12 and 2 in 5,
+  resetting rotation. All rings use the same instrument.
+
 ### Write a pattern
 
 1. On **Song**, go up three rows from row 00 to FILE. Choose NEW with A and the D-pad,
@@ -319,7 +361,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS and NEW are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS, MOTION and NEW are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -436,11 +478,11 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `TUMBLEFLY 6` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `TUMBLEFLY 7` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-TUMBLEFLY 6
+TUMBLEFLY 7
 mix 120 80 80 80 80 80 80 80 80
 key 50 3 1
 enabled 1
@@ -454,7 +496,7 @@ end
 | Record | Fields in order |
 | --- | --- |
 | `mix` | BPM 40–300, eight track levels 0–100 |
-| `enabled` | optional v4–v6 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
+| `enabled` | optional v4–v7 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
 | `order` | song row 0–255, track 0–7, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
@@ -462,17 +504,19 @@ end
 | `key` | root MIDI 0–127, scale 0–9, seed 1–20000 |
 | `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings, then the v6 settings below |
 | `cells` | track and 16 column masks, 0–255 each. Bit 0 plays the bottom note |
+| `motion` | track, five groups of generator settings, kick counter and eight stone positions as detailed below |
+| `rings` | track and four groups of seven ring settings, outermost first |
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
-| `mod` | slot 0–7, source 0–225, target track 0–7, destination, signed amount |
+| `mod` | slot 0–7, source 0–361, target track 0–7, destination, signed amount |
 | `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot, then the v5 fields below |
 | `bus` | delay division, feedback, tone, delay output, room decay, room output, signed filter |
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-The loader accepts v1–v5. Files from v1–v3 and the earlier four-level v4
+The loader accepts v1–v6. Files from v1–v3 and the earlier four-level v4
 used for recording open with tracks 5–8 empty. Eight-track v4 retains all
-tracks. Older builds cannot open v6 saves. Keep copies before upgrading. Without an `enabled` record, a track
+tracks. Older builds cannot open v7 saves. Keep copies before upgrading. Without an `enabled` record, a track
 starts enabled if it uses a generator or has a linked note in
 any lane. An entirely empty legacy song opens on ADD TRACK in Simple.
 New saves and autosaves include eight levels and an explicit mask, so even
@@ -499,7 +543,41 @@ defaults to an empty grid.
 | Life | rule 0 Conway / 1 HighLife / 2 Seeds, density 1–100, generation 0 step / 1 bar / 2 two bars / 3 four bars, cap 1–6, seed 0 random / 1 glider / 2 R-pentomino / 3 mirror, auto re-seed 0/1 | `0 28 1 3 0 1` |
 | Actions | scatter counter 0–65535, grid revision 0–65535, start from drawn cells 0/1 | `0 0 0` |
 
-In v4–v6, append a tick offset (0–5) to every step and lane. It delays a note
+Version 7 adds types 6–10 in the order below. The `source` and `cells`
+records retain their v6 widths. The optional `motion` record contains
+these fields after the track number. Quantise uses 0 free, 1 sixteenth,
+2 eighth. A layout selection in the editor fills the position list.
+The stored positions always take precedence.
+
+| Group | Fields in order | Defaults |
+| --- | --- | --- |
+| Pendulums | count 4–16, cycle 0/1/2 for 8/16/32 bars, spread 1–4, amplitude 10–100, damping 0–100, extremes 0/1 | `8 1 2 80 25 0` |
+| Double Pendulum | length and mass ratios 50–200 in hundredths, start angle 30–175 degrees, damping 0–100, notes/s 1–20, twin 0/1 | `100 100 145 0 6 0` |
+| Rain | tenths of drops/s 1–60, hundredths of pond heights/s 40–180, stones 3–8, layout 0–2, damping 0–100, quantise | `16 80 5 0 60 0` |
+| Swarm | boids 8–48, cohesion 0–100, speed 10–100, zones 4–8, hits/s per zone 1–12, quantise | `24 50 55 6 3 1` |
+| Rings | count 1–4, selected ring 1 through count | `3 1` |
+| Actions and pond | kick counter 0–65535, eight distinct cells 0–127 numbered left to right from bottom left. The first Stones entries are active | `0 34 92 82 44 71 23 105 54` |
+
+Each group in `rings` stores steps (1–32), hits (0 through steps),
+rotation (0 through steps minus one), scale degree (0–24), velocity
+(1–100), probability (0–100%) and accent (0–100). The four defaults
+are `8 3 0 0 83 100 15`, `16 5 2 4 67 85 20`, `12 5 1 7 55 75 25`
+and `16 7 3 10 50 70 20`. Saves include inactive rings.
+
+Inputs 0–225 keep their meanings. Add the following offsets to
+`226 + 17*t` for zero-based track `t`. Inactive signals are zero.
+Mean angle, arm sines, angular velocities and heading are bipolar.
+The others range from zero to one.
+
+| Offsets | Signals in order |
+| --- | --- |
+| 0–1 | Pendulum alignment, mean angle |
+| 2–6 | Inner and outer sine, inner and outer angular velocity, energy |
+| 7–8 | Drop rate, ripple energy |
+| 9–11 | Flock density, spread, heading |
+| 12–16 | Phases of rings 1–4, probability-weighted hit density |
+
+In v4–v7, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
 displays the offset in TICK. v1–v3 default to zero offset and no pads.
@@ -514,7 +592,7 @@ Gain, sustain and resonance run 0–100. Pan runs −100 (left) to 100 (right). 
 are 0–5000 ms, cutoff 30–20000 Hz, pulse width 1–99%, FM ratio 1–16, FM index 0–100
 in tenths, and sample slot 0–63.
 
-In v5 and v6, append **all** the following groups to each `inst` in order, including
+In v5–v7, append **all** the following groups to each `inst` in order, including
 controls for inactive engines. The full record has an instrument number and
 58 parameters. Omitted instruments and older songs acquire these defaults.
 Unless marked otherwise each new control runs from 0 to 100.
@@ -544,9 +622,9 @@ mallet hardness, grain position and grain density. IDs 0–19 are unchanged.
 | 4 | RTR | Restart on multiples of the interval 1–5 within this step |
 | 5 | CUT | Silence immediately at tick 0–5 |
 | 6 | BPM | Set tempo at tick 0, decimal 40–300 |
-| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4–v6), 0 disables the gate |
+| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4–v7), 0 disables the gate |
 
-Except for v4–v6 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
+Except for v4–v7 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
 `FC` on screen is 252 in the file and subtracts four per tick. For simultaneous tempo
 commands the highest track number wins.
 
@@ -563,5 +641,6 @@ Prism Drift, the mono kick and stereo snare were created for Tumblefly and ship 
 project license. Run `python3 tools/demo.py` from the root to regenerate them using the Python
 standard library. The original Sounds showcase is generated by
 [`tools/sounds.c`](tools/sounds.c). [`tools/tools.c`](tools/tools.c) builds the Tools showcase.
+[`tools/motion.c`](tools/motion.c) builds Motion.
 Running `make test` also writes
 a four-second audition of every preset to `build/presets/`. SDL2 is dynamically linked. No external fonts are needed.

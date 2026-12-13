@@ -235,6 +235,7 @@ static void control(Engine *e) {
     for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
         int type=e->generator[t].scene.type;
         if (type==BUTTERFLY) butterfly(e,t);
+        else if (type>=PENDULUMS) motion_control(e,t);
         else if (type>=ORRERY) tools_control(e,t);
     }
     float sum[TRACKS][DESTS]={0};
@@ -261,7 +262,10 @@ void generator_frame(Engine *e, bool boundary) {
     for (int t=0; t<TRACKS; t++) {
         if (!track_enabled(&e->song,t)) continue;
         Generator *g=&e->generator[t];
-        if (g->scene.type>=FIREFLIES && boundary && !e->tick) tools_step(e,t);
+        if (g->scene.type>=FIREFLIES && boundary && !e->tick) {
+            if (g->scene.type>=PENDULUMS) motion_step(e,t);
+            else tools_step(e,t);
+        }
         else if (g->scene.type==TUMBLER) {
             int timing=e->song.source[t].param[TIMING];
             if (boundary && (!e->tick || (timing==THIRTY_SECOND && e->tick==TICKS/2))) {

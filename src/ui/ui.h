@@ -9,7 +9,7 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1 };
-enum { TOOLS_FILE=17, SOUNDS_FILE, NEW_FILE };
+enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
@@ -98,6 +98,11 @@ void simple_add(UI *u);
 void simple_randomise(UI *u);
 int simple_patch(const Song *s, int t);
 const char *preset_name(const Instrument *inst);
+static inline int ring_offset(const int *p) { return (p[SELECT_RING]-1)*RING_FIELDS; }
+static inline int ring_field(int field) {
+    return field>=R_STEPS ? R_STEPS+(field-R_STEPS)%RING_FIELDS : field;
+}
+void ring_preset(int *p);
 int sound_field(int type, int row);
 bool simple_change(UI *u, int delta);
 void ui_message(UI *u, const char *msg);

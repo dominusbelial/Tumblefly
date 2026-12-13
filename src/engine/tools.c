@@ -53,6 +53,7 @@ void orrery_hits(Engine *e) {
     e->next_orbit=e->next_free=UINT64_MAX;
     for (int t=0; t<TRACKS; t++) {
         Generator *g=&e->generator[t];
+        if (g->scene.type==PENDULUMS) wave_hits(e,t);
         if (g->scene.type!=ORRERY) continue;
         const int *p=e->song.source[t].param;
         bool free_rate=p[RATIO_SET]==GOLDEN;
@@ -259,7 +260,8 @@ void tools_control(Engine *e, int t) {
 void tools_reset(Engine *e, int t) {
     Generator *g=&e->generator[t];
     Scene *s=&g->scene;
-    if (s->type==ORRERY) orbit_init(e,t);
+    if (s->type>=PENDULUMS) motion_reset(e,t);
+    else if (s->type==ORRERY) orbit_init(e,t);
     else if (s->type==FIREFLIES) scatter(e,t);
     else if (s->type==LIFE) {
         s->roll=e->song.source[t].param[ROLL];
@@ -275,6 +277,7 @@ void generator_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=src->param, *q=old->param;
     int type=p[SOURCE_TYPE];
     if (g->scene.type!=type) generator_reset(e,t);
+    else if (type>=PENDULUMS) motion_edit(e,t,old,reseed);
     else if (type==ORRERY) {
         if (p[N_PLANETS]!=q[N_PLANETS] || p[RATIO_SET]!=q[RATIO_SET] ||
             p[PICKUPS]!=q[PICKUPS] || p[SWING]!=q[SWING]) orbit_init(e,t);

@@ -9,6 +9,12 @@ static inline uint32_t random_word(uint32_t *seed) {
     return *seed=x;
 }
 
+void motion_reset(Engine *e, int t);
+void motion_edit(Engine *e, int t, const Source *old, bool reseed);
+void motion_control(Engine *e, int t);
+void motion_step(Engine *e, int t);
+void wave_hits(Engine *e, int t);
+double bob_energy(DoubleBob z, const int *p);
 void tools_reset(Engine *e, int t);
 void tools_control(Engine *e, int t);
 void orrery_hits(Engine *e);
