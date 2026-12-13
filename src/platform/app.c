@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#define _POSIX_C_SOURCE 200809L
 #include "app.h"
 #include "input.h"
 #include "setup.h"
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef __linux__
+#include <sched.h>
+#endif
 
 // Single producer, single consumer. More than two windows of 256-frame
 // callbacks fit, so even a slow draw need not interrupt measurements.
@@ -17,10 +21,24 @@ typedef struct {
     atomic_uint written, read, skipped;
     Timing timing[TIMINGS];
     float peak;
+    atomic_int realtime; // 0 not tried yet, 1 granted, -1 refused
 } Audio;
+
+// Ask for real-time scheduling for the audio thread so the system does not preempt it in the
+// middle of a block. Needs root or CAP_SYS_NICE (the handheld launcher runs as root); elsewhere
+// it is refused and the callback simply keeps normal priority.
+static void request_realtime(Audio *a) {
+#ifdef __linux__
+    struct sched_param p={.sched_priority=60};
+    atomic_store(&a->realtime,sched_setscheduler(0,SCHED_FIFO,&p)==0 ? 1 : -1);
+#else
+    atomic_store(&a->realtime,-1);
+#endif
+}
 
 static void callback(void *userdata, Uint8 *stream, int len) {
     Audio *a=userdata;
+    if (!atomic_load_explicit(&a->realtime,memory_order_relaxed)) request_realtime(a);
     Uint64 start=SDL_GetPerformanceCounter();
     int count=len/(2*(int)sizeof(float));
     Engine *e=&a->engine;
@@ -154,6 +172,12 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         // Keep the 30 fps cap while playing or interacting. Idle screens
         // only need occasional CPU, MIDI and notification updates.
         Uint32 now=SDL_GetTicks();
+        static bool told;
+        if (!told && atomic_load(&a->realtime)) {
+            told=true;
+            printf("audio priority=%s\n",atomic_load(&a->realtime)>0 ? "realtime" : "normal");
+            fflush(stdout);
+        }
         if (now-logged>=10000) {
             log_timing(a,&ui,now-logged);
             logged=now;
