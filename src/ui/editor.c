@@ -224,7 +224,8 @@ static void preview(UI *u) {
     const int *f=selected_step(u)->field;
     int inst=selected_instrument(u);
     const int *p=u->song.instrument[inst].param;
-    int note=(unsigned)f[NOTE]<OFF ? f[NOTE] : 60;
+    int note=(unsigned)f[NOTE]<OFF ? f[NOTE] :
+        degree_mode(&u->song.tuning) && !u->song.instrument[inst].slices.count ? u->song.root : 60;
     int z=p[TYPE]==SAMPLE ? sample_zone(p,note) : 0;
     if (uses_sample(p[TYPE]) && !u->bank->slot[p[zone_slot(z)]].pcm) ui_message(u,"Sample slot empty");
     u->preview_track=u->track;
@@ -441,8 +442,9 @@ static void change(UI *u, int d, bool coarse, bool reset) {
             else if (fields[FX]!=GATE) max=255;
         }
         if (i==NOTE) {
-            jump=12;
-            if (*v==EMPTY) { *v=reset ? OFF : 60; goto sync; }
+            bool degrees=degree_mode(&u->song.tuning) && !u->song.instrument[fields[INSTRUMENT]].slices.count;
+            jump=degrees ? u->song.tuning.n : 12;
+            if (*v==EMPTY) { *v=reset ? OFF : degrees ? u->song.root : 60; goto sync; }
         }
         break;
     }
@@ -1183,8 +1185,65 @@ static void arrange_action(UI *u, int action) {
     send_command(u,(Command){.type=SET_ORDER});
 }
 
+static void tuning_action(UI *u, int action) {
+    TuningList *list=&u->tunings;
+    Arrangement *a=&u->song.arrangement;
+    SceneState *state=list->scene ? &a->scene[a->order[u->block]].state : NULL;
+    Tuning *dest=state ? &state->tuning : &u->song.tuning;
+    int first=first_file(list), count=first+list->files;
+    if (action==UP || action==DOWN) u->pick=(u->pick+count+(action==UP ? -1 : 1))%count;
+    else if (action==LEFT || action==RIGHT) list->hz=bound(list->hz+(action==LEFT ? -1 : 1),A4_MIN,A4_MAX);
+    else if (action==L || action==R) {
+        const int preset[]={415,432,440,442};
+        int i=0;
+        if (action==L) {
+            while (i<4 && preset[i]<list->hz) i++;
+            i=(i+3)%4;
+        } else {
+            while (i<4 && preset[i]<=list->hz) i++;
+            i%=4;
+        }
+        list->hz=preset[i];
+    } else if (action==AUDITION) { list->hz=440; u->pick=TET; }
+    else if (action==START) transport(u);
+    else if (action==CLEAR || action==MENU) {
+        u->pick=state ? state->scale : u->song.scale;
+        u->picker=state ? KEY_SCALE_PICKER : SCALE_PICKER;
+        transition(u);
+    } else if (action==EDIT) {
+        if (u->pick>=first) {
+            if (!tuning_read(dest,list->file[u->pick-first],list->hz)) {
+                ui_message(u,"Invalid or unreadable Scala file");
+                return;
+            }
+        } else if (u->pick==SCALA) {
+            *dest=list->current;
+            dest->hz=list->hz;
+        } else *dest=tuning_builtin(u->pick,list->hz);
+        send_command(u,(Command){.type=state ? SET_ORDER : SYNC});
+        u->picker=state ? ARRANGE_EDITOR : NO_PICKER;
+        transition(u);
+    }
+    u->message_until=0;
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker==TUNING_PICKER) { tuning_action(u,action); return; }
+    if (action==AUDITION && (u->picker==SCALE_PICKER || u->picker==KEY_SCALE_PICKER)) {
+        bool scene=u->picker==KEY_SCALE_PICKER;
+        if (!scene && u->playing && u->prefs.preview)
+            send_command(u,(Command){.type=SET_SCALE,.row=u->song.scale});
+        Arrangement *a=&u->song.arrangement;
+        const Tuning *t=scene ? &a->scene[a->order[u->block]].state.tuning : &u->song.tuning;
+        u->tunings=(TuningList){.hz=t->hz,.current=*t,.scene=scene};
+        tuning_scan(&u->tunings);
+        u->pick=t->id;
+        u->picker=TUNING_PICKER;
+        u->message_until=0;
+        transition(u);
+        return;
+    }
     if (u->picker==FX_PICKER) {
         int row=u->cursor[BUS];
         int count=row==DELAY_TIME ? 3+D_MS : fx_max[row-FX_BASE]+1;

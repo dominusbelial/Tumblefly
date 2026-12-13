@@ -223,17 +223,33 @@ static void arrangement_budget(const Bank *bank) {
         e.outgoing=&outgoing;
         engine_play(&e,0,0,EMPTY);
         float out[512];
-        double start=now(), peak=0;
+        enum { BLOCKS=20*RATE/256 };
+        double ms[BLOCKS], start=now(), peak=0;
+        unsigned revision[BLOCKS];
         for (int i=0; i<20*RATE/256; i++) {
             double at=now();
             engine_render(&e,out,256);
             double elapsed=now()-at;
             if (elapsed>peak) peak=elapsed;
+            ms[i]=elapsed*1000;
+            revision[i]=e.revision;
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
         assert(e.revision>5 && e.playing);
         printf("Owner arrangement %s%s 20s = %.2fx realtime, max %.3f ms/block\n",
                mode==SCENE_CUT ? "CUT" : "FADE",test>=4 ? " + FX + ramp" : test>=2 ? " + sends + ramp" : "",20/(now()-start),peak*1000);
+        if (test==5) {
+            // Print after measurement so console IO cannot stall a switch.
+            printf("FADE block   -2     -1      0     +1     +2    rest max (block offset), ms\n");
+            for (int i=2; i+2<BLOCKS; i++) if (revision[i]!=revision[i-1]) {
+                int at=i+2;
+                for (int j=i+3; j<BLOCKS && revision[j]==revision[i]; j++)
+                    if (j==i+3 || ms[j]>ms[at]) at=j;
+                printf("FADE %5d",i);
+                for (int j=i-2; j<=i+2; j++) printf(" %6.3f",ms[j]);
+                printf(" %6.3f (+%d)\n",ms[at],at-i);
+            }
+        }
     }
 }
 

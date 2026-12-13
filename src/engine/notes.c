@@ -4,10 +4,7 @@
 #include <string.h>
 
 int pad_note(const Song *s, int pad, int octave) {
-    int n=scale_note(s,pad)+12*octave;
-    while (n<0) n+=12;
-    while (n>127) n-=12;
-    return n;
+    return wrap_note(s,scale_note(s,pad)+s->tuning.n*octave);
 }
 
 void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars) {

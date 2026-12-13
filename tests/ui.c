@@ -667,6 +667,71 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Picker controls, wrapping, preview off PCM, REC, remove, Advanced and persistence passed");
 }
 
+static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    song_init(&song);
+    song.root=60;
+    song.order[0][0]=song.chain[0][0]=0;
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    u.simple=true;
+    u.page=SIMPLE_SONG;
+    u.song_row=SCALE_ROW;
+    tap(&u,EDIT); tap(&u,AUDITION);
+    assert(u.picker==TUNING_PICKER && u.pick==TET);
+    tap(&u,L); assert(u.tunings.hz==432);
+    tap(&u,L); tap(&u,LEFT); assert(u.tunings.hz==415);
+    tap(&u,R); tap(&u,RIGHT); assert(u.tunings.hz==433);
+    tap(&u,CLEAR);
+    assert(u.picker==SCALE_PICKER && u.song.tuning.hz==440);
+    tap(&u,AUDITION); tap(&u,L);
+    for (int i=0; i<RAST; i++) tap(&u,DOWN);
+    capture(&u,s,r,"../tuning.bmp");
+    tap(&u,START); tap(&u,EDIT);
+    play_blocks(&u,&e,1);
+    assert(!u.picker && e.playing && e.song.tuning.id==RAST && e.song.tuning.hz==432);
+    tap(&u,START); play_blocks(&u,&e,1);
+    tap(&u,EDIT);
+    capture(&u,s,r,"../tuning-scale.bmp");
+    tap(&u,CLEAR);
+    u.simple=false;
+    u.screen=PHRASE;
+    chord(&u,EDIT,RIGHT); assert(selected_step(&u)->field[NOTE]==60);
+    chord(&u,EDIT,RIGHT); assert(selected_step(&u)->field[NOTE]==61);
+    chord(&u,EDIT,UP); assert(selected_step(&u)->field[NOTE]==68);
+    capture(&u,s,r,"../tuning-phrase.bmp");
+    play_blocks(&u,&e,1);
+    u.screen=SOURCE;
+    u.cursor[SOURCE]=SOURCE_SCALE_ROW;
+    FILE *f=fopen("songs/good.scl","w");
+    assert(f); fputs("Example\n3\n300.0\n3/2\n2/1\n",f); fclose(f);
+    f=fopen("songs/bad.scl","w"); assert(f); fclose(f);
+    tap(&u,EDIT); tap(&u,AUDITION); tap(&u,AUDITION);
+    assert(u.tunings.hz==440 && u.pick==TET);
+    tap(&u,UP); tap(&u,UP); tap(&u,EDIT);
+    assert(u.picker==TUNING_PICKER && u.song.tuning.id==RAST);
+    tap(&u,DOWN);
+    capture(&u,s,r,"../tuning-scala.bmp");
+    tap(&u,EDIT);
+    assert(u.song.tuning.id==SCALA && u.song.tuning.n==3);
+    remove("songs/good.scl"); remove("songs/bad.scl");
+    assert(scene_add(&u.song,0)==0);
+    u.picker=KEY_SCALE_PICKER;
+    u.arrange_row=MODE_ROW;
+    tap(&u,AUDITION); tap(&u,UP); tap(&u,R); tap(&u,EDIT);
+    play_blocks(&u,&e,1);
+    assert(u.picker==ARRANGE_EDITOR && e.song.tuning.id==SCALA);
+    assert(e.song.arrangement.scene[0].state.tuning.id==BOHLEN_PIERCE);
+    assert(e.song.arrangement.scene[0].state.tuning.hz==442);
+    assert(!chdir("../.."));
+    puts("Tuning picker, A4, Scala import, degree entry and scene edit passed");
+}
+
 static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static Engine e, ref;
@@ -2104,6 +2169,7 @@ int main(void) {
     picker_test(s,r);
     loop_test(s,r);
     scale_picker_test(s,r);
+    tuning_test(s,r);
     chords_test(s,r);
     rhythm_test(s,r);
     master_test(s,r);

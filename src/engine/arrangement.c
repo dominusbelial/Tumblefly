@@ -6,6 +6,7 @@ void scene_capture(SceneState *a, const Song *s) {
     a->bpm=s->bpm;
     a->root=s->root;
     a->scale=s->scale;
+    a->tuning=s->tuning;
     a->enabled=s->enabled;
     a->seed=s->seed;
     a->rhythm=s->rhythm;
@@ -26,6 +27,7 @@ void scene_restore(Song *s, const SceneState *a, bool sounds, int transpose) {
     if (s->root<0) s->root+=12;
     if (s->root>127) s->root-=12;
     s->scale=a->scale;
+    s->tuning=a->tuning;
     s->enabled=a->enabled;
     s->rhythm=a->rhythm;
     s->progression=a->progression;
@@ -115,10 +117,12 @@ static void enter(Engine *e, int slot) {
     SongScene *c=current(e);
     e->scene_mute=c->mute;
     e->bus.live.mute=e->bus.live.solo=0;
-    e->transpose=c->transpose;
     e->from_bpm=e->bpm;
     e->ramp_ticks=ramp_ticks(c,c->bars ? c->bars : e->offline);
     scene_restore(&e->song,&c->state,c->sounds,c->transpose);
+    // A tonic wrapped at a MIDI boundary can move by a different number
+    // of key addresses than the requested lift. Keep its degree offsets.
+    e->transpose=degree_mode(&e->song.tuning) ? e->song.root-c->state.root : c->transpose;
     if (!e->tempo_lock && !e->ramp_ticks) e->bpm=e->song.bpm;
 }
 
@@ -133,11 +137,58 @@ void scene_queue(Engine *e, int slot) {
         e->queued=slot;
 }
 
-// Retain the actual running generators, clips, clocks and sounding voices.
-// The two transports have independent wave caches but share a single FX bus.
+// Only Pluck owns the 8 KiB delay line. Preserve all common fields and
+// the active union member without pulling unused lines through the cache.
+static void copy_voice(Voice *dst, const Voice *src) {
+    size_t n=offsetof(Voice,string);
+    switch (src->patch.param[TYPE]) {
+    case PLUCK: n=sizeof *src; break;
+    case SAMPLE: n+=sizeof src->sample; break;
+    case GRANULAR: n+=sizeof src->cloud; break;
+    case ORGAN: n+=sizeof src->organ; break;
+    case MALLET: n+=sizeof src->modes; break;
+    case DRUM: n+=sizeof src->drum; break;
+    case WAVETABLE: case SUPERSAW: n+=sizeof src->saw; break;
+    }
+    memcpy(dst,src,n);
+    dst->cache=-src->cache;
+}
+
+// The outgoing clock advances the order even without tracker lanes. Freeze
+// linked phrase data only when it can be read, including delayed attacks
+// whose link may already have been edited away.
 static void preserve(Engine *e) {
     Engine *o=e->outgoing;
-    memcpy(&o->song,&e->song,offsetof(Song,arrangement));
+    memcpy(&o->song,&e->song,offsetof(Song,automation));
+    size_t start=offsetof(Song,source);
+    memcpy((char *)&o->song+start,(char *)&e->song+start,offsetof(Song,phrase)-start);
+    memcpy(o->song.instrument,e->song.instrument,sizeof o->song.instrument);
+    bool phrases[PHRASES]={0};
+    for (int t=0; t<TRACKS; t++) {
+        if (e->generator[t].scene.type==LOOP) o->player[t]=e->player[t];
+        if (track_enabled(&e->song,t) && !e->song.source[t].param[SOURCE_TYPE]) {
+            for (int i=0; i<ROWS; i++) {
+                int c=e->song.order[i][t];
+                if (c==EMPTY) continue;
+                for (int j=0; j<STEPS; j++) {
+                    int p=e->song.chain[c][j];
+                    if (p!=EMPTY) phrases[p]=true;
+                }
+            }
+        }
+        NoteQueue *q=&e->delayed[t];
+        o->delayed[t].count=q->count;
+        memcpy(o->delayed[t].event,q->event,q->count*sizeof(Delayed));
+        for (int i=0; i<q->count; i++)
+            if (q->event[i].tick!=EMPTY && q->event[i].phrase!=EMPTY) phrases[q->event[i].phrase]=true;
+        for (int k=0; k<VOICES; k++) copy_voice(&o->voice[t][k],&e->voice[t][k]);
+    }
+    for (int i=0; i<PHRASES; i++) if (phrases[i])
+        memcpy(o->song.phrase[i],e->song.phrase[i],sizeof e->song.phrase[i]);
+    // Only inherited voices borrow the original wave slots. New attacks
+    // use the outgoing engine's private cache to avoid thrashing both keys.
+    // Both render serially and evict_wave detaches borrowed readers too.
+    o->borrowed=e->cache;
     o->bank=e->bank;
     o->enabled=e->enabled;
     o->pending=e->pending;
@@ -147,17 +198,14 @@ static void preserve(Engine *e) {
     o->transpose=e->transpose;
     o->bus.active=e->bus.active;
     o->live_count=e->live_count;
-    memcpy(o->live,e->live,sizeof o->live);
     for (int i=0; i<o->live_count; i++) {
+        copy_voice(&o->live[i].voice,&e->live[i].voice);
+        o->live[i].track=e->live[i].track;
         o->live[i].played=NULL;
-        o->live[i].voice.cache=0;
     }
     memcpy(o->bus.mute,e->bus.mute,sizeof o->bus.mute);
     memcpy(o->bus.send,e->bus.send,sizeof o->bus.send);
-    memcpy(o->voice,e->voice,sizeof o->voice);
-    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) o->voice[t][k].cache=0;
     memcpy(o->generator,e->generator,sizeof o->generator);
-    memcpy(o->player,e->player,sizeof o->player);
     memcpy(o->lfo,e->lfo,sizeof o->lfo);
     memcpy(o->input,e->input,sizeof o->input);
     memcpy(o->mod,e->mod,sizeof o->mod);
@@ -165,7 +213,10 @@ static void preserve(Engine *e) {
     memcpy(o->bend,e->bend,sizeof o->bend);
     // Contiguous sequencer state, from bpm through the track deadlines.
     memcpy((char *)o+offsetof(Engine,bpm),(char *)e+offsetof(Engine,bpm),
-           offsetof(Engine,click_left)-offsetof(Engine,bpm));
+           offsetof(Engine,delayed)-offsetof(Engine,bpm));
+    o->independent=e->independent;
+    o->edges=e->edges;
+    o->bar_step=e->bar_step;
     o->playing=true;
 }
 
@@ -202,12 +253,12 @@ static void switch_scene(Engine *e, int slot) {
     e->next_free=e->next_orbit=e->next_track=e->next_note=UINT64_MAX;
     memset(e->mod,0,sizeof e->mod);
     memset(e->input,0,sizeof e->input);
-    memset(e->live,0,sizeof e->live);
+    if (e->live_count) memset(e->live,0,sizeof e->live);
     e->live_count=0;
     for (int t=0; t<TRACKS; t++) {
         e->delayed[t].count=0;
         e->bus.mute[t]=(e->scene_mute>>t)&1;
-        if (!track_enabled(&e->song,t)) memset(e->voice[t],0,sizeof e->voice[t]);
+        if (!track_enabled(&e->song,t)) clear_lanes(e->voice[t]);
     }
     restart_tracks(e);
     e->tempo_clock=carry;

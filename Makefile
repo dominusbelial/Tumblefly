@@ -19,6 +19,8 @@ test:
 	./build/tests
 	$(CC) $(CFLAGS) $(WARN) -o build/harmony tests/harmony.c $(ENGINE) -lm
 	./build/harmony
+	$(CC) $(CFLAGS) $(WARN) -o build/tuning tests/tuning.c $(ENGINE) -lm
+	./build/tuning
 	$(CC) $(CFLAGS) $(WARN) -o build/rhythm tests/rhythm.c $(ENGINE) -lm
 	./build/rhythm
 	$(CC) $(CFLAGS) $(WARN) -o build/arrangement tests/arrangement.c $(ENGINE) -lm
@@ -74,4 +76,4 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/harmony build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls

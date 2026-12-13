@@ -147,7 +147,9 @@ Instrument *simple_editable(UI *u, int t, bool fresh) {
 
 void simple_new(Song *s) {
     int root=s->root, scale=s->scale, bpm=s->bpm;
+    Tuning tuning=s->tuning;
     song_init(s);
+    s->tuning=tuning;
     s->enabled=15;
     s->root=root; s->scale=scale; s->bpm=bpm;
     s->seed=1+SDL_GetPerformanceCounter()%20000;
@@ -174,7 +176,7 @@ void simple_new(Song *s) {
         const int progression[]={0,3,5,4};
         int degree=progression[bar];
         int low=scale_note(s,degree);
-        if (low>=12) low-=12;
+        if (low>=tuning.n) low-=tuning.n;
         for (int n=0; n<16; n+=4) {
             s->phrase[bar][n][0]=(Step){{low,0,88,GATE,19}};
             s->phrase[4+bar][n+2][0]=(Step){{scale_note(s,degree+n/2),1,68,GATE,9}};
@@ -184,7 +186,8 @@ void simple_new(Song *s) {
         s->phrase[8+bar][bar%2 ? 14 : 6][0]=(Step){{60,2,78,NONE,0}};
         for (int k=0; k<3; k++) {
             const int triad[]={0,4,7};
-            int interval=scale==CHROMATIC ? triad[k] : 2*k;
+            int interval=degree_mode(&tuning) ? (tuning.n>8 ? nearest_degree(&tuning,100*triad[k]) : 2*k) :
+                         scale==CHROMATIC ? triad[k] : 2*k;
             s->phrase[12+bar][0][k]=(Step){{scale_note(s,degree+interval),3,74,GATE,79}};
         }
     }

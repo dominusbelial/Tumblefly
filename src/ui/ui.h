@@ -9,7 +9,7 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
-enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, FX_PICKER, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
+enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
        ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE };
 enum { TIMELINE, PART_ROW, DURATION_ROW, EXIT_ROW, FADE_ROW, RAMP_ROW, LIFT_ROW, ROOT_ROW,
        MODE_ROW, SOUNDS_ROW, END_ROW, ARRANGE_ROWS };
@@ -85,6 +85,16 @@ typedef struct {
     Uint32 clip_until;
     char name[256];
 } Sampler;
+enum { SCL_FILES=32 };
+typedef struct {
+    int files, hz;
+    Tuning current;
+    bool scene;
+    char file[SCL_FILES][256];
+} TuningList;
+void tuning_scan(TuningList *list);
+bool tuning_read(Tuning *dest, const char *name, int hz);
+static inline int first_file(const TuningList *list) { return SCALA+(list->current.id==SCALA); }
 enum { HOLD_MS=200 };
 enum { SEND_DELAY=BUS_FIELDS, SEND_ROOM, TAPE_LENGTH,
        FX_BASE=TAPE_LENGTH, SPACE_ROW=FX_BASE+FREE_MS, DYNAMICS_ROW=FX_BASE+DUCK_KEY,
@@ -120,6 +130,7 @@ typedef struct {
     bool simple, setup, effect[2], add_tile;
     bool pick_tap;
     int picker, pick, chord, rhythm_track;
+    TuningList tunings;
     int block, arrange_row;
     bool in_scene;
     SceneState base;

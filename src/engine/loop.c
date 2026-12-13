@@ -158,9 +158,18 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
     const Chord *ch=p[L_FOLLOW]==KEY_CHORD ? current_chord(e) : NULL;
     int shift=p[L_FOLLOW] && !free_run ?
         (e->song.root+(ch ? ch->degree : 0)-v[ROOT_NOTE]+150)%12-6 : 0;
-    if (l->shift!=shift || !l->speed) {
+    const Tuning *tuning=&e->song.tuning;
+    double offset=0;
+    int hz=p[L_FOLLOW] && !free_run ? tuning->hz : 440;
+    if (ch && !free_run && tuning->id!=TET) {
+        int degree=degree_mode(tuning) ? nearest_degree(tuning,ch->degree*100) : ch->degree;
+        offset=degree_cents(tuning,degree)/100-ch->degree;
+    }
+    if (l->shift!=shift || l->offset!=offset || l->hz!=hz || !l->speed) {
+        l->hz=hz;
         l->shift=shift;
-        l->speed=exp2(shift/12.);
+        l->offset=offset;
+        l->speed=exp2((shift+offset)/12.)*(hz/440.);
         if (stretch && l->started && l->audible) { l->grain=l->position; crossfade(l,p[L_FADE]); }
     }
     if (l->done && p[L_RESTART]==RESTART_ONCE) return;
