@@ -1,6 +1,6 @@
 # Tumblefly
 
-![Tumblefly running on a TrimUI Brick Pro: three Butterflies and a Tumbler playing while recording](docs/play-brick-pro.png)
+![Tumblefly running on a TrimUI Brick Pro: three Butterflies and a Tumbler playing while recording](docs/play-brick-pro-rec.png)
 
 *The PLAY page on a TrimUI Brick Pro: three Butterflies and a Tumbler, recording a jam to WAV, with room to add more tracks.*
 
