@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine.h"
+#include "master.h"
 #include <math.h>
 #include <string.h>
 
@@ -66,6 +66,7 @@ static Performance step_move(Engine *e) {
 void performance_tick(Engine *e) {
     Bus *b=&e->bus;
     if (!e->tick) {
+        b->master.pulse=!(e->tempo_clock/STEP_UNITS%4);
         Tape *t=&e->tape;
         if (!e->bar_step && t->pcm && !t->started && !t->done) {
             t->started=true;
@@ -108,6 +109,13 @@ static void controls(Engine *e) {
     const float *m=e->mod[0]+MOD_TIME;
     int time=bound(p[0]+2*m[0]+0.5f,0,2);
     int tap=(RATE*60*(2+time)+2*e->bpm)/(4*e->bpm);
+    const int *fx=e->song.fx;
+    if (fx[DELAY_MODE]==D_MS) tap=fx[FREE_MS]*(RATE/1000);
+    else if (fx[DELAY_MODE]!=BUS_TIME) {
+        // Twelfths of a quarter. Round once to the nearest audio frame.
+        static const int units[]={0,3,2,4,8};
+        tap=(RATE*5*units[fx[DELAY_MODE]]+e->bpm/2)/e->bpm;
+    }
     if (!b->tap) b->tap=tap;
     if (tap!=b->tap && !b->cross) {
         b->old_tap=b->tap;
@@ -116,6 +124,7 @@ static void controls(Engine *e) {
     }
     for (int i=1; i<FILTER; i++)
         b->param[i]=bound(p[i]*0.01f+m[i],0,bus_max[i]*0.01f);
+    master_controls(b,fx);
     float f=bound(p[FILTER]*0.01f+m[FILTER]+b->active.sweep*0.01f,-1,1);
     b->lp_target=f<0 ? 1-expf(-6*exp2f(10*f)) : 1;
     b->hp_target=f>0 ? 1-expf(-0.002f*exp2f(10*f)) : 0;
@@ -153,14 +162,26 @@ static void delay(Bus *b, float *in, float *out) {
     if (read<0) read+=MAX_BEAT+1;
     if (old<0) old+=MAX_BEAT+1;
     float send=b->mix[3], feedback=p[FEEDBACK]+send*(1-p[FEEDBACK]);
+    bool ping=b->master.setting[PING_PONG];
+    float mono=0;
+    if (ping) {
+        mono=0.5f*(in[0]+in[1]);
+        mono+=send*(0.5f*(out[0]+out[1])-mono);
+    }
     for (int c=0; c<2; c++) {
         float d=b->delay[read][c];
         if (b->cross) d+=(b->delay[old][c]-d)*(b->cross/256.f);
         float f=b->feedback[c];
         b->feedback[c]=clean(f+(0.03f+0.94f*p[TONE])*(d-f));
-        float x=in[c]+send*(out[c]-in[c])+feedback*b->feedback[c];
-        b->delay[b->write][c]=clean(bound(x,-4,4));
+        if (!ping) {
+            float x=in[c]+send*(out[c]-in[c])+feedback*b->feedback[c];
+            b->delay[b->write][c]=clean(bound(x,-4,4));
+        }
         out[c]+=p[DELAY_MIX]*d;
+    }
+    if (ping) {
+        b->delay[b->write][0]=clean(bound(mono+feedback*b->feedback[1],-4,4));
+        b->delay[b->write][1]=clean(bound(feedback*b->feedback[0],-4,4));
     }
     if (b->delay[b->write][0] || b->delay[b->write][1] || b->feedback[0] || b->feedback[1])
         b->echo_left=MAX_BEAT+1;
@@ -211,8 +232,7 @@ static void perform(Engine *e, float *out) {
         if (!b->hp_target) b->high[c]=clean(0.98f*b->high[c]);
         x=b->filter[c]-b->high[c];
         // Unity gain below the knee preserves the sum of clean stems.
-        float over=fabsf(x)-0.75f;
-        out[c]=over>0 ? copysignf(0.75f+over/(1+4*over),x) : x;
+        out[c]=b->master.processing ? x : soft_clip(x);
     }
     if (!b->repeat || b->length) b->cross_repeat=false;
     if (b->repeat && b->pos<(b->length ? b->length-1 : MAX_BEAT)) b->pos++;
@@ -236,7 +256,18 @@ static void master(Engine *e, float *echo, float *verb, float *out) {
     if (b->echo_left || echo[0] || echo[1] || b->mix[3]) {
         delay(b,echo,out);
     } else if (b->cross) b->cross--;
-    if (b->room_left || verb[0] || verb[1]) room(b,verb,out);
+    Master *m=&b->master;
+    if (b->room_left || verb[0] || verb[1] || m->smooth) {
+        float dry[]={out[0],out[1]};
+        if (m->setting[REVERB]==HALL) hall_frame(b,verb,out);
+        else room(b,verb,out);
+        // Smooth live changes of tank or read position without a second tank.
+        if (m->smooth) {
+            float f=--m->smooth/256.f;
+            for (int c=0; c<2; c++) out[c]+=f*(m->previous[c]-(out[c]-dry[c]));
+        }
+        for (int c=0; c<2; c++) m->wet[c]=out[c]-dry[c];
+    }
     perform(e,out);
 }
 
@@ -255,7 +286,7 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             if (!track_enabled(&e->song,t)) memset(e->stem[t],0,sizeof e->stem[t]);
     }
     Engine *o=e->fade_units ? e->outgoing : NULL;
-    float old[TRACKS][CONTROL][2], gain[CONTROL];
+    float old[TRACKS][CONTROL][2], gain[CONTROL]={0};
     if (o) {
         outgoing_block(o,old,n);
         double scale=1.0/e->fade_units;
@@ -266,10 +297,22 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     memset(out,0,2*n*sizeof(float));
     memset(echo,0,n*sizeof *echo);
     memset(verb,0,n*sizeof *verb);
-    for (int t=0; t<TRACKS; t++) {
+    const int *fx=b->master.setting;
+    int mask=fx[DUCK_KEY] && fx[DUCK_AMOUNT] ? fx[DUCK_MASK] : 0;
+    int key=mask ? fx[DUCK_KEY]-1 : EMPTY;
+    float duck[CONTROL];
+    if (key==TRACKS) duck_block(e,NULL,duck,n);
+    // Mix an audible key first, once, to detect the actual blended signal.
+    // Without ducking even the original summation order is unchanged.
+    for (int j=key>=0 && key<TRACKS ? -1 : 0; j<TRACKS; j++) {
+        if (j==key) continue;
+        int t=j<0 ? key : j;
         bool enabled=track_enabled(&e->song,t);
         bool previous=o && track_enabled(&o->song,t);
-        if (!enabled && !previous && !b->source_fade[t]) continue;
+        if (!enabled && !previous && !b->source_fade[t]) {
+            if (j<0) duck_block(e,NULL,duck,n);
+            continue;
+        }
         int bit=1<<t;
         bool muted=((b->active.mute|e->pending)&bit) || (b->active.solo && !(b->active.solo&bit));
         float (*a)[2]=stem ? stem[t] : &e->stem[t];
@@ -277,6 +320,13 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
         if (muted || b->mute[t]) for (int i=0; i<n; i++) {
             b->mute[t]=ramp(b->mute[t],muted);
             for (int c=0; c<2; c++) a[i][c]*=1-b->mute[t];
+        }
+        bool ducked=j>=0 && (mask&bit);
+        if (ducked) for (int i=0; i<n; i++) {
+            for (int c=0; c<2; c++) {
+                a[i][c]*=duck[i];
+                if (previous) old[t][i][c]*=duck[i];
+            }
         }
         if (o) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
             float x=a[i][c]*gain[i];
@@ -291,6 +341,7 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             float f=--b->source_fade[t]/256.f;
             for (int c=0; c<2; c++) a[i][c]+=f*(b->previous[t][c]-a[i][c]);
         }
+        if (j<0) duck_block(e,a,duck,n);
         float peak=e->peak[t];
         for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
             float x=a[i][c];
@@ -305,7 +356,9 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             }
         if (stem) memcpy(e->stem[t],a[n-1],sizeof *a);
     }
+    b->master.pulse=false;
     for (int i=0; i<n; i++) master(e,echo[i],verb[i],out+2*i);
+    if (b->master.processing) output_block(&b->master,out,n);
 }
 
 void bus_frame(Engine *e, float *out) {

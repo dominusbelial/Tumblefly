@@ -759,13 +759,61 @@ the selected slot. DEMO, SOUNDS, TOOLS, MOTION and NEW are load-only choices. Wr
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
+### Master effects
+
+In Advanced, open **Menu → FX** or press **Select + down** on Song.
+Move **up/down** through Mix, Space and Dynamics. Up from the first row
+wraps to the last. **Left/right** selects a track. Hold **A** and use
+left/right for fine changes or up/down for larger steps. **B** resets
+the selected field. Tap **A** on Delay Time, Reverb or Duck Trigger to
+open a list. Use the D-pad, then **A** to accept or **B / Menu** to
+cancel. **Start** plays or stops. **Y** opens help.
+
+**Mix.** Turn up **To Delay** or **To Reverb** on the tracks you want
+to hear through the effects. Delay Out and Reverb Out set the two
+returns. Filter cuts highs at negative values and bass at positive
+values. Mods targets the sends per track and BUS destinations globally.
+
+- **Delay Time** follows BPM, including scene ramps. Choose 1/16, 1/8,
+  1/8 Dot, 1/4 or the triplet versions of 1/16, 1/8 and 1/4 marked T.
+  The list shows times at the current tempo. For fixed echoes, pick
+  **Free MS** and set **Space → Free Time** to 1–1500 ms. The original
+  Dly Time modulation still selects among 1/8, 1/8 Dot and 1/4 when
+  one of those three is selected. Other choices ignore that route.
+- **Space → Ping-Pong** folds the send to mono for the first echo on
+  the left. Raise Feedback to hear repeats alternate right and left.
+  Tone controls how much treble comes back.
+- **Space → Reverb** offers **Room**, the original and lighter option,
+  and **Hall**, a wider stereo tail. Mix → Decay controls both. Hall
+  Size sets the spacing of reflections. Pre-Delay adds 0–200 ms before
+  the room responds. More Damping softens the highs. Changing type
+  clears the previous tail.
+
+**Dynamics.** To make space for a kick on T1, choose T1 on **Duck
+Trigger**, set **Amount** to 50%, then go to **Duck Track**. Select
+T2 with left/right and press **A + right** to turn ducking on for T2.
+Repeat for other tracks. **A + left** turns it off for just that track.
+The trigger stays at its own level. Louder hits duck more, up to Amount.
+Mute the trigger to stop new hits or pick **Pulse** for a silent trigger
+on every quarter note. Attack sets how quickly the level falls, Release
+how quickly it recovers. Try 5 ms and 250 ms. This is independent of
+Duck Song on Mic.
+
+**Master output.** Low, Mid and High adjust three broad EQ bands by
+up to 12 dB each. Glue blends in gentle stereo compression. Warmth
+adds tape-style soft saturation. Limiter caps sample peaks at 95% of
+full scale with linked stereo gain. With Limiter off, the original
+soft clipper still catches peaks. Sample library playback and input
+monitoring join after the song master.
+
+All scenes share these settings, including Duck Track choices. Each
+scene keeps its own sends and tempo. During Fade both sets of tracks
+feed one set of effects, so tails and gain envelopes continue across
+the change. Save the song to keep edits.
+
 ### Perform and resample
 
-On Song press **Select + down** to open FX. Left/right selects a track. Edit the two
-sends for that track and use the master controls to set delay, room and filter.
-Negative filter values darken the mix, positive values cut bass. Delay sync offers
-eighth, dotted eighth and quarter notes. On Mods the two sends follow their target
-track and destinations marked BUS affect the whole mix.
+Open [FX](#master-effects) with **Select + down** on Advanced Song.
 
 Start playback and **hold X on FX** (keyboard **C**) before pressing any of these
 controls. Release X to return to editing. The second help screen lists the mapping.
@@ -848,15 +896,16 @@ the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
 `--stems` writes one dry file per enabled track, keeping its number.
 For example, T1 and T3 produce `-T1.wav` and `-T3.wav`. All files share
 one render pass, clock, sample rate, length and any final fade. Tracks include
-patch processing, level, pan, mute and solo. They are tapped before sends, master
-filter, performance processing and limiting. For a clean sum keep levels below the
-master limiter knee (0.75). Hot individual tracks can exceed integer PCM headroom.
+patch processing, level, pan, mute, solo and any per-track ducking. They
+are tapped before sends, master filter, performance processing, EQ, Glue,
+Warmth and limiting. For a clean sum leave master effects neutral, sends
+off and levels below the soft clipper knee (0.75). Hot individual tracks can exceed integer PCM headroom.
 
 The sequencer advances six ticks per step, four steps per quarter note. An integer accumulator carries
 the fractional time between frames. Each song row spans its longest enabled chain through the last
 linked phrase. Interior gaps take time and an absent phrase releases that track. After the
 last linked song row playback returns to row 00. Voices have individual ADSR envelopes,
-resonant low-pass filters and stereo balance. A soft clipper bounds the master output.
+resonant low-pass filters and stereo balance. The soft clipper or limiter bounds the master output.
 
 ## File formats
 
@@ -876,7 +925,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored except for the harmony, rhythm, loop and arrangement tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the FX, harmony, rhythm, loop and arrangement tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -913,6 +962,18 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+A single optional `#tf-fx` comment in v7 or v8 stores [master effects](#master-effects).
+Saves omit the line when all 18 fields match the defaults. An older
+reader skips it, uses Room and the division in `bus` (0 eighth, 1 dotted
+eighth, 2 quarter), and drops the extra settings on resave.
+
+| Fields in order | Values | Defaults |
+| --- | --- | --- |
+| Time override, Free Time, Ping-Pong | 0 use `bus`, 1 sixteenth, 2 sixteenth triplet, 3 eighth triplet, 4 quarter triplet, 5 free. Then 1–1500 ms and 0/1 | `0 375 0` |
+| Reverb, Size, Pre-Delay, Damping | 0 Room / 1 Hall, 0–100%, 0–200 ms, 0–100% | `0 65 16 45` |
+| Trigger, Amount, Attack, Release, Duck Track mask | 0 Off / 1–8 track / 9 Pulse, 0–100%, 0–100 ms, 10–2000 ms, 0–255 with T1 in bit 0 | `0 0 5 250 0` |
+| Glue, Limiter, Warmth, Low, Mid, High | 0–100%, 0/1, 0–100%, then three gains from −12 to +12 dB | `0 0 0 0 0 0` |
 
 An arrangement adds these optional comment records before `end`. Readers
 that predate scenes skip them and play the base song. Saving with those
@@ -1111,7 +1172,10 @@ After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
 `tests/fixtures/{prism-drift,owner-4tools}.tfly`, `app/samples/{00,01}.wav`
 and a writable `build/record-fixture/`. The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement
-times silent engine blocks after Stop.
+times silent engine blocks after Stop. The FX tests compare the heaviest
+32-voice mix with effects off and on, then time the owner song through
+Cut and Fade with tempo ramps and active sends. The last rows give
+nanoseconds per stereo frame above a dry eight-track mixer.
 
 Running `make test` also writes
 a four-second audition of every preset to `build/presets/`. SDL2 is dynamically linked. No external fonts are needed.

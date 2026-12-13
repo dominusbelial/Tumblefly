@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <time.h>
+#include <string.h>
 
 static double now(void) {
     struct timespec t;
@@ -141,6 +142,56 @@ static void stretch_budget(void) {
            elapsed,20/elapsed,1e9*elapsed/frames,1e9*elapsed/(frames*TRACKS));
 }
 
+static void full_fx(Song *s) {
+    int *f=s->fx;
+    f[DELAY_MODE]=D8T; f[PING_PONG]=1;
+    f[REVERB]=HALL; f[HALL_SIZE]=100;
+    f[DUCK_KEY]=1; f[DUCK_AMOUNT]=70; f[DUCK_MASK]=TRACK_MASK;
+    f[GLUE]=75; f[WARMTH]=35; f[LIMITER]=1;
+    f[EQ_LOW]=3; f[EQ_MID]=-2; f[EQ_HIGH]=4;
+}
+
+// Fixed stereo stems, one effect at a time. Subtract the same dry mixer.
+static void effects_budget(void) {
+    static const char *const label[]={"Dry bus","Sync","Ping-pong","Room","Hall","Duck","Glue","Limiter","Warmth","EQ","Full"};
+    Song s;
+    float stem[TRACKS][CONTROL][2], out[CONTROL*2];
+    double dry=0;
+    for (int i=0; i<=10; i++) {
+        song_init(&s);
+        for (int t=0; t<TRACKS; t++) {
+            s.send[t][0]=i==1 || i==2 || i==10 ? 60 : 0;
+            s.send[t][1]=i==3 || i==4 || i==10 ? 60 : 0;
+            for (int j=0; j<CONTROL; j++) {
+                stem[t][j][0]=0.09f*sinf(0.098175f*j);
+                stem[t][j][1]=0.08f*cosf(0.19635f*j);
+            }
+        }
+        if (i==1 || i==2) s.fx[DELAY_MODE]=D8T;
+        if (i==2) s.fx[PING_PONG]=1;
+        if (i==4) s.fx[REVERB]=HALL;
+        if (i==5) {
+            s.fx[DUCK_KEY]=1; s.fx[DUCK_AMOUNT]=70; s.fx[DUCK_MASK]=TRACK_MASK;
+        }
+        if (i==6) s.fx[GLUE]=75;
+        if (i==7) s.fx[LIMITER]=1;
+        if (i==8) s.fx[WARMTH]=35;
+        if (i==9) s.fx[EQ_LOW]=3;
+        if (i==10) full_fx(&s);
+        engine_init(&e,&s,NULL);
+        double start=now();
+        for (int j=0; j<20*RATE/CONTROL; j++) {
+            // Ducking changes its inputs. Refill on every pass for a fair comparison.
+            float input[TRACKS][CONTROL][2];
+            memcpy(input,stem,sizeof input);
+            bus_block(&e,input,out,CONTROL);
+        }
+        double cost=(now()-start)*1e9/(20*RATE);
+        if (!i) dry=cost;
+        printf("FX %-10s %.2f ns/sample (increment %+.2f)\n",label[i],cost,cost-dry);
+    }
+}
+
 // Alternate keys while both transports run for the entire incoming bar.
 // Include the transition copy in the largest observed render block.
 static void arrangement_budget(const Bank *bank) {
@@ -155,7 +206,17 @@ static void arrangement_budget(const Bank *bank) {
         c->transpose=i*2;
     }
     s.arrangement.loop=1;
-    for (int mode=SCENE_CUT; mode<=SCENE_FADE; mode++) {
+    for (int test=0; test<6; test++) {
+        int mode=test%2 ? SCENE_FADE : SCENE_CUT;
+        if (test==4) full_fx(&s);
+        if (test==2) {
+            for (int j=0; j<2; j++) {
+                SongScene *c=&s.arrangement.scene[j];
+                c->state.bpm=s.bpm+20*j;
+                c->ramp=1;
+                for (int t=0; t<TRACKS; t++) c->state.send[t][0]=c->state.send[t][1]=70;
+            }
+        }
         for (int i=0; i<2; i++) s.arrangement.scene[i].transition=mode;
         engine_init(&e,&s,bank);
         engine_init(&outgoing,&s,bank);
@@ -171,8 +232,8 @@ static void arrangement_budget(const Bank *bank) {
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
         assert(e.revision>5 && e.playing);
-        printf("Owner arrangement %s 20s = %.2fx realtime, max %.3f ms/block\n",
-               mode==SCENE_CUT ? "CUT" : "FADE",20/(now()-start),peak*1000);
+        printf("Owner arrangement %s%s 20s = %.2fx realtime, max %.3f ms/block\n",
+               mode==SCENE_CUT ? "CUT" : "FADE",test>=4 ? " + FX + ramp" : test>=2 ? " + sends + ramp" : "",20/(now()-start),peak*1000);
     }
 }
 
@@ -191,7 +252,8 @@ int main(void) {
         printf("%-10s %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (i>=PLUCK && sec>worst) { worst=sec; heavy=i; }
     }
-    for (int pass=0; pass<8; pass++) {
+    for (int pass=0; pass<9; pass++) {
+        if (pass==8) full_fx(&s);
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
         // Pass 4 leaves five expensive generators in the song but switches them off.
         s.enabled=(1<<tracks)-1;
@@ -208,7 +270,7 @@ int main(void) {
                 p[GRAVITY]=2500; p[SPIN]=36;
                 p[TWIN]=p[BASS]=1; p[SPEED]=30; p[CHAOS]=40;
                 p[DIVISION]=2; p[DENSITY]=100; p[PATCH_ID]=1;
-                if (pass==7) {
+                if (pass>=7) {
                     static const int motion[]={SWARM,SWARM,SWARM,PENDULUMS,PENDULUMS,RAIN,DOUBLE_PENDULUM,RINGS};
                     p[SOURCE_TYPE]=motion[t];
                     p[N_BOBS]=BOBS; p[CYCLE]=0;
@@ -244,7 +306,7 @@ int main(void) {
                 int *m=s.mod[i];
                 m[FROM]=i<2 ? i : LFOS+3*tracks+i;
                 if (pass==6) m[FROM]=signal_base(i)+(i%3==0 ? ALIGNMENT : i%3==1 ? ORDER_PARAM : POPULATION);
-                if (pass==7) {
+                if (pass>=7) {
                     static const int signals[]={HEADING,COMPACTNESS,DISPERSION,MEAN_ANGLE,IN_PHASE,
                                                 RIPPLE_ENERGY,OUTER_SIN,HIT_DENSITY};
                     m[FROM]=motion_base(i)+signals[i];
@@ -292,7 +354,8 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
-        if (pass==7) printf("Motion + ");
+        if (pass==8) printf("Full FX + ");
+        if (pass>=7) printf("Motion + ");
         if (pass==6) printf("New sources + ");
         if (pass>=5) printf("%s 32 voices + ",type_name[heavy]);
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
@@ -304,5 +367,6 @@ int main(void) {
     stretch_budget();
     assert(!chdir("../.."));
     arrangement_budget(&bank);
+    effects_budget();
     bank_free(&bank);
 }

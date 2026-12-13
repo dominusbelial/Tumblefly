@@ -72,6 +72,11 @@ const int default_lfo[LFO_FIELDS]={LFO_SINE,100,0};
 
 const int bus_min[]={0,0,0,0,0,0,-100}, bus_max[]={2,95,100,100,100,100,100};
 const int default_bus[]={1,42,65,40,60,32,0};
+const int fx_min[FX_FIELDS]={ [FREE_MS]=1,[DUCK_RELEASE]=10,[EQ_LOW]=-12,-12,-12 };
+const int fx_max[FX_FIELDS]={D_MS,1500,1,HALL,100,200,100,
+                             PULSE_KEY,100,100,2000,TRACK_MASK,100,1,100,12,12,12};
+const int default_fx[FX_FIELDS]={ [FREE_MS]=375,[HALL_SIZE]=65,[PRE_DELAY]=16,[HALL_DAMP]=45,
+                                  [DUCK_ATTACK]=5,[DUCK_RELEASE]=250 };
 const int output_min[]={0,1,1,0,0,0,40,40}, output_max[]={SCORE,20000,2160000,1,1,1,300,300};
 const int default_output[]={WHOLE_SONG,8,15740,0,0,0,100,125};
 
@@ -110,6 +115,7 @@ void song_init(Song *s) {
     memset(s,0,sizeof *s);
     s->bpm=120;
     s->enabled=TRACK_MASK;
+    memcpy(s->fx,default_fx,sizeof s->fx);
     memcpy(s->bus,default_bus,sizeof s->bus);
     memcpy(s->output,default_output,sizeof s->output);
     s->root=50;
@@ -256,7 +262,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
-    bool scene_mix=false, scene_key=false, order=false;
+    bool fx=false, scene_mix=false, scene_key=false, order=false;
     uint64_t patches=0;
     int line=0, version=0;
     bool have_key=false, mix=false, end=false, enabled=false;
@@ -276,7 +282,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel")))))) continue;
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
@@ -332,6 +338,10 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
                 part->enabled=v[7];
             }
+        } else if (!strcmp(key,"#tf-fx")) {
+            if (fx || n!=FX_FIELDS || !valid(v,fx_min,fx_max,n)) goto bad;
+            fx=true;
+            memcpy(tmp->fx,v,sizeof tmp->fx);
         } else if (!strcmp(key,"enabled")) {
             if (version<4 || enabled || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
             enabled=true;
@@ -402,6 +412,10 @@ static void write_settings(FILE *f, const Song *s, const char *prefix) {
     if (!*prefix) {
         fprintf(f,"enabled %d\nbus",s->enabled);
         for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
+        if (memcmp(s->fx,default_fx,sizeof s->fx)) {
+            fprintf(f,"\n#tf-fx");
+            for (int i=0; i<FX_FIELDS; i++) fprintf(f," %d",s->fx[i]);
+        }
         fprintf(f,"\nexport");
         for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);
         fprintf(f,"\n");
