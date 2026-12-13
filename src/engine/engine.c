@@ -67,12 +67,53 @@ void update_voices(Engine *e) {
     }
 }
 
-static void trigger(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
+static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
     if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
     tune(e,v);
     coefficients(e,t,v,true);
+}
+
+// Keep lane identity for Tracker effects and generator recording. Only a
+// previously idle lane can increase polyphony. Live input has its own pool.
+static void reserve_voice(Engine *e, int track) {
+    _Static_assert(VOICE_BUDGET>=3*TRACKS,"Need spare lanes to protect newest notes");
+    int total=0, count[TRACKS]={0}, largest=0;
+    uint64_t newest[TRACKS]={0};
+    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+        Voice *v=&e->voice[t][k];
+        if (!v->stage) continue;
+        total++;
+        count[t]++;
+        newest[t]=v->serial>newest[t] ? v->serial : newest[t];
+    }
+    if (total<VOICE_BUDGET) return;
+    // Include the requested lane when balancing shares. A busy generator
+    // then steals from itself when all tracks have the same number.
+    count[track]++;
+    for (int t=0; t<TRACKS; t++) if (count[t]>largest) largest=count[t];
+    Voice *pick=NULL;
+    int best=0;
+    for (int t=0; t<TRACKS; t++) if (count[t]==largest) {
+        for (int k=0; k<VOICES; k++) {
+            Voice *v=&e->voice[t][k];
+            if (!v->stage || v->serial==newest[t]) continue;
+            // Protect attacks. Prefer quiet notes, then tails, oldest first.
+            int rank=v->stage!=RISE && v->env*v->level<10 ? 2 : v->stage==TAIL;
+            if (!pick || rank>best || (rank==best && v->serial<pick->serial)) {
+                best=rank;
+                pick=v;
+            }
+        }
+    }
+    // With at least three lanes per track the largest always has a donor.
+    *pick=(Voice){0};
+}
+
+static void trigger(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
+    if (!v->stage) reserve_voice(e,t);
+    start_voice(e,t,v,note,inst,level,stream);
 }
 
 static Voice *allocate(Engine *e, int t) {
@@ -157,7 +198,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
     live_release(e,pick);
     *pick=(LiveVoice){.track=track,.channel=ch,.key=event.key,.held=1};
     int level=(event.value*100+63)/127;
-    trigger(e,track,&pick->voice,note,inst,level,EMPTY);
+    start_voice(e,track,&pick->voice,note,inst,level,EMPTY);
     if (ch!=PAD_CHANNEL && e->bend[ch]) {
         pick->voice.pitch=e->bend[ch];
         tune(e,&pick->voice);
@@ -195,6 +236,7 @@ void engine_stop(Engine *e) {
 
 void engine_init(Engine *e, const Song *song, const Bank *bank) {
     memset(e,0,sizeof *e);
+    for (int i=0; i<SINE_SIZE; i++) e->sine[i]=sin(TAU*i/SINE_SIZE);
     e->song=*song;
     e->bank=bank;
     e->bpm=song->bpm;
@@ -331,12 +373,22 @@ static void envelope(Voice *v, const int *p) {
     }
 }
 
-static float oscillator(Voice *v, const int *p) {
+// Reduce to within pi/256 of a table entry. Angle addition with a short
+// Taylor residual keeps double precision through both stages of FM.
+static inline double sine(const Engine *e, double x) {
+    int i=(int)(x*(SINE_SIZE/TAU)+(x<0 ? -0.5 : 0.5));
+    double d=x-i*(TAU/SINE_SIZE), z=d*d;
+    double s=d*(1+z*(-1.0/6+z*(1.0/120)));
+    double c=1+z*(-0.5+z*(1.0/24-z*(1.0/720)));
+    return e->sine[i&(SINE_SIZE-1)]*c+e->sine[(i+SINE_SIZE/4)&(SINE_SIZE-1)]*s;
+}
+
+static float oscillator(const Engine *e, Voice *v, const int *p) {
     double x=v->phase;
     v->phase+=v->increment;
     v->phase-=floor(v->phase);
     switch (p[TYPE]) {
-    case SINE: return sin(TAU*x);
+    case SINE: return sine(e,TAU*x);
     case PULSE: return x<v->coeff[DUTY] ? 1 : -1;
     case SAW: return 2*x-1;
     case TRIANGLE: return 1-4*fabs(x-0.5);
@@ -345,7 +397,7 @@ static float oscillator(Voice *v, const int *p) {
         v->noise^=v->noise>>17;
         v->noise^=v->noise<<5;
         return (v->noise&65535)/32767.5f-1;
-    case FM: return sin(TAU*x+v->coeff[DEPTH]*sin(TAU*x*p[RATIO]));
+    case FM: return sine(e,TAU*x+v->coeff[DEPTH]*sine(e,TAU*x*p[RATIO]));
     default: return 0;
     }
 }
@@ -353,30 +405,35 @@ static float oscillator(Voice *v, const int *p) {
 static void mix(Engine *e, int t, Voice *v, float *out) {
     const int *p=v->patch.param;
     envelope(v,p);
-    float src[2];
+    float src[2]={0};
+    int channels=1;
     if (p[TYPE]==SAMPLE) {
         const Sample *s=e->bank ? &e->bank->slot[p[SLOT]] : NULL;
         if (!s || v->position>=s->frames) { v->stage=IDLE; return; }
         int i=(int)v->position;
         float frac=v->position-i;
-        for (int ch=0; ch<2; ch++) {
-            int a=i*s->channels+(s->channels==1 ? 0 : ch);
+        channels=s->channels;
+        for (int ch=0; ch<channels; ch++) {
+            int a=i*channels+ch;
             int b=i+1<s->frames ? a+s->channels : a;
             src[ch]=(s->pcm[a]+frac*(s->pcm[b]-s->pcm[a]))/32768;
         }
         v->position+=v->increment;
-    } else src[0]=src[1]=oscillator(v,p);
+    } else src[0]=oscillator(e,v,p);
 
     float *c=v->coeff;
     float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
-    for (int ch=0; ch<2; ch++) {
+    // Synths and mono samples need only one filter before panning.
+    for (int ch=0; ch<channels; ch++) {
         float diff=src[ch]-v->low[ch];
         float band=c[A1]*v->band[ch]+c[A2]*diff;
         float low=v->low[ch]+c[A2]*v->band[ch]+c[A3]*diff;
         v->band[ch]=2*band-v->band[ch];
         v->low[ch]=2*low-v->low[ch];
-        out[ch]+=low*gain*c[LEFT_GAIN+ch];
+        src[ch]=low*gain;
     }
+    out[0]+=src[0]*c[LEFT_GAIN];
+    out[1]+=src[channels-1]*c[RIGHT_GAIN];
     for (int i=0; i<COEFFS; i++) c[i]+=v->slope[i];
     v->increment+=v->delta;
 }

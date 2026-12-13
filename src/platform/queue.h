@@ -7,12 +7,14 @@
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
 enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
-enum { CAPACITY=16, MIDI_RING=512 };
+enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS,
+       TRACK_MASK=(1u<<TRACKS)-1 };
+_Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
 typedef struct {
     unsigned position;
     uint64_t frame;
     Scene scene[TRACKS];
-    float input[INPUTS], peak[TRACKS];
+    float input[INPUTS], peak[TRACKS], cpu;
     int recorded, captured;
     Performance fx;
 } Snapshot;
@@ -29,12 +31,17 @@ typedef struct {
     Tape tape;
     Automation pass;
     Bank bank; // Audio-owned slot metadata, PCM remains immutable.
+    float cpu; // Callback-owned. The next snapshot carries the completed measurement.
     Snapshot live[CAPACITY];
     Recording result;
     uint64_t preview[TRACKS];
     Command cmd[CAPACITY];
     Song snapshot[CAPACITY];
 } Queue;
+
+static inline void callback_load(Queue *q, double seconds, int frames) {
+    if (frames>0) q->cpu+=(100*seconds*RATE/frames-q->cpu)/32;
+}
 
 // Audio -> editor. Skip a visual update if the reader falls behind. A
 // completed take has a separate mailbox and stays pending until delivered.
@@ -64,6 +71,7 @@ static inline void publish(Queue *q, Engine *e) {
     Snapshot *s=&q->live[i];
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
+    s->cpu=q->cpu;
     s->fx=e->bus.active;
     s->captured=e->tape.frames;
     s->recorded=r->length ? r->count : 0;
@@ -182,7 +190,7 @@ static inline void process_commands(Queue *q, Engine *e) {
     unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
     int sweep=(bits>>6)&255;
     e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,
-                              (bits>>14)&15,(bits>>18)&15};
+                              (bits>>MUTE_SHIFT)&TRACK_MASK,(bits>>SOLO_SHIFT)&TRACK_MASK};
 }
 static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
     process_commands(q,e);

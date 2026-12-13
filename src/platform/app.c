@@ -23,6 +23,7 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     for (int i=0; i<2*count; i++) if (samples[i]>a->peak) a->peak=samples[i];
     a->frames+=count;
     Uint64 elapsed=SDL_GetPerformanceCounter()-start;
+    callback_load(&a->queue,(double)elapsed/a->frequency,count);
     if (elapsed>a->worst) a->worst=elapsed;
     if (elapsed*RATE>a->frequency*count) a->overruns++;
 }
