@@ -115,6 +115,8 @@ static const char *file_label(int file, char *buf, size_t size) {
     return buf;
 }
 
+static const char *const speed_names[]={"1X","1/4X","1/2X","3/2X","2X","4X"};
+
 static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
     int screen=u->screen, cursor=u->cursor[screen];
     int chain=selected_chain(u), phrase=selected_phrase(u);
@@ -158,6 +160,17 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,40,105,3,MINT,"INSTRUMENT %02X",selected_instrument(u));
     }
     int first=screen==SONG && cursor>=3 ? (cursor-3)/STEPS*STEPS : 0;
+    int phase=0, bar=bar_steps(&u->song);
+    if (screen==PHRASE || screen==CHAIN) {
+        int slot=screen==PHRASE ? u->cursor[CHAIN] : 0;
+        for (int i=0; i<u->cursor[SONG]-3; i++) slot+=row_bars(&u->song,i);
+        phase=slot*STEPS%bar;
+        if (u->playing) {
+            pos=u->live.local[u->track];
+            phase=(u->live.phase[u->track]+2*bar-(pos&15))%bar;
+            if (screen==CHAIN) phase=(phase+STEPS*STEPS*bar-((pos>>4)&15)*STEPS)%bar;
+        }
+    }
     int rows=STEPS;
     if (screen==PATCH) {
         rows=patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]);
@@ -170,10 +183,13 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
     for (int i=first; i<first+rows; i++) {
         int y=176+31*(i-first);
         bool selected=cursor==i+(screen==SONG ? 3 : 0);
-        if (i%4==0 || selected) rect(r,26,y-5,614,30,selected ? LINE : PANEL);
+        int beat=(phase+i*(screen==CHAIN ? STEPS : 1))%bar;
+        bool stripe=screen==PHRASE ? group_start(&u->song,beat) : screen==CHAIN ? !beat : !(i%4);
+        if (stripe || selected) rect(r,26,y-5,614,30,selected ? LINE : PANEL);
         int play=screen==SONG ? (pos>>8)&255 : screen==CHAIN ? (pos>>4)&15 : pos&15;
         if (u->playing && screen!=PATCH && play==i) text(r,34,y,3,GOLD,">");
-        text(r,64,y+3,2,i%4==0 ? GOLD : MUTED,"%02X",i);
+        if (screen==PHRASE && !beat) rect(r,99,y-3,6,26,MINT);
+        text(r,64,y+3,2,stripe ? GOLD : MUTED,"%02X",i);
         if (screen==SONG)
             for (int t=0; t<TRACKS; t++)
                 link_cell(r,122+t*66,y,selected && t==u->track,u->song.order[i][t],track_enabled(&u->song,t));
@@ -601,7 +617,7 @@ static void loop_value(const UI *u, int field, int v, char buf[32]) {
             int first,end;
             loop_region(a,p,s->frames,&first,&end);
             int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
-            int bars=loop_bars(s,end-first,bpm);
+            int bars=loop_bars(&u->song,s,end-first,bpm);
             const Scene *live=&u->live.scene[u->track];
             if (u->playing && !p[L_LENGTH] && live->type==LOOP && live->loop.bars) bars=live->loop.bars;
             snprintf(buf,32,"AUTO %d BAR%s",bars,bars==1 ? "" : "S");
@@ -881,16 +897,22 @@ static void source(const UI *u, SDL_Renderer *r) {
 
     if (u->recording) text(r,52,623,2,GOLD,"REC T%d   %d / %d STEPS",u->rec_track+1,u->live.recorded,u->length);
 
-    int total=height+source_extra(type)+1;
+    int total=height+source_extra(type)+2;
     int top=u->cursor[SOURCE]>16 ? u->cursor[SOURCE]-16 : 0;
     if (total>17) rect(r,1008,98+top*555/total,5,17*555/total,MINT);
     for (int row=top; row<total && row<top+17; row++) {
         int y=100+(total>16 ? 33 : 35)*(row-top), field=source_field(u,row);
         bool active=!u->drawing && row==u->cursor[SOURCE];
+        if (row==total-1) {
+            text(r,538,y+3,2,active ? MINT : MUTED,"RHYTHM");
+            cell(r,763,y,235,active,meters[u->song.rhythm.meter].name);
+            continue;
+        }
         if (row>=height) {
             char value[32];
-            harmony_value(u,type==LOOP ? HARMONY_ROWS : row-height,value);
-            text(r,538,y+3,2,active ? MINT : MUTED,"%s",harmony_label[row-height]);
+            int h=type==LOOP ? HARMONY_ROWS : row-height;
+            harmony_value(u,h,value);
+            text(r,538,y+3,2,active ? MINT : MUTED,"%s",harmony_label[h]);
             cell(r,763,y,235,active,value);
             continue;
         }
@@ -1064,7 +1086,9 @@ static void export_page(const UI *u, SDL_Renderer *r) {
     text(r,542,111,3,MINT,"RENDER PLAN");
     text(r,542,169,4,TEXT,"%.3F S",p.frames/(double)p.rate);
     text(r,542,224,3,MUTED,"%u FRAMES",p.frames);
-    if (p.bars) text(r,542,277,3,TEXT,"%d BARS",p.bars);
+    if (u->song.output[LENGTH_MODE]==WHOLE_SONG && song_bars(&u->song)*STEPS%bar_steps(&u->song))
+        text(r,542,277,3,TEXT,"%d STEPS",song_bars(&u->song)*STEPS);
+    else if (p.bars) text(r,542,277,3,TEXT,"%d BARS",p.bars);
     if (p.score) {
         text(r,542,330,3,GOLD,"%d BPM",p.bpm);
         text(r,542,383,3,GOLD,"%.3F S TAIL",p.frames/(double)p.rate-p.music/(double)RATE);
@@ -1097,7 +1121,8 @@ static void help(SDL_Renderer *r, bool second, bool loop) {
         "REPITCH             TAPE SPEED",
         "EVERY N             RESET AFTER N BARS",
         "ONCE                ONE PASS THEN STOP",
-        "FREE                NATURAL SPEED",
+        "FREE / TRIM         IGNORE TRACK SPEED",
+        "LAST ROW A          RHYTHM / TRACK SPEED",
         "CHANCE / SKIP       VARY EACH PASS",
         "FOLLOW KEY          USE PATCH ROOT NOTE",
         "JOIN                NEXT BAR OR IN PHASE",
@@ -1140,7 +1165,7 @@ static void help(SDL_Renderer *r, bool second, bool loop) {
         "D-PAD MOVE  A PICK  B/MENU BACK  Y PREVIEW",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
         "PHRASE SELECT+UP    NEXT LANE / DOWN BACK",
-        "HOLD MENU 1 SECOND  QUIT"
+        "SOURCE LAST ROW A   RHYTHM / METER"
     };
     rect(r,0,63,1024,655,BG);
     rect(r,64,65,896,602,MINT);
@@ -1156,6 +1181,7 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
     rect(r,660,86,338,579,PANEL);
     text(r,685,110,3,MINT,"%s",u->playing ? (u->looping ? "LOOP" : "PLAY") : "STOP");
     text(r,845,115,2,TEXT,"%d BPM",u->playing ? (int)(pos>>16) : u->song.bpm);
+    if (u->playing && (u->screen==CHAIN || u->screen==PHRASE)) pos=u->live.local[u->track];
     text(r,685,158,2,MUTED,"ROW    CHAIN    STEP");
     text(r,685,190,3,GOLD,"%02X   %02X    %02X",(pos>>8)&255,(pos>>4)&15,pos&15);
     text(r,685,253,2,MUTED,"TRACK %d    INST %02X",u->track+1,selected_instrument(u));
@@ -1177,6 +1203,8 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
         char label[16];
         text(r,685,434,2,GOLD,"FILE %s",file_label(u->file,label,sizeof label));
     }
+    text(r,685,477,2,MINT,"%s   %s    T%d %s",meters[u->song.rhythm.meter].name,
+         meters[u->song.rhythm.meter].group[u->song.rhythm.group],u->track+1,speed_names[u->song.feel[u->track].speed]);
     if (u->button>=0 || u->hat>=0) text(r,685,534,2,MUTED,"BUTTON %d   HAT %d",u->button,u->hat);
     if (u->unmapped) text(r,685,570,2,GOLD,"UNMAPPED");
 }
@@ -1187,8 +1215,8 @@ static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY","ORRERY","FI
 static const int accents[]={MINT,0x91bcff,GOLD,0xe0a6ff,0xff9985,0x71dafa,0xb5eb77,0xffa9d3};
 
 static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accent, int step) {
-    int c=u->song.order[u->playing && step>=0 ? (u->live.position>>8)&255 : 0][t];
-    int p=c==EMPTY ? EMPTY : u->song.chain[c][u->playing && step>=0 ? (u->live.position>>4)&15 : 0];
+    int c=u->song.order[u->playing && step>=0 ? (u->live.local[t]>>8)&255 : 0][t];
+    int p=c==EMPTY ? EMPTY : u->song.chain[c][u->playing && step>=0 ? (u->live.local[t]>>4)&15 : 0];
     for (int i=0; i<STEPS; i++) {
         int height=6;
         for (int k=0; p!=EMPTY && k<VOICES; k++) {
@@ -1518,7 +1546,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
             for (int i=0; i<s.count; i++) { s.x[i]=(i%4-1.5)*65; s.y[i]=80-i/4*60; }
         }
         polygon(r,&s,cx,cy,59);
-    } else pattern(u,r,t,cx-72,cy,accent,u->playing ? (int)(u->live.position&15) : EMPTY);
+    } else pattern(u,r,t,cx-72,cy,accent,u->playing ? (int)(u->live.local[t]&15) : EMPTY);
     if (type!=LOOP && uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm) {
         rect(r,x+30,cy-16,176,32,BG);
         text(r,x+39,cy-10,3,GOLD,"NO SAMPLE");
@@ -1544,7 +1572,7 @@ static void simple_row(SDL_Renderer *r, int i, bool focus, const char *name, con
     int y=155+i*56;
     rect(r,26,y,972,49,focus ? MINT : PANEL);
     text(r,54,y+13,4,focus ? BG : TEXT,"%s",name);
-    if (focus && (!strcmp(name,"CHORDS") || !strcmp(name,"SAMPLE"))) text(r,947,y+13,4,BG,">");
+    if (focus && (!strcmp(name,"RHYTHM") || !strcmp(name,"CHORDS") || !strcmp(name,"SAMPLE"))) text(r,947,y+13,4,BG,">");
     else if (focus) {
         text(r,561,y+13,4,BG,"<");
         text(r,947,y+13,4,BG,">");
@@ -1595,6 +1623,10 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         int top=type==LOOP && u->sound_row>=9 ? u->sound_row-8 : u->sound_row>=9 ? rows-9 : 0;
         rect(r,1007,155+top*496/rows,5,9*496/rows,MINT);
         for (int i=top; i<top+9; i++) {
+            if (i==rows-1) {
+                simple_row(r,i-top,u->sound_row==i,"RHYTHM",speed_names[s->feel[u->track].speed]);
+                continue;
+            }
             if (type==LOOP && (i<=PRESET || i>=EXTRA)) {
                 int field=L_LENGTH+i-EXTRA;
                 if (i==CATEGORY) snprintf(buf,sizeof buf,"%s",uses_sample(a->param[TYPE]) ?
@@ -1624,7 +1656,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             simple_row(r,i-top,u->sound_row==i,label[i+(i>=EXTRA ? 3*(type-1) : 0)],buf);
         }
     } else {
-        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG","EXPORT TIME"};
+        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG","EXPORT TIME","RHYTHM"};
         const char *units[]={"SECONDS","HUNDREDTHS","MINUTES"};
         text(r,36,103,4,MINT,"SONG SETTINGS");
         for (int i=0; i<SONG_ROWS; i++) {
@@ -1633,6 +1665,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
             case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scale_info[s->scale].name); break;
+            case RHYTHM_ROW: snprintf(buf,sizeof buf,"%s   %d%%",meters[s->rhythm.meter].name,s->rhythm.swing); break;
             case CHORDS_ROW: harmony_value(u,HARMONY_ROWS,buf); break;
             case CHOOSE:
                 if (!u->choice || u->choice>=MOTION_FILE) snprintf(buf,sizeof buf,"%s",file_label(u->choice,NULL,0));
@@ -1645,12 +1678,12 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         }
         if (u->job.pending) {
             int n=atomic_load(&u->job.progress);
-            text(r,46,546,4,GOLD,"EXPORTING  %d%%",n);
-            rect(r,46,600,930,16,LINE);
-            if (n>0) rect(r,46,600,n*930/100,16,MINT);
+            text(r,46,608,4,GOLD,"EXPORTING  %d%%",n);
+            rect(r,46,648,930,16,LINE);
+            if (n>0) rect(r,46,648,n*930/100,16,MINT);
         } else if (u->song_row==TARGET_TIME) {
-            text(r,46,547,3,GOLD,"CHANGE %s",units[u->time_unit]);
-            text(r,46,590,3,TEXT,"FIT THE MUSIC TO THIS LENGTH AND FADE OUT");
+            text(r,46,610,3,GOLD,"CHANGE %s",units[u->time_unit]);
+            text(r,46,641,3,TEXT,"FIT THE MUSIC TO THIS LENGTH AND FADE OUT");
         }
     }
 }
@@ -1727,7 +1760,8 @@ static void record_panel(const UI *u, SDL_Renderer *r) {
         case START_MODE: strcpy(v,p->beats ? p->threshold ? "COUNT + SOUND" : "COUNT IN" :
                                p->threshold ? "ON SOUND" : "IMMEDIATE"); break;
         case START_LEVEL: snprintf(v,sizeof v,"%d%%",p->threshold); break;
-        case COUNT_IN: snprintf(v,sizeof v,"%d BEATS",p->beats); break;
+        case COUNT_IN: snprintf(v,sizeof v,"%d %s",p->beats,meters[u->song.rhythm.meter].unit==2 ?
+                                "EIGHTHS" : "QUARTERS"); break;
         case LIMIT: snprintf(v,sizeof v,"%d S",p->seconds); break;
         case CHANNEL: if (p->channel) snprintf(v,sizeof v,"%d",p->channel); else strcpy(v,"OMNI"); break;
         case QUANTISE: strcpy(v,grids[p->grid]); break;
@@ -2098,7 +2132,14 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker>=SAMPLE_PICKER && u->picker<=SLICE_PICKER) {
+    if (u->picker==RHYTHM_EDITOR) {
+        if (u->pick==METER_ROW) hints(r,0,"D-PAD","ROW / CHANGE","A","METER LIST","X","RESET","L/R","TRACK",NULL);
+        else hints(r,0,"D-PAD","ROW / CHANGE","X","RESET","L/R","TRACK",NULL);
+        hints(r,1,"START",start,"B / MENU","BACK",NULL);
+    } else if (u->picker==METER_PICKER) {
+        hints(r,0,"D-PAD","CHOOSE","A","PICK","B / MENU","CANCEL",NULL);
+        hints(r,1,"START",start,NULL);
+    } else if (u->picker>=SAMPLE_PICKER && u->picker<=SLICE_PICKER) {
         hints(r,0,"UP / DOWN","CHOOSE","A","PICK","B / MENU","CANCEL",NULL);
         if (u->picker==SAMPLE_PICKER) hints(r,1,"X","LISTEN","START",start,NULL);
         else hints(r,1,"START",start,NULL);
@@ -2179,7 +2220,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         else hints(r,1,"L/R","TAP PAGE","L","HOLD REPEAT","R","HOLD FILTER","B","TAPE STOP","SELECT","DELAY THROW",NULL);
     } else if (u->simple) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
-        if (u->page==SOUND && source_type==LOOP) {
+        if ((u->page==SOUND && u->sound_row==sound_rows(source_type)-1) ||
+            (u->page==SIMPLE_SONG && u->song_row==RHYTHM_ROW))
+            hints(r,0,"UP / DOWN","ROW","A","EDIT RHYTHM","B","PLAY PAGE",NULL);
+        else if (u->page==SOUND && source_type==LOOP) {
             if (u->sound_row==CATEGORY) hints(r,0,"UP / DOWN","ROW","A / X","PICK SAMPLE","B","BACK",NULL);
             else if (u->sound_row==EXTRA || u->sound_row==EXTRA+L_START-L_LENGTH)
                 hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",
@@ -2227,6 +2271,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     } else if (screen==SOURCE && u->cursor[SOURCE]==source_rows(source_type)+source_extra(source_type)) {
         hints(r,0,"A","EDIT CHORDS","D-PAD","ROW / TRACK","Y","HELP",NULL);
         hints(r,1,"L/R","PAGE","START",start,"MENU","PAGES",NULL);
+    } else if (screen==SOURCE && u->cursor[SOURCE]==source_rows(source_type)+source_extra(source_type)+1) {
+        hints(r,0,"A","EDIT RHYTHM","D-PAD","ROW / TRACK","Y","HELP",NULL);
+        hints(r,1,"L/R","PAGE","START",start,"MENU","PAGES",NULL);
     } else if (screen==SOURCE && u->cursor[SOURCE]==TRACK_ROW) {
         hints(r,0,"A + LEFT","TRACK OFF","A + RIGHT","TRACK ON","UP / DOWN","ROW",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
@@ -2241,9 +2288,86 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     }
 }
 
+// Show the actual group boundaries and one full bar of velocity emphasis.
+static void beat_strip(SDL_Renderer *r, const Song *s, int y, int play) {
+    int n=bar_steps(s), width=920/n;
+    for (int i=0; i<n; i++) {
+        int x=52+i*width, h=10+accent_at(s,i)/3;
+        if (group_start(s,i)) h+=13;
+        rect(r,x,y-h,width-5,h,i==play ? TEXT : !i ? MINT : group_start(s,i) ? GOLD : i%2 ? LINE : DIM);
+    }
+}
+
+static void rhythm_page(const UI *u, SDL_Renderer *r) {
+    const Song *s=&u->song;
+    const Rhythm *a=&s->rhythm;
+    const Meter *m=&meters[a->meter];
+    int t=u->rhythm_track;
+    const Feel *f=&s->feel[t];
+    bool loop=s->source[t].param[SOURCE_TYPE]==LOOP;
+    color(r,BG);
+    SDL_RenderClear(r);
+    if (u->picker==METER_PICKER) {
+        text(r,28,25,5,TEXT,"METER");
+        for (int i=0; i<METERS; i++) {
+            int y=98+92*i;
+            bool active=u->pick==i;
+            const Meter *v=&meters[i];
+            rect(r,26,y,972,82,active ? MINT : PANEL);
+            text(r,52,y+23,5,active ? BG : TEXT,"%s",v->name);
+            text(r,238,y+30,3,active ? BG : GOLD,"%s",v->group[i==a->meter ? a->group : 0]);
+            for (int j=0; j<v->beats; j++) {
+                unsigned starts=v->starts[i==a->meter ? a->group : 0];
+                int h=starts&(1u<<j) ? 36 : 22;
+                rect(r,452+35*j,y+59-h,26,h,active ? BG : MINT);
+            }
+            if (i==a->meter) text(r,900,y+29,3,active ? BG : MINT,"NOW");
+        }
+        return;
+    }
+    text(r,28,25,5,TEXT,"RHYTHM");
+    text(r,38,96,3,MINT,"SONG");
+    text(r,534,96,3,GOLD,"TRACK %d   %s",t+1,sources[s->source[t].param[SOURCE_TYPE]]);
+    const char *label[]={"METER","GROUPS","SWING","SWING GRID","DOWNBEAT","BACKBEAT","OFFBEAT","METRONOME",
+                         "SPEED","SWING","TIMING","VELOCITY"};
+    const char *hint[]={"A OPENS THE METER LIST","CHANGE GROUPS IN 5/4 AND 7/8","DELAY ALTERNATE NOTES",
+                        "SWING PAIRS OF 8THS OR 16THS","FIRST BEAT OF THE BAR","SECONDARY GROUPS OR BEATS 2 AND 4",
+                        "EIGHTHS BETWEEN ACCENTS","LIVE CLICK FOLLOWS GROUPS",
+                        "RATE RELATIVE TO SONG TEMPO","USE SONG / OFF / OWN DELAY","RANDOM DELAY FROM SONG SEED",
+                        "RANDOM LEVEL CHANGE FROM SONG SEED"};
+    for (int i=0; i<(loop ? RATE_ROW+1 : RHYTHM_ROWS); i++) {
+        bool active=i==u->pick;
+        int x=i<RATE_ROW ? 26 : 522, y=138+(i%RATE_ROW)*52;
+        char v[24];
+        switch (i) {
+        case METER_ROW: snprintf(v,sizeof v,"%s >",m->name); break;
+        case GROUP_ROW: snprintf(v,sizeof v,"%s",m->group[a->group]); break;
+        case GRID_ROW: strcpy(v,a->eighth ? "1/8" : "1/16"); break;
+        case CLICK_ROW: strcpy(v,a->click ? "ON" : "OFF"); break;
+        case RATE_ROW: strcpy(v,speed_names[f->speed]); break;
+        case OVERRIDE_ROW:
+            if (f->swing<=0) strcpy(v,f->swing ? "USE SONG" : "OFF");
+            else snprintf(v,sizeof v,"%d%%",f->swing);
+            break;
+        case TIMING_ROW: snprintf(v,sizeof v,"%d MS",f->timing); break;
+        default: snprintf(v,sizeof v,"%d%%",i==SWING_ROW ? a->swing : i==DOWNBEAT_ROW ? a->down :
+                          i==BACKBEAT_ROW ? a->back : i==OFFBEAT_ROW ? a->off : f->velocity);
+        }
+        rect(r,x,y,476,46,active ? MINT : PANEL);
+        text(r,x+18,y+12,3,active ? BG : TEXT,"%s",label[i]);
+        text(r,x+456-18*(int)strlen(v),y+12,3,active ? BG : MINT,"%s",v);
+    }
+    text(r,540,396,3,GOLD,"%s",loop ? "STRETCH / REPITCH" : "HUMANIZE");
+    text(r,540,439,2,TEXT,"%s",loop ? "TRIM AND FREE IGNORE SPEED" : "TIMING AND VELOCITY USE THE SONG SEED");
+    text(r,540,474,2,TEXT,"%s",loop ? "NO SWING OR HUMANIZE" : "FREE HITS IGNORE SWING");
+    beat_strip(r,s,621,u->playing ? u->live.bar_step : EMPTY);
+    text(r,52,646,3,MUTED,"%s",hint[u->pick]);
+}
+
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->picker) {
-        if (u->picker>=CHORD_EDITOR) {
+        if (u->picker>=RHYTHM_EDITOR) rhythm_page(u,r);
+        else if (u->picker>=CHORD_EDITOR) {
             color(r,BG);
             SDL_RenderClear(r);
             if (u->picker==CHORD_EDITOR) chord_editor(u,r);

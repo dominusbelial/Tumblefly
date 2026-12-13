@@ -113,7 +113,7 @@ static void record_input(UI *u, bool leveling) {
     u->sampler.target=u->track;
     u->sampler.leveling=leveling;
     configure(u);
-    capture_arm(c,pcm,seconds,leveling ? 0 : p->threshold,leveling ? 0 : p->beats,bpm);
+    capture_arm(c,pcm,seconds,leveling ? 0 : p->threshold,leveling ? 0 : p->beats,bpm*(4/meters[u->song.rhythm.meter].unit));
     u->message_until=0;
 }
 
@@ -178,12 +178,12 @@ void ui_input_action(UI *u, int action) {
     case MIC_DUCK: p->duck=!p->duck; break;
     case START_MODE: {
         int mode=((p->beats ? 2 : p->threshold ? 1 : 0)+3+d)%3;
-        p->beats=mode==2 ? 4 : 0;
+        p->beats=mode==2 ? meters[u->song.rhythm.meter].beats : 0;
         p->threshold=mode==1 ? 10 : 0;
         break;
     }
     case START_LEVEL: p->threshold=clamp(p->threshold+d,0,100); break;
-    case COUNT_IN: p->beats=clamp(p->beats+d,0,8); break;
+    case COUNT_IN: p->beats=clamp(p->beats+d,0,12); break;
     case LIMIT: p->seconds=clamp(p->seconds+d,1,MAX_SECONDS); break;
     case CHANNEL: p->channel=(p->channel+d+17)%17; break;
     case QUANTISE: p->grid=(p->grid+d+3)%3; break;

@@ -472,7 +472,7 @@ static void direction(UI *u, int action) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
         int rows=u->screen==PATCH ? patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]) : 0;
         const int heights[]={ROWS+3,STEPS,STEPS,rows,MODS+LFOS,
-                             source_rows(type)+source_extra(type)+1,BUS_ROWS,EXPORT_FIELDS};
+                             source_rows(type)+source_extra(type)+2,BUS_ROWS,EXPORT_FIELDS};
         int *y=&u->cursor[u->screen];
         *y=(*y-d+heights[u->screen])%heights[u->screen];
         if (u->cursor[MATRIX]>=MODS && u->mod_column>=LFO_FIELDS) u->mod_column=LFO_FIELDS-1;
@@ -934,9 +934,64 @@ static void loop_pick_action(UI *u, int action) {
     send_command(u,(Command){.type=SYNC});
 }
 
+static void open_rhythm(UI *u, bool track) {
+    u->picker=RHYTHM_EDITOR;
+    u->pick=track ? RATE_ROW : METER_ROW;
+    u->rhythm_track=u->track;
+    transition(u);
+}
+
+static void rhythm_action(UI *u, int action) {
+    Rhythm *r=&u->song.rhythm;
+    Feel *f=&u->song.feel[u->rhythm_track];
+    int d=action==LEFT || action==UP || action==L ? -1 : 1;
+    if (action==START) { transport(u); return; }
+    if (u->picker==METER_PICKER) {
+        if (action<=RIGHT) u->pick=(u->pick+METERS+d)%METERS;
+        if (action==EDIT) {
+            if (r->meter!=u->pick) { r->meter=u->pick; r->group=0; }
+            send_command(u,(Command){.type=SYNC});
+        }
+        if (action==EDIT || action==CLEAR || action==MENU) {
+            u->picker=RHYTHM_EDITOR;
+            u->pick=METER_ROW;
+        }
+        return;
+    }
+    bool loop=u->song.source[u->rhythm_track].param[SOURCE_TYPE]==LOOP;
+    int n=loop ? RATE_ROW+1 : RHYTHM_ROWS;
+    if (action==CLEAR || action==MENU) { u->picker=NO_PICKER; transition(u); }
+    else if (action==L || action==R) {
+        u->rhythm_track=(u->rhythm_track+d+TRACKS)%TRACKS;
+        if (u->pick>=RATE_ROW) u->pick=RATE_ROW;
+    } else if (action<=DOWN) u->pick=(u->pick+d+n)%n;
+    else if (action==EDIT && u->pick==METER_ROW) {
+        u->picker=METER_PICKER;
+        u->pick=r->meter;
+    } else if (action==RIGHT || action==LEFT || action==AUDITION) {
+        int *field[]={&r->meter,&r->group,&r->swing,&r->eighth,&r->down,&r->back,&r->off,
+                      &r->click,&f->speed,&f->swing,&f->timing,&f->velocity};
+        int hi[]={METERS-1,meters[r->meter].groups-1,75,1,100,100,100,1,RATES-1,75,20,30};
+        int i=u->pick, lo=i==OVERRIDE_ROW ? EMPTY : 0;
+        int v=*field[i]+d;
+        if (action==AUDITION) v=lo;
+        else if (i==RATE_ROW) {
+            // The neutral setting has file ID zero.
+            const int ordered[]={QUARTER_RATE,HALF_RATE,NORMAL_RATE,TRIPLET_RATE,DOUBLE_RATE,QUAD_RATE};
+            int j=0;
+            while (ordered[j]!=f->speed) j++;
+            v=ordered[(j+d+RATES)%RATES];
+        } else if (i==METER_ROW || i==GROUP_ROW || hi[i]==1) v=(v+hi[i]+1)%(hi[i]+1);
+        if (i==METER_ROW) r->group=0;
+        *field[i]=bound(v,lo,hi[i]);
+        send_command(u,(Command){.type=SYNC});
+    }
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
     if (u->picker>=SAMPLE_PICKER && u->picker<=SLICE_PICKER) { loop_pick_action(u,action); return; }
+    if (u->picker>=RHYTHM_EDITOR) { rhythm_action(u,action); return; }
     if (u->picker>=CHORD_EDITOR) { chord_action(u,action); return; }
     if (action<=RIGHT) {
         int d=action==UP || action==LEFT ? -1 : 1;
@@ -1057,7 +1112,8 @@ static void draw_action(UI *u, int action) {
 
 static void simple_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
-    if (u->page==SOUND && type==LOOP && (action==EDIT || action==AUDITION)) {
+    if (u->page==SOUND && u->sound_row==sound_rows(type)-1 && action==EDIT) open_rhythm(u,true);
+    else if (u->page==SOUND && type==LOOP && (action==EDIT || action==AUDITION)) {
         if (u->sound_row==CATEGORY || action==AUDITION) loop_picker(u,SAMPLE_PICKER);
         else if (u->sound_row==EXTRA) loop_picker(u,LENGTH_PICKER);
         else if (u->sound_row==EXTRA+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
@@ -1084,6 +1140,7 @@ static void simple_action(UI *u, int action) {
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
         if (u->song_row==SCALE_ROW) open_scales(u);
+        if (u->song_row==RHYTHM_ROW) open_rhythm(u,false);
         if (u->song_row==CHORDS_ROW) open_chords(u);
         if (u->song_row==TARGET_TIME) u->time_unit=(u->time_unit+1)%3;
         if (u->song_row==CHOOSE) u->menu=u->choice==NEW_FILE ? CONFIRM_NEW : CONFIRM_LOAD;
@@ -1250,6 +1307,10 @@ void ui_action(UI *u, int action, bool down) {
                                 source_extra(u->song.source[u->track].param[SOURCE_TYPE]))
         open_chords(u);
     else if (action==EDIT && u->screen==SOURCE && (!u->cursor[SOURCE] || u->cursor[SOURCE]==SOURCE_SCALE_ROW)) u->pick_tap=true;
+    else if (action==EDIT && u->screen==SOURCE &&
+             u->cursor[SOURCE]==source_rows(u->song.source[u->track].param[SOURCE_TYPE])+
+                                source_extra(u->song.source[u->track].param[SOURCE_TYPE])+1)
+        open_rhythm(u,true);
     else if (action==HELP) u->help=true;
     else if (action==CLEAR) change(u,0,false,true);
     else if (action==AUDITION) preview(u);

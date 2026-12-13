@@ -16,8 +16,11 @@ static float ramp(float x, bool on) {
 }
 
 void tape_arm(Engine *e, int16_t *pcm, int bars) {
-    if (e->playing && pcm && bars>=1 && bars<=TAPE_BARS)
-        e->tape=(Tape){.pcm=pcm,.bars=bars,.capacity=bars*4*MAX_BEAT};
+    if (e->playing && pcm && bars>=1 && bars<=TAPE_BARS) {
+        int cap=bars*bar_steps(&e->song)*MAX_BEAT/4;
+        if (cap>(WAV_LIMIT-44)/4) cap=(WAV_LIMIT-44)/4;
+        e->tape=(Tape){.pcm=pcm,.bars=bars,.capacity=cap};
+    }
 }
 
 // A pass is indexed by order step, independent of tempo and callback size.
@@ -64,9 +67,9 @@ void performance_tick(Engine *e) {
     Bus *b=&e->bus;
     if (!e->tick) {
         Tape *t=&e->tape;
-        if (!e->step && t->pcm && !t->started && !t->done) {
+        if (!e->bar_step && t->pcm && !t->started && !t->done) {
             t->started=true;
-            t->end=e->tempo_clock-e->clock+(uint64_t)t->bars*RATE*240;
+            t->end=e->tempo_clock-e->clock+(uint64_t)t->bars*bar_units(&e->song);
         }
         Performance p=step_move(e);
         if ((p.flags&TAPE_STOP) && !(b->active.flags&TAPE_STOP)) b->age=b->lag=0;

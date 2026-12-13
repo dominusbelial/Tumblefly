@@ -3,7 +3,9 @@
 #define TUMBLEFLY_QUEUE_H
 #include "../engine/audio_io.h"
 #include "../engine/sound.h"
+#include "../engine/tools.h"
 #include <stdatomic.h>
+#include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
 enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
@@ -15,7 +17,8 @@ typedef struct {
     uint64_t frame;
     Scene scene[TRACKS];
     float input[INPUTS], peak[TRACKS], cpu;
-    int recorded, captured, chord;
+    int recorded, captured, chord, bar_step;
+    unsigned local[TRACKS], phase[TRACKS];
     Performance fx;
 } Snapshot;
 typedef struct {
@@ -76,12 +79,17 @@ static inline void publish(Queue *q, Engine *e) {
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
     s->chord=e->chord;
+    s->bar_step=e->bar_step;
     s->cpu=q->cpu;
     s->fx=e->bus.active;
     s->captured=e->tape.frames;
     s->recorded=r->length ? r->count : 0;
     for (int t=0; t<TRACKS; t++) {
         const Engine *a=e->audition;
+        const TrackClock *c=&e->rhythm[t];
+        bool local=e->independent&(1<<t);
+        s->local[t]=local ? (unsigned)(c->row<<8 | c->pos<<4 | (int)(c->step%STEPS)) : s->position;
+        s->phase[t]=local ? c->step%bar_steps(&e->song) : (unsigned)e->bar_step;
         s->scene[t]=a && t==a->track ? a->generator[t].scene : e->generator[t].scene;
         s->peak[t]=e->peak[t];
         e->peak[t]=0;
@@ -157,6 +165,9 @@ static inline void process_commands(Queue *q, Engine *e) {
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
             Source old[TRACKS];
+            Rhythm rhythm=e->song.rhythm;
+            Feel feel[TRACKS];
+            memcpy(feel,e->song.feel,sizeof feel);
             for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
             e->song=q->snapshot[i];
             // A recording may finish and publish an edit mid-audition.
@@ -166,6 +177,16 @@ static inline void process_commands(Queue *q, Engine *e) {
             if (e->playing) for (int t=0; t<TRACKS; t++) {
                 if (old[t].param[SOURCE_TYPE]!=e->song.source[t].param[SOURCE_TYPE])
                     engine_choose(e,t);
+                if (track_enabled(&e->song,t) && !(e->pending&(1<<t))) {
+                    const Rhythm *r=&e->song.rhythm;
+                    const Feel *f=&e->song.feel[t];
+                    bool meter=rhythm.meter!=r->meter;
+                    bool timing=meter || rhythm.swing!=r->swing || rhythm.eighth!=r->eighth ||
+                                f->speed!=feel[t].speed || f->swing!=feel[t].swing;
+                    int type=e->generator[t].scene.type;
+                    if (timing && (type==ORRERY || type==PENDULUMS)) tools_reset(e,t);
+                    if (timing || reseed || f->timing!=feel[t].timing) clock_reset(e,t);
+                }
                 if (e->loop_phrase!=EMPTY) continue;
                 if (!track_enabled(&e->song,t) || (e->pending&(1<<t))) continue;
                 generator_edit(e,t,&old[t],reseed);
@@ -246,6 +267,7 @@ static inline void process_commands(Queue *q, Engine *e) {
 }
 static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
     process_commands(q,e);
+    e->metronome=true;
     engine_render(e,samples,count);
     if (atomic_load(&q->meter_master)) for (int ch=0; ch<2; ch++) {
         float peak=0;

@@ -44,23 +44,23 @@ static void advance(int n) {
 
 static void timing(void) {
     const Sample wav={44100,1,0,NULL};
-    assert(loop_bars(&wav,500,60)==1);
-    assert(loop_bars(&wav,44100*3-1,120)==1);
-    assert(loop_bars(&wav,44100*3,120)==2);
-    assert(loop_bars(&wav,44100*6,120)==3);
-    assert(loop_bars(&wav,44100*24,240)==24);
+    assert(loop_bars(&song,&wav,500,60)==1);
+    assert(loop_bars(&song,&wav,44100*3-1,120)==1);
+    assert(loop_bars(&song,&wav,44100*3,120)==2);
+    assert(loop_bars(&song,&wav,44100*6,120)==3);
+    assert(loop_bars(&song,&wav,44100*24,240)==24);
     int *p=setup(BAR*2,FIT_REPITCH);
     p[L_LENGTH]=0;
     start(); advance(1);
-    assert(player->end==bar_units()*2);
+    assert(player->end==bar_units(&song)*2);
     p[L_START]=250; p[L_END]=750;
     start(); advance(1);
-    assert(player->end==bar_units() && player->first==BAR/2 && player->limit==BAR*3/2);
+    assert(player->end==bar_units(&song) && player->first==BAR/2 && player->limit==BAR*3/2);
 
     for (int length=1; length<=6; length++) {
         p[L_LENGTH]=length;
         start(); advance(1);
-        assert(player->end==bar_units()*(1u<<(length-1))/2);
+        assert(player->end==bar_units(&song)*(1u<<(length-1))/2);
     }
     int tempos[]={97,137,233};
     for (int f=FIT_TRIM; f<=FIT_REPITCH; f++) for (int j=0; j<3; j++) {
@@ -68,7 +68,7 @@ static void timing(void) {
         song.bpm=tempos[j];
         start();
         for (int bar=1; bar<=64; bar++) {
-            uint64_t goal=bar*bar_units();
+            uint64_t goal=bar*bar_units(&song);
             if (bar==29) {
                 advance(8407);
                 e.bpm=173;
@@ -77,7 +77,7 @@ static void timing(void) {
             advance(n);
             assert(e.tempo_clock>=goal && e.tempo_clock-goal<(unsigned)e.bpm);
             assert(player->pass==(unsigned)(bar-1) && player->end==goal);
-            if (f!=FIT_TRIM) assert(fabs(player->position-2*BAR*(1+(e.tempo_clock-goal)/(double)bar_units()))<1e-5);
+            if (f!=FIT_TRIM) assert(fabs(player->position-2*BAR*(1+(e.tempo_clock-goal)/(double)bar_units(&song)))<1e-5);
             advance(1);
             assert(player->pass==(unsigned)bar && player->start==goal);
             assert(player->position>0 && player->position<12);
@@ -86,8 +86,8 @@ static void timing(void) {
     p=setup(2*BAR,FIT_TRIM);
     p[L_LENGTH]=4;
     start(); advance(10000); e.bpm=180; advance(10000);
-    assert(player->position==20000 && player->end==bar_units());
-    advance((bar_units()-e.tempo_clock+179)/180+1);
+    assert(player->position==20000 && player->end==bar_units(&song));
+    advance((bar_units(&song)-e.tempo_clock+179)/180+1);
     assert(player->position==1 && player->pass==1);
     puts("AUTO, exact FIT deadlines and phase at 97/137/233 BPM through 64 bars with change to 173 passed");
 }
@@ -189,25 +189,25 @@ static void rules(void) {
     assert(player->position==11777-1554 && player->pass==2);
     p[L_RESTART]=RESTART_BARS; p[L_BARS]=2; p[L_LENGTH]=4;
     start(); advance(BAR*2); assert(!player->pass);
-    advance(1); assert(player->pass==1 && player->start==2*bar_units());
+    advance(1); assert(player->pass==1 && player->start==2*bar_units(&song));
     p[L_RESTART]=RESTART_ONCE;
     song.bpm=137;
     song.enabled=2;
     start(); advance(18888);
     e.song.enabled=3;
-    advance((bar_units()+136)/137-18888);
+    advance((bar_units(&song)+136)/137-18888);
     assert(!player->started && !e.stem[0][0]);
-    advance(1000); assert(player->started && player->start==bar_units());
+    advance(1000); assert(player->started && player->start==bar_units(&song));
     e.song.enabled=2; advance(1);
     e.song.enabled=3; advance(500);
     assert(!e.stem[0][0]);
     p[L_RESTART]=RESTART_LOOP; p[L_JOIN]=1; p[L_LENGTH]=2;
     start(); advance(18888); e.song.enabled=3; advance(500);
-    assert(player->started && fabs(player->position-(RATE+777.)*e.tempo_clock/bar_units())<1e-5);
+    assert(player->started && fabs(player->position-(RATE+777.)*e.tempo_clock/bar_units(&song))<1e-5);
     p[L_FIT]=FIT_REPITCH; p[L_FOLLOW]=KEY_SONG;
     song.root=64;
     start(); advance(18888); e.song.enabled=3; advance(500);
-    assert(fabs(player->position-(RATE+777.)*e.tempo_clock/bar_units()*exp2(4./12))<1e-5);
+    assert(fabs(player->position-(RATE+777.)*e.tempo_clock/bar_units(&song)*exp2(4./12))<1e-5);
     puts("Seed chance, skip masks, FREE, every N, ONCE, bar and immediate rejoin passed");
 }
 

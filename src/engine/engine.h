@@ -68,7 +68,19 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
 enum { FIT_TRIM, FIT_STRETCH, FIT_REPITCH };
 enum { RESTART_LOOP, RESTART_BARS, RESTART_ONCE, RESTART_FREE };
 enum { KEY_OFF, KEY_SONG, KEY_CHORD };
-static inline uint64_t bar_units(void) { return (uint64_t)RATE*60*4; }
+enum { FOUR_FOUR, THREE_FOUR, SIX_EIGHT, FIVE_FOUR, SEVEN_EIGHT, TWELVE_EIGHT, METERS };
+enum { NORMAL_RATE, QUARTER_RATE, HALF_RATE, TRIPLET_RATE, DOUBLE_RATE, QUAD_RATE, RATES };
+enum { STEP_UNITS=RATE*15 };
+typedef struct {
+    const char *name, *group[3];
+    int beats, unit, groups;
+    unsigned starts[3]; // bit per denominator beat
+} Meter;
+extern const Meter meters[METERS];
+extern const int speed_quarters[RATES];
+typedef struct { int meter, group, swing, eighth, down, back, off, click; } Rhythm;
+typedef struct { int speed, swing, timing, velocity; } Feel; // -1 inherits song swing
+
 enum { FREE, SIXTEENTH, THIRTY_SECOND };
 enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
 enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
@@ -103,6 +115,8 @@ bool euclidean_hit(int step, int n, int k, int rotation);
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
+    Rhythm rhythm;
+    Feel feel[TRACKS];
     Progression progression;
     Harmony harmony[TRACKS];
     Automation automation;
@@ -113,6 +127,21 @@ typedef struct {
     Step phrase[PHRASES][STEPS][VOICES];
     Instrument instrument[INSTRUMENTS];
 } Song;
+static inline int bar_steps(const Song *s) {
+    const Meter *m=&meters[s->rhythm.meter];
+    return m->beats*m->unit;
+}
+static inline uint64_t bar_units(const Song *s) { return bar_steps(s)*STEP_UNITS; }
+static inline int track_rate(const Song *s, int t) { return speed_quarters[s->feel[t].speed]; }
+static inline int track_swing(const Song *s, int t) {
+    return s->feel[t].swing<0 ? s->rhythm.swing : s->feel[t].swing;
+}
+bool group_start(const Song *s, int step);
+int accent_at(const Song *s, int step);
+uint64_t track_deadline(const Song *s, int t, uint64_t local);
+int phrase_index(const Song *s, int t, int row, int pos);
+void advance_order(const Song *s, int *row, int *pos);
+
 bool sample_reserved(const Song *s, int slot);
 
 extern const char *const type_name[TYPES];
@@ -173,6 +202,7 @@ typedef struct {
     uint8_t reached[DROPS];
     double phase[FLIES], detune[FLIES];
     uint64_t last_clock;
+    unsigned simulation;
     uint32_t flashes;
     unsigned steps, generation;
     Ball ball[BALLS];
@@ -303,11 +333,27 @@ typedef struct {
     Voice filter;
     uint64_t start, end, restart, pass;
     int bpm, fit, length, mode, interval, slot, first, limit, shift;
+    int meter, rate;
     bool started, done, audible;
     double position, speed, grain, previous;
     int age, hop, fade, cross, write;
     float history[1024][2];
 } LoopPlayer;
+typedef struct {
+    uint64_t index, due, step, delay, last_due;
+    int tick, row, pos;
+    uint32_t random;
+} TrackClock;
+typedef struct {
+    uint64_t frame;
+    int stream, phrase, step, tick, beat;
+    Step note;
+} Delayed;
+enum { DELAYED=128 };
+typedef struct {
+    Delayed event[DELAYED];
+    int count;
+} NoteQueue;
 typedef struct Engine {
     struct Engine *audition;
     const struct Engine *parent;
@@ -338,7 +384,12 @@ typedef struct Engine {
     int bpm, row, chain_row, step, tick, loop_phrase, track;
     unsigned clock;
     uint64_t frame, serial, tempo_clock;
-    uint64_t next_orbit, next_free;
+    uint64_t next_orbit, next_free, next_track, next_note;
+    TrackClock rhythm[TRACKS];
+    NoteQueue delayed[TRACKS];
+    int independent, edges, bar_step;
+    int click_left, click_pitch;
+    bool metronome;
     bool playing;
 } Engine;
 
@@ -355,7 +406,16 @@ int snap_note(const Song *s, int note);
 void lorenz_step(Lorenz *l, double rho, double h);
 void life_seed(const Song *song, int t, unsigned round, uint8_t cells[STEPS]);
 int life_evolve(uint8_t cells[STEPS], int rule);
-int loop_bars(const Sample *s, int frames, int bpm);
+int loop_bars(const Song *song, const Sample *s, int frames, int bpm);
+void clock_reset(Engine *e, int t);
+void track_edges(Engine *e, bool boundary);
+int accent_step(const Engine *e, int t);
+static inline int local_tick(const Engine *e, int t) {
+    return (e->independent&(1<<t)) ? e->rhythm[t].tick : e->tick;
+}
+static inline uint64_t local_step(const Engine *e, int t) {
+    return (e->independent&(1<<t)) ? e->rhythm[t].step : e->tempo_clock/STEP_UNITS;
+}
 void loop_region(const Instrument *a, const int *p, int frames, int *first, int *limit);
 void loop_block(Engine *e, int t, float out[][2], int n);
 void generator_edit(Engine *e, int t, const Source *old, bool reseed);

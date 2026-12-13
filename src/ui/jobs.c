@@ -85,7 +85,8 @@ void ui_tape(UI *u) {
     if (u->capture || !u->playing) { ui_message(u,"Play first - one tape at a time"); return; }
     if (u->sampler.work.thread || atomic_load(&u->queue->input.state) || !library_room(u)) return;
     u->sampler.fx_tape=!u->input_page;
-    u->capture=malloc(4u*MAX_BEAT*u->bars*2*sizeof(int16_t));
+    size_t bytes=bar_steps(&u->song)*MAX_BEAT*u->bars;
+    u->capture=malloc(bytes>WAV_LIMIT ? WAV_LIMIT : bytes);
     if (!u->capture) { ui_message(u,"Out of memory"); return; }
     enqueue(u->queue,(Command){.type=ARM,.length=u->bars,.sample.pcm=u->capture},NULL);
     ui_message(u,"Tape armed for next bar");

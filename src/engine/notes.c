@@ -19,7 +19,7 @@ void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars) {
     take->full=false;
     take->done=!e->playing || e->loop_phrase!=EMPTY || !track_enabled(&e->song,track);
     take->origin=(uint64_t)e->first_step*TICKS*TICK_UNITS;
-    take->limit=bars ? e->tempo_clock+(uint64_t)bars*RATE*240 : UINT64_MAX;
+    take->limit=bars ? e->tempo_clock+(uint64_t)bars*bar_units(&e->song) : UINT64_MAX;
     if (!take->done) e->take=take;
 }
 
@@ -139,16 +139,16 @@ bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped) {
     *work=*s;
     int length=layout(l,s,t);
     uint64_t origin=take->origin, base=0;
-    // A blank order has a synthetic one-bar transport loop. Build an actual
-    // chain from the elapsed bars instead of stacking them on that first bar.
+    int rate=track_rate(s,t);
+    // Build enough 16-step slots for the elapsed local time in a blank order.
     bool blank=true;
     for (int r=0; r<ROWS; r++) for (int i=0; i<TRACKS; i++)
         if (track_enabled(s,i) && s->order[r][i]!=EMPTY) blank=false;
     if (blank) {
-        uint64_t bar=RATE*240, bars=(take->end-take->start+bar-1)/bar;
+        uint64_t bar=STEPS*STEP_UNITS, bars=((take->end-take->start)*rate/4+bar-1)/bar;
         if (!bars) bars=1;
         if (bars>STEPS) bars=STEPS;
-        base=take->start/bar*bar;
+        base=take->start*rate/4/bar*bar;
         origin=0;
         length=bars*STEPS;
         for (int i=0; i<(int)bars; i++) { l->row[i]=take->row; l->pos[i]=i; }
@@ -156,8 +156,8 @@ bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped) {
     }
     for (int i=0; i<take->count; i++) {
         const Played *a=&take->note[i];
-        uint64_t on=quant(origin+a->start-base,take->grid);
-        uint64_t off=quant(origin+a->end-base,take->grid);
+        uint64_t on=quant(origin+a->start*rate/4-base,take->grid);
+        uint64_t off=quant(origin+a->end*rate/4-base,take->grid);
         uint64_t duration=off>on ? off-on : take->grid ? (unsigned)take->grid*TICKS : 1u;
         int gate=duration>65535 ? 65535 : (int)duration;
         int step=on/TICKS%length, delay=on%TICKS;

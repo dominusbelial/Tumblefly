@@ -347,7 +347,7 @@ bool simple_change(UI *u, int d) {
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
-        case CHORDS_ROW: return false;
+        case RHYTHM_ROW: case CHORDS_ROW: return false;
         case CHOOSE: u->choice=(u->choice+d+NEW_FILE+1)%(NEW_FILE+1); return false;
         case SAVE_ROW: u->save_slot=1+(u->save_slot-1+d+16)%16; return false;
         case TARGET_TIME: {
@@ -357,7 +357,8 @@ bool simple_change(UI *u, int d) {
             break;
         }
         }
-    } else if (p[SOURCE_TYPE]==LOOP && y>=EXTRA) {
+    } else if (y==sound_rows(p[SOURCE_TYPE])-1) return false;
+    else if (p[SOURCE_TYPE]==LOOP && y>=EXTRA) {
         int field=L_LENGTH+y-EXTRA;
         loop_change(u,field,d*(field==L_START || field==L_END ? 10 : field==L_CHANCE ? 5 : 1),false);
     } else if (p[SOURCE_TYPE]==LOOP && y<=PRESET) {

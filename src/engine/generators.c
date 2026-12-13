@@ -69,6 +69,7 @@ void generator_reset(Engine *e, int t) {
     *g=(Generator){.rng=(0x9e3779b9u*(t+1))^e->song.seed};
     g->scene.type=e->loop_phrase==EMPTY ? e->song.source[t].param[SOURCE_TYPE] : PHRASE_SOURCE;
     g->scene.orbit[0]=(Lorenz){1,1,20};
+    clock_reset(e,t);
     tools_reset(e,t);
     memset(e->voice[t],0,sizeof e->voice[t]);
 }
@@ -110,6 +111,13 @@ static void butterfly(Engine *e, int t) {
             if (pitch<0) pitch+=12;
             generate_note(e,t,(Step){{snap_note(&e->song,pitch),p[PATCH_ID],90,GATE,24}},b);
         }
+    }
+}
+
+static void orbit_signals(Engine *e, int t) {
+    Scene *s=&e->generator[t].scene;
+    for (int b=0; b<=s->twin; b++) {
+        Lorenz *l=&s->orbit[b];
         float *out=e->input+LFOS+6*t+3*b;
         out[0]=limit(l->x/20,-1,1);
         out[1]=limit(l->y/27,-1,1);
@@ -121,12 +129,12 @@ static void melody(Engine *e, int t) {
     Generator *g=&e->generator[t];
     const int *p=e->song.source[t].param;
     int period=4>>p[DIVISION];
-    if (e->step%period || 100*random01(&g->rng)>=p[DENSITY]) return;
+    if (local_step(e,t)%period || 100*random01(&g->rng)>=p[DENSITY]) return;
     int n=scales[e->song.scale].n, range=n*p[OCTAVES];
     for (int b=0; b<=g->scene.twin; b++) {
         Lorenz l=g->scene.orbit[b];
         double z=limit(l.z/50,0,1);
-        if (z<0.3 && ((e->step/period)&1)) continue;
+        if (z<0.3 && ((local_step(e,t)/period)&1)) continue;
         int degree=limit((l.x+20)/40*range,0,range-1);
         int note=scale_note(&e->song,degree+n);
         generate_note(e,t,(Step){{note,p[PATCH_ID],(int)(25+60*z),GATE,period*TICKS}},b);
@@ -261,8 +269,12 @@ static void control(Engine *e) {
     for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
         int type=e->generator[t].scene.type;
         if (type==LOOP) continue;
-        if (type==BUTTERFLY) butterfly(e,t);
-        else if (type>=PENDULUMS) motion_control(e,t);
+        if (type==BUTTERFLY) {
+            Generator *g=&e->generator[t];
+            g->simulation+=track_rate(&e->song,t);
+            while (g->simulation>=4) { butterfly(e,t); g->simulation-=4; }
+            orbit_signals(e,t);
+        } else if (type>=PENDULUMS) motion_control(e,t);
         else if (type>=ORRERY) tools_control(e,t);
     }
     float sum[TRACKS][DESTS]={0};
@@ -287,23 +299,28 @@ void generator_frame(Engine *e, bool boundary) {
     if (e->tempo_clock>=e->next_orbit || e->frame>=e->next_free) orrery_hits(e);
     if (!(e->frame%CONTROL)) control(e);
     bool physics_due=(e->frame%PHYSICS)==PHYSICS-1;
-    if (!boundary && !physics_due) return;
+    if (!boundary && !e->edges && !physics_due) return;
     for (int t=0; t<TRACKS; t++) {
         if (!track_enabled(&e->song,t)) continue;
         Generator *g=&e->generator[t];
         if (g->scene.type==LOOP) continue;
-        if (g->scene.type>=FIREFLIES && boundary && !e->tick) {
+        bool edge=e->edges&(1<<t);
+        int tick=local_tick(e,t);
+        if (g->scene.type>=FIREFLIES && edge && !tick) {
             if (g->scene.type>=PENDULUMS) motion_step(e,t);
             else tools_step(e,t);
         }
         else if (g->scene.type==TUMBLER) {
             int timing=e->song.source[t].param[TIMING];
-            if (boundary && (!e->tick || (timing==THIRTY_SECOND && e->tick==TICKS/2))) {
+            if (edge && (!tick || (timing==THIRTY_SECOND && tick==TICKS/2))) {
                 for (int i=0; i<g->pending; i++) play_hit(e,t,g->hit[i]);
                 g->pending=0;
             }
-            if (physics_due) physics(e,t);
-        } else if (g->scene.type==BUTTERFLY && boundary && !e->tick) melody(e,t);
+            if (physics_due) {
+                g->simulation+=track_rate(&e->song,t);
+                while (g->simulation>=4) { physics(e,t); g->simulation-=4; }
+            }
+        } else if (g->scene.type==BUTTERFLY && edge && !tick) melody(e,t);
     }
     // Close each capture bin *after* all notes on its grid line have arrived.
     Recording *r=&e->recording;

@@ -19,6 +19,8 @@ test:
 	./build/tests
 	$(CC) $(CFLAGS) $(WARN) -o build/harmony tests/harmony.c $(ENGINE) -lm
 	./build/harmony
+	$(CC) $(CFLAGS) $(WARN) -o build/rhythm tests/rhythm.c $(ENGINE) -lm
+	./build/rhythm
 	$(CC) $(CFLAGS) $(WARN) -o build/looptest tests/loop.c $(ENGINE) -lm
 	./build/looptest
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=generate_note -o build/sourcetest tests/sources.c $(ENGINE) -lm
@@ -34,8 +36,15 @@ test:
 	$(CC) $(CFLAGS) $(WARN) -o build/budget tests/budget.c $(ENGINE) -pthread -lm
 	./build/budget
 
+# GCC 10 libasan can crash before main with a randomized PIE load address.
+# Keep release builds PIE. The sanitizer targets share a fixed test image.
+SANFLAGS = -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie
 sanitize:
-	$(MAKE) test CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all"
+	$(MAKE) test CFLAGS="$(SANFLAGS)"
+
+.PHONY: sanitize-ui
+sanitize-ui:
+	$(MAKE) ui-test CFLAGS="$(SANFLAGS)"
 
 # Run after ./build.sh so the same Bullseye cross toolchain is available.
 .PHONY: budget-aarch64
@@ -47,7 +56,7 @@ budget-aarch64:
 .PHONY: ui-test
 ui-test:
 ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
-	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test CFLAGS="$(CFLAGS)"
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly build/ui-fixture/songs/
@@ -61,4 +70,4 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/harmony build/looptest build/sourcetest build/soundtest build/performance build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/harmony build/rhythm build/looptest build/sourcetest build/soundtest build/performance build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls

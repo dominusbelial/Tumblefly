@@ -4,7 +4,6 @@
 #include <string.h>
 
 #define TAU 6.283185307179586
-enum { BAR_UNITS=STEPS*TICKS*TICK_UNITS };
 
 static void play(Engine *e, int t, int note, int velocity) {
     int patch=e->song.source[t].param[PATCH_ID];
@@ -16,6 +15,13 @@ static void play(Engine *e, int t, int note, int velocity) {
 static uint64_t crossing(const Planet *a, int swing) {
     uint64_t n=100*a->pulse+((a->pulse&1) ? swing : 0);
     return (n*a->period+100*a->divisor-1)/(100*a->divisor);
+}
+
+static uint64_t pickup_time(const Song *s, int t, const Planet *a) {
+    const int *p=s->source[t].param;
+    uint64_t due=crossing(a,p[SWING]);
+    if (p[RATIO_SET]==GOLDEN) return (due*4+track_rate(s,t)-1)/track_rate(s,t);
+    return track_deadline(s,t,due);
 }
 
 static void orbit_init(Engine *e, int t) {
@@ -34,16 +40,19 @@ static void orbit_init(Engine *e, int t) {
             a->period=llround(2*RATE/(1+0.61803398875*i));
             a->divisor=1;
         } else if (set==FRACTIONS) {
-            a->period=BAR_UNITS*numerator[i];
+            a->period=bar_units(&e->song)*numerator[i];
             a->divisor=denominator[i];
         } else {
-            a->period=BAR_UNITS;
+            a->period=bar_units(&e->song);
             a->divisor=base[set]+i;
         }
         a->divisor*=p[PICKUPS];
         // Seek to the current pair on live edits instead of replaying old hits.
-        a->pulse=(now*a->divisor/a->period) & ~UINT64_C(1);
-        while ((a->next=crossing(a,p[SWING]))<now) a->pulse++;
+        uint64_t local=now*track_rate(&e->song,t)/4;
+        if (!free_rate && track_swing(&e->song,t))
+            local=local>2*STEP_UNITS ? local-2*STEP_UNITS : 0;
+        a->pulse=(local*a->divisor/a->period) & ~UINT64_C(1);
+        while ((a->next=pickup_time(&e->song,t,a))<now) a->pulse++;
     }
     e->next_orbit=0;
 }
@@ -66,7 +75,7 @@ void orrery_hits(Engine *e) {
                 play(e,t,scale_note(&e->song,i*p[NOTE_SPREAD]),92-i*5-(pickup ? 10 : 0));
                 g->scene.flash[pickup]=1;
                 a->pulse++;
-                a->next=crossing(a,p[SWING]);
+                a->next=pickup_time(&e->song,t,a);
             }
             if (a->next<*deadline) *deadline=a->next;
         }
@@ -81,6 +90,13 @@ static void orrery(Engine *e, int t, float *out) {
     for (int i=0; i<p[N_PLANETS]; i++) {
         Planet *a=&g->planet[i];
         double span=(double)a->period/a->divisor*(1+(a->pulse&1 ? 1 : -1)*p[SWING]*0.01);
+        if (e->song.feel[t].speed || (p[RATIO_SET]!=GOLDEN && track_swing(&e->song,t))) {
+            if (a->pulse) {
+                Planet prev=*a;
+                prev.pulse--;
+                span=a->next-pickup_time(&e->song,t,&prev);
+            }
+        }
         double phase=(a->pulse%p[PICKUPS]-(a->next-now)/span)/p[PICKUPS];
         g->scene.phase[i]=phase;
         y+=out[2*i]=sin(TAU*phase);
@@ -126,7 +142,7 @@ static void fireflies(Engine *e, int t, float *out) {
     const int *p=e->song.source[t].param;
     Generator *g=&e->generator[t];
     int n=p[N_FLIES];
-    double dt=(e->tempo_clock-g->last_clock)/(double)BAR_UNITS;
+    double dt=(e->tempo_clock-g->last_clock)/(double)bar_units(&e->song)*(track_rate(&e->song,t)*0.25);
     g->last_clock=e->tempo_clock;
     double x=0,y=0,c[FLIES],s[FLIES];
     for (int i=0; i<n; i++) {
@@ -213,7 +229,7 @@ static void life_step(Engine *e, int t) {
     Generator *g=&e->generator[t];
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
-    int period=p[GENERATION] ? STEPS<<(p[GENERATION]-1) : 1;
+    int period=p[GENERATION] ? bar_steps(&e->song)<<(p[GENERATION]-1) : 1;
     if (g->steps && !(g->steps%period)) {
         int before=s->population;
         s->births=life_evolve(s->cells,p[RULE]);
@@ -227,7 +243,7 @@ static void life_step(Engine *e, int t) {
         }
     }
     g->steps++;
-    s->column=e->step;
+    s->column=local_step(e,t)%STEPS;
     s->sounding=0;
     int remaining=p[NOTE_CAP];
     for (int j=0; j<LIFE_ROWS && remaining; j++) if (s->cells[s->column]&(1<<j)) {
@@ -241,7 +257,7 @@ static void life_step(Engine *e, int t) {
 void tools_step(Engine *e, int t) {
     const int *p=e->song.source[t].param;
     if (p[SOURCE_TYPE]==LIFE) life_step(e,t);
-    else if (e->generator[t].flashes && (p[FLASH_GRID]!=2 || !(e->step&1))) flash(e,t);
+    else if (e->generator[t].flashes && (p[FLASH_GRID]!=2 || !(local_step(e,t)&1))) flash(e,t);
 }
 
 void tools_control(Engine *e, int t) {
@@ -282,9 +298,12 @@ void generator_edit(Engine *e, int t, const Source *old, bool reseed) {
     const Source *src=&e->song.source[t];
     const int *p=src->param, *q=old->param;
     int type=p[SOURCE_TYPE];
-    if (g->scene.type!=type) generator_reset(e,t);
-    else if (type==LOOP) return;
-    else if (type>=PENDULUMS) motion_edit(e,t,old,reseed);
+    if (g->scene.type!=type) { generator_reset(e,t); return; }
+    if (type==LOOP) return;
+    if (p[TIMING]!=q[TIMING] || p[FLASH_GRID]!=q[FLASH_GRID] ||
+             p[RAIN_GRID]!=q[RAIN_GRID] || p[FLOCK_GRID]!=q[FLOCK_GRID] ||
+             p[RATIO_SET]!=q[RATIO_SET]) clock_reset(e,t);
+    if (type>=PENDULUMS) motion_edit(e,t,old,reseed);
     else if (type==ORRERY) {
         if (p[N_PLANETS]!=q[N_PLANETS] || p[RATIO_SET]!=q[RATIO_SET] ||
             p[PICKUPS]!=q[PICKUPS] || p[SWING]!=q[SWING]) orbit_init(e,t);

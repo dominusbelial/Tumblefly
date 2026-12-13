@@ -3,9 +3,9 @@
 #include <math.h>
 #include <string.h>
 
-int loop_bars(const Sample *s, int frames, int bpm) {
+int loop_bars(const Song *song, const Sample *s, int frames, int bpm) {
     if (!s || !s->rate) return 1;
-    uint64_t unit=bar_units()/RATE*s->rate;
+    uint64_t unit=bar_units(song)/RATE*s->rate;
     int bars=((uint64_t)frames*bpm+unit/2)/unit;
     return bars ? bars : 1;
 }
@@ -90,22 +90,24 @@ static double match(const Sample *s, LoopPlayer *l, double target, double rate) 
     return best;
 }
 
-static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool join) {
+static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool join, uint64_t clock) {
     const int *p=e->song.source[t].param;
     LoopPlayer *l=&e->player[t];
     int len=l->limit-l->first;
-    int bars=loop_bars(s,len,e->bpm);
-    uint64_t bar=bar_units();
+    int bars=loop_bars(&e->song,s,len,e->bpm);
+    uint64_t bar=bar_units(&e->song);
     uint64_t duration=l->length ? (bar/2)<<(l->length-1) : bar*bars;
+    if (l->fit!=FIT_TRIM && l->mode!=RESTART_FREE)
+        duration=duration*4/track_rate(&e->song,t);
     if (join) {
         uint64_t interval=l->interval*bar;
         if (l->mode==RESTART_BARS) {
-            uint64_t groups=e->tempo_clock/interval;
+            uint64_t groups=clock/interval;
             start=groups*interval;
             l->pass=groups*((interval+duration-1)/duration);
             l->restart=start+interval;
         }
-        uint64_t extra=(e->tempo_clock-start)/duration;
+        uint64_t extra=(clock-start)/duration;
         start+=extra*duration;
         l->pass+=extra;
     }
@@ -118,7 +120,7 @@ static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool j
             l->pass=(uint64_t)(x/len);
             l->position=fmod(x,len);
         } else {
-            double phase=(e->tempo_clock-start)/(double)duration;
+            double phase=(clock-start)/(double)duration;
             l->position=l->fit==FIT_TRIM ? phase*duration/e->bpm*s->rate/RATE : phase*len;
             if (l->fit!=FIT_STRETCH) l->position*=l->speed;
         }
@@ -131,8 +133,8 @@ static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool j
     e->generator[t].scene.loop.bars=bars;
 }
 
-// The engine splits spans at sequencer ticks. Every musical deadline is
-// an integer multiple of a tick, even when a tempo change carries debt.
+// Fractional tick lengths (e.g. half a 7/8 bar at 4x) split locally.
+// The shortest possible pass is longer than an engine span.
 void loop_block(Engine *e, int t, float out[][2], int n) {
     LoopPlayer *l=&e->player[t];
     Scene *scene=&e->generator[t].scene;
@@ -150,7 +152,7 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
     int first, limit;
     loop_region(a,p,s->frames,&first,&limit);
     int len=limit-first;
-    uint64_t clock=e->tempo_clock, bar=bar_units();
+    uint64_t clock=e->tempo_clock, bar=bar_units(&e->song);
     bool free_run=p[L_RESTART]==RESTART_FREE;
     bool stretch=!free_run && p[L_FIT]==FIT_STRETCH;
     const Chord *ch=p[L_FOLLOW]==KEY_CHORD ? current_chord(e) : NULL;
@@ -162,11 +164,13 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
         if (stretch && l->started && l->audible) { l->grain=l->position; crossfade(l,p[L_FADE]); }
     }
     if (l->done && p[L_RESTART]==RESTART_ONCE) return;
-    bool timing=!free_run && (l->fit!=p[L_FIT] || l->length!=p[L_LENGTH] ||
+    int rate=p[L_FIT]==FIT_TRIM ? NORMAL_RATE : e->song.feel[t].speed;
+    bool timing=!free_run && (l->meter!=e->song.rhythm.meter || l->rate!=rate || l->fit!=p[L_FIT] || l->length!=p[L_LENGTH] ||
                    (p[L_RESTART]==RESTART_BARS && l->interval!=p[L_BARS]));
     if (!l->bpm || l->slot!=v[SLOT] || l->first!=first || l->limit!=limit ||
         l->mode!=p[L_RESTART] || timing) {
         bool join=l->started || ((p[L_JOIN] || e->parent) && p[L_RESTART]!=RESTART_ONCE);
+        l->meter=e->song.rhythm.meter; l->rate=rate;
         l->slot=v[SLOT]; l->first=first; l->limit=limit;
         l->fit=p[L_FIT]; l->mode=p[L_RESTART]; l->interval=p[L_BARS]; l->length=p[L_LENGTH];
         l->done=l->started=false;
@@ -176,10 +180,10 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
         l->bpm=e->bpm;
         l->start=join ? 0 : ((at+bar-1)/bar)*bar;
         l->restart=l->mode==RESTART_BARS ? l->start+bar*l->interval : UINT64_MAX;
-        if (join) begin_pass(e,t,s,0,true);
+        if (join) begin_pass(e,t,s,0,true,clock);
     }
     if (l->done || clock<l->start) return;
-    if (!l->started) begin_pass(e,t,s,l->start,false);
+    if (!l->started) begin_pass(e,t,s,l->start,false,clock);
     if (l->bpm!=e->bpm) {
         // A Tracker tempo command on the downbeat arrives just after
         // tick() carried the fractional-frame overshoot into e->clock.
@@ -190,6 +194,7 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
             if (next<l->end && next>l->start) l->end=next;
         }
     }
+next_span:
     if (!free_run && (clock>=l->end || clock>=l->restart)) {
         if (l->mode==RESTART_ONCE) { l->done=true; return; }
         uint64_t next=l->end;
@@ -198,7 +203,7 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
             l->restart+=bar*l->interval;
         }
         l->pass++;
-        begin_pass(e,t,s,next,false);
+        begin_pass(e,t,s,next,false,clock);
     }
     double natural=s->rate/(double)RATE*l->speed;
     double step=free_run || l->fit==FIT_TRIM ? natural :
@@ -207,10 +212,11 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
     // Count output frames including the current one. A region ending
     // exactly one frame short still needs the ramp into digital silence.
     double left=free_run ? 0 : (double)((stop-clock+e->bpm-1)/e->bpm);
+    int count=!free_run && left<n ? (int)left : n;
     bool ending=!free_run && left<n+10*RATE/1000 &&
                 (l->mode==RESTART_ONCE || !plays(e,t,l->pass+1));
     bool pad=!free_run && l->fit==FIT_TRIM && len-l->position<=step*(left-1)+1e-6;
-    for (int i=0; i<n; i++) {
+    for (int i=0; i<count; i++) {
         if (l->position>=len && (free_run || l->fit==FIT_REPITCH)) {
             if (free_run) {
                 l->pass+=(uint64_t)(l->position/len);
@@ -254,6 +260,13 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
         memcpy(l->history[l->write],out[i],sizeof *out);
         l->write=(l->write+1)&1023;
         l->position+=step;
+    }
+    if (count<n) {
+        n-=count;
+        out+=count;
+        clock+=count*e->bpm;
+        scene->loop.audible=false;
+        goto next_span;
     }
     scene->loop.head=(first+fmin(l->position,len))/s->frames;
     scene->loop.audible=l->audible && l->position<len;

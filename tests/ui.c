@@ -227,7 +227,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,HELP);
     press(&u,UP);
     assert(u.sound_row==CATEGORY);
-    for (int j=0; j<HARMONY_ROWS; j++) press(&u,UP);
+    for (int j=0; j<HARMONY_ROWS+1; j++) press(&u,UP);
     press(&u,UP);
     press(&u,RIGHT);
     assert(u.song.source[0].param[DENSITY]==57);
@@ -638,7 +638,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
     press(&u,HELP);
-    for (int j=0; j<HARMONY_ROWS+2; j++) press(&u,UP);
+    for (int j=0; j<HARMONY_ROWS+3; j++) press(&u,UP);
     press(&u,RIGHT); press(&u,CLEAR);
     assert(u.song.source[0].param[GRAVITY]==p[GRAVITY]+50);
     choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
@@ -776,6 +776,72 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Scale cycling, wrap, FX release, shared preview, silent stop, continuous PCM, next note, cancel and commit passed");
 }
 
+static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=3;
+    song.source[1].param[SOURCE_TYPE]=LOOP;
+    song.order[0][0]=song.chain[0][0]=0;
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{60+i,0,60,GATE,4}};
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    choose(&u,SIMPLE_SONG);
+    press(&u,UP);
+    assert(u.song_row==RHYTHM_ROW);
+    capture(&u,s,r,"../rhythm-song.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.picker==METER_PICKER);
+    press(&u,UP); press(&u,CLEAR);
+    assert(!u.song.rhythm.meter);
+    press(&u,EDIT);
+    for (int i=0; i<SEVEN_EIGHT; i++) press(&u,DOWN);
+    capture(&u,s,r,"../meter.bmp");
+    press(&u,EDIT);
+    assert(u.picker==RHYTHM_EDITOR && u.song.rhythm.meter==SEVEN_EIGHT);
+    press(&u,START);
+    for (int i=1; i<RHYTHM_ROWS; i++) {
+        press(&u,DOWN);
+        int amount=i==SWING_ROW || i==DOWNBEAT_ROW ? 35 : i==TIMING_ROW || i==VELOCITY_ROW ? 12 : 1;
+        for (int j=0; j<amount; j++) {
+            press(&u,RIGHT);
+            play_blocks(&u,&e,1);
+        }
+    }
+    Feel *f=e.song.feel;
+    assert(e.song.rhythm.group==1 && e.song.rhythm.eighth && e.song.rhythm.swing==35 &&
+           f->speed==TRIPLET_RATE && !f->swing && f->timing==12 && f->velocity==12);
+    press(&u,UP); press(&u,UP); press(&u,AUDITION);
+    assert(u.song.feel[0].swing==EMPTY);
+    play_blocks(&u,&e,32);
+    capture(&u,s,r,"../rhythm.bmp");
+    press(&u,R); press(&u,RIGHT);
+    assert(u.rhythm_track==1 && u.song.feel[1].speed==TRIPLET_RATE);
+    capture(&u,s,r,"../rhythm-loop.bmp");
+    press(&u,MENU); press(&u,CLEAR); press(&u,HELP);
+    press(&u,UP); press(&u,UP);
+    capture(&u,s,r,"../rhythm-sound.bmp");
+    press(&u,EDIT);
+    assert(u.picker==RHYTHM_EDITOR && u.pick==RATE_ROW);
+    press(&u,CLEAR);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    press(&u,UP);
+    capture(&u,s,r,"../rhythm-source.bmp");
+    press(&u,EDIT); assert(u.picker==RHYTHM_EDITOR); press(&u,CLEAR);
+    choose(&u,PHRASE);
+    play_blocks(&u,&e,40);
+    capture(&u,s,r,"../rhythm-phrase.bmp");
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Rhythm, meter picker, grouping, live sync, LOOP controls and tracker display passed");
+}
+
 static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static Engine e, ref;
@@ -876,7 +942,7 @@ static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     capture(&u,s,r,"../chords-play.bmp");
     press(&u,START); play_blocks(&u,&e,1);
     choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
-    press(&u,UP); press(&u,EDIT);
+    press(&u,UP); press(&u,UP); press(&u,EDIT);
     assert(u.picker==CHORD_EDITOR);
     press(&u,CLEAR);
     for (int i=0; i<HARMONY_ROWS; i++) press(&u,UP);
@@ -955,6 +1021,12 @@ static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
         assert(p[j]!=old);
         play_blocks(&u,&e,1);
     }
+    // Randomise changes the seed. The edit above selected 95% chance,
+    // so restore guaranteed playback before testing PCM and the playhead.
+    u.sound_row=EXTRA+L_CHANCE-L_LENGTH;
+    press(&u,RIGHT);
+    assert(p[L_CHANCE]==100);
+    u.sound_row=EXTRA+L_JOIN-L_LENGTH;
     capture(&u,s,r,"../loop-timing.bmp");
     press(&u,CLEAR); press(&u,START);
     assert(play_blocks(&u,&e,80)>0 && u.live.scene[0].loop.head>0.35f);
@@ -1238,6 +1310,24 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     Capture *c=&q.input;
     assert(a->device && !a->monitor && !monitor_warning(a) && !atomic_load(&c->duck));
     SDL_PauseAudioDevice(a->device,1);
+    // Count-in defaults to one bar, with the meter denominator as unit.
+    for (int m=0; m<METERS; m++) {
+        u.song.rhythm.meter=m;
+        a->row=START_MODE;
+        press(&u,LEFT);
+        assert(u.prefs.beats==meters[m].beats);
+        press(&u,AUDITION);
+        assert(c->wait==(int)(bar_units(&u.song)/u.song.bpm));
+        press(&u,AUDITION);
+        float silence[2]={0};
+        capture_feed(c,silence,1);
+        ui_receive(&u);
+        assert(atomic_load(&c->state)==CAP_IDLE);
+        press(&u,RIGHT);
+        assert(!u.prefs.beats);
+    }
+    a->row=RECORD_KEY;
+    u.song.rhythm.meter=FOUR_FOUR;
     // Retain the dummy SDL handle and inject the Brick's name and channel levels.
     strcpy(a->name,"SUNXI-CODEC (hw:0,0)");
     press(&u,DOWN);
@@ -1852,6 +1942,7 @@ int main(void) {
     loop_test(s,r);
     scale_picker_test(s,r);
     chords_test(s,r);
+    rhythm_test(s,r);
     recording_test(s,r);
     mic_test(s,r);
     sample_section(s,r);
@@ -1896,7 +1987,7 @@ int main(void) {
     capture(&u,s,r,"build/butterfly.bmp");
     tap(&u,RIGHT);
     capture(&u,s,r,"build/tumbler.bmp");
-    for (int i=0; i<HARMONY_ROWS+2; i++) tap(&u,UP);
+    for (int i=0; i<HARMONY_ROWS+3; i++) tap(&u,UP);
     chord(&u,EDIT,LEFT);
     assert(u.song.source[1].param[TIMING]==SIXTEENTH);
     chord(&u,NAV,LEFT);

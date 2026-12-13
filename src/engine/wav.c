@@ -94,30 +94,33 @@ bool sample_save(const Sample *s, const char *path) {
     return false;
 }
 
-// Walk only the grid, carrying the same fractional tick debt as the player.
-static double bar_seconds(const Song *s, int bars) {
-    int bpm=s->bpm, residual=0, cycle=song_bars(s);
-    uint64_t frames=0;
-    for (int n=0,row=0,j=0; n<bars; n++) {
-        if (!(n%cycle)) row=j=0;
-        for (int i=0; i<STEPS; i++) {
-            for (int t=0; t<TRACKS; t++) {
-                int chain=s->order[row][t];
-                if (!track_enabled(s,t) || chain==EMPTY || s->source[t].param[SOURCE_TYPE]) continue;
-                int p=s->chain[chain][j];
-                if (p==EMPTY) continue;
-                for (int k=0; k<VOICES; k++) {
+// Merge local step deadlines just like the player. Only Tracker tempo
+// commands can change the duration. Jitter never moves a tempo command.
+static double grid_seconds(const Song *s, uint64_t end) {
+    int bpm=s->bpm, row[TRACKS]={0}, pos[TRACKS]={0};
+    uint64_t frames=0, clock=0, next[TRACKS], step[TRACKS]={0};
+    for (int t=0; t<TRACKS; t++)
+        next[t]=track_enabled(s,t) && !s->source[t].param[SOURCE_TYPE] ? 0 : end;
+    while (clock<end) {
+        uint64_t due=end;
+        for (int t=0; t<TRACKS; t++) {
+            if (next[t]<=clock) {
+                int i=step[t]%STEPS;
+                if (!i && step[t]) advance_order(s,&row[t],&pos[t]);
+                int p=phrase_index(s,t,row[t],pos[t]);
+                if (p!=EMPTY) for (int k=0; k<VOICES; k++) {
                     const int *f=s->phrase[p][i][k].field;
                     if (f[FX]==TEMPO) bpm=f[VALUE];
                 }
+                next[t]=track_deadline(s,t,++step[t]*STEP_UNITS);
             }
-            int count=(RATE*15-residual+bpm-1)/bpm;
-            residual+=count*bpm-RATE*15;
-            frames+=count;
+            if (next[t]<due) due=next[t];
         }
-        if (++j==row_bars(s,row)) { row++; j=0; }
+        uint64_t count=(due-clock+bpm-1)/bpm;
+        clock+=count*bpm;
+        frames+=count;
     }
-    return (frames-residual/(double)bpm)/RATE;
+    return (frames-(clock-end)/(double)bpm)/RATE;
 }
 
 bool export_plan(const Song *s, double seconds, Plan *p) {
@@ -128,26 +131,29 @@ bool export_plan(const Song *s, double seconds, Plan *p) {
     *p=(Plan){.bpm=s->bpm,.bits=v[BIT_DEPTH] ? 24 : 16,.rate=v[SAMPLE_RATE] ? 44100 : RATE,
               .stems=v[STEMS],.score=v[LENGTH_MODE]==SCORE};
     if (v[LENGTH_MODE]<=BY_BARS) {
-        p->bars=v[LENGTH_MODE]==BY_BARS ? v[BARS] : song_bars(s);
-        seconds=bar_seconds(s,p->bars);
+        uint64_t end=v[LENGTH_MODE]==BY_BARS ? v[BARS]*bar_units(s) :
+                     (uint64_t)song_bars(s)*STEPS*STEP_UNITS;
+        p->bars=end/bar_units(s);
+        seconds=grid_seconds(s,end);
     } else if (!seconds) seconds=v[CENTISECONDS]/100.0;
     if (!isfinite(seconds) || seconds<=0 || seconds>21600) return false;
     p->frames=llround(seconds*p->rate);
     if (!p->frames || p->frames>(UINT32_MAX-36)/(p->bits/4)) return false;
     if (!p->score) return true;
     // Prefer the original feel and about 1.5 seconds for the release.
+    double unit=bar_units(s)/(double)RATE;
     double best=1e9, tail=fmin(1.5,seconds*0.15);
     for (int bpm=v[BPM_MIN]; bpm<=v[BPM_MAX]; bpm++) {
-        int near=(int)((seconds-tail)*bpm/240);
+        int near=(int)((seconds-tail)*bpm/unit);
         for (int n=near; n<=near+1; n++) {
-            double remaining=seconds-n*240.0/bpm;
+            double remaining=seconds-n*unit/bpm;
             if (!n || remaining<fmin(0.25,seconds*0.05)) continue;
             double cost=fabs(remaining-tail)+0.035*abs(bpm-s->bpm);
             if (cost>=best) continue;
             best=cost;
             p->bpm=bpm;
             p->bars=n;
-            p->music=((uint64_t)n*RATE*240+bpm-1)/bpm;
+            p->music=(n*bar_units(s)+bpm-1)/bpm;
         }
     }
     if (!p->bars) {

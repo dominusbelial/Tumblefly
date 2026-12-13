@@ -29,7 +29,7 @@ int chord_index(const Progression *p, uint64_t bar) {
 
 void update_chord(Engine *e) {
     const Progression *p=e->preview.count ? &e->preview : &e->song.progression;
-    uint64_t bar=e->first_step/STEPS+e->tempo_clock/bar_units();
+    uint64_t bar=e->first_step/bar_steps(&e->song)+e->tempo_clock/bar_units(&e->song);
     e->chord=chord_index(p,bar);
 }
 
@@ -44,7 +44,7 @@ int follow_note(const Engine *e, int t, int note) {
     if (c && h->follow) {
         // Give the first sixteenth of each beat to the chord. Off-beat
         // triggers can pass through any scale degree.
-        if (h->follow==FOLLOW_CHORD || !(e->step%4))
+        if (h->follow==FOLLOW_CHORD || group_start(&e->song,e->bar_step))
             note=snap_pitch(&chord_tones[c->quality],(e->song.root+c->degree)%12,note);
         else note=snap_note(&e->song,note);
     }

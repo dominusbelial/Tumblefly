@@ -109,6 +109,7 @@ void song_init(Song *s) {
     memcpy(s->output,default_output,sizeof s->output);
     s->root=50;
     s->seed=1;
+    for (int t=0; t<TRACKS; t++) s->feel[t].swing=EMPTY;
     for (int t=0; t<TRACKS; t++) s->harmony[t].octave=2;
     for (int t=0; t<TRACKS; t++) s->source[t]=default_source;
     for (int i=0; i<LFOS; i++) memcpy(s->lfo[i],default_lfo,sizeof default_lfo);
@@ -134,6 +135,13 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
             if (v[i+1]<0 || v[i+1]>100) return false;
             s->volume[i] = v[i+1];
         }
+    } else if (!strcmp(key,"#tf-rhythm") && n==8 && (unsigned)v[0]<METERS &&
+               v[1]>=0 && v[1]<meters[v[0]].groups && (unsigned)v[2]<=75 && (unsigned)v[3]<=1 &&
+               (unsigned)v[4]<=100 && (unsigned)v[5]<=100 && (unsigned)v[6]<=100 && (unsigned)v[7]<=1) {
+        s->rhythm=(Rhythm){v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7]};
+    } else if (!strcmp(key,"#tf-feel") && n==5 && (unsigned)v[0]<tracks && (unsigned)v[1]<RATES &&
+               v[2]>=-1 && v[2]<=75 && (unsigned)v[3]<=20 && (unsigned)v[4]<=30) {
+        s->feel[v[0]]=(Feel){v[1],v[2],v[3],v[4]};
     } else if (!strcmp(key,"#tf-loop") && n==2+SETTINGS-L_LENGTH && (unsigned)v[0]<tracks &&
                (unsigned)v[1]<=1 && valid(v+2,source_min+L_LENGTH,source_max+L_LENGTH,n-2) &&
                v[2+L_START-L_LENGTH]<v[2+L_END-L_LENGTH]) {
@@ -256,7 +264,8 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *key=strtok(buf," \t\r");
-        if (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop"))))) continue;
+        if (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel"))))) continue;
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
@@ -321,6 +330,15 @@ bool song_save(const Song *s, const char *path) {
     fprintf(f,"TUMBLEFLY %d\nmix %d",version,s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
+    const Rhythm *r=&s->rhythm;
+    if (r->meter || r->group || r->swing || r->eighth || r->down || r->back || r->off || r->click)
+        fprintf(f,"#tf-rhythm %d %d %d %d %d %d %d %d\n",r->meter,r->group,r->swing,r->eighth,
+                r->down,r->back,r->off,r->click);
+    for (int t=0; t<TRACKS; t++) {
+        const Feel *a=&s->feel[t];
+        if (a->speed || a->swing!=EMPTY || a->timing || a->velocity)
+            fprintf(f,"#tf-feel %d %d %d %d %d\n",t,a->speed,a->swing,a->timing,a->velocity);
+    }
     for (int i=0; i<s->progression.count; i++) {
         Chord c=s->progression.chord[i];
         fprintf(f,"#tf-chord %d %d %d\n",c.degree,c.quality,c.bars);

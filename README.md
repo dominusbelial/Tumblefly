@@ -57,7 +57,10 @@ survive rebuilds. To exercise the editor and capture test screens in `build/`, r
 
 ```sh
 make ui-test
+make sanitize-ui
 ```
+
+Both use dummy SDL drivers. The second command also runs ASan and UBSan.
 
 ## Simple mode
 
@@ -172,12 +175,74 @@ and a three-ring bass line. Save
 your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
-slot and export time. Press A on a song or save slot and confirm with A.
+slot and export time. The last row opens [Rhythm](#set-the-rhythm). Press A on a song or save slot and confirm with A.
 New creates four bars of bass, bells, drums and chords at your tempo, key
 and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
+
+### Set the rhythm
+
+Press **A** on the last row of **SONG**, **SOUND** or Advanced **Source**.
+SONG opens on Meter. SOUND and Source open on the selected track’s Speed.
+Use **up/down** for rows, **left/right** for values and **L/R** to switch
+tracks inside the editor. **X** resets one value. **Start** plays or stops.
+**B / Menu** returns with your changes. Save the song to keep them.
+
+**Try it.** Set Swing to 35% and start a pattern with steady sixteenths.
+Use **L/R** to find the drum track. Set its Swing to Off to hear the drums
+stay straight against the other tracks. Return it to Use Song with **X**.
+Try 10 ms Timing and 12% Velocity on one track.
+
+Press **A** on Meter for the list. Move with the D-pad, **A** to pick,
+**B / Menu** to cancel. BPM always counts quarter notes. Groups sets the
+pulse pattern in 5/4 and 7/8. The strip shows one bar, with the first
+beat in mint, group starts in gold and the playing step in white.
+
+| Meter | Sixteenths per bar | Grouping in denominator beats | Backbeat emphasis |
+| --- | ---: | --- | --- |
+| 4/4 | 16 | 1+1+1+1 | 2 and 4 |
+| 3/4 | 12 | 1+1+1 | 2 and 3 |
+| 6/8 | 12 | 3+3 | 4 |
+| 5/4 | 20 | 3+2 or 2+3 | 4 or 3 |
+| 7/8 | 14 | 2+2+3, 2+3+2 or 3+2+2 | 3 and 5, 3 and 6, or 4 and 6 |
+| 12/8 | 24 | 3+3+3+3 | 4, 7 and 10 |
+
+**Downbeat**, **Backbeat** and **Offbeat** each add 0–100% to note
+velocity, capped at 100. Downbeat marks beat one. Offbeat marks eighths
+between quarters in /4 and eighths between groups in /8. All start at
+zero. **Metronome** clicks each denominator beat with a higher tone on
+group starts and the highest on beat one. Jam REC includes the live click.
+Resampling, offline WAVs and dry stems omit it.
+
+**Swing** delays the second note of each pair by 0–75% of one sixteenth
+or eighth. At 120 BPM, 50% on 1/16 delays the second sixteenth by 62.5 ms.
+Ticks move proportionally, and the next pair still starts on time.
+An unmatched last eighth in 7/8 stays straight. Each track can use the
+song amount, turn it off or set its own percentage. Tracker, Butterfly
+melodies, Life, Rings, Pendulums, tempo-locked Orrery crossings and
+quantised events follow swing. Orrery’s own crossing swing is applied
+first. Rain quantises the drops and lets the ripples travel freely.
+Free hits, wing changes and Golden orbits keep their own attack times.
+
+**Timing** adds a random delay from zero to the selected 0–20 ms.
+Tracker lanes share a step delay so chords stay together. **Velocity**
+varies each lead by up to ±30%. The song seed gives each track a repeatable
+sequence. Restart from the same position to repeat a take. Live Keys and
+MIDI play immediately. Chord-role changes stay on the master clock.
+
+**Speed** selects 1/4×, 1/2×, 1×, 3/2×, 2× or 4×. At 3/2×, three local
+steps fit into two song steps. Tracker tracks read their chains at their
+own speed. Clocked sources use the local grid. Speed also changes how
+fast free simulations evolve, including the balls, Butterfly orbits,
+Double, rain and flock. Real-time note rate caps still apply. Use slower
+rates if a dense simulation pushes up CPU.
+
+**Phrases stay 16 steps long.** The Phrase page marks local downbeats in
+mint and group starts in gold as bars cross phrase boundaries. Whole Song
+exports one order cycle at master speed. Use Bars for exact musical bars.
+Chords, metronome, resampling and note take length follow the song meter.
 
 ### Play a recording with LOOP
 
@@ -197,7 +262,7 @@ or to write individual notes, use Menu → Mode to switch to Advanced.
 
 | Setting | What you hear |
 | --- | --- |
-| Length | Auto rounds the selected audio to the nearest whole 4/4 bar at the current tempo, minimum one. The value shows the result. Fixed choices are 1/2, 1, 2, 4, 8 and 16 bars. |
+| Length | Auto rounds the selected audio to the nearest whole song bar at the current tempo, minimum one. The value shows the result. Fixed choices are 1/2, 1, 2, 4, 8 and 16 bars. |
 | Fit | Trim plays at recorded speed and cuts or pads with silence. Stretch keeps the pitch while fitting the whole region. Repitch changes playback speed and pitch together. |
 | Start / End | Percent of the WAV. Start can also use a saved slice marker. Play continues through later slices to End. Choosing a new file restores the full range. |
 | Restart | Every Loop starts again at each Length. Every N also forces a restart every 1–64 bars, even partway through a longer loop. Once plays one pass from the first downbeat, then waits for the next transport start or track enable. Free repeats the region at native speed, ignoring Length, Fit, Follow Key and tempo changes. |
@@ -205,6 +270,12 @@ or to write individual notes, use Menu → Mode to switch to Advanced.
 | Follow Key | Off by default. Song shifts the sample’s Root Note to the nearest song tonic. Chord targets the current chord root and falls back to the tonic. Ties go down. Stretch shifts pitch independently. Trim and Repitch also change speed, so the sample can end early or be cut at the next restart. Repitch wraps early finishes. |
 | Crossfade | 1–10 ms, initially 4 ms. A longer blend softens a hard cut and can soften a drum attack. |
 | Join | Enabling during play waits for the next bar. In Phase joins immediately at the song position. Once always waits for the bar. |
+
+**Rhythm → Speed** divides the fitted duration in Stretch and Repitch.
+A two-bar loop at 2× takes one bar. Auto estimates bars before applying
+speed. Every N and Next Bar still use song bars. Trim ignores track speed
+and cuts or pads at the selected length. Free keeps its native speed.
+LOOP ignores swing, accents and humanize.
 
 **Start** begins at bar one of the loop. The loop continues through order
 wraps. Stretch and Repitch keep their position across tempo changes.
@@ -302,7 +373,7 @@ or press B to reset. A on **Chords** opens the song editor there too.
 | --- | --- |
 | Scale | Generators use the song scale. Tracker plays literal notes unless Phrase Lock is on. |
 | Chord | Snap each trigger to the nearest chord tone, taking the lower note on ties. |
-| Chord+Scale | Use chord tones on the first sixteenth of each beat and scale tones for passing notes. |
+| Chord+Scale | Use chord tones on the first sixteenth of each group and scale tones for passing notes. |
 
 With Chords off, all three use Scale behavior. Following changes playback
 only. Typed notes stay intact. Generator takes capture the lead pitch heard
@@ -396,13 +467,15 @@ controls leave the app usable. A forced power-off can prevent restoration.
 
 Press **A** on RECORD to arm or stop. **X** works from any recording row.
 Choose Immediate, On Sound or Count In. Start Level sets a peak threshold
-after Input Gain. Count In waits up to eight beats at the current tempo.
+after Input Gain. Selecting Count In sets one bar at the current meter. Adjust Count In
+to 0–12 quarter notes in /4 or eighth notes in /8.
 You can set both to count first and then listen. Zero disables either
 wait. Max Length sets a cap of 1–30 seconds. Start plays or stops the song.
 
 For **Resample Tumblefly**, choose 1–7 bars. Play the song with Start,
 then press A on RECORD. The stereo master capture starts on the next
-bar. It includes live playing and FX. A or stopping the song cancels an
+bar. It includes live playing and FX. Very slow, long takes stop at the
+8 MiB stereo sample limit (about 43.7 seconds). A or stopping the song cancels an
 unfinished pass. Each completed take goes to the shared library. You can
 record several takes before changing a track.
 
@@ -592,7 +665,8 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   steer toward a moving target while keeping apart. Turn up Cohesion
   to bring them together. Zone Hits / Sec caps each band separately.
   Quantise waits for a sixteenth or eighth. Try routing Dense to Cutoff.
-- **Rings** advance one step per sixteenth under the gold playhead.
+- **Rings** divide a local bar into 16 steps under the gold playhead.
+  In 4/4 each step is a sixteenth. Other ring lengths keep their ratios.
   On SOURCE set Rings, then choose Edit Ring (1 is outermost). Move
   up/down to Steps, Hits, Rotation, Note Degree, Velocity, Probability
   or Accent. Use **A + D-pad** to edit. Positive rotation delays the
@@ -711,7 +785,7 @@ patch processing, level, pan, mute and solo. They are tapped before sends, maste
 filter, performance processing and limiting. For a clean sum keep levels below the
 master limiter knee (0.75). Hot individual tracks can exceed integer PCM headroom.
 
-The sequencer advances six ticks per step, four steps per beat. An integer accumulator carries
+The sequencer advances six ticks per step, four steps per quarter note. An integer accumulator carries
 the fractional time between frames. Each song row spans its longest enabled chain through the last
 linked phrase. Interior gaps take time and an absent phrase releases that track. After the
 last linked song row playback returns to row 00. Voices have individual ADSR envelopes,
@@ -735,7 +809,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored except for the harmony and loop tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the harmony, rhythm and loop tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -773,7 +847,7 @@ end
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-Three optional comment records extend v7 and v8. Older readers skip them.
+Five optional comment records extend v7 and v8. Older readers skip them.
 Saving from an older build discards these settings. The example gives
 T1 a triad following one bar of I and two bars of vi.
 
@@ -790,6 +864,17 @@ T1 a triad following one bar of I and two bars of vi.
   harmony (0 Off, 1 Third, 2 Fifth, 3 Triad, 4 Octave, 5 Power),
   role (0 Off, 1 Root, 2 Bass, 3 Drone) and octave (0–5).
   Omitted tracks use `0 0 0 2`.
+
+Neutral rhythm settings need no extra records. For example,
+`#tf-rhythm 4 0 35 0 20 15 5 0` selects 7/8 grouped 2+2+3 with 35%
+sixteenth swing, three accent amounts and the click off.
+`#tf-feel 0 3 -1 10 12` gives T1 3/2× speed, inherited swing and
+humanize at 10 ms and 12%.
+
+| Tag | Fields in order |
+| --- | --- |
+| `#tf-rhythm` | Meter 0–5 in the table above, group 0-based in listed order, swing 0–75, grid 0 sixteenths or 1 eighths, downbeat, backbeat and offbeat each 0–100, click 0/1 |
+| `#tf-feel` | Track 0–7, speed ID 0–5 for 1×, 1/4×, 1/2×, 3/2×, 2×, 4×, swing −1 Use Song or 0–75, timing 0–20 ms, velocity 0–30% |
 
 LOOP is source ID 11 in memory. Its `source` record uses the Tracker
 fallback (0), so previous builds play any underlying phrases. A following
