@@ -70,24 +70,24 @@ static void put32(FILE *f, unsigned n) {
     put16(f,n>>16);
 }
 
-static void header(FILE *f, unsigned frames, int rate, int bits) {
-    int stride=bits/4;
+static void header(FILE *f, unsigned frames, int rate, int bits, int channels) {
+    int stride=channels*(bits/8);
     unsigned bytes=frames*stride;
     fwrite("RIFF",1,4,f);
     put32(f,bytes+36);
     fwrite("WAVEfmt ",1,8,f);
-    put32(f,16); put16(f,1); put16(f,2);
+    put32(f,16); put16(f,1); put16(f,channels);
     put32(f,rate); put32(f,rate*stride); put16(f,stride); put16(f,bits);
     fwrite("data",1,4,f);
     put32(f,bytes);
 }
 
 bool sample_save(const Sample *s, const char *path) {
-    if (!s->pcm || s->channels!=2 || s->frames<1 || s->frames>4*TAPE_BARS*MAX_BEAT) return false;
+    if (!s->pcm || (s->channels!=1 && s->channels!=2) || s->frames<1 || s->frames>4*TAPE_BARS*MAX_BEAT) return false;
     FILE *f=fopen(path,"wbx");
     if (!f) return false;
-    header(f,s->frames,s->rate,16);
-    for (int i=0; i<2*s->frames; i++) put16(f,s->pcm[i]);
+    header(f,s->frames,s->rate,16,s->channels);
+    for (int i=0; i<s->channels*s->frames; i++) put16(f,s->pcm[i]);
     bool ok=!ferror(f);
     if (!fclose(f) && ok) return true;
     remove(path);
@@ -198,7 +198,7 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
         f[i]=fopen(temp[i],"wbx");
         if (!f[i]) { ok=false; break; }
         opened++;
-        header(f[i],p->frames,p->rate,p->bits);
+        header(f[i],p->frames,p->rate,p->bits,2);
     }
     engine_play(e,0,0,EMPTY);
     e->tempo_lock=p->score;

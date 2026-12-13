@@ -1288,27 +1288,46 @@ static void input_page(const UI *u, SDL_Renderer *r) {
         text(r,32,95,3,GOLD,"NO AUDIO INPUT. CONNECT A USB AUDIO DEVICE");
         text(r,32,131,3,GOLD,"OR THE PIANO OVER USB.");
     } else {
-        text(r,32,96,3,TEXT,"LEVEL");
-        for (int i=0; i<60; i++) rect(r,165+13*i,92,10,28,i>=60*a->meter ? LINE :
-                                      i<45 ? MINT : i<57 ? GOLD : 0xff525e);
-        if (p->threshold) rect(r,165+p->threshold*78/10,87,3,38,TEXT);
+        int mode=capture_mode(c);
+        bool mono=mode!=INPUT_STEREO;
+        if (mono) {
+            rect(r,32,87,39,36,MINT);
+            text(r,44,95,3,BG,"M");
+        }
+        for (int k=0; k<2; k++) {
+            if (mono && mode!=INPUT_LEFT+k) continue;
+            int y=mono ? 91 : 80+25*k;
+            text(r,92,y+(mono ? 3 : 0),3,TEXT,"%s",k ? "R" : "L");
+            for (int i=0; i<60; i++) rect(r,130+13*i,y,10,mono ? 28 : 21,i>=60*a->meter[k] ? LINE :
+                                          i<45 ? MINT : i<57 ? GOLD : 0xff525e);
+        }
+        if (p->threshold) rect(r,130+p->threshold*78/10,78,3,50,TEXT);
+        if (!SDL_TICKS_PASSED(SDL_GetTicks(),a->clip_until)) text(r,922,94,3,0xff525e,"CLIP");
         unsigned state=atomic_load(&c->state), wait=atomic_load(&c->remaining);
-        if (wait && state) text(r,32,140,3,GOLD,"COUNT IN   %.1F S",wait/(double)RATE);
-        else if (state && !atomic_load(&c->progress)) text(r,32,140,3,GOLD,"ARMED   WAITING FOR SOUND");
-        else if (state) text(r,32,140,3,0xff525e,"SAMPLING   %.2F / %d S",atomic_load(&c->progress)/(double)RATE,p->seconds);
-        else text(r,32,140,3,MUTED,"X TO SAMPLE   /   MONITOR %s",a->monitor ? "ON" : "OFF");
+        unsigned progress=atomic_load(&c->progress);
+        if (a->leveling) text(r,32,138,3,GOLD,"AUTO LEVEL   LISTENING   %.1F S",(LEVEL_SECONDS*RATE-progress)/(double)RATE);
+        else if (wait && state) text(r,32,138,3,GOLD,"COUNT IN   %.1F S",wait/(double)RATE);
+        else if (state && !progress) text(r,32,138,3,GOLD,"ARMED   WAITING FOR SOUND");
+        else if (state) text(r,32,138,3,0xff525e,"SAMPLING   %.2F / %d S%s",progress/(double)RATE,p->seconds,
+                             a->builtin && p->duck ? "   SONG -12 DB" : "");
+        else text(r,32,138,3,MUTED,"X TO SAMPLE   /   MONITOR %s",a->monitor ? "ON" : "OFF");
     }
-    const char *label[]={"DEVICE","MONITOR","MONITOR GAIN","START LEVEL","COUNT IN","MAX LENGTH",
-                         "MIDI CHANNEL","NOTE GRID","NOTE TAKE"};
+    const char *modes[]={"AUTO","LEFT","RIGHT","STEREO"};
+    const char *label[]={"DEVICE","MONITOR","MONITOR GAIN","CHANNEL MODE","INPUT GAIN","AUTO LEVEL",
+                         "DUCK SONG ON MIC","START LEVEL","COUNT IN","MAX LENGTH","MIDI CHANNEL","NOTE GRID","NOTE TAKE"};
     for (int i=0; i<INPUT_ROWS; i++) {
         char v[48];
         switch (i) {
         case DEVICE:
-            if (a->devices>0) snprintf(v,sizeof v,"%d/%d %.24s",a->index+1,a->devices,a->name);
+            if (a->devices>0) snprintf(v,sizeof v,"%d/%d %.24s",a->index+1,a->devices,a->builtin ? "BUILT-IN MIC" : a->name);
             else strcpy(v,"A TO SCAN");
             break;
         case MONITOR: strcpy(v,a->monitor ? "ON" : "OFF"); break;
         case MON_GAIN: snprintf(v,sizeof v,"%d%%",p->gain); break;
+        case CHANNEL_MODE: strcpy(v,modes[p->mode]); break;
+        case INPUT_GAIN: snprintf(v,sizeof v,"%+d DB",p->db); break;
+        case AUTO_LEVEL: strcpy(v,a->leveling ? "LISTENING" : "A   /   3 S"); break;
+        case MIC_DUCK: strcpy(v,p->duck ? "ON   /   -12 DB" : "OFF"); break;
         case START_LEVEL: snprintf(v,sizeof v,"%d%%",p->threshold); break;
         case COUNT_IN: snprintf(v,sizeof v,"%d BEATS",p->beats); break;
         case LIMIT: snprintf(v,sizeof v,"%d S",p->seconds); break;
@@ -1316,11 +1335,11 @@ static void input_page(const UI *u, SDL_Renderer *r) {
         case QUANTISE: strcpy(v,grids[p->grid]); break;
         default: if (p->bars) snprintf(v,sizeof v,"%d BARS",p->bars); else strcpy(v,"UNTIL STOP");
         }
-        int y=188+i*49;
+        int y=174+i*35;
         bool sel=i==a->row;
-        rect(r,32,y,960,44,sel ? MINT : PANEL);
-        text(r,55,y+12,3,sel ? BG : TEXT,"%s",label[i]);
-        text(r,955-18*(int)strlen(v),y+12,3,sel ? BG : MINT,"%s",v);
+        rect(r,32,y,960,32,sel ? MINT : PANEL);
+        text(r,55,y+6,3,sel ? BG : TEXT,"%s",label[i]);
+        text(r,970-18*(int)strlen(v),y+6,3,sel ? BG : MINT,"%s",v);
     }
 }
 
@@ -1373,7 +1392,7 @@ static void indicators(const UI *u, SDL_Renderer *r) {
         rect(r,x-8,9,284,68,BG);
         rect(r,x,15,267,53,0xb42740);
         if (u->notes) text(r,x+22,31,3,TEXT,"NOTES REC T%d",u->armed_track+1);
-        else text(r,x+22,31,3,TEXT,"SAMPLE ARM");
+        else text(r,x+22,31,3,TEXT,"%s",u->sampler.leveling ? "AUTO LEVEL" : "SAMPLE ARM");
     }
 }
 
@@ -1486,15 +1505,19 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
             hints(r,1,"A",help[u->item-menu_pages(u)],NULL);
         } else hints(r,1,"MENU","CLOSE OR HOLD 1 SECOND TO QUIT",NULL);
     } else if (u->input_page) {
+        const char *warning=monitor_warning(&u->sampler);
         if (u->sampler.edit) {
             hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","EDIT","SELECT","HOLD FINE TRIM",NULL);
             hints(r,1,"A","SAVE NEW / MAP PADS","B","BACK","MENU","KEYS TO PLAY",NULL);
         } else if (atomic_load(&u->queue->input.state)) {
-            hints(r,0,"X","STOP AND EDIT","B","BACK","START",start,NULL);
-            hints(r,1,"MENU","PAGES","MENU + START","REC JAM",NULL);
+            hints(r,0,"X",u->sampler.leveling ? "CANCEL" : "STOP AND EDIT","B","BACK","START",start,NULL);
+            if (warning) text(r,32,730,3,GOLD,"%s",warning);
+            else hints(r,1,"MENU","PAGES","MENU + START","REC JAM",NULL);
         } else {
-            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",u->sampler.row ? "NEXT" : "SCAN",NULL);
-            if (u->sampler.slot>=0) hints(r,1,"X",u->sampler.device ? "SAMPLE" : "SCAN","Y","EDIT LAST","B","BACK","START",start,"MENU","PAGES",NULL);
+            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",u->sampler.row==AUTO_LEVEL ? "LISTEN" :
+                  u->sampler.row ? "NEXT" : "SCAN",NULL);
+            if (warning) text(r,32,730,3,GOLD,"%s",warning);
+            else if (u->sampler.slot>=0) hints(r,1,"X",u->sampler.device ? "SAMPLE" : "SCAN","Y","EDIT LAST","B","BACK","START",start,"MENU","PAGES",NULL);
             else hints(r,1,"X",u->sampler.device ? "SAMPLE" : "SCAN","B","BACK","START",start,"MENU","PAGES",NULL);
         }
     } else if (u->keys) {

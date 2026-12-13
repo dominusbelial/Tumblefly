@@ -208,12 +208,39 @@ The live instrument responds immediately. The saved take uses gates for
 note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
-**Sample audio.** Connect a USB audio device and choose Menu → Input.
-Use up/down for rows and left/right for values. On Device, A scans again.
-The meter follows the raw signal. Start with Monitor off, then raise Monitor
-Gain as needed. X arms a capture on the selected track. Count In waits the
-chosen beats at the current tempo, then Start Level waits for a peak on either
-channel. Zero disables each option. X stops early. The cap is 1–30 seconds.
+**Sample audio.** Choose **Menu → Input**. Use up/down for rows and
+left/right for values. On Device, select **Built-in Mic** on the Brick Pro
+or a USB input by name. A scans again. **Use headphones before turning on
+Monitor.** The speaker feeds the mic and can cause feedback. Monitoring
+starts off and switches off on disconnect. Monitor Gain changes only what
+you hear and what reaches a jam recording.
+
+- **Channel Mode** defaults to Auto. When only one side reaches about
+  −50 dBFS, the meter shows **M** and the active side, usually **L** on
+  the Brick. Auto uses recent activity for the meter and monitor, then
+  checks the entire take for the file. Two active sides or two quiet sides
+  keep stereo. Left and Right force one side. Stereo keeps both. Mono
+  takes save as one-channel WAVs and play centred.
+- **Input Gain** adjusts the take, meter and monitor from −24 to +12 dB.
+  For **Auto Level**, press A and make the loudest sound you expect for
+  three seconds. X cancels. The result targets −6 dBFS within the gain
+  range. Silence leaves the gain unchanged. If **CLIP** lights up, reduce
+  gain. If the mic itself clips, move farther away or lower the source
+  volume. Software gain cannot repair a clipped input.
+- **Duck Song on Mic** defaults on. While sampling the built-in mic, the
+  song drops 12 dB to reduce speaker bleed. This also affects a simultaneous
+  jam recording. The monitor stays at its own level. Channel Mode, Input
+  Gain (including Auto Level results) and ducking persist in `settings.cfg`.
+
+The Brick launcher uses `amixer` when available to save card 0's
+`MIC1 gain volume`, set it to 10/31 while Tumblefly runs and restore it on
+exit. The stock 18/31 can clip nearby voices. Missing or inaccessible mixer
+controls leave the app usable. A forced power-off can prevent restoration.
+
+Press **X** to arm a take on the selected track. Count In waits the chosen
+beats at the current tempo, then Start Level waits for a peak on a selected
+channel after Input Gain. Zero disables each option. X stops early.
+Max Length sets a cap of 1–30 seconds.
 The take becomes a new sample patch and opens the editor. Each bank slot
 from 02 through 3F appears in SOUND as Rec 1 through Rec 62 when populated.
 
