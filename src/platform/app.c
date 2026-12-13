@@ -133,7 +133,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     }
     SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=256,
                         .callback=callback,.userdata=a}, have;
-    device=SDL_OpenAudioDevice(NULL,0,&want,&have,0);
+    device=open_default_audio(0,&want,&have);
     if (!device) goto fail;
     a->frequency=SDL_GetPerformanceFrequency();
     UI ui;
