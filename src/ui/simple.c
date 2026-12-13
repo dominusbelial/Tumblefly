@@ -1,47 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
+#include "../engine/presets.h"
 #include <string.h>
 
-// Names follow the actual patch, even after a trip through Advanced or a save.
-// The cutoff is independently adjustable with Tone.
-enum { REED, SUB, RUBBER, LEAD, FLUTE, PAD, HAZE, BELL, GLASS, PLUCK, KEYS, MARIMBA,
-       KICK, SNARE, HAT, PRESETS };
-static const struct { const char *name; Instrument sound; } preset[PRESETS]={
-    {"Reed bass", {{SAW,46,0,9,150,32,235,940,36,50,2,25,0}}},
-    {"Deep bass", {{SINE,88,0,4,210,70,120,1250,8,50,2,25,0}}},
-    {"Rubber bass",{{FM,65,0,4,120,38,150,740,19,50,1,12,0}}},
-    {"Arc lead",  {{PULSE,42,0,6,160,50,155,2600,25,39,2,25,0}}},
-    {"Air lead",  {{TRIANGLE,72,0,18,210,70,190,4300,8,50,2,25,0}}},
-    {"Dusk pad",  {{PULSE,34,-14,42,320,43,310,820,28,32,2,25,0}}},
-    {"Haze pad",  {{SAW,38,8,96,360,42,680,1300,14,50,2,25,0}}},
-    {"Sun bell",  {{FM,58,0,3,200,33,815,6300,16,50,3,15,0}}},
-    {"Ice bell",  {{FM,45,7,2,315,16,660,8200,9,50,5,21,0}}},
-    {"Oak pluck", {{TRIANGLE,80,0,2,180,9,170,3300,28,50,2,25,0}}},
-    {"Soft keys", {{FM,54,0,9,350,28,290,3600,12,50,2,7,0}}},
-    {"Marimba",   {{SINE,79,-5,3,200,8,140,7600,8,50,2,25,0}}},
-    {"Kick",      {{SAMPLE,100,0,0,0,100,0,9500,0,50,2,25,0}}},
-    {"Snare",     {{SAMPLE,94,0,0,0,100,0,14000,12,50,2,25,1}}},
-    {"Hat",       {{NOISE,30,24,1,38,0,30,15500,10,50,2,25,0}}}
-};
-
-static int preset_id(const Instrument *inst) {
-    for (int i=0; i<PRESETS; i++) {
-        Instrument a=preset[i].sound;
-        a.param[CUTOFF]=inst->param[CUTOFF];
-        if (!memcmp(inst,&a,sizeof a)) return i;
-    }
-    return EMPTY;
-}
-
 const char *preset_name(const Instrument *inst) {
-    static const char *const custom[]={"Sine","Pulse","Saw","Triangle","Noise","FM","Sample"};
     int id=preset_id(inst);
     if (inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=2) {
         static char name[16];
         SDL_snprintf(name,sizeof name,"Rec %d",inst->param[SLOT]-1);
         return name;
     }
-    return id==EMPTY ? custom[inst->param[TYPE]] : preset[id].name;
+    return id==EMPTY ? type_name[inst->param[TYPE]] : preset[id].name;
 }
 
 static bool trigger(const Step *step) {
@@ -182,8 +151,8 @@ void simple_new(Song *s) {
     s->enabled=15;
     s->root=root; s->scale=scale; s->bpm=bpm;
     s->seed=1+SDL_GetPerformanceCounter()%20000;
-    const int voices[]={RUBBER,BELL,KICK,PAD,SNARE,HAT};
-    for (int i=0; i<6; i++) s->instrument[i]=preset[voices[i]].sound;
+    const int voices[]={RUBBER,SUN_BELL,OLD_KICK,PAD,OLD_SNARE,HAT};
+    for (int i=0; i<6; i++) s->instrument[i]=preset_sound(voices[i]);
     for (int t=0; t<4; t++) {
         int *p=s->source[t].param;
         p[PATCH_ID]=t; p[LOCK]=t!=2;
@@ -245,7 +214,7 @@ void simple_add(UI *u) {
         ((shared && !memcmp(src,&default_source,sizeof *src)) ||
          !memcmp(&s->instrument[id],&default_instrument,sizeof default_instrument))) {
         Instrument *a=simple_editable(u,t,false);
-        if (a) *a=preset[KEYS].sound;
+        if (a) *a=preset_sound(KEYS);
     }
     s->enabled|=1<<t;
     u->track=t;
@@ -266,7 +235,7 @@ void simple_randomise(UI *u) {
         int patch=main_sound(s,t);
         if (patch==EMPTY) continue;
         int wave=s->instrument[patch].param[TYPE];
-        if (!type && (wave==SAMPLE || wave==NOISE)) {
+        if (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM)) {
             // Vary the room send slightly without replacing a kit or recording.
             int *room=&s->send[t][1], step=1+s->seed/(t+1)%5;
             bool increase=*room<step || (*room+step<=100 && (s->seed&(1<<t)));
@@ -275,11 +244,11 @@ void simple_randomise(UI *u) {
         }
         Instrument *a=simple_editable(u,t,false);
         if (!a) continue;
-        int lo=type==BUTTERFLY ? REED : type==TUMBLER ? BELL : LEAD;
-        int n=type ? 5 : 4;
-        int id=lo+(s->seed/(t+1))%n;
-        if (preset_id(a)==id) id=lo+(id-lo+1)%n;
-        *a=preset[id].sound;
+        int id=(s->seed/(t+1))%PRESETS, old=preset_id(a);
+        while (id==old || preset[id].category>=CAT_DRUMS ||
+               (type==TUMBLER && preset[id].category<CAT_KEYS) ||
+               (type==BUTTERFLY && preset[id].category>CAT_PAD)) id=(id+1)%PRESETS;
+        *a=preset_sound(id);
     }
 }
 
@@ -300,7 +269,7 @@ bool simple_change(UI *u, int d) {
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
-        case CHOOSE: u->choice=(u->choice+d+18)%18; return false;
+        case CHOOSE: u->choice=(u->choice+d+NEW_FILE+1)%(NEW_FILE+1); return false;
         case SAVE_ROW: u->save_slot=1+(u->save_slot-1+d+16)%16; return false;
         case TARGET_TIME: {
             const int unit[]={100,1,6000};
@@ -309,17 +278,27 @@ bool simple_change(UI *u, int d) {
             break;
         }
         }
-    } else if (y==PRESET || y==TONE_ROW) {
+    } else if (y<=PRESET || y==TONE_ROW) {
         Instrument *a=simple_editable(u,t,false);
         if (!a) return false;
-        if (y==PRESET) {
-            int i=preset_id(a);
-            if (a->param[TYPE]==SAMPLE && a->param[SLOT]>=2) i=PRESETS+a->param[SLOT]-2;
+        if (y<=PRESET) {
+            int cat=preset_category(a), i=preset_id(a);
+            bool recordings=false;
+            if (u->bank) for (int j=2; j<SAMPLES; j++) if (u->bank->slot[j].pcm) recordings=true;
+            int n=RECORDINGS+recordings;
+            if (y==CATEGORY || (cat==RECORDINGS && !recordings)) {
+                cat=(cat+d+n)%n;
+                i=EMPTY;
+                d=1;
+            } else if (cat==RECORDINGS) i=a->param[SLOT]-2;
+            int count=cat==RECORDINGS ? SAMPLES-2 : PRESETS;
             if (i==EMPTY && d<0) i=0;
-            int n=PRESETS+SAMPLES-2;
-            do { i=(i+d+n)%n; } while (i>=PRESETS && (!u->bank || !u->bank->slot[2+i-PRESETS].pcm));
-            if (i<PRESETS) *a=preset[i].sound;
-            else { *a=preset[KICK].sound; a->param[SLOT]=2+i-PRESETS; }
+            do i=(i+d+count)%count;
+            while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : preset[i].category!=cat);
+            if (cat==RECORDINGS) {
+                *a=preset_sound(OLD_KICK);
+                a->param[SLOT]=i+2;
+            } else *a=preset_sound(i);
             s->pad_count[t]=0;
             memset(s->pads[t],0,sizeof s->pads[t]);
         } else {

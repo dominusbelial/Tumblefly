@@ -27,6 +27,35 @@ static void *writer(void *arg) {
     return NULL;
 }
 
+// Same eight-track mixer and 32 sustained notes for each source. Subtract
+// the no-voice run to exclude bus and transport overhead. Retrigger drum
+// transients and other voices at the same 64 ms interval.
+static double measure(const Bank *bank, int type) {
+    static Engine e;
+    Song s;
+    song_init(&s);
+    int *p=s.instrument[0].param;
+    p[TYPE]=type;
+    p[SUSTAIN]=100;
+    p[LOOP_ON]=1;
+    p[GRAIN_MS]=10; p[GRAIN_DENSITY]=100;
+    p[SLOT]=1;
+    for (int t=0; t<TRACKS; t++) s.order[0][t]=0;
+    s.chain[0][0]=0;
+    engine_init(&e,&s,bank);
+    engine_play(&e,0,0,EMPTY);
+    float out[512];
+    const int blocks=RATE*4/256;
+    double start=now();
+    for (int i=0; i<blocks; i++) {
+        if (type!=EMPTY && i%12==0)
+            for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICE_BUDGET/TRACKS; k++)
+                note_on(&e,t,45+t+5*k,0,80);
+        engine_render(&e,out,256);
+    }
+    return now()-start;
+}
+
 int main(void) {
     Song s;
     Bank bank={0};
@@ -34,9 +63,16 @@ int main(void) {
     assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
-    for (int pass=0; pass<5; pass++) {
-        int tracks=pass==4 ? 3 : pass==3 ? TRACKS : 4;
-        // Last pass leaves five expensive generators in the song but switches them off.
+    double idle=measure(&bank,EMPTY), worst=0;
+    int heavy=PLUCK;
+    for (int i=0; i<TYPES; i++) {
+        double sec=measure(&bank,i);
+        printf("%-10s %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
+        if (i>=PLUCK && sec>worst) { worst=sec; heavy=i; }
+    }
+    for (int pass=0; pass<6; pass++) {
+        int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
+        // Pass 4 leaves five expensive generators in the song but switches them off.
         s.enabled=(1<<tracks)-1;
         if (pass) {
             s.bpm=240;
@@ -51,6 +87,14 @@ int main(void) {
                 p[GRAVITY]=2500; p[SPIN]=36;
                 p[TWIN]=p[BASS]=1; p[SPEED]=30; p[CHAOS]=40;
                 p[DIVISION]=2; p[DENSITY]=100; p[PATCH_ID]=1;
+            }
+            if (pass==5) {
+                s.instrument[1]=default_instrument;
+                s.instrument[1].param[TYPE]=heavy;
+                s.instrument[1].param[SLOT]=1;
+                s.instrument[1].param[GRAIN_MS]=10;
+                s.instrument[1].param[GRAIN_DENSITY]=100;
+                s.instrument[1].param[SUSTAIN]=100;
             }
             s.instrument[1].param[RELEASE]=3000;
             for (int i=0; i<MODS; i++) {
@@ -90,7 +134,7 @@ int main(void) {
             for (int t=0; t<tracks; t++) for (int k=0; k<VOICES; k++)
                 if (e.voice[t][k].stage) count++;
             assert(count<=VOICE_BUDGET);
-            if (count==(pass==3 ? VOICE_BUDGET : tracks*VOICES)) full++;
+            if (count==(tracks==TRACKS ? VOICE_BUDGET : tracks*VOICES)) full++;
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
         double elapsed=now()-start;
@@ -100,9 +144,10 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
+        if (pass==5) printf("%s 32 voices + ",type_name[heavy]);
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
                pass==4 ? "3-track worst + REC + monitor (0 drops)" :
-               pass==3 ? "8-track worst + REC + monitor (0 drops)" :
+               pass>=3 ? "8-track worst + REC + monitor (0 drops)" :
                pass==2 ? "worst + REC + monitor (0 drops)" : pass ? "worst" : "demo",seconds,elapsed,seconds/elapsed,full,(unsigned long long)e.serial);
         assert(e.serial && (!pass || full>3000));
     }

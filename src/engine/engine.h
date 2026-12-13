@@ -10,10 +10,24 @@
 enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
        INSTRUMENTS=64, SAMPLES=64, PADS=8, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
-enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, TYPES };
+enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, PLUCK, DRUM, WAVETABLE, SUPERSAW, ORGAN, MALLET, GRANULAR, TYPES };
+enum { KICK, SNARE, CLOSED_HAT, OPEN_HAT, TOM, CLAP, RIM, COWBELL, DRUMS };
+enum { WOOD, VIBES, CRYSTAL, BELL, MATERIALS };
 enum { NONE, ARP, PITCH, VOLUME, RETRIG, CUT, TEMPO, GATE, EFFECTS };
 enum { TYPE, GAIN, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF, RESONANCE,
-       WIDTH, RATIO, INDEX, SLOT, PARAMS };
+       WIDTH, RATIO, INDEX, SLOT,
+       ROOT_NOTE, TRACKING, LOOP_ON, LOOP_START, LOOP_END, ZONES,
+       SPLIT2, SLOT2, ROOT2, SPLIT3, SLOT3, ROOT3, SPLIT4, SLOT4, ROOT4,
+       DAMPING, BRIGHTNESS, PICK, STRETCH,
+       DRUM_MODEL, SWEEP, CLICK, DRIVE, BODY, LENGTH,
+       POSITION, UNISON, DETUNE, SAW_MIX, STEREO,
+       BAR1, BAR2, BAR3, BAR4, BAR6, KEY_CLICK, ROTARY,
+       MATERIAL, HARDNESS, RING, GRAIN_MS, GRAIN_DENSITY, GRAIN_POS, SPRAY, TRANSPOSE, PARAMS };
+enum { V4_PARAMS=SLOT+1 };
+static inline int zone_slot(int z) { return z ? SLOT2+3*(z-1) : SLOT; }
+static inline bool uses_sample(int type) { return type==SAMPLE || type==GRANULAR; }
+int sample_zone(const int *p, int note);
+
 enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, OFFSET, FIELDS };
 enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT,
        HIRAJOSHI, WHOLE, SCALES };
@@ -24,7 +38,10 @@ enum { FREE, SIXTEENTH, THIRTY_SECOND };
 enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
 enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
        MOD_SPIN, MOD_GRAVITY, MOD_CHAOS, MOD_SPEED, MOD_DELAY_SEND, MOD_ROOM_SEND,
-       MOD_TIME, MOD_FEEDBACK, MOD_TONE, MOD_DELAY, MOD_DECAY, MOD_ROOM, MOD_FILTER, DESTS };
+       MOD_TIME, MOD_FEEDBACK, MOD_TONE, MOD_DELAY, MOD_DECAY, MOD_ROOM, MOD_FILTER,
+       MOD_BRIGHT, MOD_DAMP, MOD_DRIVE, MOD_BODY, MOD_POSITION, MOD_DETUNE,
+       MOD_SAW_MIX, MOD_ROTARY, MOD_HARDNESS, MOD_GRAIN_POS, MOD_DENSITY, DESTS };
+static inline bool bus_dest(int dest) { return dest>=MOD_TIME && dest<=MOD_FILTER; }
 enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, INPUTS=LFOS+TRACKS*6 };
 enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
 enum { DELAY_TIME, FEEDBACK, TONE, DELAY_MIX, ROOM_DECAY, ROOM_MIX, FILTER, BUS_FIELDS };
@@ -49,7 +66,9 @@ typedef struct {
     Step phrase[PHRASES][STEPS][VOICES];
     Instrument instrument[INSTRUMENTS];
 } Song;
+bool sample_reserved(const Song *s, int slot);
 
+extern const char *const type_name[TYPES];
 extern const int bus_min[], bus_max[], default_bus[];
 extern const int output_min[], output_max[], default_output[];
 extern const int param_min[PARAMS], param_max[PARAMS];
@@ -110,6 +129,36 @@ void undo_free(Undo *undo);
 int pad_note(const Song *s, int pad, int octave);
 enum { IDLE, RISE, FALL, HOLD, TAIL };
 enum { A1, A2, A3, LEFT_GAIN, RIGHT_GAIN, DEPTH, DUTY, COEFFS };
+enum { WAVES=5, MIPS=7, TABLE=512, STRING_SIZE=2048 };
+typedef struct {
+    int write, delay, divider, sub;
+    float gain, blur, dispersion, fraction, z[2], prev, next;
+    double pitch;
+    float line[STRING_SIZE];
+} StringVoice;
+typedef struct {
+    float x[4], y[4], c[4], s[4], decay[4], weight[4];
+    double pitch;
+} Modes;
+typedef struct {
+    uint32_t phase[7];
+    int mip;
+    float width, detune;
+} SawBank;
+typedef struct {
+    float level, transient, bend, loss, prev, body;
+    unsigned age;
+    uint32_t phase, second;
+} DrumVoice;
+typedef struct {
+    int start, end, fade, slot, root;
+} SampleVoice;
+enum { GRAINS=3 };
+typedef struct {
+    double position[GRAINS], clock;
+    float window[GRAINS], speed, density;
+    int next;
+} Cloud;
 typedef struct {
     Instrument patch;
     int stage, age, note, instrument, level, effect, value, pitch, arp, gate, stream, pan;
@@ -117,6 +166,16 @@ typedef struct {
     float env, release_start, low[2], band[2], coeff[COEFFS], slope[COEFFS];
     uint32_t noise;
     uint64_t serial;
+    float color, color_step;
+    union {
+        StringVoice string;
+        Modes modes;
+        SawBank saw;
+        DrumVoice drum;
+        SampleVoice sample;
+        Cloud cloud;
+        struct { uint32_t phase, rotor; float bar[5], click; } organ;
+    };
 } Voice;
 typedef struct {
     float delay[MAX_BEAT+1][2], history[MAX_BEAT+2][2], loop[MAX_BEAT][2];
@@ -145,6 +204,7 @@ typedef struct {
 typedef struct {
     Song song;
     double sine[SINE_SIZE];
+    float table[MIPS][WAVES][TABLE+1];
     Bus bus;
     Tape tape;
     Automation pass;

@@ -84,13 +84,8 @@ int free_patch(const Song *s) {
 static void install(UI *u, Tape t) {
     int patch=free_patch(&u->song), slot=0;
     char path[64], label[64];
-    bool used[SAMPLES]={0};
-    for (int i=0; i<INSTRUMENTS; i++) {
-        const int *p=u->song.instrument[i].param;
-        if (p[TYPE]==SAMPLE) used[p[SLOT]]=true;
-    }
     for (; slot<SAMPLES; slot++) {
-        if (used[slot]) continue;
+        if (sample_reserved(&u->song,slot)) continue;
         snprintf(path,sizeof path,"samples/%02X.wav",slot);
         if (!u->bank->slot[slot].pcm && access(path,F_OK) && errno==ENOENT) break;
     }

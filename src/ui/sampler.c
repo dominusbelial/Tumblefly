@@ -56,11 +56,7 @@ static void cuts(UI *u) {
 static int find_slot(UI *u, int first) {
     for (int i=first; i<SAMPLES; i++) {
         if (u->bank->slot[i].pcm) continue;
-        bool used=false;
-        for (int j=0; j<INSTRUMENTS; j++) {
-            int *p=u->song.instrument[j].param;
-            if (p[TYPE]==SAMPLE && p[SLOT]==i) used=true;
-        }
+        bool used=sample_reserved(&u->song,i);
         char path[32];
         snprintf(path,sizeof path,"samples/%02X.wav",i);
         if (!used && access(path,F_OK) && errno==ENOENT) return i;
@@ -85,7 +81,10 @@ static bool install(UI *u, Sample *samples, int n, int t) {
         int id=i ? free_patch(&u->song) : (int)(main-u->song.instrument);
         slot[i]=find_slot(u,i ? slot[i-1]+1 : 2);
         if (id==EMPTY || slot[i]==EMPTY) { ui_message(u,"No free sample or patch"); goto fail; }
-        u->song.instrument[id]=(Instrument){{SAMPLE,100,0,0,0,100,15,16000,0,50,2,25,slot[i]}};
+        u->song.instrument[id]=default_instrument;
+        int *p=u->song.instrument[id].param;
+        p[TYPE]=SAMPLE; p[SLOT]=slot[i]; p[GAIN]=p[SUSTAIN]=100;
+        p[ATTACK]=p[DECAY]=p[RESONANCE]=0; p[RELEASE]=15; p[CUTOFF]=16000;
         if (n>1) u->song.pads[t][u->song.pad_count[t]++]=id;
         snprintf(paths[i],sizeof paths[i],"samples/%02X.wav",slot[i]);
         if (!sample_save(&samples[i],paths[i])) { ui_message(u,"Cannot write sample"); goto fail; }

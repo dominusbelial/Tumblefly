@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/engine/presets.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#define TAU 6.283185307179586
+static Engine e, ref;
+static Song s, loaded;
+static Bank bank;
+static float audio[2*RATE*4];
+static int16_t pcm[2*RATE*4], cycle[4800];
+
+static int *setup(int type) {
+    engine_stop(&e);
+    e.song=s;
+    int *p=e.song.instrument[0].param;
+    p[TYPE]=type;
+    p[ATTACK]=p[DECAY]=0;
+    p[SUSTAIN]=100;
+    p[CUTOFF]=19000;
+    return p;
+}
+
+static float peak(const float *a, int n) {
+    float result=0;
+    for (int i=0; i<2*n; i++) {
+        assert(isfinite(a[i]) && fabsf(a[i])<=1 && fpclassify(a[i])!=FP_SUBNORMAL);
+        if (fabsf(a[i])>result) result=fabsf(a[i]);
+    }
+    return result;
+}
+
+// Project two Hann-windowed segments onto the expected fundamental.
+// Compare adjacent frequency bins too, to catch a wrapped phase error.
+static double power(int start, int n, double freq, double *phase) {
+    double x=0,y=0;
+    for (int i=0; i<n; i++) {
+        double w=1-cos(TAU*i/n);
+        double a=audio[2*(i+start)]*w;
+        x+=a*cos(TAU*i*freq/RATE); y-=a*sin(TAU*i*freq/RATE);
+    }
+    *phase=atan2(y,x);
+    return (x*x+y*y)/(n*n);
+}
+
+static void pitch_test(void) {
+    for (int i=0; i<4800; i++) cycle[i]=26000*sin(TAU*440*i/RATE);
+    bank.slot[7]=(Sample){RATE,1,4800,cycle};
+    for (int type=SAMPLE; type<=MALLET; type++) {
+        if (type==DRUM) continue;
+        double worst=0;
+        for (int key=0; key<128; key++) {
+            int *p=setup(type);
+            p[DETUNE]=0;
+            p[DAMPING]=0;
+            p[STRETCH]=100;
+            p[ROOT_NOTE]=69; p[SLOT]=7; p[LOOP_ON]=1;
+            double hz=440*exp2((key-69)/12.);
+            int n=(int)fmax(2800,5*RATE/hz);
+            int start=n/2;
+            note_on(&e,0,key,0,100);
+            engine_render(&e,audio,start+2*n);
+            double a,b;
+            double energy=power(start,n,hz,&a);
+            assert(power(start+n,n,hz,&b)>1e-10 && energy>1e-8);
+            double offset=remainder((b-a)/TAU-hz*n/RATE,1.);
+            double cents=1200*log2(1+offset*RATE/(hz*n));
+            if (fabs(cents)>worst) worst=fabs(cents);
+            if (fabs(cents)>3) printf("%s key %d %.4f cents\n",type_name[type],key,cents);
+            assert(fabs(cents)<3);
+            // Also check for stronger peaks one spectral bin to either side.
+            assert(energy>power(start,n,hz+RATE/(double)n,&a));
+            assert(energy>power(start,n,hz-RATE/(double)n,&a));
+        }
+        printf("%s max pitch error %.4f cents\n",type_name[type],worst);
+    }
+    bank.slot[7]=(Sample){0};
+}
+
+static void zones(void) {
+    static int16_t data[4][2000];
+    int *p=setup(SAMPLE);
+    p[ZONES]=4; p[TRACKING]=50;
+    for (int z=0; z<4; z++) {
+        int k=zone_slot(z);
+        p[k]=z+2; p[k+1]=48+12*z;
+        bank.slot[z+2]=(Sample){RATE,2,1000,data[z]};
+        for (int j=0; j<1000; j++) {
+            data[z][2*j]=j<500 ? 2000+z*5000 : -13000;
+            data[z][2*j+1]=-data[z][2*j];
+        }
+    }
+    for (int note=0; note<128; note++) {
+        engine_stop(&e);
+        int z=(note>=48)+(note>=60)+(note>=72);
+        note_on(&e,0,note,0,100);
+        Voice *v=&e.voice[0][0];
+        assert(v->sample.slot==2+z && fabs(v->increment-exp2((note-48-12*z)/24.))<1e-12);
+        engine_render(&e,audio,1);
+        assert(fabsf(audio[0]-v->coeff[A3]*(2000+z*5000)/32768.f*.252f)<1e-6);
+    }
+    p[TRACKING]=0; p[LOOP_ON]=1; p[LOOP_START]=200; p[LOOP_END]=800;
+    engine_stop(&e);
+    note_on(&e,0,90,0,100);
+    engine_render(&e,audio,4000);
+    assert(e.voice[0][0].position==400 && e.voice[0][0].stage);
+    float jump=0;
+    for (int i=800; i<4000; i+=600) for (int j=i-180; j<i+10; j++) for (int c=0; c<2; c++)
+        jump=fmaxf(jump,fabsf(audio[2*j+c]-audio[2*j+c-2]));
+    assert(jump<.003f);
+    printf("All 128 zone assignments, roots, tracking and stereo seam %.6f passed\n",jump);
+    p[TRACKING]=100; p[ROOT4]=0; p[LOOP_START]=799;
+    engine_stop(&e);
+    note_on(&e,0,127,0,100);
+    engine_render(&e,audio,4000);
+    assert(e.voice[0][0].position>=799 && e.voice[0][0].position<800);
+    for (int z=0; z<4; z++) bank.slot[z+2]=(Sample){0};
+}
+
+static void drums(void) {
+    for (int m=0; m<DRUMS; m++) {
+        int *p=setup(DRUM);
+        p[DRUM_MODEL]=m;
+        note_on(&e,0,60,0,100);
+        engine_render(&e,audio,RATE*2);
+        float attack=peak(audio,2000);
+        assert(attack>.04f && peak(audio+RATE*3,RATE/2)<.001f);
+    }
+    puts("Eight drum attacks and decays passed");
+}
+
+static void morph(void) {
+    int *p=setup(WAVETABLE);
+    p[POSITION]=50;
+    e.song.lfo[0][SHAPE]=LFO_SQUARE;
+    e.song.lfo[0][HZ100]=2000;
+    e.song.mod[0][TARGET]=0;
+    e.song.mod[0][DEST]=MOD_POSITION;
+    e.song.mod[0][AMOUNT]=100;
+    e.song.order[0][0]=e.song.chain[0][0]=0;
+    engine_play(&e,0,0,EMPTY);
+    note_on(&e,0,24,0,100);
+    float lo=5,hi=0,jump=0;
+    for (int i=0; i< RATE; i+=CONTROL) {
+        engine_render(&e,audio+2*i,CONTROL);
+        float c=e.voice[0][0].color;
+        lo=fminf(lo,c); hi=fmaxf(hi,c);
+    }
+    for (int i=2; i<2*RATE; i++) jump=fmaxf(jump,fabsf(audio[i]-audio[i-2]));
+    printf("20 Hz square LFO wavetable sweep %.3f..%.3f, peak step %.5f\n",lo,hi,jump);
+    assert(lo<.001f && hi>3.999f && jump<.06f);
+}
+
+// Check the track destination path (including a Butterfly on a different
+// track) and require the routes to affect rendered sound, not just the UI.
+static void modulation(void) {
+    const int type[]={PLUCK,PLUCK,DRUM,DRUM,WAVETABLE,SUPERSAW,SUPERSAW,ORGAN,MALLET,GRANULAR,GRANULAR};
+    _Static_assert(sizeof type/sizeof *type==DESTS-MOD_BRIGHT,"Check every new route");
+    for (int dest=MOD_BRIGHT; dest<DESTS; dest++) {
+        int *p=setup(type[dest-MOD_BRIGHT]);
+        p[SLOT]=1;
+        p[GRAIN_MS]=15;
+        p[SPRAY]=0;
+        e.song.enabled=129;
+        e.song.order[0][7]=e.song.chain[0][0]=0;
+        e.song.source[0].param[SOURCE_TYPE]=BUTTERFLY;
+        e.song.source[0].param[BASS]=e.song.source[0].param[DENSITY]=0;
+        e.song.lfo[0][SHAPE]=LFO_SQUARE;
+        e.song.mod[0][FROM]=dest==MOD_POSITION ? LFOS : 0;
+        e.song.mod[0][TARGET]=7;
+        e.song.mod[0][DEST]=dest;
+        e.song.mod[0][AMOUNT]=100;
+        engine_play(&e,0,0,EMPTY);
+        note_on(&e,7,60,0,90);
+        ref=e;
+        ref.song.mod[0][AMOUNT]=0;
+        engine_render(&e,audio,12000);
+        engine_render(&ref,audio+24000,12000);
+        assert(e.mod[7][dest] && !e.mod[0][dest] && !ref.mod[7][dest]);
+        assert(memcmp(audio,audio+24000,24000*sizeof(float)));
+        e.song.enabled=1;
+        engine_tracks(&e);
+        assert(!e.mod[7][dest]);
+    }
+    for (int count=1; count<=7; count++) {
+        int *p=setup(SUPERSAW);
+        p[UNISON]=count;
+        note_on(&e,0,55,0,100);
+        engine_render(&e,audio,2048);
+        bool stereo=false;
+        for (int i=0; i<2048; i++) stereo|=audio[2*i]!=audio[2*i+1];
+        assert(stereo==(count>1));
+    }
+    puts("All new mod routes, T8 Butterfly target and 1-7 saw stereo passed");
+}
+
+static void stability(void) {
+    for (int t=SAMPLE; t<TYPES; t++) for (int high=0; high<2; high++) {
+        int *p=setup(t);
+        for (int i=ROOT_NOTE; i<PARAMS; i++) p[i]=high ? param_max[i] : param_min[i];
+        p[SLOT]=p[SLOT2]=p[SLOT3]=p[SLOT4]=1;
+        p[LOOP_ON]=1;
+        p[GAIN]=p[RESONANCE]=100;
+        p[CUTOFF]=high ? 20000 : 30;
+        e.song.order[0][0]=e.song.chain[0][0]=0;
+        engine_play(&e,0,0,EMPTY);
+        note_on(&e,0,high ? 127 : 0,0,100);
+        engine_init(&ref,&e.song,&bank);
+        engine_play(&ref,0,0,EMPTY);
+        note_on(&ref,0,high ? 127 : 0,0,100);
+        float buf[512], max=0;
+        for (int i=0; i<2250; i++) {
+            engine_render(&e,audio,256);
+            engine_render(&ref,buf,127);
+            engine_render(&ref,buf+254,129);
+            assert(!memcmp(buf,audio,sizeof buf));
+            max=fmaxf(max,peak(buf,256));
+            for (int j=0; j<2; j++) assert(isfinite(e.stem[0][j]) && fabsf(e.stem[0][j])<6 &&
+                                              fpclassify(e.stem[0][j])!=FP_SUBNORMAL);
+        }
+        assert(e.voice[0][0].stage && max<1);
+        printf("%-10s %s 12 s peak %.5f\n",type_name[t],high ? "max" : "min",max);
+    }
+}
+
+static void storage(void) {
+    const char *path="build/pack.tfly";
+    char error[100];
+    Song a=s;
+    for (int t=SAMPLE; t<TYPES; t++) {
+        int *p=a.instrument[t].param;
+        for (int i=0; i<PARAMS; i++) p[i]=param_max[i];
+        p[TYPE]=t;
+        a.mod[t-SAMPLE][DEST]=DESTS-1-(t-SAMPLE);
+    }
+    assert(song_save(&a,path) && song_load(&loaded,path,error,sizeof error));
+    assert(!memcmp(&loaded,&a,sizeof a));
+    int bad[]={TYPE,LOOP_END,SPLIT3,ZONES,ROOT4,DRUM_MODEL,UNISON,MATERIAL,GRAIN_MS,POSITION,TRANSPOSE};
+    for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
+        int *p=a.instrument[7].param, k=bad[i], old=p[k];
+        p[k]=k==LOOP_END || k==SPLIT3 ? old-1 : param_max[k]+1;
+        assert(song_save(&a,path) && !song_load(&loaded,path,error,sizeof error) && strstr(error,"line"));
+        p[k]=old;
+        assert(!memcmp(&loaded,&a,sizeof a));
+    }
+    puts("v5 full patch round trip, malformed and crossed ranges passed");
+}
+
+static void render_presets(void) {
+    char path[96], error[80];
+    Song a=s;
+    int count[RECORDINGS]={0};
+    float loudest=0;
+    for (int i=0; i<PRESETS; i++) {
+        Instrument patch=preset_sound(i);
+        assert(preset[i].name && preset_id(&patch)==i && preset_category(&patch)==preset[i].category);
+        for (int j=0; j<i; j++) assert(strcmp(preset[i].name,preset[j].name));
+        count[preset[i].category]++;
+        a.instrument[i]=patch;
+        engine_stop(&e);
+        e.song=s;
+        e.song.instrument[0]=patch;
+        int n=0;
+        for (int j=0; j<4; j++) {
+            const int degree[]={0,3,7,12};
+            int key=scale_note(&s,degree[j]);
+            note_on(&e,0,key,0,100);
+            engine_render(&e,audio+2*n,RATE/2);
+            note_off(&e,0);
+            n+=RATE/2;
+        }
+        engine_render(&e,audio+2*n,RATE*2);
+        n+=RATE*2;
+        float max=peak(audio,n);
+        printf("%02d %-11s %-10s %-10s peak %.4f\n",i,preset[i].name,category_name[preset[i].category],
+               type_name[patch.param[TYPE]],max);
+        assert(max>.01f && max<.75f);
+        loudest=fmaxf(loudest,max);
+        snprintf(path,sizeof path,"build/presets/%02d-%s.wav",i,preset[i].name);
+        for (char *c=path; *c; c++) if (*c==' ') *c='-';
+        for (int j=0; j<2*n; j++) pcm[j]=audio[j]*32767;
+        remove(path);
+        assert(sample_save(&(Sample){RATE,2,n,pcm},path));
+    }
+    for (int i=0; i<RECORDINGS; i++) assert(count[i]);
+    assert(song_save(&a,"build/presets.tfly") && song_load(&loaded,"build/presets.tfly",error,sizeof error));
+    assert(!memcmp(&loaded,&a,sizeof a));
+    printf("%d presets passed, highest peak %.4f\n",PRESETS,loudest);
+    assert(song_load(&a,"app/songs/sounds.tfly",error,sizeof error) && song_bars(&a)==8);
+    engine_init(&e,&a,&bank);
+    engine_play(&e,0,0,EMPTY);
+    float max=0;
+    for (int i=0; i<20; i++) {
+        engine_render(&e,audio,RATE);
+        max=fmaxf(max,peak(audio,RATE));
+    }
+    for (int t=0; t<TRACKS; t++) assert(e.peak[t]>.01f);
+    printf("Sounds 20 s peak %.4f\n",max);
+    assert(max<.75f);
+}
+
+int main(void) {
+    song_init(&s);
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    engine_init(&e,&s,&bank);
+    storage();
+    pitch_test();
+    zones();
+    drums();
+    morph();
+    modulation();
+    stability();
+    render_presets();
+    bank_free(&bank);
+}

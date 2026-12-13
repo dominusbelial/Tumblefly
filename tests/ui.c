@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/platform/setup.h"
+#include "../src/engine/presets.h"
 #include <assert.h>
 #include <stdio.h>
 #include <math.h>
@@ -218,6 +219,8 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(e.playing && peak>0.05f);
     printf("Simple new song, first 2s peak %.4f\n",peak);
     press(&u,HELP);
+    press(&u,UP);
+    assert(u.sound_row==CATEGORY);
     press(&u,UP);
     press(&u,RIGHT);
     assert(u.song.source[0].param[DENSITY]==57);
@@ -544,6 +547,8 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     ui_receive(&u);
     assert(u.sampler.edit && u.sampler.slot==2 && bank.slot[2].frames==25600);
     assert(!strcmp(preset_name(&u.song.instrument[simple_patch(&u.song,0)]),"Rec 1"));
+    const int *take=u.song.instrument[simple_patch(&u.song,0)].param;
+    assert(take[ROOT_NOTE]==60 && take[TRACKING]==100 && !take[LOOP_ON] && take[ZONES]==1);
     press(&u,RIGHT);
     press(&u,DOWN); press(&u,LEFT);
     press(&u,DOWN); press(&u,RIGHT);
@@ -691,6 +696,85 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     puts("INPUT absent/present, monitor, injected capture, edit, slice, pads, keys take, undo, FIFO filter/chord/unplug, REC PCM/time/quit and preferences passed");
 }
 
+static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    Song song;
+    Bank bank={0};
+    song_init(&song);
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    assert(!chdir("build/ui-fixture"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,menu_pages(&u)+LOAD_SONG);
+    press(&u,LEFT);
+    assert(u.choice==SOUNDS_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==SOUNDS_FILE && song_bars(&u.song)==8);
+    play_blocks(&u,&e,1);
+    press(&u,HELP); press(&u,UP);
+    assert(u.sound_row==CATEGORY && u.page==SOUND);
+    bool seen[PRESETS]={0};
+    for (int c=0; c<RECORDINGS; c++) {
+        press(&u,RIGHT);
+        press(&u,DOWN);
+        Instrument *a=&u.song.instrument[simple_patch(&u.song,0)];
+        int first=preset_id(a);
+        assert(first!=EMPTY && preset_category(a)==(CAT_PLUCK+c+1)%RECORDINGS);
+        do {
+            int id=preset_id(a);
+            assert(id!=EMPTY && !seen[id] && !strcmp(preset_name(a),preset[id].name));
+            seen[id]=true;
+            press(&u,RIGHT);
+            play_blocks(&u,&e,1);
+        } while (preset_id(a)!=first);
+        press(&u,UP);
+    }
+    for (int i=0; i<PRESETS; i++) assert(seen[i]);
+    press(&u,CLEAR);
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,PATCH);
+    assert(!u.simple && u.screen==PATCH);
+    const char *file[]={"sample","pluck","drum","wavetable","supersaw","organ","mallet","granular"};
+    int *p=u.song.instrument[selected_instrument(&u)].param;
+    for (int t=SAMPLE; t<TYPES; t++) {
+        while (p[TYPE]!=t) chord(&u,EDIT,p[TYPE]<t ? RIGHT : LEFT);
+        assert(!u.cursor[PATCH]);
+        int n=patch_rows(t);
+        for (int i=1; i<n; i++) {
+            press(&u,DOWN);
+            assert(u.cursor[PATCH]==i);
+            int f=patch_field(t,i), old=p[f], d=old==param_max[f] ? -1 : 1;
+            chord(&u,EDIT,d==1 ? RIGHT : LEFT);
+            assert(p[f]==old+d);
+            play_blocks(&u,&e,1);
+            if (t!=SAMPLE || (f!=LOOP_ON && f!=ZONES)) chord(&u,EDIT,d==1 ? LEFT : RIGHT);
+        }
+        if (t==SAMPLE) {
+            p[ZONES]=4;
+            p[SLOT4]=1;
+        }
+        char path[64];
+        snprintf(path,sizeof path,"../patch-%s.bmp",file[t-SAMPLE]);
+        u.message_until=0;
+        capture(&u,s,r,path);
+        press(&u,DOWN);
+        play_blocks(&u,&e,1);
+    }
+    choose(&u,MATRIX);
+    u.mod_column=DEST;
+    u.song.mod[0][DEST]=MOD_BODY;
+    chord(&u,EDIT,RIGHT);
+    assert(u.song.mod[0][DEST]==MOD_POSITION);
+    ui_finish(&u);
+    remove("settings.cfg");
+    bank_free(&bank);
+    assert(!chdir("../.."));
+    puts("Sounds menu, all preset rows, PATCH controls, zones and new MODS passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -706,6 +790,7 @@ int main(void) {
     simple_test(s,r,&song);
     track_test(s,r);
     recording_test(s,r);
+    sound_pack(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

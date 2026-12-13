@@ -228,12 +228,12 @@ static void control(Engine *e) {
     float sum[TRACKS][DESTS]={0};
     for (int i=0; i<MODS; i++) {
         const int *m=e->song.mod[i];
-        if (m[DEST]<MOD_TIME && !track_enabled(&e->song,m[TARGET])) continue;
-        sum[m[DEST]>=MOD_TIME ? 0 : m[TARGET]][m[DEST]]+=e->input[m[FROM]]*m[AMOUNT]*0.01f;
+        if (!bus_dest(m[DEST]) && !track_enabled(&e->song,m[TARGET])) continue;
+        sum[bus_dest(m[DEST]) ? 0 : m[TARGET]][m[DEST]]+=e->input[m[FROM]]*m[AMOUNT]*0.01f;
     }
     for (int t=0; t<TRACKS; t++) {
-        int start=track_enabled(&e->song,t) ? 0 : MOD_TIME;
-        for (int i=start; i<(t ? MOD_TIME : DESTS); i++) {
+        for (int i=0; i<DESTS; i++) {
+            if (bus_dest(i) ? t!=0 : !track_enabled(&e->song,t)) continue;
             float *m=&e->mod[t][i];
             *m+=0.125f*((float)limit(sum[t][i],-1,1)-*m);
         }

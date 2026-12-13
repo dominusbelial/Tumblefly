@@ -9,7 +9,8 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1 };
-enum { PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
+enum { SOUNDS_FILE=17, NEW_FILE };
+enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
@@ -109,6 +110,8 @@ void ui_action(UI *u, int action, bool down);
 void ui_receive(UI *u);
 void ui_update(UI *u);
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned position);
+int patch_field(int type, int row);
+int patch_rows(int type);
 int source_field(const UI *u, int y);
 int selected_chain(const UI *u);
 int selected_phrase(const UI *u);

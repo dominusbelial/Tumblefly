@@ -41,7 +41,7 @@ static void timing(void) {
             frame=at+1;
         }
     }
-    Engine a,b;
+    static Engine a,b;
     start(&a,120,NONE,0);
     start(&b,300,NONE,0);
     a.song.chain[0][1]=1;
@@ -209,7 +209,7 @@ static void mixer(void) {
         }
     }
     bank_free(&bank);
-    puts("all seven sources, filter extremes, eight-track clipping and mute passed");
+    puts("all sources, filter extremes, eight-track clipping and mute passed");
 }
 
 static void songs(void) {
