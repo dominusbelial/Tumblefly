@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include "midi.h"
 
-enum { RATE=48000, TRACKS=8, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
+enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
        INSTRUMENTS=64, SAMPLES=64, PADS=8, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
 enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, TYPES };
@@ -39,7 +39,7 @@ typedef struct { int field[FIELDS]; } Step;
 typedef struct { int param[PARAMS]; } Instrument;
 typedef struct { int param[SETTINGS]; } Source;
 typedef struct {
-    int bpm, volume[TRACKS], root, scale, seed;
+    int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
     Automation automation;
     Source source[TRACKS];
@@ -60,6 +60,8 @@ extern const int lfo_min[LFO_FIELDS], lfo_max[LFO_FIELDS], default_lfo[LFO_FIELD
 extern const Source default_source;
 extern const Instrument default_instrument;
 extern const Step empty_step;
+static inline bool track_enabled(const Song *s, int t) { return (s->enabled & (1<<t))!=0; }
+bool track_has_notes(const Song *s, int t);
 void song_init(Song *s);
 bool song_load(Song *s, const char *path, char *error, size_t size);
 bool song_save(const Song *s, const char *path);
@@ -119,6 +121,8 @@ typedef struct {
 typedef struct {
     float delay[MAX_BEAT+1][2], history[MAX_BEAT+2][2], loop[MAX_BEAT][2];
     float room[4][2309], damp[4], feedback[2], filter[2], high[2];
+    float residual[2];
+    int fade;
     float mute[TRACKS], mix[4], held[2], last[2], seam[2], lp, hp;
     float lp_target, hp_target, param[BUS_FIELDS], send[TRACKS][2];
     bool cross_repeat;
@@ -144,7 +148,7 @@ typedef struct {
     Bus bus;
     Tape tape;
     Automation pass;
-    int song_step, move;
+    int song_step, move, enabled, pending;
     bool writing, pass_ready, tempo_lock;
     float stem[TRACKS][2], peak[TRACKS];
     const Bank *bank;
@@ -174,6 +178,7 @@ void generator_frame(Engine *e, bool boundary);
 void engine_record(Engine *e, int track, int length, unsigned id);
 int song_insert(Song *s, const Recording *r, int row);
 void engine_init(Engine *e, const Song *song, const Bank *bank);
+void engine_tracks(Engine *e);
 void engine_play(Engine *e, int row, int track, int loop_phrase);
 void engine_stop(Engine *e);
 void note_on(Engine *e, int track, int note, int instrument, int level);

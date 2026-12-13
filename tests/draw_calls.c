@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Count SDL drawing submissions, excluding state changes and presentation.
+// Compile this translation unit in place of draw.c for both revisions.
+#include "ui.h"
+#include <assert.h>
+#include <stdio.h>
+static unsigned calls;
+#define SDL_RenderClear(...) (calls++, SDL_RenderClear(__VA_ARGS__))
+#define SDL_RenderCopy(...) (calls++, SDL_RenderCopy(__VA_ARGS__))
+#define SDL_RenderDrawLine(...) (calls++, SDL_RenderDrawLine(__VA_ARGS__))
+#define SDL_RenderDrawLines(...) (calls++, SDL_RenderDrawLines(__VA_ARGS__))
+#define SDL_RenderFillRect(...) (calls++, SDL_RenderFillRect(__VA_ARGS__))
+#define SDL_RenderFillRects(...) (calls++, SDL_RenderFillRects(__VA_ARGS__))
+#include "draw.c"
+
+int main(void) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    Song song;
+    Bank bank={0};
+    char error[96];
+    assert(!SDL_Init(SDL_INIT_VIDEO));
+    SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
+    assert(s);
+    SDL_Renderer *r=SDL_CreateSoftwareRenderer(s);
+    assert(r);
+    assert(song_load(&song,"app/songs/demo.tfly",error,sizeof error));
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&bank);
+    u.simple=true;
+    ui_draw(&u,r,0);
+    printf("Stopped PLAY draw calls: %u\n",calls);
+    ui_action(&u,START,true);
+    ui_action(&u,START,false);
+    for (int i=0; i<TRAIL; i++) {
+        float audio[512];
+        render_block(&q,&e,audio,256);
+        ui_receive(&u);
+    }
+    assert(u.count[0]==TRAIL && u.count[1]==TRAIL);
+    calls=0;
+    ui_draw(&u,r,u.live.position);
+    printf("Playing PLAY draw calls: %u\n",calls);
+    SDL_DestroyRenderer(r);
+    SDL_FreeSurface(s);
+    bank_free(&bank);
+    SDL_Quit();
+}

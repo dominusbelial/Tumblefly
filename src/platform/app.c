@@ -84,10 +84,14 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
            have.samples,demo_seconds);
     fflush(stdout);
     Uint32 start=SDL_GetTicks(), drawn=0;
+    bool dirty=true;
     SDL_PauseAudioDevice(device,0);
     while (!ui.quit) {
         SDL_Event ev;
-        while (SDL_PollEvent(&ev)) input_event(&ui,map,&ev);
+        while (SDL_PollEvent(&ev)) {
+            input_event(&ui,map,&ev);
+            dirty=true;
+        }
         if (ui.setup) {
             ui.setup=false;
             ui_cancel_input(&ui);
@@ -98,9 +102,14 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             else if (!run_setup(ren,joy,map,"buttons.cfg")) ui.quit=true;
         }
         ui_update(&ui);
-        // 30 frames a second is smooth for the animations and halves the drawing work.
+        // Keep the 30 fps cap while playing or interacting. Idle screens
+        // only need occasional CPU, MIDI and notification updates.
         Uint32 now=SDL_GetTicks();
-        if (now-drawn>=33) {
+        if (ui.playing || ui.writer || ui.input_page || ui.keys || ui.job.pending) dirty=true;
+        for (int i=0; i<ACTIONS; i++) if (ui.held[i]) dirty=true;
+        for (int t=0; t<TRACKS; t++) if (ui.meter[t]>0.001f) dirty=true;
+        if (now-drawn>=(dirty ? 33u : 250u)) {
+            dirty=false;
             drawn=now;
             ui_draw(&ui,ren,ui.live.position);
         }

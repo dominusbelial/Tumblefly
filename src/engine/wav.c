@@ -103,7 +103,7 @@ static double bar_seconds(const Song *s, int bars) {
         for (int i=0; i<STEPS; i++) {
             for (int t=0; t<TRACKS; t++) {
                 int chain=s->order[row][t];
-                if (chain==EMPTY || s->source[t].param[SOURCE_TYPE]) continue;
+                if (!track_enabled(s,t) || chain==EMPTY || s->source[t].param[SOURCE_TYPE]) continue;
                 int p=s->chain[chain][j];
                 if (p==EMPTY) continue;
                 for (int k=0; k<VOICES; k++) {
@@ -181,7 +181,9 @@ static void pcm(FILE *f, int bits, float x) {
 }
 
 bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(void *,int), void *data) {
-    int files=p->stems ? 1+TRACKS : 1;
+    int files=1, track[1+TRACKS];
+    if (p->stems) for (int t=0; t<TRACKS; t++)
+        if (track_enabled(&e->song,t)) track[files++]=t;
     FILE *f[1+TRACKS]={0};
     char name[1+TRACKS][4096], temp[1+TRACKS][4104];
     size_t len=strlen(path);
@@ -190,7 +192,7 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
     bool ok=true;
     int opened=0;
     for (int i=0; i<files; i++) {
-        if (i) snprintf(name[i],sizeof name[i],"%.*s-T%d.wav",(int)len,path,i);
+        if (i) snprintf(name[i],sizeof name[i],"%.*s-T%d.wav",(int)len,path,track[i]+1);
         else strcpy(name[i],path);
         snprintf(temp[i],sizeof temp[i],"%.*s.tmp",(int)sizeof name[i]-1,name[i]);
         f[i]=fopen(temp[i],"wbx");
@@ -214,7 +216,7 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
             if (p->score && src==p->music) engine_tail(e);
             float *frame=ring[src%TAPS];
             engine_render(e,frame,1);
-            if (p->stems) memcpy(frame+2,e->stem,sizeof e->stem);
+            for (int i=1; i<files; i++) memcpy(frame+2*i,e->stem[track[i]],sizeof e->stem[0]);
             src++;
         }
         float gain=1;

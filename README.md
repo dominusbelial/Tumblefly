@@ -2,12 +2,12 @@
 
 ![Tumblefly running on a TrimUI Brick Pro: two Butterflies and a Tumbler playing](docs/play-brick-pro.png)
 
-*The PLAY page on a TrimUI Brick Pro, playing the startup song.*
+*The startup song on a TrimUI Brick Pro, before the ADD TRACK tile was introduced.*
 
 Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
 Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
 attractor (**Butterfly**) for each track. The startup song, made on the device,
-plays two Butterflies over a Tumbler and a phrase track. The original demo **Prism Drift**
+plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
 
@@ -64,8 +64,8 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
-| D-pad | Arrows | Move one tile in the 4 × 2 grid |
-| A | Z | Toggle mute until the next stop |
+| D-pad | Arrows | Move between visible tiles in the 4 × 2 grid |
+| A | Z | Toggle mute until the next stop, or activate ADD TRACK |
 | X | C | Cycle Tracker, Tumbler and Butterfly |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
@@ -73,14 +73,27 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
 | Hold B | X | Tape stop |
 | Hold Select | Space | Delay throw |
-| Menu → Randomise | Esc, arrows, Z | Reroll the seed and vary all populated tracks in the same key |
+| Menu → Randomise | Esc, arrows, Z | Reroll the seed and vary populated, enabled tracks in the same key |
+| Menu → Remove Track | Esc, arrows, Z | A confirms removal, B cancels |
 
-**Add a second Butterfly.** From track 1, press **Down** for track 5,
-then **X** twice to change Tracker to Butterfly. Press **Y** and use
-left/right to choose a preset. Press **B** to return to PLAY. You can
-use the same source on any number of tracks. Randomise skips empty
-Tracker tiles. It changes melodic presets and varies the room send
-slightly on sample and noise Tracker tracks to preserve percussion.
+**Add or restore a track.** PLAY shows enabled tracks in numerical order.
+On the startup song move right three times from T1 to **ADD TRACK** and
+press **A** for T4. The tile always brings back the lowest disabled number.
+After the first four tiles, move down from the first column to reach the
+second row. At eight tracks the add tile disappears. New slots start as
+empty Trackers. Use **X** to change source, **Y** for SOUND or record
+notes with Keys. Press **B** in SOUND to return to PLAY.
+
+**Remove a track.** Select a track and choose **Menu → Remove Track**.
+Removal keeps notes, links, sounds and generator settings. It stops the
+track's voices and simulation, and takes the track out of playback and
+export. Adding it during playback restarts it on the next sixteenth.
+At least one track must stay enabled. A muted track stays in sync and
+appears grey with no animation or meter.
+
+Randomise skips disabled tracks and empty Tracker tiles. It changes melodic
+presets and varies the room send slightly on sample and noise Tracker tracks
+to preserve percussion.
 
 The CPU meter on PLAY and Advanced shows the smoothed percentage of
 each audio buffer spent in the output callback. Gold starts at 75% and
@@ -100,7 +113,7 @@ Changes to an instrument take effect on the next note. B returns to PLAY.
 **SONG** uses the same directions for tempo, key, scale, song choice, save
 slot and export time. Press A on a song or save slot and confirm with A.
 New creates four bars of bass, bells, drums and chords at your tempo, key
-and scale on tracks 1–4. Tracks 5–8 start as empty Tracker tracks.
+and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
@@ -119,7 +132,7 @@ after stopping. Allow about 11 MiB per minute. On an interrupted run, copy
 the `.wav.tmp` file and open it as WAV to hear through the last two-second
 checkpoint. Very long takes automatically use RF64 at the RIFF size limit.
 
-**Keys and MIDI.** Choose a track on PLAY or Advanced Song. On PLAY, X cycles
+**Keys and MIDI.** Choose an enabled track on PLAY or Advanced Song. On PLAY, X cycles
 to Tracker. In Advanced choose Phrases on Source. Menu → Keys opens the pad
 layout. Up, down, left, right, A, B, X, Y play the first eight scale degrees.
 Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
@@ -178,6 +191,15 @@ gold arrow follows playback.
 | Save to the selected file slot | Select + Y | Space + H |
 | Load the selected slot, demo or new song | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
+
+### Enable or disable a track
+
+Song shows all eight columns. Disabled columns are grey and labelled **OFF**.
+From Song press **Select + left** for Source. Choose a track with left/right,
+then move down one row to **Track On/Off**. Use **A + right** to enable or
+**A + left** to disable it. This lets you restore a particular track out of
+order. Entering a pitched note on Phrase also enables its track. A new
+Advanced song starts blank with T1 enabled.
 
 ### Play and record a generator
 
@@ -309,14 +331,15 @@ voices, lets effects ring and fades to zero over at most 200 ms. Very short targ
 that cannot fit a bar and release use a partial bar. Time and score targets round to
 the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
 
-`--stems` adds `-T1.wav` through `-T8.wav` to the master basename. The nine files
-share one render pass, clock, sample rate, length and any final fade. Tracks include
+`--stems` writes one dry file per enabled track, keeping its number.
+For example, T1 and T3 produce `-T1.wav` and `-T3.wav`. All files share
+one render pass, clock, sample rate, length and any final fade. Tracks include
 patch processing, level, pan, mute and solo. They are tapped before sends, master
 filter, performance processing and limiting. For a clean sum keep levels below the
 master limiter knee (0.75). Hot individual tracks can exceed integer PCM headroom.
 
 The sequencer advances six ticks per step, four steps per beat. An integer accumulator carries
-the fractional time between frames. Each song row spans its longest chain through the last
+the fractional time between frames. Each song row spans its longest enabled chain through the last
 linked phrase. Interior gaps take time and an absent phrase releases that track. After the
 last linked song row playback returns to row 00. Voices have individual ADSR envelopes,
 resonant low-pass filters and stereo balance. A soft clipper bounds the master output.
@@ -343,6 +366,7 @@ starting with `#` are ignored. Saves use `TUMBLEFLY 4` (files starting `BRICKSYN
 TUMBLEFLY 4
 mix 120 80 80 80 80 80 80 80 80
 key 50 3 1
+enabled 1
 order 0 0 0
 chain 0 0 0
 step 0 0 60 0 90 0 0 0
@@ -353,6 +377,7 @@ end
 | Record | Fields in order |
 | --- | --- |
 | `mix` | BPM 40–300, eight track levels 0–100 |
+| `enabled` | optional v4 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
 | `order` | song row 0–255, track 0–7, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
@@ -368,10 +393,13 @@ end
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
 The loader accepts v1–v3 and the earlier four-level v4 used for recording.
-They open with tracks 5–8 empty.
-Keep older files if you plan to use an earlier build, since all new saves
-and autosaves contain eight levels. Bit 0 of each mix mask controls track 1,
-bit 7 controls track 8. Mod sources 0 and 1 select LFOs. Each track then
+They open with tracks 5–8 empty. Without an `enabled` record, a track
+starts enabled if it uses Tumbler or Butterfly or has a linked note in
+any lane. An entirely empty legacy song opens on ADD TRACK in Simple.
+New saves and autosaves include eight levels and an explicit mask, so even
+empty enabled tracks and disabled tracks with music survive a reload.
+Keep older copies for earlier builds that reject the new record.
+Bit 0 of each mix mask controls track 1 and bit 7 controls track 8. Mod sources 0 and 1 select LFOs. Each track then
 has six consecutive sources for X, Y, Z and its twin’s X, Y, Z.
 
 In v4, append a tick offset (0–5) to every step and lane. It delays a note

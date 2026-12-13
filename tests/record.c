@@ -130,12 +130,15 @@ static void format(void) {
           "step 0 0 60 1 50 7 320 4\nend\n",legacy);
     fclose(legacy);
     assert(song_load(&song,"take.tfly",error,sizeof error));
+    assert(!song.enabled); // An unlinked note and pad map do not play.
     assert(song.pads[3][0]==63 && song.phrase[0][0][0].field[OFFSET]==4 && song.order[0][7]==EMPTY);
     FILE *wide=fopen("take.tfly","w");
     assert(wide);
-    fputs("BRICKSYNTH 4\norder 0 7 1\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\nend\n",wide);
+    fputs("BRICKSYNTH 4\norder 0 7 1\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\nchain 1 0 0\nlane 0 0 5 0 0 90 0 0 0\nend\n",wide);
     fclose(wide);
     assert(song_load(&song,"take.tfly",error,sizeof error) && song.order[0][7]==1);
+    assert(song.enabled==128);
+    original.enabled=5; // Keep empty T1/T3 on and populated T7/T8 off.
     original.volume[7]=47;
     original.send[7][1]=96;
     original.source[6].param[SOURCE_TYPE]=BUTTERFLY;
@@ -152,7 +155,7 @@ static void format(void) {
     original.phrase[2][3][4]=(Step){{60,1,50,GATE,65535,5}};
     assert(song_save(&original,"take.tfly") && song_load(&song,"take.tfly",error,sizeof error));
     assert(!memcmp(&original,&song,sizeof song));
-    const char *bad[]={"pads 8 0","order 255 8 127","send 8 10 10","mod 7 50 0 0 10",
+    const char *bad[]={"enabled 256","enabled -1","enabled 7 8","enabled","pads 8 0","order 255 8 127","send 8 10 10","mod 7 50 0 0 10",
         "mod 7 49 8 0 10","move 1 0 0 0 256 0","move 1 0 0 0 0 256",
         "mix 120 0 0 0 0","source 8 0 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0",
         "pads 1 64","pads 0 0 1 2 3 4 5 6 7 8","step 0 0 60 0 80 7 1 6",
@@ -166,7 +169,7 @@ static void format(void) {
         assert(!memcmp(&original,&song,sizeof song));
     }
     const char *bad_mix[]={"0 0 0 0 0 0 0","0 0 0 0 0 0 0 101","0 0 0 0\norder 0 4 0",
-                           "0 0 0 0\npads 4 0","0 0 0 0\nmove 0 0 0 0 0 16"};
+                           "0 0 0 0\nenabled 16","0 0 0 0\nenabled 1\nenabled 2","0 0 0 0\npads 4 0","0 0 0 0\nmove 0 0 0 0 0 16"};
     for (unsigned i=0; i<sizeof bad_mix/sizeof *bad_mix; i++) {
         FILE *f=fopen("take.tfly","w");
         assert(f);

@@ -179,6 +179,7 @@ Instrument *simple_editable(UI *u, int t, bool fresh) {
 void simple_new(Song *s) {
     int root=s->root, scale=s->scale, bpm=s->bpm;
     song_init(s);
+    s->enabled=15;
     s->root=root; s->scale=scale; s->bpm=bpm;
     s->seed=1+SDL_GetPerformanceCounter()%20000;
     const int voices[]={RUBBER,BELL,KICK,PAD,SNARE,HAT};
@@ -220,11 +221,46 @@ void simple_new(Song *s) {
     }
 }
 
+// Keep real track numbers everywhere except the compact PLAY grid.
+int simple_tiles(const Song *s, int tiles[TRACKS]) {
+    int n=0;
+    for (int t=0; t<TRACKS; t++) if (track_enabled(s,t)) tiles[n++]=t;
+    if (n<TRACKS) tiles[n++]=EMPTY;
+    return n;
+}
+
+void simple_add(UI *u) {
+    Song *s=&u->song;
+    int t=0;
+    while (t<TRACKS && track_enabled(s,t)) t++;
+    if (t==TRACKS) return;
+    // A virgin slot can point at another track's patch 00 in legacy songs.
+    // Keep linked notes, mapped pads, custom sounds and generator settings.
+    const Source *src=&s->source[t];
+    int id=src->param[PATCH_ID];
+    bool shared=false;
+    for (int i=0; i<TRACKS; i++)
+        if (i!=t && s->source[i].param[PATCH_ID]==id) shared=true;
+    if (!src->param[SOURCE_TYPE] && !s->pad_count[t] && !track_has_notes(s,t) &&
+        ((shared && !memcmp(src,&default_source,sizeof *src)) ||
+         !memcmp(&s->instrument[id],&default_instrument,sizeof default_instrument))) {
+        Instrument *a=simple_editable(u,t,false);
+        if (a) *a=preset[KEYS].sound;
+    }
+    s->enabled|=1<<t;
+    u->track=t;
+    u->add_tile=false;
+    u->sound_row=u->cursor[SOURCE]=0;
+    ui_message(u,"X SOURCE  Y SOUND");
+}
+
 void simple_randomise(UI *u) {
     Song *s=&u->song;
+    if (!s->enabled) { ui_message(u,"Add a track first"); return; }
     s->seed=1+(s->seed+SDL_GetPerformanceCounter()%19999)%20000;
     ui_message(u,"New sounds and rhythm");
     for (int t=0; t<TRACKS; t++) {
+        if (!track_enabled(s,t)) continue;
         int type=s->source[t].param[SOURCE_TYPE];
         // Leave unplayed Tracker tiles and their assigned sounds untouched.
         int patch=main_sound(s,t);

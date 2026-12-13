@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 enum { BG=0x101622, PANEL=0x1b2638, LINE=0x26354c, TEXT=0xe1eaf5,
-       MUTED=0x95adc7, MINT=0x62ebc1, GOLD=0xffc96a };
+       DIM=0x69778b, MUTED=0x95adc7, MINT=0x62ebc1, GOLD=0xffc96a };
 static const char *const types[]={"SINE","PULSE","SAW","TRIANGLE","NOISE","FM","SAMPLE"};
 static const char *const fx[]={"---","ARP","PIT","VOL","RTR","CUT","BPM","GAT"};
 static const char *const names[]={"TYPE","GAIN %","PAN","ATTACK MS","DECAY MS","SUSTAIN %",
@@ -81,10 +81,11 @@ static void cell(SDL_Renderer *r, int x, int y, int w, bool active, const char *
     if (active) rect(r,x-10,y-4,w,28,MINT);
     text(r,x,y,3,active ? BG : TEXT,"%s",s);
 }
-static void link_cell(SDL_Renderer *r, int x, int y, bool active, int v) {
+static void link_cell(SDL_Renderer *r, int x, int y, bool active, int v, bool enabled) {
     char label[16]="--";
     if (v>=0) snprintf(label,sizeof label,"%02X",v);
-    cell(r,x,y,58,active,label);
+    if (!enabled && !active) text(r,x,y,3,DIM,"%s",label);
+    else cell(r,x,y,58,active,label);
 }
 static void note_name(char *s, size_t len, int n) {
     const char *notes[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -119,9 +120,12 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         for (int t=0; t<TRACKS; t++) {
             int x=113+t*66;
             const char *short_name[]={"PHR","TMB","BFL"};
-            text(r,x,120,2,u->track==t ? MINT : MUTED,"%d %s",t+1,short_name[u->song.source[t].param[SOURCE_TYPE]]);
+            bool enabled=track_enabled(&u->song,t);
+            text(r,x,120,2,u->track==t ? MINT : enabled ? MUTED : DIM,"%d %s",t+1,
+                 enabled ? short_name[u->song.source[t].param[SOURCE_TYPE]] : "OFF");
             snprintf(s,sizeof s,"%03d",u->song.volume[t]);
-            cell(r,x,141,65,cursor==2 && u->track==t,s);
+            if (!enabled && !(cursor==2 && u->track==t)) text(r,x,141,3,DIM,"%s",s);
+            else cell(r,x,141,65,cursor==2 && u->track==t,s);
         }
     } else if (screen==CHAIN) {
         text(r,40,105,3,MINT,"CHAIN %02X",chain);
@@ -148,8 +152,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,64,y+3,2,i%4==0 ? GOLD : MUTED,"%02X",i);
         if (screen==SONG)
             for (int t=0; t<TRACKS; t++)
-                link_cell(r,122+t*66,y,selected && t==u->track,u->song.order[i][t]);
-        else if (screen==CHAIN) link_cell(r,160,y,selected,u->song.chain[chain][i]);
+                link_cell(r,122+t*66,y,selected && t==u->track,u->song.order[i][t],track_enabled(&u->song,t));
+        else if (screen==CHAIN) link_cell(r,160,y,selected,u->song.chain[chain][i],true);
         else if (screen==PHRASE) {
             const int *v=u->song.phrase[phrase][i][u->lane].field;
             for (int j=0; j<FIELDS; j++) {
@@ -207,7 +211,10 @@ static void orbits(const UI *u, SDL_Renderer *r, int t, int cx, int cy, int size
     double a=u->live.frame*0.15/RATE, c=cos(a), s=sin(a);
     SDL_RenderSetClipRect(r,&(SDL_Rect){cx-size,cy-size,2*size,2*size});
     for (int b=0; b<=u->live.scene[t].twin; b++) {
-        int x=0, y=0;
+        // Submit short gradient bands as polylines, keeping both strokes
+        // and every orbit point without a draw call per segment.
+        SDL_Point line[17], edge[17];
+        int used=0;
         Lorenz start={1,1,20};
         for (int i=0; i<n; i++) {
             Lorenz l=u->trail[t][b][(u->head[t]+TRAIL-n+i)%TRAIL];
@@ -216,16 +223,23 @@ static void orbits(const UI *u, SDL_Renderer *r, int t, int cx, int cy, int size
                 l=start;
             }
             int nx=cx+(l.x*c-l.y*s)*size/26, ny=cy+size-l.z*size/28.5;
-            int f=45+155*i/n;
-            color(r,b ? ((55+f)<<16 | (50+f/2)<<8 | (60+f/5)) :
-                        ((25+f/3)<<16 | (55+f)<<8 | (40+f*3/4)));
-            if (i) {
-                SDL_RenderDrawLine(r,x,y,nx,ny);
-                SDL_RenderDrawLine(r,x+1,y,nx+1,ny);
+            line[used]=(SDL_Point){nx,ny};
+            edge[used++]=(SDL_Point){nx+1,ny};
+            if (used==17 || i==n-1) {
+                int f=45+155*i/n;
+                color(r,b ? ((55+f)<<16 | (50+f/2)<<8 | (60+f/5)) :
+                            ((25+f/3)<<16 | (55+f)<<8 | (40+f*3/4)));
+                if (used>1) {
+                    SDL_RenderDrawLines(r,line,used);
+                    SDL_RenderDrawLines(r,edge,used);
+                }
+                line[0]=line[used-1];
+                edge[0]=edge[used-1];
+                used=1;
             }
-            x=nx; y=ny;
         }
-        if (n) { dot(r,x,y,size/40+2,b ? GOLD : MINT); dot(r,x,y,2,TEXT); }
+        dot(r,line[0].x,line[0].y,size/40+2,b ? GOLD : MINT);
+        dot(r,line[0].x,line[0].y,2,TEXT);
     }
     SDL_RenderSetClipRect(r,NULL);
 }
@@ -240,12 +254,15 @@ static void source(const UI *u, SDL_Renderer *r) {
     const char *kind[]={"PHRASES","TUMBLER","BUTTERFLY"};
     const char *timing[]={"FREE","1/16","1/32"}, *rate[]={"1/4","1/8","1/16"};
     const int *p=u->song.source[u->track].param;
-    int type=p[SOURCE_TYPE], height=type==TUMBLER ? 15 : type==BUTTERFLY ? 14 : 7;
+    int type=p[SOURCE_TYPE], height=type==TUMBLER ? 16 : type==BUTTERFLY ? 15 : 8;
     const Scene *s=&u->live.scene[u->track];
     rect(r,26,86,480,570,PANEL);
     text(r,52,106,3,MINT,"T%d  %s",u->track+1,kind[type]);
     text(r,380,110,2,GOLD,"%d BPM",u->playing ? (int)(u->live.position>>16) : u->song.bpm);
-    if (!type) {
+    if (!track_enabled(&u->song,u->track)) {
+        text(r,63,315,3,MUTED,"TRACK OFF");
+        text(r,63,360,2,TEXT,"TRACK ROW   A + RIGHT TO ENABLE");
+    } else if (!type) {
         text(r,63,315,3,TEXT,"PLAYS SONG LINKS");
     } else if (s->type!=type || (!s->sides && type==TUMBLER) || (type==BUTTERFLY && !u->count[u->track]))
         text(r,63,347,3,MUTED,"START TO PLAY");
@@ -254,8 +271,15 @@ static void source(const UI *u, SDL_Renderer *r) {
 
     if (u->recording) text(r,52,623,2,GOLD,"REC T%d   %d / %d STEPS",u->rec_track+1,u->live.recorded,u->length);
 
-    for (int i=0; i<height; i++) {
-        int y=100+37*i, field=source_field(u,i);
+    for (int row=0; row<height; row++) {
+        int y=100+35*row, field=source_field(u,row);
+        bool active=row==u->cursor[SOURCE];
+        if (row==TRACK_ROW) {
+            text(r,538,y+3,2,active ? MINT : MUTED,"TRACK ON/OFF");
+            cell(r,763,y,235,active,track_enabled(&u->song,u->track) ? "ON" : "OFF");
+            continue;
+        }
+        int i=row-(row>TRACK_ROW);
         int v=field>=0 ? p[field] : 0;
         char buf[32];
         if (i==3) note_name(buf,sizeof buf,u->song.root);
@@ -268,8 +292,8 @@ static void source(const UI *u, SDL_Renderer *r) {
         else if (field==DIVISION) snprintf(buf,sizeof buf,"%s",rate[v]);
         else if (field==SPIN || field==SPEED) snprintf(buf,sizeof buf,"%.1f",v*0.1);
         else snprintf(buf,sizeof buf,"%d",v);
-        text(r,538,y+3,2,i==u->cursor[SOURCE] ? MINT : MUTED,"%s",field<0 ? global[i-3] : labels[field]);
-        cell(r,763,y,235,i==u->cursor[SOURCE],buf);
+        text(r,538,y+3,2,active ? MINT : MUTED,"%s",field<0 ? global[i-3] : labels[field]);
+        cell(r,763,y,235,active,buf);
     }
 }
 
@@ -334,7 +358,7 @@ static void performance(const UI *u, SDL_Renderer *r, int x, int y) {
         int tx=x+(t%4)*108, ty=y+150+45*(t/4);
         text(r,tx,ty,3,u->track==t ? MINT : TEXT,"T%d",t+1);
         text(r,tx+41,ty+4,2,(p.mute|p.solo)&bit ? GOLD : MUTED,
-             "%s",p.mute&bit ? "MUTE" : p.solo&bit ? "SOLO" : "----");
+             "%s",!track_enabled(&u->song,t) ? "OFF" : p.mute&bit ? "MUTE" : p.solo&bit ? "SOLO" : "----");
     }
 }
 
@@ -394,7 +418,10 @@ static void export_page(const UI *u, SDL_Renderer *r) {
         text(r,542,330,3,GOLD,"%d BPM",p.bpm);
         text(r,542,383,3,GOLD,"%.3F S TAIL",p.frames/(double)p.rate-p.music/(double)RATE);
     }
-    text(r,542,447,2,MUTED,"%s",p.stems ? "MASTER + 8 DRY TRACKS" : "STEREO MASTER");
+    int count=0;
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&u->song,t)) count++;
+    if (p.stems) text(r,542,447,2,MUTED,"MASTER + %d DRY TRACKS",count);
+    else text(r,542,447,2,MUTED,"STEREO MASTER");
     int n=atomic_load(&u->job.progress);
     if (u->job.pending) {
         text(r,542,512,3,GOLD,"RENDERING %d%%",n);
@@ -473,7 +500,7 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
 }
 
 static const char *const tabs[]={"SONG","CHAIN","PHRASE","PATCH","MODS","SOURCE","FX","EXPORT"};
-static const char *const simple_tabs[]={"PLAY","SOUND","SONG","RANDOMISE"};
+static const char *const simple_tabs[]={"PLAY","SOUND","SONG","RANDOMISE","REMOVE TRACK"};
 static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY"};
 static const int accents[]={MINT,0x91bcff,GOLD,0xe0a6ff,0xff9985,0x71dafa,0xb5eb77,0xffa9d3};
 
@@ -494,28 +521,31 @@ static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accen
     if (p==EMPTY) text(r,x,y-36,3,MUTED,"NO NOTES");
 }
 
-// A Tracker track with no notes anywhere in the song plays nothing: draw it as an idle tile.
-static bool track_has_notes(const Song *s, int t) {
-    for (int row=0; row<ROWS; row++) {
-        int c=s->order[row][t];
-        if (c==EMPTY) continue;
-        for (int i=0; i<STEPS; i++) {
-            int p=s->chain[c][i];
-            if (p==EMPTY) continue;
-            for (int k=0; k<STEPS*VOICES; k++)
-                if ((unsigned)s->phrase[p][k/VOICES][k%VOICES].field[NOTE]<OFF) return true;
-        }
+static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
+    int x=22+248*(pos%4), y=92+274*(pos/4);
+    if (t==EMPTY) {
+        int tint=u->add_tile ? MINT : MUTED;
+        rect(r,x,y,236,258,u->add_tile ? MINT : 0x394d66);
+        rect(r,x+4,y+4,228,250,u->add_tile ? PANEL : BG);
+        rect(r,x+91,y+100,54,8,tint);
+        rect(r,x+114,y+77,8,54,tint);
+        text(r,x+39,y+159,3,tint,"ADD TRACK");
+        return;
     }
-    return false;
-}
-
-static void tile(const UI *u, SDL_Renderer *r, int t) {
-    int x=22+248*(t%4), y=92+274*(t/4), accent=accents[t];
-    bool selected=t==u->track;
+    int accent=accents[t];
+    bool selected=!u->add_tile && t==u->track;
     Performance live=u->playing ? u->live.fx : (Performance){.mute=u->mute,.solo=u->solo};
     const int *p=u->song.source[t].param;
     int type=p[SOURCE_TYPE], bit=1<<t;
     bool mute=(live.mute&bit) || (live.solo && !(live.solo&bit));
+    if (mute) {
+        rect(r,x,y,236,258,selected ? 0xbfc5cf : 0x414650);
+        rect(r,x+4,y+4,228,250,selected ? 0x2d313a : 0x20242b);
+        text(r,x+12,y+20,3,0xabb0ba,"T%d %s",t+1,sources[type]);
+        text(r,x+16,y+61,3,0x939aa6,"%s",preset_name(&u->song.instrument[simple_patch(&u->song,t)]));
+        text(r,x+60,y+142,4,0xbfc5cf,"MUTED");
+        return;
+    }
     if (type==PHRASE_SOURCE && !track_has_notes(&u->song,t)) {
         // Idle: no animation, no meter, nothing that changes from frame to frame.
         rect(r,x,y,236,258,selected ? accent : LINE);
@@ -525,7 +555,7 @@ static void tile(const UI *u, SDL_Renderer *r, int t) {
         text(r,x+65,y+20,3,MUTED,"EMPTY");
         text(r,x+16,y+110,2,MUTED,"X  CHOOSE SOURCE");
         text(r,x+16,y+140,2,MUTED,"OR RECORD NOTES");
-        text(r,x+16,y+222,3,MUTED,"OFF");
+        text(r,x+16,y+222,3,MUTED,"IDLE");
         return;
     }
     rect(r,x,y,236,258,selected ? accent : LINE);
@@ -534,10 +564,9 @@ static void tile(const UI *u, SDL_Renderer *r, int t) {
     text(r,x+19,y+20,3,BG,"T%d",t+1);
     text(r,x+65,y+20,3,accent,"%s",sources[type]);
     const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
-    text(r,x+16,y+61,3,mute ? MUTED : TEXT,"%s",preset_name(a));
+    text(r,x+16,y+61,3,TEXT,"%s",preset_name(a));
     int cx=x+118, cy=y+152;
-    if (mute && type!=PHRASE_SOURCE) text(r,cx-54,cy-10,3,MUTED,"MUTED");
-    else if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62);
+    if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62);
     else if (type==TUMBLER) {
         Scene s=u->live.scene[t];
         if (!s.sides || s.type!=TUMBLER) {
@@ -550,9 +579,9 @@ static void tile(const UI *u, SDL_Renderer *r, int t) {
         rect(r,x+30,cy-16,176,32,BG);
         text(r,x+39,cy-10,3,GOLD,"NO SAMPLE");
     }
-    const char *state=mute ? "MUTE" : live.solo&bit ? "SOLO" : "ON";
-    text(r,x+16,y+222,3,mute ? GOLD : TEXT,"%s",state);
-    int bars=!mute ? (int)(sqrtf(u->meter[t])*28) : 0;
+    const char *state=live.solo&bit ? "SOLO" : "ON";
+    text(r,x+16,y+222,3,TEXT,"%s",state);
+    int bars=(int)(sqrtf(u->meter[t])*28);
     for (int i=0; i<16; i++) rect(r,x+96+8*i,y+223,6,18,i<bars ? accent : 0x364963);
 }
 
@@ -581,7 +610,8 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
     text(r,660,32,3,TEXT,"%s %d BPM",u->playing ? "PLAY" : "STOP",s->bpm);
     char buf[32];
     if (u->page==HOME) {
-        for (int i=0; i<TRACKS; i++) tile(u,r,i);
+        int tiles[TRACKS], n=simple_tiles(s,tiles);
+        for (int i=0; i<n; i++) tile(u,r,i,tiles[i]);
     } else if (u->page==SOUND) {
         const char *label[]={"PRESET","VOLUME","TONE","SPACE","ECHO","BALLS","SPIN","GRAVITY",
                              "CHAOS","SPEED","DENSITY"};
@@ -768,6 +798,11 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             text(r,x+10,y,3,i==u->item ? BG : tint,"%s",name);
             if (i==u->item) text(r,x+350,y,3,BG,">");
         }
+    } else if (u->menu==CONFIRM_REMOVE) {
+        rect(r,124,218,776,244,MINT);
+        rect(r,128,222,768,236,BG);
+        text(r,182,267,5,TEXT,"REMOVE TRACK %d?",u->track+1);
+        text(r,182,365,3,GOLD,"KEEPS NOTES. ADD TRACK BRINGS IT BACK");
     } else {
         bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
         bool confirm=u->menu>=CONFIRM_NEW;
@@ -854,6 +889,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         bool l=u->held[L] && !u->consumed[L], right=u->held[R] && !u->consumed[R];
         if (l) hints(r,0,"L","REPEAT","LEFT","1/4","UP","1/8","RIGHT","1/16","DOWN","1/32",NULL);
         else if (right) hints(r,0,"R","FILTER","STICK","SWEEP","LEFT / RIGHT","LOW / HIGH","UP / DOWN","CENTER",NULL);
+        else if (u->add_tile) hints(r,0,"D-PAD","TRACK","A","ADD TRACK","START",start,"MENU","PAGES",NULL);
         else hints(r,0,"D-PAD","TRACK","A",u->mute&(1<<u->track) ? "UNMUTE" : "MUTE",
                    "X","SOURCE","Y","SOUND","START",start,"MENU","PAGES",NULL);
         if (l || right) hints(r,1,"B","TAPE STOP","SELECT","DELAY THROW","START",start,"MENU","PAGES",NULL);
@@ -879,6 +915,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
                (screen==PHRASE && selected_phrase(u)==EMPTY)) {
         hints(r,0,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES","Y","HELP",NULL);
         hints(r,1,"MENU",selected_chain(u)==EMPTY ? "GO TO SONG TO LINK A CHAIN" : "GO TO CHAIN TO LINK A PHRASE",NULL);
+    } else if (screen==SOURCE && u->cursor[SOURCE]==TRACK_ROW) {
+        hints(r,0,"A + LEFT","TRACK OFF","A + RIGHT","TRACK ON","UP / DOWN","ROW",NULL);
+        hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
     } else if (u->held[EDIT] && !u->consumed[EDIT]) {
         bool time=u->screen==EXPORT && u->cursor[EXPORT]==CENTISECONDS;
         hints(r,0,"LEFT / RIGHT",time ? "HUNDREDTHS" : "FINE","UP / DOWN",time ? "SECONDS" : "COARSE",

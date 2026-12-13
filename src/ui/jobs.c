@@ -47,6 +47,7 @@ void ui_export(UI *u) {
         snprintf(j->path,sizeof j->path,"exports/%04d.wav",i);
         bool unused=access(j->path,F_OK) && errno==ENOENT;
         for (int t=1; unused && j->plan.stems && t<=TRACKS; t++) {
+            if (!track_enabled(&u->song,t-1)) continue;
             char stem[64];
             snprintf(stem,sizeof stem,"exports/%04d-T%d.wav",i,t);
             unused=access(stem,F_OK) && errno==ENOENT;
