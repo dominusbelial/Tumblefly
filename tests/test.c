@@ -215,7 +215,7 @@ static void mixer(void) {
 static void songs(void) {
     Song a,b;
     char error[128];
-    assert(song_load(&a,"app/songs/demo.bsong",error,sizeof error));
+    assert(song_load(&a,"tests/fixtures/prism-drift.bsong",error,sizeof error));
     for (int t=4; t<TRACKS; t++) {
         assert(!a.source[t].param[SOURCE_TYPE] && !a.send[t][0] && !a.send[t][1]);
         for (int i=0; i<ROWS; i++) assert(a.order[i][t]==EMPTY);
@@ -642,7 +642,7 @@ static void demo_golden(void) {
     Bank bank={0};
     Song s;
     char error[96];
-    assert(song_load(&s,"app/songs/demo.bsong",error,sizeof error));
+    assert(song_load(&s,"tests/fixtures/prism-drift.bsong",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
     Engine e;

@@ -2,8 +2,9 @@
 
 BrickSynth is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
 Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
-attractor (**Butterfly**) for each track. The eight-bar demo **Prism Drift** puts a twin
-Butterfly over Tumbler bells, drums and chord phrases in D Dorian. Chain and phrase numbers
+attractor (**Butterfly**) for each track. The startup song, made on the device,
+plays two Butterflies over a Tumbler and a phrase track. The original demo **Prism Drift**
+(`tests/fixtures/prism-drift.bsong`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
 
 Each track has six lanes. The sequencer shares 32 sounding voices across the eight

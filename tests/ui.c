@@ -562,7 +562,7 @@ int main(void) {
     Song song;
     Bank bank={0};
     char error[80];
-    assert(song_load(&song,"app/songs/demo.bsong",error,sizeof error));
+    assert(song_load(&song,"tests/fixtures/prism-drift.bsong",error,sizeof error));
     shared_test();
     setup_test(r);
     simple_test(s,r,&song);
@@ -707,7 +707,7 @@ int main(void) {
     assert(u.screen==SONG && selected_step(&u)->field[NOTE]==OFF);
     process_commands(&q,&e);
     assert(chdir("../..")==0);
-    assert(song_load(&song,"app/songs/demo.bsong",error,sizeof error));
+    assert(song_load(&song,"tests/fixtures/prism-drift.bsong",error,sizeof error));
     ui_init(&u,&q,&bank,&song);
     u.simple=false;
     engine_init(&e,&song,&q.bank);
