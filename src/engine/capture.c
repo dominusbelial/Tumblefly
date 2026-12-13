@@ -35,7 +35,7 @@ static void take_peaks(const Capture *c, int peak[2]) {
     }
 }
 
-// UI only, after CAP_DONE. Compact mono in place before publishing to the bank.
+// After CAP_DONE. Compact mono in place before publishing to the bank.
 Sample capture_finish(Capture *c) {
     int mode=atomic_load(&c->mode);
     if (mode==INPUT_AUTO) {
@@ -136,35 +136,79 @@ void monitor_mix(Capture *c, float *dst, int frames) {
     atomic_store(&c->tail,tail);
 }
 
-Sample sample_trim(const Sample *s, int start, int end, bool normalise) {
-    if (start<0 || start>=end || end>s->frames) return (Sample){0};
-    size_t bytes=sizeof *s->pcm*s->channels*(end-start);
-    Sample a={s->rate,s->channels,end-start,malloc(bytes)};
+// Offline, on immutable source PCM. Preserve stereo pairs and scale both
+// channels together. Round only once, after applying gain and linear fades.
+Sample sample_process(const Sample *s, SampleEdit e, atomic_int *progress) {
+    if (!s->pcm || e.start<0 || e.start>=e.end || e.end>s->frames) return (Sample){0};
+    int len=e.end-e.start, ch=s->channels, peak=0;
+    Sample a={s->rate,ch,len,malloc(sizeof *s->pcm*ch*len)};
     if (!a.pcm) return (Sample){0};
-    memcpy(a.pcm,s->pcm+s->channels*start,bytes);
-    if (normalise) {
-        int peak=0;
-        for (int i=0; i<a.channels*a.frames; i++) if (abs(a.pcm[i])>peak) peak=abs(a.pcm[i]);
-        if (peak) for (int i=0; i<a.channels*a.frames; i++) a.pcm[i]=a.pcm[i]*32767/peak;
+    if (e.normalise) for (int i=e.start*ch; i<e.end*ch; i++) {
+        int v=abs(s->pcm[i]);
+        if (v>peak) peak=v;
+    }
+    double gain=pow(10,e.db/20.);
+    if (e.fade_in>len) e.fade_in=len;
+    if (e.fade_out>len) e.fade_out=len;
+    for (int i=0; i<len; i++) {
+        if (progress && !(i%16384)) atomic_store(progress,10+60*i/len);
+        int j=e.reverse ? e.end-1-i : e.start+i;
+        double g=gain;
+        if (i<e.fade_in) g*=e.fade_in==1 ? 0 : (double)i/(e.fade_in-1);
+        if (len-i<=e.fade_out) g*=e.fade_out==1 ? 0 : (double)(len-i-1)/(e.fade_out-1);
+        for (int k=0; k<ch; k++) {
+            int x=s->pcm[ch*j+k];
+            double v=g*(peak ? x*32767/peak : x);
+            a.pcm[ch*i+k]=v>32767 ? 32767 : v< -32768 ? -32768 : (int)v;
+        }
     }
     return a;
 }
 
-// Transients: a fast rise above a decaying envelope, with a 40 ms holdoff.
-int sample_cuts(const Sample *s, int start, int end, int n, bool transient, int *cuts) {
+Sample sample_trim(const Sample *s, int start, int end, bool normalise) {
+    return sample_process(s,(SampleEdit){.start=start,.end=end,.normalise=normalise},NULL);
+}
+
+void sample_wave(const Sample *s, int start, int end, uint8_t *wave, int width) {
+    for (int x=0; x<width; x++) {
+        int lo=start+(int64_t)(end-start)*x/width;
+        int hi=start+(int64_t)(end-start)*(x+1)/width;
+        int peak=0;
+        if (hi==lo) hi++;
+        for (int i=lo*s->channels; i<hi*s->channels; i++) {
+            int v=abs(s->pcm[i]);
+            if (v>peak) peak=v;
+        }
+        wave[x]=peak*255/32768;
+    }
+}
+
+static int magnitude(const Sample *s, int frame) {
+    int l=abs(s->pcm[frame*s->channels]), r=s->channels==2 ? abs(s->pcm[2*frame+1]) : 0;
+    return l>r ? l : r;
+}
+
+// Compare with the envelope 2 ms earlier so an attack starting near a zero
+// crossing has time to rise. Use the file's native clock for both windows.
+int sample_detect(const Sample *s, int start, int end, int n, int sensitivity, int *cuts) {
+    if (start<0 || start>=end || end>s->frames || n<1) return 0;
     if (n>end-start) n=end-start;
     cuts[0]=start;
-    if (transient) {
-        float env=0;
-        int found=1;
-        for (int i=start; i<end && found<n; i++) {
-            int v=abs(s->pcm[s->channels*i]), r=s->channels==2 ? abs(s->pcm[2*i+1]) : 0;
-            if (r>v) v=r;
-            if (v>1000 && v>env*2.5f && i-cuts[found-1]>=RATE/25) cuts[found++]=i;
-            env=fmaxf(env*0.999f,v);
+    if (sensitivity) {
+        float env=0, decay=powf(.999f,(float)RATE/s->rate);
+        int found=1, floor=2000-20*sensitivity, delay=(s->rate+499)/500;
+        for (int i=start+delay; i<end && found<n; i++) {
+            env=fmaxf(env*decay,magnitude(s,i-delay));
+            if (i-cuts[found-1]<(s->rate+24)/25) continue;
+            int v=magnitude(s,i);
+            if (v>floor && v>env*(3.8f-.026f*sensitivity)) cuts[found++]=i;
         }
         n=found;
     } else for (int i=1; i<n; i++) cuts[i]=start+(end-start)*i/n;
     cuts[n]=end;
     return n;
+}
+
+int sample_cuts(const Sample *s, int start, int end, int n, bool transient, int *cuts) {
+    return sample_detect(s,start,end,n,transient ? 50 : 0,cuts);
 }

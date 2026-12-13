@@ -15,7 +15,7 @@ const int param_max[PARAMS] = {TYPES-1,100,100,5000,5000,100,5000,20000,100,99,1
     100,100,100,100,100,100,100, MATERIALS-1,100,100, 250,100,100,100,24};
 const int field_min[FIELDS] = {EMPTY,0,0,0,0,0};
 const int field_max[FIELDS] = {OFF,INSTRUMENTS-1,100,EFFECTS-1,65535,TICKS-1};
-const Instrument default_instrument = {{SINE,70,0,5,140,60,180,12000,10,50,2,25,0,
+const Instrument default_instrument = {.param={SINE,70,0,5,140,60,180,12000,10,50,2,25,0,
     60,100,0,0,1000,1, 48,1,48,60,2,60,72,3,72,
     25,65,30,10, KICK,65,25,30,55,52, 35, 7,34,65,70,
     90,54,32,22,12,20,40, WOOD,60,50, 80,80,40,20,0}};
@@ -202,6 +202,13 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         Automation *a=&s->automation;
         if (a->count==MOVES || (a->count && a->move[a->count-1].step>=v[0])) return false;
         a->move[a->count++]=(Move){v[0],{v[1],v[2],v[3],v[4],v[5]}};
+    } else if (version>=8 && !strcmp(key,"slices") && n>=3 && n<=SLICES+2 && (unsigned)v[0]<INSTRUMENTS) {
+        Instrument *a=&s->instrument[v[0]];
+        if (a->slices.count || a->param[TYPE]!=SAMPLE || a->param[LOOP_ON] || a->param[ZONES]!=1) return false;
+        for (int i=1; i<n; i++)
+            if (v[i]<0 || v[i]>(WAV_LIMIT-44)/2 || (i>1 && v[i]<=v[i-1])) return false;
+        a->slices.count=n-2;
+        memcpy(a->slices.frame,v+1,(n-1)*sizeof(int));
     } else if (!strcmp(key,"inst") && n==1+(version>=5 ? PARAMS : V4_PARAMS) &&
                (unsigned)v[0]<INSTRUMENTS && valid(v+1,param_min,param_max,n-1)) {
         const int *p=v+1;
@@ -237,11 +244,11 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
             long x=strtol(p,&tail,10);
-            if (*tail || x < -100 || x > 2160000 || n==PARAMS+1) goto bad;
+            if (*tail || x < -100 || x > (!strcmp(key,"slices") ? WAV_LIMIT/2 : 2160000) || n==PARAMS+1) goto bad;
             v[n++]=(int)x;
         }
         if (!version) {
-            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>7)) goto bad;
+            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>8)) goto bad;
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
@@ -292,7 +299,9 @@ bool song_save(const Song *s, const char *path) {
     if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
     FILE *f=fopen(temp,"w");
     if (!f) return false;
-    fprintf(f,"TUMBLEFLY 7\nmix %d",s->bpm);
+    int version=7;
+    for (int i=0; i<INSTRUMENTS; i++) if (s->instrument[i].slices.count) version=8;
+    fprintf(f,"TUMBLEFLY %d\nmix %d",version,s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
     fprintf(f,"enabled %d\nbus",s->enabled);
@@ -338,6 +347,11 @@ bool song_save(const Song *s, const char *path) {
         if (!memcmp(p,default_instrument.param,sizeof default_instrument.param)) continue;
         fprintf(f,"inst %d",i);
         for (int j=0; j<PARAMS; j++) fprintf(f," %d",p[j]);
+        const SliceMap *m=&s->instrument[i].slices;
+        if (m->count) {
+            fprintf(f,"\nslices %d",i);
+            for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
+        }
         fprintf(f,"\n");
     }
     for (int i=0; i<PHRASES; i++)

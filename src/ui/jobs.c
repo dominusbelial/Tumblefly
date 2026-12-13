@@ -33,7 +33,7 @@ static void finish_export(UI *u) {
 
 void ui_export(UI *u) {
     ExportJob *j=&u->job;
-    if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
+    if (u->sampler.work.thread || u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
         ui_message(u,"Finish recording first"); return;
     }
     // Simple always scores to time. Preserve the Advanced length selection.
@@ -81,37 +81,10 @@ int free_patch(const Song *s) {
     return EMPTY;
 }
 
-static void install(UI *u, Tape t) {
-    int patch=free_patch(&u->song), slot=0;
-    char path[64], label[64];
-    for (; slot<SAMPLES; slot++) {
-        if (sample_reserved(&u->song,slot)) continue;
-        snprintf(path,sizeof path,"samples/%02X.wav",slot);
-        if (!u->bank->slot[slot].pcm && access(path,F_OK) && errno==ENOENT) break;
-    }
-    Sample sample={RATE,2,t.frames,t.pcm};
-    if (!t.frames) ui_message(u,"Tape cancelled");
-    else if (patch==EMPTY || slot==SAMPLES) ui_message(u,"No free sample or patch");
-    else if (!sample_save(&sample,path)) ui_message(u,"Cannot write tape");
-    else {
-        u->bank->slot[slot]=sample;
-        int *p=u->song.instrument[patch].param;
-        p[TYPE]=SAMPLE; p[SLOT]=slot; p[ATTACK]=p[DECAY]=0; p[SUSTAIN]=100;
-        enqueue(u->queue,(Command){.type=INSTALL,.instrument=slot,.sample=sample},NULL);
-        enqueue(u->queue,(Command){.type=SYNC},&u->song);
-        u->last_patch=patch;
-        u->last_slot=slot;
-        snprintf(label,sizeof label,"Tape %02X.wav  patch %02X  Select + X to hear",slot,patch);
-        ui_message(u,u->simple ? "Tape saved" : label);
-        u->capture=NULL;
-        return;
-    }
-    free(u->capture);
-    u->capture=NULL;
-}
-
 void ui_tape(UI *u) {
     if (u->capture || !u->playing) { ui_message(u,"Play first - one tape at a time"); return; }
+    if (u->sampler.work.thread || atomic_load(&u->queue->input.state) || !library_room(u)) return;
+    u->sampler.fx_tape=!u->input_page;
     u->capture=malloc(4u*MAX_BEAT*u->bars*2*sizeof(int16_t));
     if (!u->capture) { ui_message(u,"Out of memory"); return; }
     enqueue(u->queue,(Command){.type=ARM,.length=u->bars,.sample.pcm=u->capture},NULL);
@@ -136,8 +109,10 @@ void ui_jobs(UI *u) {
         }
         atomic_store(&q->pass_ready,0);
     }
-    if (atomic_load(&q->tape_ready) && (u->quit || ui_room(u))) {
-        install(u,q->tape);
+    sample_jobs(u);
+    if (!u->sampler.work.thread && atomic_load(&q->tape_ready) && (u->quit || ui_room(u))) {
+        if (q->tape.frames) sample_take(u,TAKE_TAPE);
+        else { free(u->capture); u->capture=NULL; ui_message(u,"Tape cancelled"); }
         atomic_store(&q->tape_ready,0);
     }
 }
@@ -147,7 +122,9 @@ void ui_finish(UI *u) {
     u->quit=true;
     atomic_store(&u->queue->stopped,1);
     ui_receive(u);
+    sample_finish(u);
     ui_record_finish(u);
+    sample_finish(u);
     if (u->job.pending) finish_export(u);
     free(u->capture);
     u->capture=NULL;

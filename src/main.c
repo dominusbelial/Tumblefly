@@ -82,12 +82,6 @@ int main(int argc, char **argv) {
     if (!base) { fprintf(stderr,"Cannot locate app directory\n"); return 1; }
     Bank bank={0};
     int status=1;
-    for (int i=0; i<SAMPLES; i++) {
-        char path[4096];
-        if (snprintf(path,sizeof path,"%ssamples/%02X.wav",base,i)>=(int)sizeof path) goto done;
-        if (!access(path,F_OK) && !sample_load(&bank.slot[i],path))
-            fprintf(stderr,"Invalid or unreadable sample: %s\n",path);
-    }
     if (!offline && chdir(base)) { perror(base); goto done; }
     const char *path=offline ? argv[2] : "songs/demo.tfly";
     if (!offline && !demo && (!access("songs/autosave.tfly",F_OK) || errno!=ENOENT))
@@ -98,6 +92,9 @@ int main(int argc, char **argv) {
         fprintf(stderr,"%s: %s\n",path,error);
         goto done;
     }
+    char dir[4096];
+    if (snprintf(dir,sizeof dir,"%ssamples",base)>=(int)sizeof dir || !bank_load(&bank,dir,&song))
+        fprintf(stderr,"Could not read bank or persist sample slots\n");
     status=offline ? offline_render(argc,argv,&song,&bank) : run_app(&song,&bank,demo,joystick,setup);
 done:
     bank_free(&bank);

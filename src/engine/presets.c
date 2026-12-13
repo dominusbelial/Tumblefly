@@ -87,7 +87,7 @@ int preset_id(const Instrument *inst) {
 int preset_category(const Instrument *inst) {
     int id=preset_id(inst), t=inst->param[TYPE];
     if (id!=EMPTY) return preset[id].category;
-    if (t==SAMPLE && inst->param[SLOT]>=2) return RECORDINGS;
+    if (uses_sample(t) && inst->param[SLOT]>=2) return RECORDINGS;
     if (t==DRUM || t==SAMPLE || t==NOISE) return CAT_DRUMS;
     if (t==PLUCK) return CAT_PLUCK;
     if (t==MALLET) return CAT_MALLET;

@@ -41,6 +41,13 @@ bool capture_level(const Capture *c, int *db);
 void capture_arm(Capture *c, int16_t *pcm, int seconds, int threshold, int beats, int bpm);
 void capture_feed(Capture *c, const float *src, int frames);
 void monitor_mix(Capture *c, float *dst, int frames);
+typedef struct {
+    int start, end, fade_in, fade_out, db;
+    bool normalise, reverse;
+} SampleEdit;
+Sample sample_process(const Sample *s, SampleEdit edit, atomic_int *progress);
+void sample_wave(const Sample *s, int start, int end, uint8_t *wave, int width);
+int sample_detect(const Sample *s, int start, int end, int n, int sensitivity, int *cuts);
 Sample sample_trim(const Sample *s, int start, int end, bool normalise);
 int sample_cuts(const Sample *s, int start, int end, int n, bool transient, int *cuts);
 #endif

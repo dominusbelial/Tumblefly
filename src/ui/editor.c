@@ -43,6 +43,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->division=3;
     u->save_slot=1;
     settings_load(u);
+    library_init(u);
     if (u->simple) select_visible(u);
     ui_route(u);
     q->bank=*bank;
@@ -360,6 +361,8 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     default: {
         int *p=u->song.instrument[selected_instrument(u)].param;
         y=patch_field(p[TYPE],y);
+        if (y==TYPE || y==SLOT || y==ZONES || y==LOOP_ON)
+            u->song.instrument[selected_instrument(u)].slices=(SliceMap){0};
         v=p+y;
         min=param_min[y]; max=param_max[y]; def=default_instrument.param[y];
         if (y==LOOP_START) max=p[LOOP_END]-1;
@@ -511,6 +514,7 @@ void ui_cancel_input(UI *u) {
 
 // Ignore held controls until released across overlay and page transitions.
 static void transition(UI *u) {
+    library_hear(u,false);
     release_preview(u);
     if (u->keys && u->menu==PAGES && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL))
         atomic_store(&u->queue->panic,1);
@@ -521,7 +525,19 @@ static void transition(UI *u) {
     controls(u);
 }
 
+static void sample_page(UI *u, int panel) {
+    u->menu=CLOSED;
+    u->keys=u->add_tile=false;
+    u->input_page=true;
+    if (u->simple) u->page=SAMPLE_PAGE;
+    u->message_until=0;
+    transition(u);
+    if (panel==REC_PANEL) ui_scan(u,0);
+    library_open(u,panel);
+}
+
 static void page(UI *u, int index) {
+    if (u->simple && index==SAMPLE_PAGE) { sample_page(u,REC_PANEL); return; }
     u->menu=CLOSED;
     u->keys=u->input_page=false;
     if (u->simple) {
@@ -552,7 +568,7 @@ static void switch_mode(UI *u) {
 }
 
 int menu_pages(const UI *u) {
-    return u->simple ? SIMPLE_ITEMS : EXPORT;
+    return u->simple ? SIMPLE_ITEMS : EXPORT+1;
 }
 
 static void menu_action(UI *u, int action) {
@@ -589,7 +605,8 @@ static void menu_action(UI *u, int action) {
                 page(u,HOME);
                 simple_randomise(u);
                 send_command(u,(Command){.type=SYNC});
-            } else page(u,u->item);
+            } else if (!u->simple && u->item==EXPORT) sample_page(u,LIB_PANEL);
+            else page(u,u->item);
         } else switch (u->item-pages) {
         case REC_JAM: ui_jam(u); break;
         case KEYS_MODE:
@@ -606,11 +623,7 @@ static void menu_action(UI *u, int action) {
             controls(u);
             break;
         case INPUT_PAGE:
-            u->add_tile=false;
-            u->keys=false;
-            u->input_page=true;
-            u->message_until=0;
-            ui_scan(u,0);
+            sample_page(u,REC_PANEL);
             break;
         case NOTE_RECORD: ui_notes(u); break;
         case UNDO_TAKE: ui_undo(u); break;
@@ -857,6 +870,12 @@ void ui_action(UI *u, int action, bool down) {
         ui_jam(u);
         return;
     }
+    if (u->input_page && u->sampler.dialog && !u->menu) {
+        if (down) ui_input_action(u,action==MENU ? CLEAR : action);
+        if (action==MENU) u->consumed[MENU]=down;
+        if (down && action<=RIGHT) u->repeat=now+350;
+        return;
+    }
     if (action==MENU) {
         if (consumed) return;
         if (down) u->menu_since=now;
@@ -876,7 +895,10 @@ void ui_action(UI *u, int action, bool down) {
     if (!u->menu && u->keys) {
         if (!down && consumed) return;
         if (action<=HELP) ui_pad(u,action,down);
-        else if (down && (action==L || action==R)) u->octave=bound(u->octave+(action==L ? -1 : 1),-5,5);
+        else if (down && (action==L || action==R)) {
+            if (u->song.instrument[simple_patch(&u->song,u->track)].slices.count>1) u->octave=action==R;
+            else u->octave=bound(u->octave+(action==L ? -1 : 1),-5,5);
+        }
         else if (down && ui_room(u)) {
             if (action==NAV) ui_notes(u);
             if (action==START) transport(u);
@@ -884,9 +906,19 @@ void ui_action(UI *u, int action, bool down) {
         return;
     }
     if (!u->menu && u->input_page) {
-        if (down) {
-            if (action==CLEAR && !u->sampler.edit) page(u,0);
-            else if (action==START && ui_room(u)) transport(u);
+        Sampler *a=&u->sampler;
+        if (action==L || action==R) {
+            if (down) u->shoulder[action-L]=now;
+            else if (!consumed && now-u->shoulder[action-L]<HOLD_MS) {
+                if (u->simple) cycle(u,action==L ? -1 : 1);
+                else page(u,u->screen);
+            }
+        } else if (down) {
+            if (action==CLEAR) {
+                if (a->hearing) library_hear(u,false);
+                else if (a->panel>=EDIT_PANEL) library_open(u,LIB_PANEL);
+                else page(u,u->simple ? HOME : u->screen);
+            } else if (action==START && ui_room(u)) transport(u);
             else ui_input_action(u,action);
             if (action<=RIGHT) u->repeat=now+350;
         }
