@@ -160,6 +160,7 @@ static int worker(void *ptr) {
         Sample *s=&j->result;
         if (j->kind==TAKE_INPUT || j->kind==TAKE_TAPE) {
             *s=j->kind==TAKE_INPUT ? capture_finish(j->input) : j->src;
+            if (j->kind==TAKE_INPUT) sample_trim_silence(s);
             int16_t *pcm=realloc(s->pcm,sizeof *pcm*s->channels*s->frames);
             if (pcm) s->pcm=pcm;
         } else *s=sample_process(&j->src,j->edit,&j->progress);
@@ -478,7 +479,13 @@ static void assign(UI *u) {
     int t=u->track, n=u->bank->slot[a->slot].frames;
     if (!track_enabled(&u->song,t)) { ui_message(u,"Select an enabled track"); return; }
     if (u->notes || u->recording) { ui_message(u,"Finish recording first"); return; }
-    if (a->mode==SLICE_KEYS && a->view.count<2) { ui_message(u,"Set at least two slices in Edit"); return; }
+    // No slices marked in EDIT yet: cut the sample into equal pieces instead of refusing.
+    if (a->mode==SLICE_KEYS && a->view.count<2) {
+        int count=n>=8*480 ? 8 : n>=2*480 ? 2 : 0;
+        if (!count) { ui_message(u,"Sample too short to slice"); return; }
+        a->view.count=count;
+        for (int k=0; k<=count; k++) a->view.cuts[k]=(int)((int64_t)n*k/count);
+    }
     if (!ui_room(u)) return;
     Instrument *inst=simple_editable(u,t,false);
     if (!inst) return;
@@ -492,6 +499,11 @@ static void assign(UI *u) {
     p[GAIN]=p[SUSTAIN]=100;
     p[ATTACK]=p[DECAY]=p[RESONANCE]=0;
     p[RELEASE]=15; p[CUTOFF]=16000;
+    // Generators play around the song key, so treat the recording as one octave above the key
+    // root: notes land near the sample's natural pitch instead of two or three octaves down.
+    int root=u->song.root+12;
+    if (root>108) root=108;
+    p[ROOT_NOTE]=root;
     if (a->mode==LOOPED) {
         p[LOOP_ON]=1;
         p[LOOP_START]=(int64_t)a->start*1000/n;

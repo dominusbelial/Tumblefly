@@ -767,7 +767,11 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     press(&u,HELP);
     assert(u.page==SOUND);
     press(&u,RIGHT);
-    assert(!u.song.instrument[simple_patch(&u.song,0)].slices.count);
+    {   // Recording presets are one-shots at recorded pitch; synth presets have no slices.
+        const Instrument *in=&u.song.instrument[simple_patch(&u.song,0)];
+        bool rec=in->param[TYPE]==SAMPLE && in->param[SLOT]>=2;
+        assert(rec ? in->slices.count==1 && !in->param[TRACKING] : !in->slices.count);
+    }
     press(&u,LEFT);
     assert(u.song.instrument[simple_patch(&u.song,0)].param[SLOT]==2);
     press(&u,CLEAR);
@@ -1430,11 +1434,15 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
             assert(v->increment==1 && v->stage!=TAIL);
             assert(play_blocks(&u,&e,188)>0.01f && !v->stage);
         }
-        if (mode==PITCHED) assert(p[ROOT_NOTE]==60 && p[TRACKING]==100 && v->increment==2);
+        if (mode==PITCHED) {
+            // Pitched samples sit one octave above the song key root.
+            int root=u.song.root+12>108 ? 108 : u.song.root+12;
+            assert(p[ROOT_NOTE]==root && p[TRACKING]==100 && fabs(v->increment-exp2((72-root)/12.0))<1e-6);
+        }
         if (mode==LOOPED) {
             assert(v->sample.start==480 && v->sample.end==47520 && v->sample.fade==192);
             engine_stop(&e);
-            note_on(&e,0,60,id,100);
+            note_on(&e,0,p[ROOT_NOTE],id,100); // at the root the loop plays at its recorded speed
             v->position=47519;
             float first[2], second[2];
             assert(sample_frame(&q.bank,v,first)==1 && v->position==480);

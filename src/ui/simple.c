@@ -347,8 +347,14 @@ bool simple_change(UI *u, int d) {
             do i=(i+d+count)%count;
             while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : preset[i].category!=cat);
             if (cat==RECORDINGS) {
+                // Recordings play whole and at their recorded pitch (one-shot): generator notes are
+                // short, and a gated, transposed voice would only sound as a quiet sliver.
                 *a=preset_sound(OLD_KICK);
                 a->param[SLOT]=i+2;
+                a->param[TRACKING]=0;
+                a->param[RELEASE]=15;
+                a->param[ROOT_NOTE]=s->root+12>108 ? 108 : s->root+12;
+                a->slices=(SliceMap){1,{0,u->bank->slot[i+2].frames}};
             } else *a=preset_sound(i);
             s->pad_count[t]=0;
             memset(s->pads[t],0,sizeof s->pads[t]);

@@ -215,3 +215,35 @@ int sample_detect(const Sample *s, int start, int end, int n, int sensitivity, i
 int sample_cuts(const Sample *s, int start, int end, int n, bool transient, int *cuts) {
     return sample_detect(s,start,end,n,transient ? 50 : 0,cuts);
 }
+
+void sample_trim_silence(Sample *s) {
+    // Loudness in 10 ms windows: a window counts as sound when it is within 30 dB of the loudest
+    // window (and above -55 dBFS), so steady mic noise before and after the sound is dropped.
+    if (!s->pcm || s->frames<1 || s->rate<100) return;
+    const int ch=s->channels, w=s->rate/100, n=(s->frames+w-1)/w;
+    double loudest=0;
+    for (int k=0; k<n; k++) {
+        double sum=0;
+        int end=(k+1)*w<s->frames ? (k+1)*w : s->frames;
+        for (int i=k*w; i<end; i++) for (int c=0; c<ch; c++) sum+=(double)s->pcm[i*ch+c]*s->pcm[i*ch+c];
+        double rms=sqrt(sum/((end-k*w)*ch));
+        if (rms>loudest) loudest=rms;
+    }
+    double floor=loudest*0.0316; // -30 dB
+    if (floor<58) floor=58;      // about -55 dBFS
+    if (loudest<=floor) return;
+    int first=-1, last=-1;
+    for (int k=0; k<n; k++) {
+        double sum=0;
+        int end=(k+1)*w<s->frames ? (k+1)*w : s->frames;
+        for (int i=k*w; i<end; i++) for (int c=0; c<ch; c++) sum+=(double)s->pcm[i*ch+c]*s->pcm[i*ch+c];
+        if (sqrt(sum/((end-k*w)*ch))>=floor) { if (first<0) first=k*w; last=end-1; }
+    }
+    if (first<0) return;
+    int from=first-s->rate/100, to=last+s->rate/10;
+    if (from<0) from=0;
+    if (to>s->frames-1) to=s->frames-1;
+    if (from==0 && to==s->frames-1) return;
+    memmove(s->pcm,s->pcm+(size_t)from*ch,(size_t)(to-from+1)*ch*sizeof *s->pcm);
+    s->frames=to-from+1;
+}

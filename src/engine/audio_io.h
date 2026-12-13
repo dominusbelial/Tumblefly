@@ -47,6 +47,9 @@ typedef struct {
 } SampleEdit;
 Sample sample_process(const Sample *s, SampleEdit edit, atomic_int *progress);
 void sample_wave(const Sample *s, int start, int end, uint8_t *wave, int width);
+// Drop quiet lead-in and tail (10 ms windows more than 30 dB below the loudest, or below
+// -55 dBFS), keeping 10 ms before and 100 ms after the sound. Leaves silent takes untouched.
+void sample_trim_silence(Sample *s);
 int sample_detect(const Sample *s, int start, int end, int n, int sensitivity, int *cuts);
 Sample sample_trim(const Sample *s, int start, int end, bool normalise);
 int sample_cuts(const Sample *s, int start, int end, int n, bool transient, int *cuts);

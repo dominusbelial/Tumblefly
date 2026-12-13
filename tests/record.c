@@ -240,6 +240,24 @@ static void microphone(void) {
             assert(s.pcm[j]==(int16_t)(in[k]*32767));
         }
     }
+    {   // New takes lose leading and trailing silence, keeping 10 ms before and 100 ms after.
+        int16_t *buf=calloc(3*RATE,sizeof *buf);
+        assert(buf);
+        for (int i=RATE; i<RATE+RATE/2; i++) buf[i]=8000;
+        Sample t={RATE,1,3*RATE,buf};
+        sample_trim_silence(&t);
+        assert(t.frames==RATE/2+RATE/100+RATE/10 && t.pcm[RATE/100]==8000 && t.pcm[RATE/100-1]==0);
+        for (int i=0; i<3*RATE; i++) buf[i]=(int16_t)((i*7919)%1201-600); // steady noise, about -38 dBFS
+        for (int i=RATE; i<RATE+RATE/2; i++) buf[i]=(i%2 ? 16000 : -16000);
+        Sample noisy={RATE,1,3*RATE,buf};
+        sample_trim_silence(&noisy);
+        assert(noisy.frames==RATE/2+RATE/100+RATE/10);
+        Sample quiet={RATE,1,1000,calloc(1000,sizeof(int16_t))};
+        sample_trim_silence(&quiet);
+        assert(quiet.frames==1000);
+        free(quiet.pcm);
+        free(buf);
+    }
     {   // Long takes stay saveable: stereo is cut to the WAV limit, mono keeps everything.
         Capture big={0};
         int16_t *buf=calloc(2u*RATE*MAX_SECONDS,sizeof *buf);
