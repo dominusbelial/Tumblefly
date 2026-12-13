@@ -1,6 +1,7 @@
 {
-"label":"Tumblefly",
-"icon":"",
-"launch":"launch.sh",
-"description":"Eight-track synthesizer and music tracker"
+"label": "Tumblefly",
+"icontop": "icon.png",
+"icon": "",
+"launch": "launch.sh",
+"description": "Eight-track synthesizer and music tracker"
 }

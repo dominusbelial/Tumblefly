@@ -18,6 +18,6 @@ fi
 mkdir -p "$dest/samples" "$dest/songs"
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" "$image" \
     make -B CC="$cc" CPPFLAGS="$flags" OUT="$dest/tumblefly"
-cp app/config.json app/launch.sh app/buttons.cfg "$dest/"
+cp app/config.json app/launch.sh app/buttons.cfg app/icon.png "$dest/"
 cp app/samples/*.wav "$dest/samples/"
 cp app/songs/demo.tfly "$dest/songs/"
