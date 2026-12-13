@@ -4,6 +4,7 @@
 #include "ui.h"
 #include <assert.h>
 #include <stdio.h>
+#include <time.h>
 static unsigned calls;
 #define SDL_RenderClear(...) (calls++, SDL_RenderClear(__VA_ARGS__))
 #define SDL_RenderCopy(...) (calls++, SDL_RenderCopy(__VA_ARGS__))
@@ -44,10 +45,12 @@ int main(void) {
     calls=0;
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
-    const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly"};
-    const char *label[]={"Tools","Motion"};
-    for (int j=0; j<2; j++) {
+    const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles"};
+    for (int j=0; j<4; j++) {
         assert(song_load(&song,file[j],error,sizeof error));
+        if (j==3) song.enabled=15;
         ui_init(&u,&q,&bank,&song);
         engine_init(&e,&song,&bank);
         u.simple=true;
@@ -57,6 +60,7 @@ int main(void) {
         ui_action(&u,START,true);
         ui_action(&u,START,false);
         unsigned peak=0;
+        clock_t cpu=0;
         for (int i=0; i<TRAIL+256; i++) {
             float audio[512];
             render_block(&q,&e,audio,256);
@@ -64,11 +68,14 @@ int main(void) {
             if (i+1<TRAIL) continue;
             assert(u.count[j ? 1 : 3]==TRAIL);
             calls=0;
+            clock_t start=clock();
             ui_draw(&u,r,u.live.position);
+            cpu+=clock()-start;
             if (i+1==TRAIL) printf("%s playing PLAY draw calls: %u\n",label[j],calls);
             if (calls>peak) peak=calls;
         }
         printf("%s playing peak over 257 frames: %u\n",label[j],peak);
+        printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
     }
     SDL_DestroyRenderer(r);

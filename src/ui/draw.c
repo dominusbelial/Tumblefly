@@ -32,14 +32,16 @@ static void rect(SDL_Renderer *r, int x, int y, int w, int h, int c) {
     color(r,c);
     SDL_RenderFillRect(r,&(SDL_Rect){x,y,w,h});
 }
-// Glyphs come from one small white texture, tinted per call: one quad per character instead of
-// one rectangle per lit pixel. The rectangle path stays as a fallback.
+// Accelerated renderers tint one white atlas. Software SDL is faster
+// batching opaque glyph pixels than scaling and blending each character.
 static SDL_Texture *font_atlas(SDL_Renderer *r) {
     static SDL_Renderer *owner;
     static SDL_Texture *atlas;
     if (owner==r) return atlas;
     owner=r;
     atlas=NULL;
+    SDL_RendererInfo info;
+    if (!SDL_GetRendererInfo(r,&info) && (info.flags&SDL_RENDERER_SOFTWARE)) return NULL;
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,128*6,7,32,SDL_PIXELFORMAT_ARGB8888);
     if (!s) return NULL;
     Uint32 *px=s->pixels;
@@ -99,7 +101,7 @@ static void link_cell(SDL_Renderer *r, int x, int y, bool active, int v, bool en
 }
 static void note_name(char *s, size_t len, int n) {
     const char *notes[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-    if (n==EMPTY || n==OFF) snprintf(s,len,"%s",n==OFF ? "OFF" : "---");
+    if ((unsigned)n>=OFF) snprintf(s,len,"%s",n==OFF ? "OFF" : "---");
     else snprintf(s,len,"%s%d",notes[n%12],n/12-1);
 }
 
@@ -997,7 +999,17 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     const char *state=live.solo&bit ? "SOLO" : "ON";
     text(r,x+16,y+222,3,TEXT,"%s",state);
     int bars=(int)(sqrtf(u->meter[t])*28);
-    for (int i=0; i<16; i++) rect(r,x+96+8*i,y+223,6,18,i<bars ? accent : 0x364963);
+    SDL_Rect bar[16];
+    for (int i=0; i<16; i++) bar[i]=(SDL_Rect){x+96+8*i,y+223,6,18};
+    if (bars>16) bars=16;
+    if (bars) {
+        color(r,accent);
+        SDL_RenderFillRects(r,bar,bars);
+    }
+    if (bars<16) {
+        color(r,0x364963);
+        SDL_RenderFillRects(r,bar+bars,16-bars);
+    }
 }
 
 static void simple_row(SDL_Renderer *r, int i, bool focus, const char *name, const char *value) {
@@ -1175,6 +1187,7 @@ static void indicators(const UI *u, SDL_Renderer *r) {
         text(r,903,24,2,tint,"CPU %3d%%",cpu);
         rect(r,903,49,100,8,LINE);
         rect(r,903,49,cpu>100 ? 100 : cpu,8,tint);
+        if (u->p95>0) text(r,903,62,2,MUTED,"P95 %.1fMS",fminf(u->p95,99.9f));
     }
     bool armed=u->notes || (!u->input_page && atomic_load(&u->queue->input.state));
     if ((u->writer || armed) && !u->input_page && !u->simple && !u->keys) {

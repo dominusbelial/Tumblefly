@@ -287,6 +287,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     for (int i=0; i<170; i++) callback_load(&q,0.48*256/RATE,256);
     play_blocks(&u,&e,1);
     assert(u.live.cpu>47 && u.live.cpu<48);
+    u.p95=3.2f;
     u.message_until=0;
     capture(&u,surface,renderer,"../eight.bmp");
     press(&u,RIGHT); press(&u,RIGHT);

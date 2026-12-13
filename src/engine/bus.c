@@ -115,6 +115,7 @@ static void controls(Engine *e) {
 // Damping and a loop gain below unity dissipate energy on every round trip.
 static void room(Bus *b, float *in, float *out) {
     static const int length[]={1423,1699,1999,2309};
+    if (b->room_left) b->room_left--;
     float sum=0;
     for (int i=0; i<4; i++) {
         float x=b->room[i][b->room_pos[i]];
@@ -126,6 +127,8 @@ static void room(Bus *b, float *in, float *out) {
         int c=i&1;
         float x=0.45f*in[c]+gain*(sum*0.5f-b->damp[i]);
         b->room[i][b->room_pos[i]]=clean(x);
+        // Require a full pass of zero writes with no remaining IIR state.
+        if (x || b->damp[i]) b->room_left=length[3];
         if (++b->room_pos[i]==length[i]) b->room_pos[i]=0;
         out[c]+=b->param[ROOM_MIX]*b->damp[i]*(i<2 ? 0.6f : -0.6f);
     }
@@ -146,6 +149,9 @@ static void delay(Bus *b, float *in, float *out) {
         b->delay[b->write][c]=clean(bound(x,-4,4));
         out[c]+=p[DELAY_MIX]*d;
     }
+    if (b->delay[b->write][0] || b->delay[b->write][1] || b->feedback[0] || b->feedback[1])
+        b->echo_left=MAX_BEAT+1;
+    else if (b->echo_left) b->echo_left--;
     if (++b->write>MAX_BEAT) b->write=0;
     if (b->cross) b->cross--;
 }
@@ -205,31 +211,59 @@ static void perform(Engine *e, float *out) {
     b->crush=(b->crush+1)%8;
 }
 
-void bus_frame(Engine *e, float *out) {
+static void master(Engine *e, float *echo, float *verb, float *out) {
     Bus *b=&e->bus;
-    if (!(b->frames%CONTROL)) controls(e);
-    b->frames++;
-    float echo[2]={0}, verb[2]={0};
-    out[0]=out[1]=0;
-    for (int t=0; t<TRACKS; t++) {
-        if (!track_enabled(&e->song,t)) continue;
-        int bit=1<<t;
-        bool muted=((b->active.mute|e->pending)&bit) || (b->active.solo && !(b->active.solo&bit));
-        b->mute[t]=ramp(b->mute[t],muted);
-        for (int c=0; c<2; c++) {
-            float x=e->stem[t][c]*=1-b->mute[t];
-            if (fabsf(x)>e->peak[t]) e->peak[t]=fabsf(x);
-            out[c]+=x;
-            echo[c]+=x*b->send[t][0];
-            verb[c]+=x*b->send[t][1];
-        }
-    }
     if (b->fade) {
         float gain=--b->fade/256.f;
         for (int c=0; c<2; c++) out[c]+=gain*b->residual[c];
     }
     b->mix[3]=ramp(b->mix[3],b->active.flags&THROW);
-    delay(b,echo,out);
-    room(b,verb,out);
+    // An empty circular buffer has no absolute phase. Keep crossfade
+    // time moving even when both taps are known to contain only zeros.
+    if (b->echo_left || echo[0] || echo[1] || b->mix[3]) {
+        delay(b,echo,out);
+    } else if (b->cross) b->cross--;
+    if (b->room_left || verb[0] || verb[1]) room(b,verb,out);
     perform(e,out);
+}
+
+// Inputs span at most one control interval. Accumulate in track order
+// and still run time-dependent FX in frame order. Keep the final dry
+// frame for stem export and the track-removal fade.
+void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
+    Bus *b=&e->bus;
+    if (!(b->frames%CONTROL)) controls(e);
+    b->frames+=n;
+    float echo[CONTROL][2], verb[CONTROL][2];
+    memset(out,0,2*n*sizeof(float));
+    memset(echo,0,n*sizeof *echo);
+    memset(verb,0,n*sizeof *verb);
+    for (int t=0; t<TRACKS; t++) {
+        if (!track_enabled(&e->song,t)) continue;
+        int bit=1<<t;
+        bool muted=((b->active.mute|e->pending)&bit) || (b->active.solo && !(b->active.solo&bit));
+        float (*a)[2]=stem ? stem[t] : &e->stem[t];
+        if (muted || b->mute[t]) for (int i=0; i<n; i++) {
+            b->mute[t]=ramp(b->mute[t],muted);
+            for (int c=0; c<2; c++) a[i][c]*=1-b->mute[t];
+        }
+        float peak=e->peak[t];
+        for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
+            float x=a[i][c];
+            if (fabsf(x)>peak) peak=fabsf(x);
+            out[2*i+c]+=x;
+        }
+        e->peak[t]=peak;
+        if (b->send[t][0] || b->send[t][1])
+            for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
+                echo[i][c]+=a[i][c]*b->send[t][0];
+                verb[i][c]+=a[i][c]*b->send[t][1];
+            }
+        if (stem) memcpy(e->stem[t],a[n-1],sizeof *a);
+    }
+    for (int i=0; i<n; i++) master(e,echo[i],verb[i],out+2*i);
+}
+
+void bus_frame(Engine *e, float *out) {
+    bus_block(e,NULL,out,1);
 }

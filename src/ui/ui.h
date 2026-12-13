@@ -55,7 +55,7 @@ typedef struct {
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;
-    float meter[TRACKS];
+    float meter[TRACKS], p95;
     int bars, sweep, mute, solo, last_slot, last_patch;
     int16_t *capture;
     bool writing, layer, consumed[ACTIONS], help_fx;

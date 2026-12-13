@@ -24,6 +24,8 @@ static void tune(Engine *e, int t, Voice *v) {
     } else v->base=440*exp2((key-69)/12)/RATE;
     // Phrase slides and arpeggios transpose an in-progress pitch ramp too.
     if (old>0) {
+        v->cache=0;
+        v->steady=false;
         double factor=v->base/old;
         v->increment*=factor;
         v->delta*=factor;
@@ -37,6 +39,9 @@ static void tune(Engine *e, int t, Voice *v) {
 static void coefficients(Engine *e, int t, Voice *v, bool init) {
     const int *p=v->patch.param;
     const float *m=e->mod[t];
+    static const float zero[DESTS]={0};
+    bool plain=v->stream<0 && !memcmp(m,zero,sizeof zero);
+    if (!init && plain && v->steady) return;
     float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
     if (v->stream>=0 && e->generator[t].scene.type==BUTTERFLY) {
         Lorenz l=e->generator[t].scene.orbit[v->stream];
@@ -56,9 +61,13 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     if (init) {
         memcpy(v->coeff,target,sizeof target);
         v->increment=inc;
+        v->steady=plain;
     } else {
         for (int i=0; i<COEFFS; i++) v->slope[i]=(target[i]-v->coeff[i])/CONTROL;
         v->delta=(inc-v->increment)/CONTROL;
+        bool ramp=v->delta || v->color_step || memcmp(target,v->coeff,sizeof target);
+        v->steady=plain && !ramp;
+        if (ramp) v->cache=0;
     }
 }
 
@@ -73,6 +82,41 @@ void update_voices(Engine *e) {
     }
 }
 
+static int wave_slot(Engine *e, const Voice *v) {
+    const int *p=v->patch.param;
+    int type=p[TYPE];
+    if (type!=FM && type!=SINE && type!=WAVETABLE) return 0;
+    if (!v->steady) return 0;
+    int ratio=type==FM ? p[RATIO] : 0;
+    float color=type==FM ? v->coeff[DEPTH] : v->color;
+    int oldest=0;
+    for (int i=0; i<WAVE_SLOTS; i++) {
+        NoteWave *w=e->cache+i;
+        if (w->type==type && w->increment==v->increment && w->color==color &&
+            w->ratio==ratio && !memcmp(w->filter,v->coeff,sizeof w->filter)) {
+            w->used=++e->stamp;
+            return i+1;
+        }
+        if (w->used<e->cache[oldest].used) oldest=i;
+    }
+    NoteWave *w=e->cache+oldest;
+    w->type=type;
+    w->ratio=ratio;
+    w->color=color;
+    w->increment=v->increment;
+    memcpy(w->filter,v->coeff,sizeof w->filter);
+    w->used=++e->stamp;
+    w->length=0;
+    // Evicted readers continue from their own exact filter state.
+    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+        Voice *a=&e->voice[t][k];
+        if (a->cache==oldest+1) a->cache=0;
+    }
+    for (int j=0; j<e->live_count; j++)
+        if (e->live[j].voice.cache==oldest+1) e->live[j].voice.cache=0;
+    return oldest+1;
+}
+
 static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
@@ -80,6 +124,7 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
     tune(e,t,v);
     coefficients(e,t,v,true);
+    v->cache=wave_slot(e,v);
 }
 
 // Keep lane identity for Tracker effects and generator recording. Only a
@@ -445,11 +490,11 @@ static inline double sine(const Engine *e, double x) {
     return e->sine[i&(SINE_SIZE-1)]*c+e->sine[(i+SINE_SIZE/4)&(SINE_SIZE-1)]*s;
 }
 
-static float oscillator(const Engine *e, Voice *v, const int *p) {
+static inline float oscillator(const Engine *e, Voice *v, int type) {
     double x=v->phase;
     v->phase+=v->increment;
-    v->phase-=floor(v->phase);
-    switch (p[TYPE]) {
+    if (v->phase>=1) v->phase-=floor(v->phase);
+    switch (type) {
     case SINE: return sine(e,TAU*x);
     case PULSE: return x<v->coeff[DUTY] ? 1 : -1;
     case SAW: return 2*x-1;
@@ -459,41 +504,125 @@ static float oscillator(const Engine *e, Voice *v, const int *p) {
         v->noise^=v->noise>>17;
         v->noise^=v->noise<<5;
         return (v->noise&65535)/32767.5f-1;
-    case FM: return sine(e,TAU*x+v->coeff[DEPTH]*sine(e,TAU*x*p[RATIO]));
+    case FM: return sine(e,TAU*x+v->coeff[DEPTH]*sine(e,TAU*x*v->patch.param[RATIO]));
     default: return 0;
     }
 }
 
-static void mix(Engine *e, int t, Voice *v, float *out) {
+static inline float filtered(Voice *v, int ch, float x) {
+    const float *c=v->coeff;
+    const int *p=v->patch.param;
+    float diff=x-v->low[ch];
+    float band=c[A1]*v->band[ch]+c[A2]*diff;
+    float low=v->low[ch]+c[A2]*v->band[ch]+c[A3]*diff;
+    v->band[ch]=2*band-v->band[ch];
+    v->low[ch]=2*low-v->low[ch];
+    if (p[TYPE]>=PLUCK && fabsf(low)+fabsf(band)<1e-20f && !x)
+        v->band[ch]=v->low[ch]=0;
+    return low;
+}
+
+static inline void mix(Engine *e, int t, Voice *v, float *out, int type, bool steady) {
     const int *p=v->patch.param;
     envelope(v,p);
     float src[2]={0};
     int channels=1;
-    if (p[TYPE]==SAMPLE) {
+    if (type==SAMPLE) {
         channels=sample_frame(e->bank,v,src);
         if (!channels) return;
-    } else if (p[TYPE]>=PLUCK) {
+    } else if (type>=PLUCK) {
         channels=sound_frame(e,v,src);
         if (!channels) return;
-    } else src[0]=oscillator(e,v,p);
+    } else src[0]=oscillator(e,v,type);
 
     float *c=v->coeff;
     float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
     // Synths and mono samples need only one filter before panning.
     for (int ch=0; ch<channels; ch++) {
-        float diff=src[ch]-v->low[ch];
-        float band=c[A1]*v->band[ch]+c[A2]*diff;
-        float low=v->low[ch]+c[A2]*v->band[ch]+c[A3]*diff;
-        v->band[ch]=2*band-v->band[ch];
-        v->low[ch]=2*low-v->low[ch];
-        if (p[TYPE]>=PLUCK && fabsf(low)+fabsf(band)<1e-20f && !src[ch])
-            v->band[ch]=v->low[ch]=0;
-        src[ch]=low*gain;
+        src[ch]=filtered(v,ch,src[ch])*gain;
     }
     out[0]+=src[0]*c[LEFT_GAIN];
     out[1]+=src[channels-1]*c[RIGHT_GAIN];
+    if (steady) return;
     for (int i=0; i<COEFFS; i++) c[i]+=v->slope[i];
     v->increment+=v->delta;
+}
+
+// Cache before velocity, ADSR, track level and pan. Extend on demand
+// with exactly the same oscillator and filter as an uncached voice.
+static void cached_block(Engine *e, int t, Voice *restrict v, float (*restrict out)[2], int n) {
+    NoteWave *w=e->cache+v->cache-1;
+    const int *p=v->patch.param;
+    if (v->stage==TAIL) {
+        int left=p[RELEASE]*MS-v->age;
+        if (n>left) n=left>0 ? left : 1;
+    }
+    int start=v->cursor, end=start+n;
+    int ready=(end<w->length ? end : w->length)/CHECKPOINT*CHECKPOINT;
+    if (ready>start) {
+        FilterState a=w->state[ready/CHECKPOINT-1];
+        if (w->type==WAVETABLE) v->saw.phase[0]=(uint32_t)a.phase;
+        else v->phase=a.phase;
+        v->low[0]=a.low;
+        v->band[0]=a.band;
+    } else ready=start;
+    for (int i=ready; i<end; i++) {
+        float x[2];
+        if (w->type==WAVETABLE) sound_frame(e,v,x);
+        else x[0]=oscillator(e,v,w->type);
+        w->sample[i]=filtered(v,0,x[0]);
+        if (!((i+1)%CHECKPOINT)) {
+            double phase=w->type==WAVETABLE ? v->saw.phase[0] : v->phase;
+            w->state[i/CHECKPOINT]=(FilterState){phase,v->low[0],v->band[0]};
+        }
+    }
+    if (end>w->length) w->length=end;
+    v->cursor=end;
+    // The common case stays inside one ADSR segment. Keep integer age
+    // and the original divide (multiplying by a reciprocal changes PCM).
+    int age=v->age, stage=v->stage;
+    int limit=MS*p[stage==RISE ? ATTACK : stage==FALL ? DECAY : RELEASE];
+    if (stage!=HOLD && age+n>=limit) {
+        for (int i=0; i<n && v->stage; i++) {
+            envelope(v,p);
+            float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
+            float x=w->sample[start+i]*gain;
+            out[i][0]+=x*v->coeff[LEFT_GAIN];
+            out[i][1]+=x*v->coeff[RIGHT_GAIN];
+        }
+        return;
+    }
+    float env=v->env;
+    for (int i=0; i<n; i++) {
+        int at=age+i+1;
+        if (stage==RISE) env=(float)at/limit;
+        if (stage==FALL) env=1-(1-p[SUSTAIN]*0.01f)*at/limit;
+        if (stage==TAIL) env=v->release_start*(1-(float)at/limit);
+        float gain=env*v->level*e->song.volume[t]*0.00000045f;
+        float x=w->sample[start+i]*gain;
+        out[i][0]+=x*v->coeff[LEFT_GAIN];
+        out[i][1]+=x*v->coeff[RIGHT_GAIN];
+    }
+    if (stage!=HOLD) v->age+=n;
+    v->env=env;
+}
+
+static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], int n) {
+    if (v->cache && v->cursor+n<=WAVE_LENGTH) {
+        cached_block(e,t,v,out,n);
+        return;
+    }
+    v->cache=0;
+    // Dispatch once per span so the steady and modulated FM loops can
+    // drop zero ramps or stereo/source tests respectively.
+    int type=v->patch.param[TYPE];
+    if (v->steady) {
+        for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],type,true);
+    } else if (type==FM) {
+        for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],FM,false);
+    } else {
+        for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],type,false);
+    }
 }
 
 void engine_tail(Engine *e) {
@@ -510,9 +639,47 @@ void engine_tail(Engine *e) {
     }
 }
 
+// Stop resets the mixer immediately. Auditions, MIDI, track fades and
+// score release can still sound with the transport off.
+static bool quiet(const Engine *e) {
+    const Bus *b=&e->bus;
+    if (e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
+        b->mix[1] || b->mix[2] || b->mix[3] || b->active.flags ||
+        b->filter[0] || b->filter[1] || b->high[0] || b->high[1]) return false;
+    for (int t=0; t<TRACKS; t++) {
+        if (e->stem[t][0] || e->stem[t][1]) return false;
+        for (int k=0; k<VOICES; k++) if (e->voice[t][k].stage) return false;
+    }
+    return true;
+}
+
+// Stop before anything can change the voice list or its coefficients.
+// Tick and orbit deadlines are in tempo units. Physics runs on frame
+// PHYSICS-1 of each interval, control on frame zero.
+static int span(const Engine *e, int n) {
+    int control=CONTROL-e->frame%CONTROL;
+    if (n>control) n=control;
+    int physics=PHYSICS-(e->frame+1)%PHYSICS;
+    if (n>physics) n=physics;
+    if (e->next_free-e->frame<(unsigned)n) n=e->next_free-e->frame;
+    uint64_t left=e->next_orbit-e->tempo_clock;
+    if (e->take && left>e->take->limit-e->tempo_clock) left=e->take->limit-e->tempo_clock;
+    if (left>PERIOD-e->clock) left=PERIOD-e->clock;
+    if (left<(unsigned)(n*e->bpm)) n=(left+e->bpm-1)/e->bpm;
+    return n ? n : 1;
+}
+
 void engine_render(Engine *e, float *out, size_t frames) {
     if (e->enabled!=e->song.enabled) engine_tracks(e);
-    for (size_t i=0; i<frames; i++,out+=2) {
+    if (!frames) return;
+    if (!e->playing && quiet(e)) {
+        memset(out,0,2*frames*sizeof *out);
+        return;
+    }
+    float stem[TRACKS][CONTROL][2];
+    while (frames) {
+        int n=CONTROL-e->bus.frames%CONTROL;
+        if (frames<(unsigned)n) n=frames;
         if (e->playing) {
             bool boundary=e->clock>=PERIOD;
             if (boundary) {
@@ -521,36 +688,37 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 if (!e->tick || e->tick==TICKS/2) performance_tick(e);
             }
             generator_frame(e,boundary);
+            if (n>1) n=span(e,n);
         }
         for (int t=0; t<TRACKS; t++) {
             if (!track_enabled(&e->song,t)) continue;
-            e->stem[t][0]=e->stem[t][1]=0;
-            for (int k=0; k<VOICES; k++)
-                if (e->voice[t][k].stage) mix(e,t,&e->voice[t][k],e->stem[t]);
-        }
-        if (e->live_count) {
-            int active=0;
-            for (int j=0; j<e->live_count; j++) {
-                LiveVoice *v=&e->live[j];
-                if (v->voice.stage) {
-                    mix(e,v->track,&v->voice,e->stem[v->track]);
-                    active=j+1;
-                }
+            memset(stem[t],0,n*sizeof stem[t][0]);
+            for (int k=0; k<VOICES; k++) {
+                Voice *v=&e->voice[t][k];
+                if (v->stage) voice_block(e,t,v,stem[t],n);
             }
-            e->live_count=active;
         }
-        bus_frame(e,out);
+        for (int j=0; j<e->live_count; j++) {
+            LiveVoice *v=&e->live[j];
+            if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
+        }
+        while (e->live_count && !e->live[e->live_count-1].voice.stage) e->live_count--;
+        bus_block(e,stem,out,n);
         if (e->playing) {
-            e->frame++;
-            e->clock+=e->bpm;
-            e->tempo_clock+=e->bpm;
-            if (e->take && e->tempo_clock>=e->take->limit) notes_finish(e);
             Tape *t=&e->tape;
-            if (t->started && !t->done) {
-                for (int c=0; c<2; c++) t->pcm[2*t->frames+c]=(int16_t)(out[c]*32767);
+            uint64_t clock=e->tempo_clock;
+            if (t->started && !t->done) for (int i=0; i<n; i++) {
+                for (int c=0; c<2; c++) t->pcm[2*t->frames+c]=(int16_t)(out[2*i+c]*32767);
                 t->frames++;
-                if (e->tempo_clock>=t->end || t->frames>=t->capacity) t->done=true;
+                clock+=e->bpm;
+                if (clock>=t->end || t->frames>=t->capacity) { t->done=true; break; }
             }
+            e->frame+=n;
+            e->clock+=n*e->bpm;
+            e->tempo_clock+=n*e->bpm;
+            if (e->take && e->tempo_clock>=e->take->limit) notes_finish(e);
         }
+        out+=2*n;
+        frames-=n;
     }
 }

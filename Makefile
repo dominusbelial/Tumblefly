@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 CC = gcc
-CFLAGS ?= -O2
+CFLAGS ?= -O3 -fno-math-errno
 WARN = -std=c11 -Wall -Wextra -ffp-contract=off
 ENGINE = $(wildcard src/engine/*.c)
 APP = src/main.c $(ENGINE) $(wildcard src/platform/*.c src/ui/*.c)
@@ -32,6 +32,13 @@ test:
 sanitize:
 	$(MAKE) test CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all"
 
+# Run after ./build.sh so the same Bullseye cross toolchain is available.
+.PHONY: budget-aarch64
+budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/budget-aarch64 tests/budget.c $(ENGINE) -pthread -lm
+
 .PHONY: ui-test
 ui-test:
 ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
@@ -49,4 +56,4 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/sourcetest build/soundtest build/performance build/budget build/record build/ui-test build/draw-calls
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/sourcetest build/soundtest build/performance build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls
