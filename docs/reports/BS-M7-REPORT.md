@@ -9,7 +9,7 @@ desktop render of Prism Drift matches the starting commit byte for byte.
 **The 2× device target still needs a Brick measurement.** The result clears
 the requested 23× workstation threshold. Applying the brief's approximate
 11× slowdown gives 3.78×, but the new oscillator changes the instruction mix
-and that scaling may change. The [ARM benchmark](build/budget-aarch64) is ready.
+and that scaling may change. The [ARM benchmark](../../build/budget-aarch64) is ready.
 All linked build products, logs and screenshots are local to this worktree's
 ignored `build/` directory.
 
@@ -65,10 +65,10 @@ There is no second thread count to compare.
   the longest callback. A short spike may only appear in the log.
 
 Workstation GCC 15.2, 48 kHz, 20 seconds per case in 3,750 blocks of 256
-frames. The first three [baseline measurements](build/baseline.log) use
-the starting code. The eight-track baseline uses the [straight expansion](build/uncapped.log)
+frames. The first three [baseline measurements](../../build/baseline.log) use
+the starting code. The eight-track baseline uses the [straight expansion](../../build/uncapped.log)
 with 48 lanes and the original DSP. The original three output formats
-and workloads are retained in [make test](build/test.log).
+and workloads are retained in [make test](../../build/test.log).
 
 | Case | Before seconds / factor | Final seconds / factor | Full blocks | Notes | Sanitized factor |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -85,8 +85,8 @@ monitor at 80% and write all 960,000 frames with zero drops. Timing excludes
 the final writer join. The benchmark measures throughput on the host.
 It does not include extra live chords or the UI.
 
-The [24-voice cap alone](build/capped.log) reached 27.37× on the eight-track
-case. [Adding the sine approximation](build/fast.log) reached 48.85× at
+The [24-voice cap alone](../../build/capped.log) reached 27.37× on the eight-track
+case. [Adding the sine approximation](../../build/fast.log) reached 48.85× at
 that cap. The final mono filter path and 32-voice cap trade some of that
 margin for eight additional voices.
 
@@ -106,9 +106,9 @@ Invalid records report a line and leave the edited song intact. Keep old
 copies for downgrade because previous builds cannot read eight-level saves.
 
 The unchanged goldens are phrase PCM `c29d9a0b` and demo PCM `d8ff59a9`.
-I built the [starting revision](build/previous.log) in a subdirectory here.
-The [full-song comparison](build/compare.log) matched all 822,857 stereo
-frames at 48 kHz PCM16. [T5–T8 were entirely silent](build/legacy-stems.log).
+I built the [starting revision](../../build/previous.log) in a subdirectory here.
+The [full-song comparison](../../build/compare.log) matched all 822,857 stereo
+frames at 48 kHz PCM16. [T5–T8 were entirely silent](../../build/legacy-stems.log).
 The sine calculation is an approximation, so arbitrary other renders could
 differ at rounding boundaries. No demo, sample or golden was replaced.
 
@@ -116,21 +116,21 @@ differ at rounding boundaries. No demo, sample or golden was replaced.
 
 | Check | Result |
 | --- | --- |
-| [make test](build/test.log), [make sanitize](build/sanitize.log) | Passed including ASan and UBSan. Covered high-bit masks, T8 sends and twin modulation, T8 snapshots and generator take insertion, voice stealing and simultaneous 48-lane requests, v1–v3 migration, both v4 widths, round trips, malformed files and transactional rejection. |
+| [make test](../../build/test.log), [make sanitize](../../build/sanitize.log) | Passed including ASan and UBSan. Covered high-bit masks, T8 sends and twin modulation, T8 snapshots and generator take insertion, voice stealing and simultaneous 48-lane requests, v1–v3 migration, both v4 widths, round trips, malformed files and transactional rejection. |
 | Rendering and stems | Eight generators at maximum FM ratio and depth produced bit-identical floats in 1-frame and 256-frame calls. All eight test stems were audible. Each PCM16 channel matched its engine tap exactly. The clean float sum matched within 1e-6. Independent integer truncation gave a maximum 6 LSB sum difference within the 8-channel bound. Also checked T8 and master 24-bit 44.1 kHz score fade and length. |
-| [make ui-test](build/ui.log), [extra sanitized UI run](build/ui-sanitize.log) | Passed with dummy SDL devices, virtual pad and local FIFO. Covered all eight tiles, extra generators, empty tracks, randomise, mode switch, T8 Song, Source, FX, Mods, Keys, MIDI and note takes, undo, REC, sampling and export. The extra run used ASan/UBSan and `-no-pie`. |
-| Desktop callback | Two 10-second Simple runs with REC on dummy SDL, MIDI restricted to a local glob. [Prism Drift](build/dummy.log) recorded 493,824 frames with max callback 0.211 ms. An [eight-generator fixture](build/stress/songs/demo.bsong) with automated FX [recorded 480,256 frames](build/stress.log) with max 0.523 ms. Both had zero overruns against 5.33 ms and zero drops. Dummy pacing varies. These callback runs omitted external monitoring. |
+| [make ui-test](../../build/ui.log), [extra sanitized UI run](../../build/ui-sanitize.log) | Passed with dummy SDL devices, virtual pad and local FIFO. Covered all eight tiles, extra generators, empty tracks, randomise, mode switch, T8 Song, Source, FX, Mods, Keys, MIDI and note takes, undo, REC, sampling and export. The extra run used ASan/UBSan and `-no-pie`. |
+| Desktop callback | Two 10-second Simple runs with REC on dummy SDL, MIDI restricted to a local glob. [Prism Drift](../../build/dummy.log) recorded 493,824 frames with max callback 0.211 ms. An [eight-generator fixture](../../build/stress/songs/demo.bsong) with automated FX [recorded 480,256 frames](../../build/stress.log) with max 0.523 ms. Both had zero overruns against 5.33 ms and zero drops. Dummy pacing varies. These callback runs omitted external monitoring. |
 
 ### Builds and artifacts
 
-[ELF inspection](build/elf.log) showed both applications link directly to
+[ELF inspection](../../build/elf.log) showed both applications link directly to
 only `libSDL2-2.0.so.0`, `libm.so.6` and `libc.so.6`. No new app dependencies.
 
 | Command or artifact | Architecture | Bytes | Warnings | Highest glibc |
 | --- | --- | ---: | ---: | ---: |
-| [./build.sh](build/arm.log) | AArch64 | 189,696 | 0 | 2.29 |
-| [./build.sh desktop](build/desktop.log) | x86-64 | 197,664 | 0 | 2.29 |
-| [Standalone benchmark](build/budget-aarch64) | AArch64 | 69,728 | 0 | 2.29 |
+| [./build.sh](../../build/arm.log) | AArch64 | 189,696 | 0 | 2.29 |
+| [./build.sh desktop](../../build/desktop.log) | x86-64 | 197,664 | 0 | 2.29 |
+| [Standalone benchmark](../../build/budget-aarch64) | AArch64 | 69,728 | 0 | 2.29 |
 
 The benchmark uses pthreads for the existing writer. Rebuild it with
 
@@ -147,10 +147,10 @@ The UI suite generated 28 PNGs at 1024×768. The three new screenshots use
 simulated callback durations for the meter. The generators and meters on
 the tiles come from the live engine.
 
-- [PLAY with two Butterflies, two Tumblers, T8 muted and CPU at 48%](build/eight.png)
-- [Advanced Song with eight columns, T8 selected and CPU at 84%](build/eight-song.png)
-- [Advanced FX with T8 solo](build/eight-fx.png)
-- [Prism Drift](build/play.png), [Keys on T8](build/keys.png), [MIDI](build/midi.png), [REC](build/rec.png)
+- [PLAY with two Butterflies, two Tumblers, T8 muted and CPU at 48%](../../build/eight.png)
+- [Advanced Song with eight columns, T8 selected and CPU at 84%](../../build/eight-song.png)
+- [Advanced FX with T8 solo](../../build/eight-fx.png)
+- [Prism Drift](../../build/play.png), [Keys on T8](../../build/keys.png), [MIDI](../../build/midi.png), [REC](../../build/rec.png)
 
 ## Changes by file
 

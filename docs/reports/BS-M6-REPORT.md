@@ -187,12 +187,12 @@ All required commands passed. Evidence and screenshots are in ignored
 
 | Check | Result |
 | --- | --- |
-| [make test](build/test.log) and [make sanitize](build/sanitize.log) | Both passed. ASan and UBSan with recovery disabled. Includes M2–M5 timing, effects, mixing, generators, modulation, songs, queues, performance, tape and export. |
+| [make test](../../build/test.log) and [make sanitize](../../build/sanitize.log) | Both passed. ASan and UBSan with recovery disabled. Includes M2–M5 timing, effects, mixing, generators, modulation, songs, queues, performance, tape and export. |
 | MIDI and notes | Passed running status, interleaved clock/start/stop, zero velocity, SysEx, CC64, bend, velocity, all ten scales, one-bar automatic end, two-bar blank chain, tick playback and release, both grids, overdub isolation, capacity failure and undo. |
 | Format and sampling | Passed v1–v3 migration and errors, v4 round trip and transactional malformed input, one beat at 120 BPM, threshold on right channel, length cap, monitor gain, trim, normalise, equal and transient cuts. |
 | Streamer | 65.536 seconds retained. Consumer deliberately stalled 13 blocks on each of 24 wraps. Exactly 312 drops, every retained PCM sample checked, valid checkpoint and final size, atomic rename and sparse 4 GiB RF64 transition. An imposed file-size limit caused a partial write. The WAV recovered to the last complete stereo frame. |
-| [make ui-test](build/ui.log) | M5 tests plus absent and present INPUT, SDL removal and page reopen, monitor, injected capture, trim, four slices, pad audio, preset cycle, Keys and undo, channel-filtered FIFO chord, note take, unplug release and rescan, Advanced access, settings reload, REC start/stop and quit. Two seconds yielded exactly 96,000 frames. Compared a recorded block against output during tape stop and monitoring. |
-| [Additional sanitized UI](build/ui-sanitize.log) | Passed with ASan/UBSan and `-no-pie`. One [PIE invocation](build/ui-pie.log) exited with repeated DEADLYSIGNAL before test output and no diagnostic stack. The [unchanged executable](build/ui-pie-retry.log) passed on retry. The cause of that isolated failure is unconfirmed. |
+| [make ui-test](../../build/ui.log) | M5 tests plus absent and present INPUT, SDL removal and page reopen, monitor, injected capture, trim, four slices, pad audio, preset cycle, Keys and undo, channel-filtered FIFO chord, note take, unplug release and rescan, Advanced access, settings reload, REC start/stop and quit. Two seconds yielded exactly 96,000 frames. Compared a recorded block against output during tape stop and monitoring. |
+| [Additional sanitized UI](../../build/ui-sanitize.log) | Passed with ASan/UBSan and `-no-pie`. One [PIE invocation](../../build/ui-pie.log) exited with repeated DEADLYSIGNAL before test output and no diagnostic stack. The [unchanged executable](../../build/ui-pie-retry.log) passed on retry. The cause of that isolated failure is unconfirmed. |
 
 ### Real-time budget
 
@@ -210,43 +210,43 @@ run variation.
 | M5 stress | 0.7041 | 28.41× | 11.51× |
 | Stress with REC and monitor, zero drops | 0.6995 | 28.59× | 11.46× |
 
-The [local baseline](build/baseline.log) was 29.94×. The M5 report gave
+The [local baseline](../../build/baseline.log) was 29.94×. The M5 report gave
 29.99×. The 90% floor is 26.991×. The new stress result is 5.3% below
 the reported M5 factor. These are host results.
 
 ### Builds and desktop
 
 Both build logs use `-O2 -std=c11 -Wall -Wextra -ffp-contract=off`.
-[ELF evidence](build/elf.log) from file, stat and readelf shows exactly
+[ELF evidence](../../build/elf.log) from file, stat and readelf shows exactly
 `libSDL2-2.0.so.0`, `libm.so.6` and `libc.so.6` as direct dependencies.
 
 | Command | ELF | Bytes | Warnings | GLIBC requirements |
 | --- | --- | ---: | ---: | --- |
-| [./build.sh](build/arm.log) | aarch64 | 185424 | 0 | 2.17, 2.27, 2.29 |
-| [./build.sh desktop](build/desktop.log) | x86-64 | 189296 | 0 | 2.2.5, 2.3, 2.7, 2.14, 2.27, 2.29 |
+| [./build.sh](../../build/arm.log) | aarch64 | 185424 | 0 | 2.17, 2.27, 2.29 |
+| [./build.sh desktop](../../build/desktop.log) | x86-64 | 189296 | 0 | 2.2.5, 2.3, 2.7, 2.14, 2.27, 2.29 |
 
-[Simple desktop run](build/run.log) used X11 and a private PipeWire graph
+[Simple desktop run](../../build/run.log) used X11 and a private PipeWire graph
 with just a clock driver and stereo null sink. See the local
-[launcher](build/pw/run.sh) and [configuration](build/pw/bs.conf).
+[launcher](../../build/pw/run.sh) and [configuration](../../build/pw/bs.conf).
 `BRICKSYNTH_DEMO_REC=1` enabled REC for `--demo 15`. MIDI was restricted
 to a worktree glob. The app logged 15,032 ms through shutdown, 720,384
 frames, peak 0.6651, maximum callback 0.514 ms against 5.33 ms, zero
-overruns and zero drops. The earlier [dummy run](build/dummy.log) also
+overruns and zero drops. The earlier [dummy run](../../build/dummy.log) also
 had zero overruns and drops but its simulated clock ran about 3% fast.
 
-[WAV and crash checks](build/check.log) verified the [normal WAV](build/desktop/exports/jam-0003.wav)
+[WAV and crash checks](../../build/check.log) verified the [normal WAV](../../build/desktop/exports/jam-0003.wav)
 with Python wave. A separate dummy process was killed after 3.2 seconds.
-The remaining [temporary file](build/desktop/exports/jam-0004.wav.tmp)
+The remaining [temporary file](../../build/desktop/exports/jam-0004.wav.tmp)
 exposed the last checkpoint, exactly 96,000 readable frames.
 
 ### Screenshots
 
 The UI suite generated 25 PNGs at 1024×768. The new ones show
-[REC active](build/rec.png), [INPUT with meter](build/input.png),
-[no input](build/no-input.png), [slice editor](build/slices.png),
-[Keys and hint bar](build/keys.png) and [MIDI line](build/midi.png).
-Also see [Simple menu](build/menu.png), [Advanced menu](build/advanced-menu.png)
-and [Phrase timing](build/phrase.png).
+[REC active](../../build/rec.png), [INPUT with meter](../../build/input.png),
+[no input](../../build/no-input.png), [slice editor](../../build/slices.png),
+[Keys and hint bar](../../build/keys.png) and [MIDI line](../../build/midi.png).
+Also see [Simple menu](../../build/menu.png), [Advanced menu](../../build/advanced-menu.png)
+and [Phrase timing](../../build/phrase.png).
 
 ## Device checklist for the orchestrator
 

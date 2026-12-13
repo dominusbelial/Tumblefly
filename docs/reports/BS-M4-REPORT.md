@@ -221,9 +221,9 @@ No independent listening test was performed.
 
 The UI test wrote twelve 1024×768 PNGs using SDL dummy video and software rendering.
 
-- [Live FX](build/fx.png), [Score plan](build/export.png), [Worker progress](build/progress.png), [Performance help](build/help-fx.png)
-- [Song](build/song.png), [Chain](build/chain.png), [Phrase](build/phrase.png), [Patch](build/patch.png), [Edit help](build/help.png)
-- [Mods](build/mods.png), [Butterfly](build/butterfly.png), [Tumbler](build/tumbler.png)
+- [Live FX](../../build/fx.png), [Score plan](../../build/export.png), [Worker progress](../../build/progress.png), [Performance help](../../build/help-fx.png)
+- [Song](../../build/song.png), [Chain](../../build/chain.png), [Phrase](../../build/phrase.png), [Patch](../../build/patch.png), [Edit help](../../build/help.png)
+- [Mods](../../build/mods.png), [Butterfly](../../build/butterfly.png), [Tumbler](../../build/tumbler.png)
 
 ## Open device checks
 

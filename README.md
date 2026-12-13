@@ -380,8 +380,8 @@ a track followed by one to eight instrument IDs in pad order. The editor
 displays the offset in TICK. v1–v3 default to zero offset and no pads.
 
 Version 1 and 2 songs acquire zero sends, a neutral master filter and an empty
-performance track. See [v3 fields and defaults](BS-M4-REPORT.md#song-format-v3)
-for new records and [the complete v2 field reference](BS-M3-REPORT.md#song-format-v2) for generator
+performance track. See [v3 fields and defaults](docs/reports/BS-M4-REPORT.md#song-format-v3)
+for new records and [the complete v2 field reference](docs/reports/BS-M3-REPORT.md#song-format-v2) for generator
 parameters, modulation ranges and defaults. Omitted links are empty. Omitted steps keep the voice playing. Empty notes can still apply
 effects. Omitted instruments use the parameters `0 70 0 5 140 60 180 12000 10 50 2 25 0`.
 Types 0–6 are sine, variable-width square, saw, triangle, noise, two-operator FM and sample.

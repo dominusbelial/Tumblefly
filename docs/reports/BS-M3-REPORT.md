@@ -208,8 +208,8 @@ subjective audio quality were not independently verified.
 The UI test captured eight 1024×768 PNGs under `build/`. The generator images
 use live engine snapshots after 1,750 blocks of 512 frames.
 
-- [Butterfly and twin](build/butterfly.png), [Tumbler with wall flashes](build/tumbler.png), [Mods](build/mods.png)
-- [Song](build/song.png), [Chain](build/chain.png), [Phrase](build/phrase.png), [Patch](build/patch.png), [Help](build/help.png)
+- [Butterfly and twin](../../build/butterfly.png), [Tumbler with wall flashes](../../build/tumbler.png), [Mods](../../build/mods.png)
+- [Song](../../build/song.png), [Chain](../../build/chain.png), [Phrase](../../build/phrase.png), [Patch](../../build/patch.png), [Help](../../build/help.png)
 
 ## Open hardware questions
 
