@@ -877,6 +877,68 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Arrange and live scene pickers, capture, timeline, queue, edit, restore and whole export passed");
 }
 
+static void master_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=7;
+    song.send[1][0]=50; song.send[1][1]=60;
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,BUS);
+    press(&u,EDIT);
+    assert(u.picker==FX_PICKER && u.pick==1);
+    press(&u,DOWN); press(&u,START); play_blocks(&u,&e,1);
+    press(&u,MENU);
+    assert(!u.picker && u.song.bus[DELAY_TIME]==1);
+    chord(&u,EDIT,RIGHT);
+    assert(!u.picker && u.song.bus[DELAY_TIME]==2);
+    press(&u,EDIT);
+    for (int i=0; i<3; i++) press(&u,DOWN);
+    capture(&u,s,r,"../fx-delay.bmp");
+    press(&u,EDIT);
+    assert(u.song.fx[DELAY_MODE]==D8T);
+    press(&u,RIGHT);
+    capture(&u,s,r,"../fx-mix.bmp");
+    press(&u,HELP);
+    capture(&u,s,r,"../fx-help.bmp");
+    press(&u,CLEAR);
+    for (int i=1; i<BUS_ROWS; i++) {
+        press(&u,DOWN);
+        assert(u.cursor[BUS]==i);
+        if (i<SPACE_ROW) continue;
+        int k=i-FX_BASE;
+        if (fx_list(i)) {
+            press(&u,EDIT);
+            assert(u.picker==FX_PICKER);
+            press(&u,k==REVERB ? DOWN : UP);
+            capture(&u,s,r,k==REVERB ? "../fx-reverb.bmp" : "../fx-key.bmp");
+            press(&u,EDIT);
+        } else chord(&u,EDIT,k>=EQ_LOW || k==DUCK_MASK ? RIGHT : UP);
+        play_blocks(&u,&e,1);
+        assert(e.song.fx[k]==u.song.fx[k] && e.song.fx[k]!=default_fx[k]);
+        if (k==HALL_DAMP) capture(&u,s,r,"../fx-space.bmp");
+        if (k==DUCK_MASK) assert(e.song.fx[k]==2);
+    }
+    assert(e.song.fx[REVERB]==HALL && e.song.fx[DUCK_KEY]==PULSE_KEY);
+    for (int i=EQ_HIGH; i>DUCK_MASK; i--) press(&u,UP);
+    capture(&u,s,r,"../fx-dynamics.bmp");
+    press(&u,CLEAR);
+    assert(!u.song.fx[DUCK_MASK]);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("FX lists, cancel, held edits, per-track opt-in, reset and live sync passed");
+}
+
 static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static Engine e;
@@ -2044,6 +2106,7 @@ int main(void) {
     scale_picker_test(s,r);
     chords_test(s,r);
     rhythm_test(s,r);
+    master_test(s,r);
     arrangement_test(s,r);
     recording_test(s,r);
     mic_test(s,r);

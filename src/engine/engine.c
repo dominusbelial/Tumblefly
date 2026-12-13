@@ -917,6 +917,9 @@ void engine_tail(Engine *e) {
 // score release can still sound with the transport off.
 static bool quiet(const Engine *e) {
     const Bus *b=&e->bus;
+    const Master *m=&b->master;
+    if (m->smooth || m->compression || m->reduction || m->depth) return false;
+    if (m->eq && (m->low[0] || m->low[1] || m->high[0] || m->high[1])) return false;
     if (e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
         b->mix[1] || b->mix[2] || b->mix[3] || b->active.flags ||
         b->filter[0] || b->filter[1] || b->high[0] || b->high[1]) return false;
@@ -1142,7 +1145,8 @@ void engine_render(Engine *e, float *out, size_t frames) {
             for (int i=0; i<n && e->click_left; i++) {
                 int age=RATE/100-e->click_left--;
                 float click=e->sine[age*e->click_pitch%SINE_SIZE]*e->click_left*0.0003f;
-                for (int c=2*i; c<2*i+2; c++) out[c]=clamp(out[c]+click,-1,1);
+                float limit=e->bus.master.setting[LIMITER] ? LIMIT_CEILING : 1;
+                for (int c=2*i; c<2*i+2; c++) out[c]=clamp(out[c]+click,-limit,limit);
             }
             e->frame+=n;
             e->clock+=n*e->bpm;

@@ -249,6 +249,9 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
             if (convert) {
                 x=0;
                 for (int j=0; j<TAPS; j++) x+=ring[(src+j)%TAPS][c]*h[time%PHASES][j];
+                // Band-limited interpolation can overshoot the master sample ceiling.
+                if (c<2 && e->song.fx[LIMITER] && fabsf(x)>LIMIT_CEILING)
+                    x=copysignf(LIMIT_CEILING,x);
             }
             pcm(f[c/2],p->bits,x*gain);
         }

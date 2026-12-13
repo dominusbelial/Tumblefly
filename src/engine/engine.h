@@ -99,6 +99,14 @@ static inline int motion_base(int t) { return V6_INPUTS+t*MOTION_SIGNALS; }
 static inline int signal_base(int t) { return V5_INPUTS+t*SIGNALS; }
 enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
 enum { DELAY_TIME, FEEDBACK, TONE, DELAY_MIX, ROOM_DECAY, ROOM_MIX, FILTER, BUS_FIELDS };
+// Extra song-wide settings. The three original divisions stay in bus[DELAY_TIME].
+enum { DELAY_MODE, FREE_MS, PING_PONG, REVERB, HALL_SIZE, PRE_DELAY, HALL_DAMP,
+       DUCK_KEY, DUCK_AMOUNT, DUCK_ATTACK, DUCK_RELEASE, DUCK_MASK,
+       GLUE, LIMITER, WARMTH, EQ_LOW, EQ_MID, EQ_HIGH, FX_FIELDS };
+enum { BUS_TIME, D16, D16T, D8T, D4T, D_MS };
+enum { ROOM, HALL };
+enum { PULSE_KEY=TRACKS+1 };
+#define LIMIT_CEILING 0.95f
 enum { LENGTH_MODE, BARS, CENTISECONDS, BIT_DEPTH, SAMPLE_RATE, STEMS, BPM_MIN, BPM_MAX, EXPORT_FIELDS };
 enum { WHOLE_SONG, BY_BARS, BY_TIME, SCORE };
 enum { MOVES=1024, TAPE_BARS=7, MAX_BEAT=RATE*60/40, MAX_STEPS=ROWS*STEPS*STEPS };
@@ -135,7 +143,7 @@ typedef struct {
 } Arrangement;
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
-    int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
+    int bus[BUS_FIELDS], fx[FX_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
     Rhythm rhythm;
     Feel feel[TRACKS];
     Progression progression;
@@ -172,6 +180,7 @@ bool instrument_reserved(const Instrument *bank, int slot);
 bool sample_reserved(const Song *s, int slot);
 
 extern const char *const type_name[TYPES];
+extern const int fx_min[FX_FIELDS], fx_max[FX_FIELDS], default_fx[FX_FIELDS];
 extern const int bus_min[], bus_max[], default_bus[];
 extern const int output_min[], output_max[], default_output[];
 extern const int param_min[PARAMS], param_max[PARAMS];
@@ -314,7 +323,24 @@ typedef struct {
         struct { uint32_t phase, rotor; float bar[5], click; } organ;
     };
 } Voice;
+enum { HALL_RING=4096, PRE_RING=RATE/5+1 };
 typedef struct {
+    float pre[PRE_RING][2], diffuser[2][2][512], line[8][HALL_RING];
+    float damp[8], gain[8], pole, decay;
+    int length[8], write, pre_pos, predelay, size;
+} Hall;
+typedef struct {
+    Hall hall;
+    int setting[FX_FIELDS];
+    float wet[2], previous[2];
+    int smooth;
+    float attack, release, target, depth;
+    int hold;
+    bool eq, pulse, processing;
+    float band[3], low[2], high[2], compression, reduction;
+} Master;
+typedef struct {
+    Master master;
     float delay[MAX_BEAT+1][2], history[MAX_BEAT+2][2], loop[MAX_BEAT][2];
     float room[4][2309], damp[4], feedback[2], filter[2], high[2];
     float residual[2];

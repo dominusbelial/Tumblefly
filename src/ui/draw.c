@@ -1035,24 +1035,90 @@ static void performance(const UI *u, SDL_Renderer *r, int x, int y) {
     }
 }
 
-static void bus_page(const UI *u, SDL_Renderer *r) {
-    const char *labels[]={"SYNC","FEEDBACK","TONE","DELAY OUT","DECAY","ROOM OUT","FILTER",
-                          "TO DELAY","TO ROOM","TAPE BARS"};
-    const char *div[]={"1/8","1/8 DOT","1/4"};
-    rect(r,26,86,468,574,PANEL);
-    text(r,52,110,3,MINT,"MASTER FX");
-    text(r,323,114,2,GOLD,"%d BPM",u->playing ? (int)(u->live.position>>16) : u->song.bpm);
-    for (int i=0; i<BUS_ROWS; i++) {
-        int y=162+42*i+(i>=SEND_DELAY ? 60 : 0);
-        int v=i<BUS_FIELDS ? u->song.bus[i] : i==TAPE_LENGTH ? u->bars : u->song.send[u->track][i-SEND_DELAY];
-        char buf[32];
-        if (i==DELAY_TIME) snprintf(buf,sizeof buf,"%s",div[v]);
-        else if (i==FILTER && v) snprintf(buf,sizeof buf,"%s %d",v<0 ? "LP" : "HP",abs(v));
-        else snprintf(buf,sizeof buf,"%d",v);
-        if (i==SEND_DELAY) text(r,52,y-56,3,MINT,"TRACK %d",u->track+1);
-        text(r,52,y,3,TEXT,"%s",labels[i]);
-        cell(r,310,y,160,u->cursor[BUS]==i,buf);
+static const char *const division_name[]={"1/8","1/8 DOT","1/4","1/16","1/16 T","1/8 T","1/4 T","FREE MS"};
+static const char *const verb_name[]={"ROOM","HALL"};
+static const char *const key_name[]={"OFF","T1","T2","T3","T4","T5","T6","T7","T8","PULSE"};
+
+static void fx_picker(const UI *u, SDL_Renderer *r) {
+    int row=u->cursor[BUS], current=fx_choice(&u->song,row);
+    bool time=row==DELAY_TIME, verb=row==FX_BASE+REVERB;
+    int n=time ? SDL_arraysize(division_name) : verb ? 2 : PULSE_KEY+1;
+    const char *const *name=time ? division_name : verb ? verb_name : key_name;
+    int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
+    color(r,BG);
+    SDL_RenderClear(r);
+    text(r,32,25,5,TEXT,"%s",time ? "DELAY TIME" : verb ? "REVERB" : "DUCK TRIGGER");
+    text(r,48,97,3,MUTED,"%s",time ? "T = TRIPLET    DOT = DOTTED" :
+         verb ? "USE REVERB SEND AND DECAY ON MIX" : "SET AMOUNT AND TURN ON DUCK FOR EACH TARGET");
+    for (int i=0; i<n; i++) {
+        int y=150+51*i, ink=u->pick==i ? BG : TEXT;
+        rect(r,42,y,940,45,u->pick==i ? MINT : PANEL);
+        text(r,67,y+12,3,ink,"%s",name[i]);
+        if (time) {
+            static const int units[]={6,9,12,3,2,4,8,0};
+            double ms=units[i] ? 5000.*units[i]/bpm : u->song.fx[FREE_MS];
+            text(r,307,y+12,3,ink,"%6.1F MS   %s",ms,i==7 ? "FIXED" : "SYNC");
+        } else if (verb) {
+            text(r,260,y+12,3,ink,"%s",i ? "WIDE TAIL / SIZE AND DAMPING" : "COMPACT / LIGHTER ON CPU");
+        } else {
+            text(r,260,y+12,3,ink,"%s",!i ? "NO DUCKING" : i==PULSE_KEY ? "SILENT QUARTER NOTES" :
+                 track_enabled(&u->song,i-1) ? "FOLLOW TRACK LEVEL" : "TRACK OFF");
+        }
+        if (i==current) text(r,879,y+12,3,u->pick==i ? BG : GOLD,"NOW");
     }
+}
+
+static void bus_page(const UI *u, SDL_Renderer *r) {
+    static const char *const labels[BUS_ROWS]={
+        "DELAY TIME","FEEDBACK","TONE","DELAY OUT","DECAY","REVERB OUT","FILTER",
+        "TO DELAY","TO REVERB","TAPE BARS",
+        "FREE TIME","PING-PONG","REVERB","HALL SIZE","PRE-DELAY","DAMPING",
+        "DUCK TRIGGER","AMOUNT","ATTACK","RELEASE","DUCK TRACK",
+        "GLUE","LIMITER","WARMTH","LOW","MID","HIGH"
+    };
+    const Song *s=&u->song;
+    int row=u->cursor[BUS];
+    int page=row<SPACE_ROW ? 0 : row<DYNAMICS_ROW ? 1 : 2;
+    const int first[]={0,SPACE_ROW,DYNAMICS_ROW,BUS_ROWS};
+    const char *title[]={"MIX","SPACE","DYNAMICS"};
+    rect(r,26,86,468,574,PANEL);
+    for (int i=0; i<3; i++) {
+        int x=51+126*i;
+        text(r,x,111,3,i==page ? MINT : MUTED,"%s",title[i]);
+        if (i==page) rect(r,x,141,strlen(title[i])*18,3,MINT);
+    }
+    for (int i=first[page]; i<first[page+1]; i++) {
+        int y=169+40*(i-first[page]);
+        if (!page && i>=SEND_DELAY) y+=52;
+        if (page==2 && i>=FX_BASE+GLUE) y+=20;
+        int k=i-FX_BASE;
+        int v=i<BUS_FIELDS ? s->bus[i] : i==TAPE_LENGTH ? u->bars :
+              i>=SPACE_ROW ? s->fx[k] : s->send[u->track][i-SEND_DELAY];
+        char buf[32];
+        if (i==DELAY_TIME) snprintf(buf,sizeof buf,"%s",division_name[fx_choice(s,i)]);
+        else if (i==FILTER && v) snprintf(buf,sizeof buf,"%s %d",v<0 ? "LP" : "HP",abs(v));
+        else if (i==FX_BASE+REVERB) snprintf(buf,sizeof buf,"%s",verb_name[v]);
+        else if (i==FX_BASE+DUCK_KEY) snprintf(buf,sizeof buf,"%s",key_name[v]);
+        else if (i==FX_BASE+DUCK_MASK) snprintf(buf,sizeof buf,"T%d %s",u->track+1,v&(1<<u->track) ? "ON" : "OFF");
+        else if (i==FX_BASE+PING_PONG || i==FX_BASE+LIMITER) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
+        else if (i>=FX_BASE+EQ_LOW) snprintf(buf,sizeof buf,"%+d DB",v);
+        else if (i==SPACE_ROW || i==FX_BASE+PRE_DELAY || i==FX_BASE+DUCK_ATTACK || i==FX_BASE+DUCK_RELEASE)
+            snprintf(buf,sizeof buf,"%d MS",v);
+        else if (i==TAPE_LENGTH || i==FILTER) snprintf(buf,sizeof buf,"%d",v);
+        else snprintf(buf,sizeof buf,"%d%%",v);
+        if (i==SEND_DELAY) text(r,52,y-47,3,MINT,"TRACK %d",u->track+1);
+        if (i==FX_BASE+GLUE) rect(r,52,y-23,415,2,LINE);
+        text(r,52,y,3,TEXT,"%s",labels[i]);
+        cell(r,310,y,160,row==i,buf);
+    }
+    if (page==1) {
+        text(r,52,455,3,MINT,"DELAY %s",division_name[fx_choice(s,DELAY_TIME)]);
+        text(r,52,500,2,MUTED,"SELECT FREE MS ON MIX FOR FREE TIME");
+        text(r,52,553,3,MINT,"DECAY %d%%",s->bus[ROOM_DECAY]);
+        text(r,52,598,2,MUTED,"SIZE PRE-DELAY AND DAMPING USE HALL");
+    }
+    text(r,52,628,2,GOLD,"UP / DOWN   %d / %d   %d BPM",row+1,BUS_ROWS,
+         u->playing ? (int)(u->live.position>>16) : s->bpm);
     rect(r,512,86,486,327,PANEL);
     text(r,546,111,3,u->layer ? GOLD : MINT,"%s",u->layer ? "LIVE" : "PERFORMANCE");
     performance(u,r,546,166);
@@ -1107,7 +1173,28 @@ static void export_page(const UI *u, SDL_Renderer *r) {
     if (n>0) rect(r,542,565,n*420/100,16,MINT);
 }
 
-static void help(SDL_Renderer *r, bool second, bool loop) {
+static void help(SDL_Renderer *r, bool second, bool loop, bool bus) {
+    static const char *const master[]={
+        "UP / DOWN           MIX / SPACE / DYNAMICS",
+        "LEFT / RIGHT        CHANGE TRACK",
+        "A + D-PAD           EDIT / UP DOWN COARSE",
+        "B                   RESET FIELD",
+        "MIX                 SET TRACK SENDS",
+        "A ON DELAY TIME     NOTE OR FREE MS",
+        "SPACE               FREE TIME / PING-PONG",
+        "A ON REVERB         ROOM OR HALL",
+        "HALL                SIZE PRE-DELAY DAMP",
+        "MIX DECAY           LENGTH OF BOTH TAILS",
+        "A ON DUCK TRIGGER   TRACK OR SILENT PULSE",
+        "AMOUNT              SET DEPTH ABOVE ZERO",
+        "DUCK TRACK          A + RIGHT TO OPT IN",
+        "GLUE                COMPRESS THE MIX",
+        "LIMITER             PEAK LIMIT AT 95%",
+        "WARMTH              TAPE SATURATION",
+        "LOW MID HIGH        MASTER EQ IN DB",
+        "HOLD X              LIVE PERFORMANCE",
+        "LEFT / RIGHT HERE   PERFORMANCE HELP"
+    };
     static const char *const clips[]={
         "X                   OPEN SAMPLE LIBRARY",
         "UP / DOWN           SELECT A RECORDING",
@@ -1174,9 +1261,9 @@ static void help(SDL_Renderer *r, bool second, bool loop) {
     rect(r,0,63,1024,655,BG);
     rect(r,64,65,896,602,MINT);
     rect(r,68,69,888,594,BG);
-    text(r,112,104,4,MINT,"%s",second ? "PERFORMANCE" : loop ? "LOOP" : "CONTROLS");
-    const char *const *page=second ? live : loop ? clips : lines;
-    int count=second ? SDL_arraysize(live) : loop ? SDL_arraysize(clips) : SDL_arraysize(lines);
+    text(r,112,104,4,MINT,"%s",second ? "PERFORMANCE" : bus ? "MASTER FX" : loop ? "LOOP" : "CONTROLS");
+    const char *const *page=second ? live : bus ? master : loop ? clips : lines;
+    int count=second ? SDL_arraysize(live) : bus ? SDL_arraysize(master) : loop ? SDL_arraysize(clips) : SDL_arraysize(lines);
     for (int i=0; i<count; i++) text(r,112,150+27*i,3,TEXT,"%s",page[i]);
 }
 
@@ -2151,7 +2238,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker>=ARRANGE_EDITOR && !u->song.arrangement.length) {
+    if (u->picker==FX_PICKER) {
+        hints(r,0,"D-PAD","CHOOSE","A","PICK","B / MENU","CANCEL",NULL);
+        hints(r,1,"START",start,NULL);
+    } else if (u->picker>=ARRANGE_EDITOR && !u->song.arrangement.length) {
         hints(r,0,"X","CAPTURE","B / MENU","BACK",NULL);
         hints(r,1,"START",start,NULL);
     } else if (u->picker==ARRANGE_EDITOR) {
@@ -2293,6 +2383,12 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (source_type==RAIN) hints(r,0,"D-PAD","MOVE","A","PLACE / REMOVE","X / B","PARAMETERS",NULL);
         else hints(r,0,"D-PAD","MOVE","A","TOGGLE","B","CLEAR ALL","Y","RE-SEED","X","PARAMETERS",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
+    } else if (screen==BUS && fx_list(u->cursor[BUS])) {
+        hints(r,0,"A","PICK","A + LEFT / RIGHT","CHANGE","D-PAD","ROW / TRACK","X","HOLD FX",NULL);
+        hints(r,1,"L/R","PAGE","B","RESET","SELECT","SHORTCUTS","START",start,"Y","HELP",NULL);
+    } else if (screen==BUS && u->cursor[BUS]==FX_BASE+DUCK_MASK) {
+        hints(r,0,"LEFT / RIGHT","TRACK","A + LEFT","DUCK OFF","A + RIGHT","DUCK ON",NULL);
+        hints(r,1,"UP / DOWN","ROW","X","HOLD FX","START",start,"Y","HELP",NULL);
     } else if (screen==SOURCE && !u->cursor[SOURCE]) {
         hints(r,0,"A","PICK SOURCE","A + LEFT / RIGHT","CYCLE","D-PAD","ROW / TRACK","X",x_action,NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"Y","HELP","MENU","PAGES",NULL);
@@ -2515,7 +2611,8 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->picker) {
-        if (u->picker==KEY_SCALE_PICKER) scale_picker(u,r);
+        if (u->picker==FX_PICKER) fx_picker(u,r);
+        else if (u->picker==KEY_SCALE_PICKER) scale_picker(u,r);
         else if (u->picker>=ARRANGE_EDITOR) arrange_page(u,r);
         else if (u->picker>=RHYTHM_EDITOR) rhythm_page(u,r);
         else if (u->picker>=CHORD_EDITOR) {
@@ -2558,7 +2655,7 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
         else if (u->screen==EXPORT) export_page(u,r);
         else sidebar(u,r,pos);
     }
-    if (u->help) help(r,u->help_fx,u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP);
+    if (u->help) help(r,u->help_fx,u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP,u->screen==BUS);
     else if (u->menu) overlay(u,r);
     else if ((!u->input_page || !u->sampler.work.thread) && !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) {
         int y=u->simple || u->keys || u->input_page || u->writer || u->notes ? 642 : 28;

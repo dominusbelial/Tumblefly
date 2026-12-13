@@ -321,6 +321,11 @@ static void set_track(UI *u, bool on) {
     send_command(u,(Command){.type=SYNC});
 }
 
+static void delay_choice(Song *s, int choice) {
+    s->fx[DELAY_MODE]=choice<3 ? BUS_TIME : choice-2;
+    if (choice<3) s->bus[DELAY_TIME]=choice;
+}
+
 static void change(UI *u, int d, bool coarse, bool reset) {
     if ((u->screen==CHAIN && selected_chain(u)==EMPTY) ||
         (u->screen==PHRASE && selected_phrase(u)==EMPTY)) return;
@@ -340,7 +345,24 @@ static void change(UI *u, int d, bool coarse, bool reset) {
             if (!u->capture) u->bars=reset ? 1 : bound(u->bars+d,1,TAPE_BARS);
             return;
         }
-        if (y<BUS_FIELDS) {
+        if (y==DELAY_TIME) {
+            int choice=reset ? default_bus[y] : bound(fx_choice(&u->song,y)+d,0,2+D_MS);
+            delay_choice(&u->song,choice);
+            send_command(u,(Command){.type=SYNC});
+            return;
+        }
+        if (y>=SPACE_ROW) {
+            int i=y-FX_BASE;
+            v=&u->song.fx[i];
+            if (i==DUCK_MASK) {
+                if (reset || d<0) *v&=~(1<<u->track);
+                else *v|=1<<u->track;
+                send_command(u,(Command){.type=SYNC});
+                return;
+            }
+            min=fx_min[i]; max=fx_max[i]; def=default_fx[i];
+            jump=max>=1000 ? 100 : max<=12 ? 1 : 10;
+        } else if (y<BUS_FIELDS) {
             v=&u->song.bus[y]; min=bus_min[y]; max=bus_max[y]; def=default_bus[y];
         } else { v=&u->song.send[u->track][y-SEND_DELAY]; def=0; }
         break;
@@ -1163,6 +1185,24 @@ static void arrange_action(UI *u, int action) {
 
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker==FX_PICKER) {
+        int row=u->cursor[BUS];
+        int count=row==DELAY_TIME ? 3+D_MS : fx_max[row-FX_BASE]+1;
+        if (action<=RIGHT) {
+            int d=action==LEFT || action==UP ? -1 : 1;
+            u->pick=(u->pick+count+d)%count;
+        } else if (action==START) transport(u);
+        else if (action==EDIT || action==CLEAR || action==MENU) {
+            if (action==EDIT) {
+                if (row==DELAY_TIME) delay_choice(&u->song,u->pick);
+                else u->song.fx[row-FX_BASE]=u->pick;
+                send_command(u,(Command){.type=SYNC});
+            }
+            u->picker=NO_PICKER;
+            transition(u);
+        }
+        return;
+    }
     if (u->picker>=ARRANGE_EDITOR) { arrange_action(u,action); return; }
     if (u->picker>=SAMPLE_PICKER && u->picker<=SLICE_PICKER) { loop_pick_action(u,action); return; }
     if (u->picker>=RHYTHM_EDITOR) { rhythm_action(u,action); return; }
@@ -1435,7 +1475,11 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (!down) {
         if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
-            if (u->cursor[SOURCE]==LOOP_LENGTH_ROW) loop_picker(u,LENGTH_PICKER);
+            if (u->screen==BUS) {
+                u->picker=FX_PICKER;
+                u->pick=fx_choice(&u->song,u->cursor[BUS]);
+                transition(u);
+            } else if (u->cursor[SOURCE]==LOOP_LENGTH_ROW) loop_picker(u,LENGTH_PICKER);
             else if (u->cursor[SOURCE]==LOOP_LENGTH_ROW+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
             else if (u->cursor[SOURCE]==SOURCE_SCALE_ROW) open_scales(u);
             else open_picker(u);
@@ -1464,7 +1508,8 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
+    } else if (u->screen==BUS && action==EDIT && fx_list(u->cursor[BUS])) u->pick_tap=true;
+    else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
              (action==AUDITION || (action==EDIT && u->cursor[SOURCE]==LOOP_SAMPLE_ROW)))
         loop_picker(u,SAMPLE_PICKER);
     else if (u->screen==SOURCE && action==EDIT && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
