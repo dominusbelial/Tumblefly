@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "midi.h"
+#include "tuning.h"
 
 enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
        INSTRUMENTS=64, SAMPLES=64, PADS=8, SLICES=16, SLICE_C3=48, WAV_LIMIT=8388608, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
@@ -125,6 +126,7 @@ enum { SCENE_CUT, SCENE_FADE, SCENE_FILL, TRANSITIONS };
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int send[TRACKS][2];
+    Tuning tuning;
     Rhythm rhythm;
     Feel feel[TRACKS];
     Progression progression;
@@ -144,6 +146,7 @@ typedef struct {
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], fx[FX_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
+    Tuning tuning;
     Rhythm rhythm;
     Feel feel[TRACKS];
     Progression progression;
@@ -157,6 +160,14 @@ typedef struct {
     Instrument instrument[INSTRUMENTS];
     Arrangement arrangement;
 } Song;
+static inline int scale_size(const Song *s) {
+    return degree_mode(&s->tuning) ? s->tuning.n : scales[s->scale].n;
+}
+static inline int wrap_note(const Song *s, int note) {
+    while (note>127) note-=s->tuning.n;
+    while (note<0) note+=s->tuning.n;
+    return note;
+}
 void scene_capture(SceneState *state, const Song *s);
 void scene_restore(Song *s, const SceneState *state, bool sounds, int transpose);
 int scene_add(Song *s, int mute);
@@ -310,7 +321,7 @@ typedef struct {
     uint32_t noise;
     uint64_t serial;
     float color, color_step;
-    int cache, cursor;
+    int cache, cursor; // Negative slots borrow a pre-fade waveform.
     bool steady, layered;
     uint8_t owner; // One-based lead lane for harmony voices
     union {
@@ -386,7 +397,8 @@ typedef struct {
     Voice filter;
     uint64_t start, end, restart, pass;
     int bpm, fit, length, mode, interval, slot, first, limit, shift;
-    int meter, rate;
+    int meter, rate, hz;
+    double offset;
     bool started, done, audible;
     double position, speed, grain, previous;
     int age, hop, fade, cross, write;
@@ -446,6 +458,7 @@ typedef struct Engine {
     bool playing;
     // The callback and export worker each provide private crossfade storage.
     struct Engine *outgoing;
+    NoteWave *borrowed;
     SceneState original;
     unsigned revision;
     int slot, queued, scene_mute, transpose, from_bpm, ramp_ticks;
@@ -459,6 +472,7 @@ void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars);
 void notes_finish(Engine *e);
 void update_chord(Engine *e);
 const Chord *current_chord(const Engine *e);
+int role_note(const Song *s, int note, int octave);
 int follow_note(const Engine *e, int t, int note);
 int harmony_notes(const Engine *e, int t, int note, int extra[2]);
 int scale_note(const Song *s, int degree);
@@ -481,6 +495,7 @@ void loop_region(const Instrument *a, const int *p, int frames, int *first, int 
 void loop_block(Engine *e, int t, float out[][2], int n);
 void generator_edit(Engine *e, int t, const Source *old, bool reseed);
 void generator_reset(Engine *e, int t);
+void clear_lanes(Voice lane[VOICES]);
 void generator_frame(Engine *e, bool boundary);
 void engine_record(Engine *e, int track, int length, unsigned id);
 int song_insert(Song *s, const Recording *r, int row);

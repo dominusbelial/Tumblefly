@@ -22,6 +22,7 @@ static double limit(double x, double lo, double hi) {
 }
 
 static int scale_pitch(const Song *s, int degree) {
+    if (degree_mode(&s->tuning)) return s->root+degree;
     int n=scales[s->scale].n;
     return s->root+12*(degree/n)+scales[s->scale].semitone[degree%n];
 }
@@ -29,17 +30,16 @@ static int scale_pitch(const Song *s, int degree) {
 int life_note(const Song *s, int row) {
     // Transpose the whole grid together so row order survives high roots.
     int top=scale_pitch(s,LIFE_ROWS-1), note=scale_pitch(s,row);
-    while (top>127) { top-=12; note-=12; }
+    while (top>127) { top-=s->tuning.n; note-=s->tuning.n; }
     return note;
 }
 
 int scale_note(const Song *s, int degree) {
-    int note=scale_pitch(s,degree);
-    while (note>127) note-=12;
-    return note;
+    return wrap_note(s,scale_pitch(s,degree));
 }
 
 int snap_note(const Song *s, int note) {
+    if (degree_mode(&s->tuning)) return limit(note,0,127);
     return snap_pitch(&scales[s->scale],s->root,note);
 }
 
@@ -64,6 +64,12 @@ static double random01(uint32_t *seed) {
     return (random_word(seed)&0xffffff)/16777216.0;
 }
 
+// The DSP union is initialized on attack. An idle lane still needs its
+// tracker effect, ownership and gate cleared.
+void clear_lanes(Voice lane[VOICES]) {
+    for (int i=0; i<VOICES; i++) memset(lane+i,0,offsetof(Voice,string));
+}
+
 void generator_reset(Engine *e, int t) {
     Generator *g=&e->generator[t];
     *g=(Generator){.rng=(0x9e3779b9u*(t+1))^e->song.seed};
@@ -71,7 +77,7 @@ void generator_reset(Engine *e, int t) {
     g->scene.orbit[0]=(Lorenz){1,1,20};
     clock_reset(e,t);
     tools_reset(e,t);
-    memset(e->voice[t],0,sizeof e->voice[t]);
+    clear_lanes(e->voice[t]);
 }
 
 static Lorenz derivative(Lorenz l, double rho) {
@@ -107,8 +113,9 @@ static void butterfly(Engine *e, int t) {
         bool positive=l->x>=0;
         lorenz_step(l,rho,speed*CONTROL/RATE);
         if (p[BASS] && positive!=(l->x>=0)) {
-            int pitch=e->song.root-12+(l->x<0 ? 7 : 0);
-            if (pitch<0) pitch+=12;
+            const Tuning *a=&e->song.tuning;
+            int fifth=degree_mode(a) ? nearest_degree(a,700) : 7;
+            int pitch=wrap_note(&e->song,e->song.root-a->n+(l->x<0 ? fifth : 0));
             generate_note(e,t,(Step){{snap_note(&e->song,pitch),p[PATCH_ID],90,GATE,24}},b);
         }
     }
@@ -130,7 +137,7 @@ static void melody(Engine *e, int t) {
     const int *p=e->song.source[t].param;
     int period=4>>p[DIVISION];
     if (local_step(e,t)%period || 100*random01(&g->rng)>=p[DENSITY]) return;
-    int n=scales[e->song.scale].n, range=n*p[OCTAVES];
+    int n=scale_size(&e->song), range=n*p[OCTAVES];
     for (int b=0; b<=g->scene.twin; b++) {
         Lorenz l=g->scene.orbit[b];
         double z=limit(l.z/50,0,1);
@@ -143,7 +150,7 @@ static void melody(Engine *e, int t) {
 
 // Resolve quantised collisions on the beat, using the scale then in effect.
 static void play_hit(Engine *e, int t, WallHit hit) {
-    int degree=hit.wall+scales[e->song.scale].n*hit.octave;
+    int degree=hit.wall+scale_size(&e->song)*hit.octave;
     generate_note(e,t,(Step){{scale_note(&e->song,degree),hit.patch,hit.level,GATE,TICKS}},EMPTY);
 }
 

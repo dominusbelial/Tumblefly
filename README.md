@@ -215,7 +215,7 @@ pre-play settings. To keep a live change, capture or update before stopping.
 
 **What a scene remembers.** Each capture stores enabled tracks, audible
 mutes (including solo exclusions), levels, delay and room sends, BPM,
-key, scale, chord progression and track harmony. It includes the whole
+key, scale, [tuning and A4](#choose-a-tuning), chord progression and track harmony. It includes the whole
 Rhythm page, including meter, grouping, swing grid, accents, click, speed,
 swing overrides and humanize. **Sounds → Previous** uses the preceding
 sources and instruments, starting with the song's own settings. Switch to
@@ -366,7 +366,8 @@ recording has no notes to capture on LOOP.
 ### Choose a scale
 
 Tap **A** on **SONG → Scale** in Simple or **Source → Song Scale** in
-Advanced. **Left/right** on the row cycles all 22 scales directly.
+Advanced. Press **X** inside the picker for [Tuning and A4](#choose-a-tuning).
+**Left/right** on the row cycles all 22 scales directly.
 In the picker, use **left/right** within a group and **up/down** between
 groups. Both wrap. **NOW** marks the current scale. The highlighted tile
 shows its notes in the song key and a short description below the grid.
@@ -388,6 +389,101 @@ out. Cancel or switch preview off to return to the original scale. With
 preview off, only **A** changes the scale. Browsing while stopped is
 silent. **Start** plays or stops the song. Opening the picker releases
 held performance effects. A jam WAV includes any previews you hear.
+
+### Choose a tuning
+
+Open **SONG → Scale** or **Advanced Source → Song Scale** with **A**.
+The header shows the tuning and A4 reference. Press **X** in this
+picker to open Tuning. This also works in **Arrange → Scale** for the
+selected scene letter.
+
+| Control | In Tuning |
+| --- | --- |
+| Up / down | Browse the built-ins, then Scala files from `songs/` |
+| Left / right | Adjust A4 by 1 Hz between 415 and 466 Hz |
+| L / R | Jump between 415 (Baroque), 432, 440 and 442 Hz |
+| X | Select the default 12-TET at 440 Hz |
+| A | Apply the highlighted tuning and reference |
+| B / Menu | Cancel and return to Scale |
+| Start | Play or stop the current song |
+
+**Try Rast.** Set Key to C4, open Scale, press X, choose Rast and press A.
+On a Tracker track, play the first three Keys pads or MIDI keys 60, 61
+and 62. The notes rise by 200 cents and then 150 cents. Press X in the
+scale picker again, then X and A to restore standard tuning.
+
+**Twelve-note systems** keep the selected scale, note names, keyboard
+layout, Phrase Lock and chord shapes. A4 defines the reference grid.
+The song root takes its frequency from that grid and anchors the table.
+For example, in C just major at A4 = 440, C4 is about 261.63 Hz and
+E4 is exactly 5/4 of that. A played A may differ from the grid A.
+A change applies to new attacks. Capture or update a scene to keep live
+edits made during arranged playback.
+
+| Tuning | Intervals from the tonic |
+| --- | --- |
+| 12-TET | Twelve equal 100-cent steps. The default at 440 Hz. |
+| Just major | 5-limit ratios. The major triad is 4:5:6. The raised fourth and flat seventh use 45/32 and 9/5. |
+| Just minor | A 10:12:15 minor triad. Uses 64/45 and 16/9 at those two positions. Select Minor in Scale for minor melodies. |
+| Pythagorean | A chain of pure 3/2 fifths from four fifths below the root to seven above |
+| 1/4 Meantone | The same chain, each fifth narrowed to the fourth root of 5 for pure major thirds |
+
+**Degree tables** supply the scale themselves. The regular Scale choice
+is remembered for a return to twelve notes. The maqam and gamelan choices
+are fixed approximations. Regional practice, melodic direction and
+individual instruments vary. All rows repeat at 2/1 except Bohlen-Pierce.
+
+| Tuning | Degrees above the root, excluding the repeat |
+| --- | --- |
+| Rast | 200, 350, 500, 700, 900, 1050 cents |
+| Bayati | 150, 300, 500, 700, 800, 1000 cents |
+| Hijaz | 100, 400, 500, 700, 850, 1000 cents, with Rast on the fourth |
+| Slendro | 8/7, 21/16, 3/2, 12/7 |
+| Pelog | 16/15, 6/5, 4/3, 45/32, 8/5, 9/5. The older Scale → Pelog remains a five-note selection. |
+| 19-EDO / 24-EDO | 19 or 24 equal divisions of the octave |
+| Bohlen-Pierce | 13 equal divisions of 3/1, a tritave |
+
+- **Tracker and MIDI in.** The DEG column shows signed distances from
+  the song root. The root key is +0. Each adjacent MIDI key, including
+  black keys, moves one degree. A + right in an empty cell inserts +0.
+  Hold A with left/right to change one degree or up/down to change one
+  period. For 24-EDO, +1 is 50 cents and +24 is an octave. Keys pads
+  start at +0 and L/R move by periods. ARP offsets count keys. Pitch
+  slides and MIDI bend still use cents. Stored key numbers stay in 0–127,
+  so changing Key moves the zero point under existing literal notes.
+  Very distant pitches fold by whole periods into the range of MIDI
+  0–132 before applying reference and bend. MIDI output and per-channel
+  bend transmission are unavailable in this build.
+- **Harmony.** Progressions keep their chromatic names. Each chord tone
+  maps to the closest tuning degree, with ties going down and duplicate
+  classes merged. Follow Chord snaps to the nearest of those pitches.
+  Harmony on a followed chord stacks the next chord tones. Otherwise
+  thirds and fifths use two and four degrees in tables up to eight notes,
+  or the steps nearest 400 and 700 cents in larger tables. Octave moves
+  one period. Generators, Keys and recorded notes use the same table.
+- **Samples and LOOP.** A patch Root Note describes the recording on
+  the 440 Hz grid. Pitched Sample and Granular voices follow the new
+  pitches. Zero key tracking keeps native speed. Slices keep their
+  trigger numbers and playback rules. LOOP Follow Key → Song includes
+  the reference shift. Chord also includes the tuned interval of the
+  chord root. Off and Free ignore both. Stretch, Trim and Repitch keep
+  their usual timing rules.
+
+**Import Scala.** Put a regular `.scl` file in `songs/` beside the app.
+The picker lists the first 32 non-hidden names in byte order and skips
+symlinks. Press A on a file to read it. An invalid selection leaves the
+current tuning intact. The song embeds the intervals, so the file can
+move after import. The saved table appears as Scala.
+
+Use the [Scala scale format](https://www.huygens-fokker.org/scala/scl_format.html)
+with a description line, a count from 1 to 24 and that many ascending
+positive intervals. Unison is implicit. The last value sets the period
+between 100 and 2160 cents. Decimal points indicate cents. Integers and
+fractions indicate ratios. For example, `2` is an octave and `200.0` is
+two semitones. Lines beginning with ! are comments. Keep files at or
+below 16 KiB and numeric tokens below 64 bytes. Intervals must remain
+distinct when rounded to 0.001 cent. A 12-step table ending at 1200
+cents uses the ordinary Scale picker. Other tables use DEG entry.
 
 ### Make a chord progression
 
@@ -747,6 +843,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 2. Move down to row 00, track 1. A + right links chain 00. Select + right opens **Chain**.
 3. A + right links phrase 00. Select + right opens **Phrase**. A + right in an empty note
    cell inserts C4. Subsequent left/right edits change semitones and up/down changes octaves.
+   In [degree mode](#choose-a-tuning), these become the root, degrees and periods.
 4. Move across to choose instrument, note volume, effect and value. Select + right opens
    **Patch** for that step. Edit the sound, then hold X to preview. Preview uses the
    selected track, playing C4 for empty or off cells. Patch changes apply on the next trigger.
@@ -962,6 +1059,18 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+The optional v7/v8 comment `#tf-tuning target id hz [intervals...]` stores
+one [tuning](#choose-a-tuning) per target. Target −1 is the base song.
+Targets 0–15 refer to existing scene letters and follow `#tf-order`.
+Each omitted target defaults to 12-TET at 440 Hz and saves omit that default.
+IDs 0–12 are 12-TET, Just major, Just minor, Pythagorean, 1/4 Meantone,
+Rast, Bayati, Hijaz, Slendro, Pelog, 19-EDO, 24-EDO and Bohlen-Pierce.
+The reference is an integer from 415 through 466. Only ID 13 (Scala)
+takes extra fields, the 1–24 successive absolute pitches in thousandths
+of a cent, including the period. For example, `#tf-tuning -1 5 432` sets
+Rast at 432 Hz. Older readers skip the tags, play the same key numbers
+in standard tuning and discard the tags on save.
 
 A single optional `#tf-fx` comment in v7 or v8 stores [master effects](#master-effects).
 Saves omit the line when all 18 fields match the defaults. An older

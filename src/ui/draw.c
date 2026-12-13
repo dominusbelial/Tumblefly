@@ -105,6 +105,11 @@ static void note_name(char *s, size_t len, int n) {
     else snprintf(s,len,"%s%d",notes[n%12],n/12-1);
 }
 
+static void pitch_name(char *s, size_t len, const Song *song, int n) {
+    if (degree_mode(&song->tuning) && (unsigned)n<OFF) snprintf(s,len,"%+d",n-song->root);
+    else note_name(s,len,n);
+}
+
 static const char *file_label(int file, char *buf, size_t size) {
     if (file==0) return "DEMO";
     if (file==MOTION_FILE) return "MOTION";
@@ -155,7 +160,7 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
                 if (u->song.phrase[phrase][i][k].field[NOTE]!=EMPTY) used=true;
             rect(r,489+25*k,107,17,16,k==u->lane ? MINT : used ? GOLD : LINE);
         }
-        text(r,132,145,2,MUTED,"NOTE   INST   VOL    FX     VALUE  TICK");
+        text(r,132,145,2,MUTED,"%s   INST   VOL    FX     VALUE  TICK",degree_mode(&u->song.tuning) ? "DEG " : "NOTE");
     } else {
         text(r,40,105,3,MINT,"INSTRUMENT %02X",selected_instrument(u));
     }
@@ -197,7 +202,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         else if (screen==PHRASE) {
             const int *v=u->song.phrase[phrase][i][u->lane].field;
             for (int j=0; j<FIELDS; j++) {
-                if (j==NOTE) note_name(s,sizeof s,v[j]);
+                if (j==NOTE && u->song.instrument[v[INSTRUMENT]].slices.count) note_name(s,sizeof s,v[j]);
+                else if (j==NOTE) pitch_name(s,sizeof s,&u->song,v[j]);
                 else if (j==FX) snprintf(s,sizeof s,"%s",fx[v[j]]);
                 else snprintf(s,sizeof s,j==INSTRUMENT || (j==VALUE && v[FX]!=TEMPO)
                               ? "%02X" : "%03d",v[j]);
@@ -387,8 +393,8 @@ static void garden(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, 
     for (int j=0; j<LIFE_ROWS; j++) {
         int row=y+(LIFE_ROWS-1-j)*pitch;
         if (full) {
-            char note[8];
-            note_name(note,sizeof note,life_note(&u->song,j));
+            char note[12];
+            pitch_name(note,sizeof note,&u->song,life_note(&u->song,j));
             text(r,x-36,row+5,2,MUTED,"%s",note);
         }
         for (int i=0; i<STEPS; i++) {
@@ -523,8 +529,8 @@ static void pond(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, in
     }
     if (full) {
         for (int i=0; i<src->param[N_STONES]; i++) {
-            char note[8];
-            note_name(note,sizeof note,scale_note(&u->song,5+i));
+            char note[12];
+            pitch_name(note,sizeof note,&u->song,scale_note(&u->song,5+i));
             text(r,51+54*i,511,2,MINT,"%s",note);
         }
         if (edit) {
@@ -544,8 +550,8 @@ static void birds(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, i
         int row=y+h-(i+1)*h/p[BANDS];
         rect(r,x,row,w,h/p[BANDS]-1,s && s->glow[i]>0 ? 0x5b5144 : i%2 ? 0x21324a : 0x192c41);
         if (full) {
-            char note[8];
-            note_name(note,sizeof note,scale_note(&u->song,i));
+            char note[12];
+            pitch_name(note,sizeof note,&u->song,scale_note(&u->song,i));
             text(r,x-55,row+h/(2*p[BANDS])-7,2,MUTED,"%s",note);
         }
     }
@@ -685,8 +691,8 @@ static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool
     else if (p[SOURCE_TYPE]==ORRERY) {
         planets(r,p,s,cx,cy,full);
         if (full) for (int i=0; i<p[N_PLANETS]; i++) {
-            char note[8];
-            note_name(note,sizeof note,scale_note(&u->song,i*p[NOTE_SPREAD]));
+            char note[12];
+            pitch_name(note,sizeof note,&u->song,scale_note(&u->song,i*p[NOTE_SPREAD]));
             text(r,48+55*i,586,2,i%2 ? TEXT : MINT,"%s",note);
         }
     } else if (p[SOURCE_TYPE]==FIREFLIES) swarm(r,p,s,cx,cy,full,s ? u->live.frame/(double)RATE : 0);
@@ -935,7 +941,7 @@ static void source(const UI *u, SDL_Renderer *r) {
             continue;
         }
         if (i==3) note_name(buf,sizeof buf,u->song.root);
-        else if (i==4) snprintf(buf,sizeof buf,"%s",scale_info[u->song.scale].name);
+        else if (i==4) snprintf(buf,sizeof buf,"%s",degree_mode(&u->song.tuning) ? tuning_name[u->song.tuning.id] : scale_info[u->song.scale].name);
         else if (i==5 || i==6) snprintf(buf,sizeof buf,"%d",i==5 ? u->song.seed : u->length);
         else if (field==SOURCE_TYPE) snprintf(buf,sizeof buf,"%s",kind[v]);
         else if (field==PATCH_ID) snprintf(buf,sizeof buf,"%02X %s",v,type_name[u->song.instrument[v].param[TYPE]]);
@@ -944,8 +950,8 @@ static void source(const UI *u, SDL_Renderer *r) {
         else if (field==DIVISION) snprintf(buf,sizeof buf,"%s",rate[v]);
         else if (field==PATTERN && p[DRAWN]) snprintf(buf,sizeof buf,"DRAWN");
         else if (ring_field(field)==DEGREE) {
-            char note[8];
-            note_name(note,sizeof note,scale_note(&u->song,v));
+            char note[12];
+            pitch_name(note,sizeof note,&u->song,scale_note(&u->song,v));
             snprintf(buf,sizeof buf,"%d  %s",v,note);
         } else if (field==LAYOUT) {
             Source tmp=u->song.source[u->track];
@@ -1253,7 +1259,7 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus) {
         "A ON SCALE / CHORDS OPEN PICKER / EDITOR",
         "SOUND / SOURCE      FOLLOW HARMONY ROLE",
         "CHORDS L/R LENGTH   Y ADD   SELECT+Y CUT",
-        "D-PAD MOVE  A PICK  B/MENU BACK  Y PREVIEW",
+        "X IN SCALE PICKER   TUNING / A4 / SCALA",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
         "PHRASE SELECT+UP    NEXT LANE / DOWN BACK",
         "SOURCE LAST ROW A   RHYTHM / METER"
@@ -1296,6 +1302,12 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
     }
     text(r,685,477,2,MINT,"%s   %s    T%d %s",meters[u->song.rhythm.meter].name,
          meters[u->song.rhythm.meter].group[u->song.rhythm.group],u->track+1,speed_names[u->song.feel[u->track].speed]);
+    if (u->screen==PHRASE && degree_mode(&u->song.tuning)) {
+        char root[12];
+        note_name(root,sizeof root,u->song.root);
+        text(r,685,592,2,GOLD,"%s   %d HZ",tuning_name[u->song.tuning.id],u->song.tuning.hz);
+        text(r,685,625,2,TEXT,"+0 = %s   PERIOD %d",root,u->song.tuning.n);
+    }
     if (u->button>=0 || u->hat>=0) text(r,685,534,2,MUTED,"BUTTON %d   HAT %d",u->button,u->hat);
     if (u->unmapped) text(r,685,570,2,GOLD,"UNMAPPED");
 }
@@ -1541,6 +1553,40 @@ void ui_prepare_picker(SDL_Renderer *r) {
     SDL_FreeSurface(surface);
 }
 
+static void tuning_picker(const UI *u, SDL_Renderer *r) {
+    static const char *const description[]={
+        "12 EQUAL STEPS / STANDARD","5-LIMIT / PURE MAJOR TRIAD","5-LIMIT / 16/9 SEVENTH",
+        "CHAIN OF PURE FIFTHS","NARROW FIFTHS / PURE THIRDS",
+        "7 STEPS / NEUTRAL THIRD","7 STEPS / NEUTRAL SECOND","7 STEPS / RAST ABOVE FOURTH",
+        "5 STEPS / GAMELAN RATIOS","7 STEPS / GAMELAN RATIOS","19 EQUAL STEPS PER OCTAVE",
+        "24 STEPS / QUARTER TONES","13 EQUAL STEPS TO 3/1","SAVED IN SONG"
+    };
+    const TuningList *list=&u->tunings;
+    int first=first_file(list), count=first+list->files;
+    int top=u->pick-4;
+    if (top>count-9) top=count-9;
+    if (top<0) top=0;
+    color(r,BG);
+    SDL_RenderClear(r);
+    text(r,32,25,5,TEXT,"TUNING");
+    text(r,263,34,3,MUTED,"%s",list->scene ? "SCENE" : "SONG");
+    text(r,44,97,4,GOLD,"A4   %d HZ",list->hz);
+    text(r,420,104,2,MUTED,"L/R   415 BAROQUE   432   440   442");
+    for (int j=0; j<9; j++) {
+        int i=top+j, y=156+49*j;
+        bool focus=i==u->pick;
+        rect(r,42,y,940,43,focus ? MINT : PANEL);
+        int ink=focus ? BG : TEXT;
+        text(r,60,y+12,3,ink,"%s",i<first ? tuning_name[i] : "SCALA FILE");
+        text(r,333,y+12,3,focus ? BG : MUTED,"%.29s",i<first ? description[i] : list->file[i-first]);
+        if (i==list->current.id) text(r,896,y+12,3,focus ? BG : GOLD,"NOW");
+    }
+    if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) text(r,46,624,3,GOLD,"%.40s",u->message);
+    else text(r,46,624,3,MUTED,"%s",u->pick>=first ? "A IMPORTS FROM SONGS / SAVED WITH SONG" :
+              (u->pick==SCALA ? degree_mode(&list->current) : u->pick>=RAST) ? "TABLE DEGREES REPLACE THE SCALE" : "USES THE SELECTED SONG SCALE");
+    text(r,855,625,3,TEXT,"%2d/%d",u->pick+1,count);
+}
+
 static void scale_picker(const UI *u, SDL_Renderer *r) {
     rect(r,0,0,1024,SCALE_TOP,BG);
     rect(r,0,SCALE_TOP+GRID_HEIGHT,1024,678-SCALE_TOP-GRID_HEIGHT,BG);
@@ -1550,6 +1596,13 @@ static void scale_picker(const UI *u, SDL_Renderer *r) {
     scale_tiles(r,SCALE_TOP,u,cached);
     text(r,25,25,5,TEXT,"SCALE");
     text(r,205,36,2,MUTED,"%s",scale_scene(u) ? "SCENE" : u->simple ? "SIMPLE" : "ADVANCED");
+    const Tuning *a=scale_scene(u) ? &scale_scene(u)->tuning : &u->song.tuning;
+    text(r,330,36,2,GOLD,"%s  %d HZ",tuning_name[a->id],a->hz);
+    if (degree_mode(a)) {
+        text(r,62,565,4,TEXT,"%d DEGREES   /   %.1F CENT PERIOD",a->n,a->cents[a->n]);
+        text(r,62,620,3,GOLD,"TUNING OVERRIDES SCALE   /   X TO CHANGE");
+        return;
+    }
     char notes[36];
     scale_notes(notes,scale_scene(u) ? scale_scene(u)->root : u->song.root,u->pick);
     for (char *c=notes; *c; c++) if (*c=='b') *c='~';
@@ -1764,7 +1817,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             switch (i) {
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
-            case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scale_info[s->scale].name); break;
+            case SCALE_ROW: snprintf(buf,sizeof buf,"%s",degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name); break;
             case ARRANGE_ROW: snprintf(buf,sizeof buf,"%d SCENES",s->arrangement.count); break;
             case RHYTHM_ROW: snprintf(buf,sizeof buf,"%s   %d%%",meters[s->rhythm.meter].name,s->rhythm.swing); break;
             case CHORDS_ROW: harmony_value(u,HARMONY_ROWS,buf); break;
@@ -2105,7 +2158,7 @@ static void input_page(const UI *u, SDL_Renderer *r) {
 static void status_line(const UI *u, SDL_Renderer *r, bool effects) {
     int n=atomic_load(&u->queue->last_note);
     char name[12];
-    note_name(name,sizeof name,n-1);
+    pitch_name(name,sizeof name,&u->song,n-1);
     text(r,28,642,3,u->midi_name[0] ? MINT : MUTED,"MIDI  %.14s  %s",u->midi_name[0] ? u->midi_name : "OFF",name);
     if (u->keys) {
         int pads=u->song.pad_count[u->track];
@@ -2238,7 +2291,14 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker==FX_PICKER) {
+    if (u->picker==TUNING_PICKER) {
+        hints(r,0,"UP/DOWN","TUNING","LEFT/RIGHT","1 HZ","L/R","PRESETS","X","RESET",NULL);
+        hints(r,1,"A","APPLY","B / MENU","BACK","START",start,NULL);
+    } else if (u->picker==KEY_SCALE_PICKER || u->picker==SCALE_PICKER) {
+        hints(r,0,"D-PAD","CHOOSE","A","PICK","B","CANCEL","X","TUNING",NULL);
+        if (u->picker==KEY_SCALE_PICKER) hints(r,1,"START",start,"MENU","BACK",NULL);
+        else hints(r,1,"START",start,"Y",u->prefs.preview ? "PREVIEW ON" : "PREVIEW OFF","MENU","BACK",NULL);
+    } else if (u->picker==FX_PICKER) {
         hints(r,0,"D-PAD","CHOOSE","A","PICK","B / MENU","CANCEL",NULL);
         hints(r,1,"START",start,NULL);
     } else if (u->picker>=ARRANGE_EDITOR && !u->song.arrangement.length) {
@@ -2324,7 +2384,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         bool slices=u->song.instrument[simple_patch(&u->song,u->track)].slices.count>1;
         for (int i=0; i<8; i++) {
             if (i<u->song.pad_count[u->track]) snprintf(n[i],sizeof n[i],"P%d",i+1);
-            else note_name(n[i],sizeof n[i],slices ? SLICE_C3+i+(u->octave>0 ? PADS : 0) : pad_note(&u->song,i,u->octave));
+            else if (slices) note_name(n[i],sizeof n[i],SLICE_C3+i+(u->octave>0 ? PADS : 0));
+            else pitch_name(n[i],sizeof n[i],&u->song,pad_note(&u->song,i,u->octave));
         }
         hints(r,0,"UP",n[0],"DOWN",n[1],"LEFT",n[2],"RIGHT",n[3],"A",n[4],"B",n[5],"X",n[6],"Y",n[7],NULL);
         hints(r,1,"L/R",slices ? "BANK" : "OCTAVE","START",start,"SELECT",u->notes ? "END TAKE" : "REC NOTES","MENU","EXIT KEYS / INPUT",NULL);
@@ -2500,7 +2561,7 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
     note_name(root,sizeof root,s->root);
     if (live) {
         text(r,32,289,5,MINT,"SCENE %c",'A'+id);
-        text(r,397,300,3,TEXT,"%s   %s   %+d",root,scale_info[s->scale].name,c->transpose);
+        text(r,397,300,3,TEXT,"%s   %s   %+d",root,degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name,c->transpose);
         text(r,32,370,4,TEXT,"%d BPM   %s   SWING %d%%",s->bpm,meters[s->rhythm.meter].name,s->rhythm.swing);
         for (int t=0; t<TRACKS; t++) {
             int x=26+123*t, bit=1<<t;
@@ -2519,7 +2580,7 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
         snprintf(value[RAMP_ROW],24,!c->ramp ? "OFF" : c->ramp==1 ? "1 BAR" : "%d BARS",c->ramp);
         snprintf(value[LIFT_ROW],24,"%+d",c->transpose);
         snprintf(value[ROOT_ROW],24,"%s",root);
-        snprintf(value[MODE_ROW],24,"%s",scale_info[s->scale].name);
+        snprintf(value[MODE_ROW],24,"%s",degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name);
         snprintf(value[SOUNDS_ROW],24,"%s",c->sounds ? "CAPTURED" : "PREVIOUS");
         snprintf(value[END_ROW],24,"%s",a->loop ? "LOOP" : "STOP");
         for (int i=1; i<ARRANGE_ROWS; i++) {
@@ -2611,7 +2672,8 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->picker) {
-        if (u->picker==FX_PICKER) fx_picker(u,r);
+        if (u->picker==TUNING_PICKER) tuning_picker(u,r);
+        else if (u->picker==FX_PICKER) fx_picker(u,r);
         else if (u->picker==KEY_SCALE_PICKER) scale_picker(u,r);
         else if (u->picker>=ARRANGE_EDITOR) arrange_page(u,r);
         else if (u->picker>=RHYTHM_EDITOR) rhythm_page(u,r);

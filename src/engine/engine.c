@@ -15,6 +15,21 @@ static void tune(Engine *e, int t, Voice *v) {
     double old=v->base;
     double key=v->note+v->arp+v->pitch/100.0;
     const int *p=v->patch.param;
+    const Tuning *a=&e->song.tuning;
+    if ((a->id!=TET || a->hz!=440) && !v->patch.slices.count) {
+        // The song root is anchored to A4. Samples declare their recorded
+        // pitch on the standard 440 Hz grid. Zero tracking stays native.
+        double step=degree_cents(a,v->note+v->arp-e->song.root);
+        double tuned=e->song.root+step/100;
+        // Very sparse tables can otherwise send the end keys hundreds
+        // of octaves away. Fold extreme pitches back by whole periods.
+        double period=a->cents[a->n]/100;
+        if (degree_mode(a) && tuned>132) tuned-=ceil((tuned-132)/period)*period;
+        if (degree_mode(a) && tuned<0) tuned+=ceil(-tuned/period)*period;
+        tuned+=12*log2(a->hz/440.);
+        if (p[TYPE]==SAMPLE) key+=(tuned-v->note-v->arp)*p[TRACKING]/100.;
+        else key=tuned+v->pitch/100.;
+    }
     if (p[TYPE]==SAMPLE) {
         int rate=e->bank ? e->bank->slot[v->sample.slot].rate : 0;
         key+=(v->note-v->sample.root)*(p[TRACKING]-100)/100.;
@@ -83,6 +98,16 @@ void update_voices(Engine *e) {
     }
 }
 
+static void evict_wave(Engine *e, int slot) {
+    // Evicted readers continue from their own exact filter state.
+    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
+        Voice *a=&e->voice[t][k];
+        if (a->cache==slot) a->cache=0;
+    }
+    for (int j=0; j<e->live_count; j++)
+        if (e->live[j].voice.cache==slot) e->live[j].voice.cache=0;
+}
+
 static int wave_slot(Engine *e, const Voice *v) {
     const int *p=v->patch.param;
     int type=p[TYPE];
@@ -108,13 +133,8 @@ static int wave_slot(Engine *e, const Voice *v) {
     memcpy(w->filter,v->coeff,sizeof w->filter);
     w->used=++e->stamp;
     w->length=0;
-    // Evicted readers continue from their own exact filter state.
-    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) {
-        Voice *a=&e->voice[t][k];
-        if (a->cache==oldest+1) a->cache=0;
-    }
-    for (int j=0; j<e->live_count; j++)
-        if (e->live[j].voice.cache==oldest+1) e->live[j].voice.cache=0;
+    evict_wave(e,oldest+1);
+    if (e->fade_units && e->outgoing) evict_wave(e->outgoing,-(oldest+1));
     return oldest+1;
 }
 
@@ -526,8 +546,7 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
         if (e->transpose && !e->song.instrument[f[INSTRUMENT]].slices.count &&
             e->song.instrument[f[INSTRUMENT]].param[TYPE]!=DRUM) {
             note+=e->transpose;
-            if (note<0) note+=12;
-            if (note>127) note-=12;
+            note=wrap_note(&e->song,note);
         }
         if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
         if (h->follow || h->role) note=follow_note(e,t,note);
@@ -546,6 +565,13 @@ static bool role_tick(Engine *e, int t) {
     Generator *g=&e->generator[t];
     const Chord *c=current_chord(e);
     int root=12*(h->octave+1)+(e->song.root+(c ? c->degree : 0))%12;
+    const Tuning *a=&e->song.tuning;
+    int fifth=7;
+    if (degree_mode(a)) {
+        int degree=c ? nearest_degree(a,c->degree*100) : 0;
+        root=role_note(&e->song,e->song.root+degree,h->octave);
+        fifth=nearest_degree(a,700);
+    }
     int inst=e->song.source[t].param[PATCH_ID];
     int anchor=h->role==ROLE_DRONE ? 12*(h->octave+1)+e->song.root%12 : root;
     int quality=c && h->role!=ROLE_DRONE ? c->quality : EMPTY;
@@ -562,7 +588,7 @@ static bool role_tick(Engine *e, int t) {
             v->gate=4*TICKS;
             g->bass_frame=e->frame;
         }
-        if (h->role==ROLE_DRONE) note_on(e,t,root+7,inst,65);
+        if (h->role==ROLE_DRONE) note_on(e,t,wrap_note(&e->song,root+fifth),inst,65);
         return true;
     }
     return h->role==ROLE_ROOT || h->role==ROLE_DRONE;
@@ -803,7 +829,7 @@ static inline void mix(Engine *e, int t, Voice *v, float *out, int type, bool st
 // Cache before velocity, ADSR, track level and pan. Extend on demand
 // with exactly the same oscillator and filter as an uncached voice.
 static void cached_block(Engine *e, int t, Voice *restrict v, float (*restrict out)[2], int n) {
-    NoteWave *w=e->cache+v->cache-1;
+    NoteWave *w=v->cache<0 ? &e->borrowed[-v->cache-1] : &e->cache[v->cache-1];
     const int *p=v->patch.param;
     if (v->stage==TAIL) {
         int left=p[RELEASE]*MS-v->age;

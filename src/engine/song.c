@@ -119,6 +119,7 @@ void song_init(Song *s) {
     memcpy(s->bus,default_bus,sizeof s->bus);
     memcpy(s->output,default_output,sizeof s->output);
     s->root=50;
+    s->tuning=tuning_builtin(TET,440);
     s->seed=1;
     for (int t=0; t<TRACKS; t++) s->feel[t].swing=EMPTY;
     for (int t=0; t<TRACKS; t++) s->harmony[t].octave=2;
@@ -262,6 +263,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
+    unsigned tuned=0;
     bool fx=false, scene_mix=false, scene_key=false, order=false;
     uint64_t patches=0;
     int line=0, version=0;
@@ -282,7 +284,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx")))))) continue;
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
@@ -337,6 +339,21 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 patches=0;
                 a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
                 part->enabled=v[7];
+            }
+        } else if (!strcmp(key,"#tf-tuning")) {
+            // Separate tags (never nested under #tf-s) let older scene
+            // readers ignore tuning data without rejecting the whole song.
+            if (n<3 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
+                (unsigned)v[1]>=TUNINGS || v[2]<A4_MIN || v[2]>A4_MAX) goto bad;
+            unsigned bit=1u<<(v[0]+1);
+            if (tuned&bit) goto bad;
+            tuned|=bit;
+            Tuning *t=v[0]<0 ? &tmp->tuning : &a->scene[v[0]].state.tuning;
+            if (v[1]==SCALA) {
+                if (!tuning_custom(t,v[2],v+3,n-3)) goto bad;
+            } else {
+                if (n!=3) goto bad;
+                *t=tuning_builtin(v[1],v[2]);
             }
         } else if (!strcmp(key,"#tf-fx")) {
             if (fx || n!=FX_FIELDS || !valid(v,fx_min,fx_max,n)) goto bad;
@@ -505,6 +522,13 @@ bool song_save(const Song *s, const char *path) {
         free(part);
         fprintf(f,"#tf-order %d",a->loop);
         for (int i=0; i<a->length; i++) fprintf(f," %d",a->order[i]);
+        fputc('\n',f);
+    }
+    for (int i=-1; i<a->count; i++) {
+        const Tuning *t=i<0 ? &s->tuning : &a->scene[i].state.tuning;
+        if (t->id==TET && t->hz==440) continue;
+        fprintf(f,"#tf-tuning %d %d %d",i,t->id,t->hz);
+        if (t->id==SCALA) for (int j=1; j<=t->n; j++) fprintf(f," %d",(int)(t->cents[j]*1000+.5));
         fputc('\n',f);
     }
     fprintf(f,"end\n");
