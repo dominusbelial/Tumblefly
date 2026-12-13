@@ -25,6 +25,44 @@ bool capture_builtin(const char *name) {
     return matched;
 }
 
+static int add_name(char names[][256], int n, int max, const char *name) {
+    if (n>=max || !name || !*name) return n;
+    for (int i=0; i<n; i++) if (!strcmp(names[i],name)) return n;
+    snprintf(names[n],256,"%s",name);
+    return n+1;
+}
+
+int capture_devices(char names[][256], int max) {
+    int n=0;
+    if (!SDL_WasInit(SDL_INIT_AUDIO)) return 0;
+    int total=SDL_GetNumAudioDevices(1);
+    for (int i=0; i<total; i++) n=add_name(names,n,max,SDL_GetAudioDeviceName(i,1));
+    const char *driver=SDL_GetCurrentAudioDriver();
+    if (!driver || strcmp(driver,"alsa")) return n;
+    // USB cards first, so a connected instrument is preferred over the built-in mic.
+    for (int pass=0; pass<2; pass++) for (int card=0; card<8; card++) {
+        char path[96], id[64]={0};
+        snprintf(path,sizeof path,"/proc/asound/card%d/id",card);
+        FILE *f=fopen(path,"r");
+        if (!f) continue;
+        if (!fgets(id,sizeof id,f)) id[0]=0;
+        fclose(f);
+        id[strcspn(id,"\r\n")]=0;
+        snprintf(path,sizeof path,"/proc/asound/card%d/usbid",card);
+        bool is_usb=!access(path,F_OK);
+        if (is_usb!=(pass==0) || !id[0]) continue;
+        for (int dev=0; dev<4; dev++) {
+            snprintf(path,sizeof path,"/proc/asound/card%d/pcm%dc",card,dev);
+            if (access(path,F_OK)) continue;
+            char name[128];
+            snprintf(name,sizeof name,"plughw:CARD=%s,DEV=%d",id,dev);
+            n=add_name(names,n,max,name);
+        }
+    }
+    if (!n) n=add_name(names,n,max,"default");
+    return n;
+}
+
 void capture_callback(void *data, Uint8 *stream, int bytes) {
     capture_feed(data,(float *)stream,bytes/(2*sizeof(float)));
 }

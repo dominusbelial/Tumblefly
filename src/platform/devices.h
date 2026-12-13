@@ -14,5 +14,8 @@ typedef struct {
 bool midi_start(MidiDevice *d, Queue *q, int channel);
 void midi_stop(MidiDevice *d);
 bool capture_builtin(const char *name);
+// Capture device names to try, best first. SDL's own list can be empty on handhelds whose ALSA
+// configuration has no device hints, so ALSA cards with a capture PCM are added by name.
+int capture_devices(char names[][256], int max);
 void capture_callback(void *data, Uint8 *stream, int bytes);
 #endif

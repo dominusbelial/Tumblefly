@@ -39,19 +39,17 @@ void sampler_disconnect(UI *u) {
 void ui_scan(UI *u, int delta) {
     Sampler *a=&u->sampler;
     if (atomic_load(&u->queue->input.state)!=CAP_IDLE) return;
-    a->devices=SDL_WasInit(SDL_INIT_AUDIO) ? SDL_GetNumAudioDevices(1) : 0;
+    static char list[16][256];
+    a->devices=capture_devices(list,16);
     if (a->devices<=0) { sampler_disconnect(u); return; }
     int index=0, total=a->devices;
-    for (int i=0; i<total; i++) {
-        const char *name=SDL_GetAudioDeviceName(i,1);
-        if (name && !strcmp(name,delta ? a->name : u->prefs.device)) index=i;
-    }
+    for (int i=0; i<total; i++)
+        if (!strcmp(list[i],delta ? a->name : u->prefs.device)) index=i;
     SDL_AudioSpec want={.freq=RATE,.channels=2,.samples=BLOCK,.format=AUDIO_F32SYS,
                         .userdata=&u->queue->input,.callback=capture_callback};
     for (int i=0; i<(delta ? 1 : total); i++) {
         a->index=(index+delta+total+i)%total;
-        const char *name=SDL_GetAudioDeviceName(a->index,1);
-        if (!name) continue;
+        const char *name=list[a->index];
         if (a->device && !strcmp(name,a->name) &&
             SDL_GetAudioDeviceStatus(a->device)!=SDL_AUDIO_STOPPED) return;
         snprintf(a->name,sizeof a->name,"%s",name);
