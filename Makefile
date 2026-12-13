@@ -5,7 +5,7 @@ WARN = -std=c11 -Wall -Wextra -ffp-contract=off
 ENGINE = $(wildcard src/engine/*.c)
 APP = src/main.c $(ENGINE) $(wildcard src/platform/*.c src/ui/*.c)
 HEADERS = $(wildcard src/*/*.h)
-OUT ?= build/bricksynth
+OUT ?= build/tumblefly
 
 $(OUT): $(APP) $(HEADERS) Makefile
 	mkdir -p $(@D)
@@ -30,15 +30,15 @@ sanitize:
 .PHONY: ui-test
 ui-test:
 ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
-	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" bricksynth-desktop make ui-test
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/ui/*.c $(ENGINE) -lSDL2 -lm
-	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy BRICKSYNTH_MIDI_GLOB="midiC*D*" ./build/ui-test
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	python3 tests/screens.py
 endif
 
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/bricksynth build/BrickSynth/bricksynth build/desktop/bricksynth build/tests build/performance build/budget build/record build/ui-test
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/performance build/budget build/record build/ui-test

@@ -158,7 +158,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             v[n++]=(int)x;
         }
         if (!version) {
-            if (strcmp(key,"BRICKSYNTH") || n!=1 || (v[0]<1 || v[0]>4)) goto bad;
+            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>4)) goto bad;
             version=v[0];
         } else if (end) goto bad;
         else if (!strcmp(key,"end") && !n) end=true;
@@ -194,7 +194,7 @@ bool song_save(const Song *s, const char *path) {
     if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
     FILE *f=fopen(temp,"w");
     if (!f) return false;
-    fprintf(f,"BRICKSYNTH 4\nmix %d",s->bpm);
+    fprintf(f,"TUMBLEFLY 4\nmix %d",s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
     fprintf(f,"bus");

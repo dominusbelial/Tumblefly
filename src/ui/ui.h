@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_UI_H
-#define BRICKSYNTH_UI_H
+#ifndef TUMBLEFLY_UI_H
+#define TUMBLEFLY_UI_H
 #include "../platform/devices.h"
 #include <SDL2/SDL.h>
 

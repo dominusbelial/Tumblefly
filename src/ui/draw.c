@@ -513,7 +513,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
     const Song *s=&u->song;
     const int *p=s->source[u->track].param;
     int type=p[SOURCE_TYPE];
-    text(r,28,28,4,TEXT,"BRICKSYNTH");
+    text(r,28,28,4,TEXT,"TUMBLEFLY");
     for (int i=0; i<SIMPLE_PAGES; i++) {
         int x=292+114*i;
         text(r,x,32,3,i==u->page ? MINT : MUTED,"%s",simple_tabs[i]);
@@ -844,7 +844,7 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
                  p.flags&TAPE_STOP ? "STOP " : "",p.flags&CRUSH ? "CRUSH" : "");
             text(r,28,44,2,GOLD,"%s%s%s",p.flags&THROW ? "THROW " : "",
                  p.sweep ? "FILTER " : "",(p.mute || p.solo) ? "MIX" : "");
-        } else text(r,24,30,3,TEXT,"BRICKSYNTH");
+        } else text(r,24,30,3,TEXT,"TUMBLEFLY");
         for (int i=0; i<SCREENS; i++) {
             int x=220+i*85;
             text(r,x,34,2,u->screen==i ? MINT : MUTED,"%s",tabs[i]);

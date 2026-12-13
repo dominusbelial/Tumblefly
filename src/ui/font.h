@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Original BrickSynth 5x7 capitals, drawn for this project. The glyph data
+// Original Tumblefly 5x7 capitals, drawn for this project. The glyph data
 // below is also dedicated to the public domain under CC0 1.0.
 // Each byte is a row, most significant of the five bits on the left.
 static const unsigned char glyph[128][7]={

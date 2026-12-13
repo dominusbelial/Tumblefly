@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_MIDI_H
-#define BRICKSYNTH_MIDI_H
+#ifndef TUMBLEFLY_MIDI_H
+#define TUMBLEFLY_MIDI_H
 #include <stdbool.h>
 #include <stdint.h>
 

@@ -112,8 +112,8 @@ static void stop(UI *u) {
 static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
-    if (u->file==0) strcpy(path,"songs/demo.bsong");
-    else snprintf(path,sizeof path,"songs/%02d.bsong",u->file);
+    if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
         if (u->file==0 || u->file==17) ui_message(u,"Choose slot 01-16");
         else ui_message(u,song_save(&u->song,path) ? "Saved" : "Save failed");

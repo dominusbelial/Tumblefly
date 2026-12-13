@@ -53,7 +53,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
 #else
     Uint32 flags=SDL_WINDOW_RESIZABLE;
 #endif
-    win=SDL_CreateWindow("BrickSynth",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1024,768,flags);
+    win=SDL_CreateWindow("Tumblefly",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1024,768,flags);
     if (!win) goto fail;
     ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
@@ -73,7 +73,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     a->engine.bank=&a->queue.bank;
     ui_devices(&ui);
     if (demo_seconds) {
-        if (getenv("BRICKSYNTH_DEMO_REC")) ui_jam(&ui);
+        if (getenv("TUMBLEFLY_DEMO_REC")) ui_jam(&ui);
         ui_action(&ui,START,true);
         ui_action(&ui,START,false);
     }
@@ -112,7 +112,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
            "max_callback=%.3fms\n",SDL_GetTicks()-start,(unsigned long long)a->frames,
            a->peak,a->overruns,1000.0*a->worst/a->frequency);
     status=0;
-    if (!demo_seconds && !song_save(&ui.song,"songs/autosave.bsong")) {
+    if (!demo_seconds && !song_save(&ui.song,"songs/autosave.tfly")) {
         fprintf(stderr,"Autosave failed\n");
         status=1;
     }

@@ -124,18 +124,18 @@ static void format(void) {
     Song original;
     char error[96];
     song_init(&original);
-    FILE *legacy=fopen("take.bsong","w");
+    FILE *legacy=fopen("take.tfly","w");
     assert(legacy);
     fputs("BRICKSYNTH 4\nmix 120 80 80 80 80\nkey 50 0 1\npads 3 63\n"
           "step 0 0 60 1 50 7 320 4\nend\n",legacy);
     fclose(legacy);
-    assert(song_load(&song,"take.bsong",error,sizeof error));
+    assert(song_load(&song,"take.tfly",error,sizeof error));
     assert(song.pads[3][0]==63 && song.phrase[0][0][0].field[OFFSET]==4 && song.order[0][7]==EMPTY);
-    FILE *wide=fopen("take.bsong","w");
+    FILE *wide=fopen("take.tfly","w");
     assert(wide);
     fputs("BRICKSYNTH 4\norder 0 7 1\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\nend\n",wide);
     fclose(wide);
-    assert(song_load(&song,"take.bsong",error,sizeof error) && song.order[0][7]==1);
+    assert(song_load(&song,"take.tfly",error,sizeof error) && song.order[0][7]==1);
     original.volume[7]=47;
     original.send[7][1]=96;
     original.source[6].param[SOURCE_TYPE]=BUTTERFLY;
@@ -150,7 +150,7 @@ static void format(void) {
     original.pad_count[7]=2;
     original.pads[7][1]=63;
     original.phrase[2][3][4]=(Step){{60,1,50,GATE,65535,5}};
-    assert(song_save(&original,"take.bsong") && song_load(&song,"take.bsong",error,sizeof error));
+    assert(song_save(&original,"take.tfly") && song_load(&song,"take.tfly",error,sizeof error));
     assert(!memcmp(&original,&song,sizeof song));
     const char *bad[]={"pads 8 0","order 255 8 127","send 8 10 10","mod 7 50 0 0 10",
         "mod 7 49 8 0 10","move 1 0 0 0 256 0","move 1 0 0 0 0 256",
@@ -158,24 +158,24 @@ static void format(void) {
         "pads 1 64","pads 0 0 1 2 3 4 5 6 7 8","step 0 0 60 0 80 7 1 6",
         "step 0 0 60 0 80 7 65536 0","step 0 0 60 0 80 6 301 0","step 0 0 60 0 80 7 1"};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
-        FILE *f=fopen("take.bsong","w");
+        FILE *f=fopen("take.tfly","w");
         assert(f);
         fprintf(f,"BRICKSYNTH 4\nmix 120 0 0 0 0 0 0 0 0\nkey 60 0 1\n%s\nend\n",bad[i]);
         fclose(f);
-        assert(!song_load(&song,"take.bsong",error,sizeof error) && strstr(error,"line 4"));
+        assert(!song_load(&song,"take.tfly",error,sizeof error) && strstr(error,"line 4"));
         assert(!memcmp(&original,&song,sizeof song));
     }
     const char *bad_mix[]={"0 0 0 0 0 0 0","0 0 0 0 0 0 0 101","0 0 0 0\norder 0 4 0",
                            "0 0 0 0\npads 4 0","0 0 0 0\nmove 0 0 0 0 0 16"};
     for (unsigned i=0; i<sizeof bad_mix/sizeof *bad_mix; i++) {
-        FILE *f=fopen("take.bsong","w");
+        FILE *f=fopen("take.tfly","w");
         assert(f);
         fprintf(f,"BRICKSYNTH 4\nmix 120 %s\nkey 60 0 1\nend\n",bad_mix[i]);
         fclose(f);
-        assert(!song_load(&song,"take.bsong",error,sizeof error) && strstr(error,"line"));
+        assert(!song_load(&song,"take.tfly",error,sizeof error) && strstr(error,"line"));
         assert(!memcmp(&original,&song,sizeof song));
     }
-    remove("take.bsong");
+    remove("take.tfly");
     puts("v4 pad map, offset and gate round trip, malformed transactional rejection passed");
 }
 

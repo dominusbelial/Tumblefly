@@ -215,7 +215,7 @@ static void mixer(void) {
 static void songs(void) {
     Song a,b;
     char error[128];
-    assert(song_load(&a,"tests/fixtures/prism-drift.bsong",error,sizeof error));
+    assert(song_load(&a,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     for (int t=4; t<TRACKS; t++) {
         assert(!a.source[t].param[SOURCE_TYPE] && !a.send[t][0] && !a.send[t][1]);
         for (int i=0; i<ROWS; i++) assert(a.order[i][t]==EMPTY);
@@ -223,7 +223,7 @@ static void songs(void) {
     a.chain[127][15]=127;
     a.phrase[127][15][0]=(Step){{OFF,63,0,TEMPO,300}};
     a.instrument[63].param[PAN]=-100;
-    const char *path="build/test.bsong";
+    const char *path="build/test.tfly";
     assert(song_save(&a,path));
     assert(song_load(&b,path,error,sizeof error));
     assert(!memcmp(&a,&b,sizeof a));
@@ -329,7 +329,7 @@ static void golden(void) {
 }
 
 static void migration(void) {
-    const char *path="build/migration.bsong";
+    const char *path="build/migration.tfly";
     char error[128];
     const char *v1="BRICKSYNTH 1\nmix 120 80 70 60 50\norder 15 3 7\nchain 7 15 5\n"
                    "step 5 2 64 9 88 1 71\nend\n";
@@ -642,7 +642,7 @@ static void demo_golden(void) {
     Bank bank={0};
     Song s;
     char error[96];
-    assert(song_load(&s,"tests/fixtures/prism-drift.bsong",error,sizeof error));
+    assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
     Engine e;

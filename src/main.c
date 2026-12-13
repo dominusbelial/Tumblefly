@@ -15,8 +15,8 @@ static int duration(const char *arg) {
 }
 
 static int usage(void) {
-    fprintf(stderr,"Usage: bricksynth [--joystick | --setup | --demo seconds |\n"
-            "  --render song.bsong out.wav [--whole | --bars N | --seconds S | --score-to S]\n"
+    fprintf(stderr,"Usage: tumblefly [--joystick | --setup | --demo seconds |\n"
+            "  --render song.tfly out.wav [--whole | --bars N | --seconds S | --score-to S]\n"
             "  [--tempo-min A --tempo-max B] [--bits 16|24] [--rate 44100|48000] [--stems]]\n");
     return 2;
 }
@@ -89,9 +89,9 @@ int main(int argc, char **argv) {
             fprintf(stderr,"Invalid or unreadable sample: %s\n",path);
     }
     if (!offline && chdir(base)) { perror(base); goto done; }
-    const char *path=offline ? argv[2] : "songs/demo.bsong";
-    if (!offline && !demo && (!access("songs/autosave.bsong",F_OK) || errno!=ENOENT))
-        path="songs/autosave.bsong";
+    const char *path=offline ? argv[2] : "songs/demo.tfly";
+    if (!offline && !demo && (!access("songs/autosave.tfly",F_OK) || errno!=ENOENT))
+        path="songs/autosave.tfly";
     Song song;
     char error[128];
     if (!song_load(&song,path,error,sizeof error)) {

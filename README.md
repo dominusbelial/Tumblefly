@@ -1,10 +1,10 @@
-# BrickSynth
+# Tumblefly
 
-BrickSynth is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
+Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
 Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
 attractor (**Butterfly**) for each track. The startup song, made on the device,
 plays two Butterflies over a Tumbler and a phrase track. The original demo **Prism Drift**
-(`tests/fixtures/prism-drift.bsong`) is kept as the test and benchmark song. Chain and phrase numbers
+(`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
 
 Each track has six lanes. The sequencer shares 32 sounding voices across the eight
@@ -21,7 +21,7 @@ The engine tests only need a Linux C11 compiler, Make, pthreads and libm.
 make test
 make sanitize
 ./build.sh desktop
-build/desktop/bricksynth
+build/desktop/tumblefly
 ```
 
 Press **Start** (Enter) to play. Tap **Menu** (Esc) for pages, songs, export,
@@ -33,13 +33,13 @@ The handheld build enables it by default.
 ./build.sh
 ```
 
-The aarch64 app folder is `build/BrickSynth/`. It contains the executable, launcher, configuration,
+The aarch64 app folder is `build/Tumblefly/`. It contains the executable, launcher, configuration,
 samples and songs. The launcher writes `log.txt`. Both build modes create missing Docker images
 automatically. To refresh the images after changing the recipes, run
 
 ```sh
-docker build -t bricksynth-toolchain docker/
-docker build -t bricksynth-desktop -f docker/Dockerfile.desktop docker/
+docker build -t tumblefly-toolchain docker/
+docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
 Rebuilding refreshes the shipped configuration, demo and two samples. Keep custom bindings in
@@ -122,7 +122,7 @@ Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
 MIDI works with Keys off too. The first readable raw MIDI port drives the
 track's main sound, with velocity, sustain and two-semitone bend. The MIDI
 line shows the device and last note. To test with a FIFO set
-`BRICKSYNTH_MIDI_GLOB` to an absolute path or glob before launch.
+`TUMBLEFLY_MIDI_GLOB` to an absolute path or glob before launch.
 
 **Overdub.** Start the song, then tap Select in Keys or choose Menu → Record
 Notes. Play the pads or a USB keyboard. Tap Select again, choose End Notes,
@@ -214,8 +214,8 @@ gold arrow follows playback.
 5. A + Start loops this phrase in isolation. Stop, then Start plays the full arrangement.
    Edit track volumes on MIX and starting tempo on BPM above the Song grid.
 
-The first normal launch opens the demo. Later launches restore `songs/autosave.bsong`, written
-on normal exit. Numbered slots use `songs/01.bsong` through `songs/16.bsong` and saving replaces
+The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
+on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO and NEW are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
@@ -282,11 +282,11 @@ or `--setup` to repeat it. The setup saves the map and keeps your keyboard keys.
 ## Playback and offline export
 
 ```sh
-build/desktop/bricksynth --demo 16
-build/desktop/bricksynth --render app/songs/demo.bsong build/whole.wav
-build/desktop/bricksynth --render app/songs/demo.bsong build/loop.wav --bars 8 --stems
-build/desktop/bricksynth --render app/songs/demo.bsong build/cue.wav --seconds 12.5 --rate 44100
-build/desktop/bricksynth --render app/songs/demo.bsong build/video.wav \
+build/desktop/tumblefly --demo 16
+build/desktop/tumblefly --render app/songs/demo.tfly build/whole.wav
+build/desktop/tumblefly --render app/songs/demo.tfly build/loop.wav --bars 8 --stems
+build/desktop/tumblefly --render app/songs/demo.tfly build/cue.wav --seconds 12.5 --rate 44100
+build/desktop/tumblefly --render app/songs/demo.tfly build/video.wav \
     --score-to 157.40 --tempo-min 105 --tempo-max 119 --bits 24 --rate 48000 --stems
 ```
 
@@ -329,14 +329,14 @@ silent and marked MISSING on sample instruments.
 
 ### Songs
 
-A `.bsong` is a text file with one record per line. All file numbers are **decimal**.
+A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `BRICKSYNTH 4`, require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `TUMBLEFLY 4` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-BRICKSYNTH 4
+TUMBLEFLY 4
 mix 120 80 80 80 80 80 80 80 80
 key 50 3 1
 order 0 0 0
@@ -407,8 +407,8 @@ The C11 engine in `src/engine/` owns the audio clock and voice state. SDL2 code 
 in `src/ui/` and the raw MIDI reader. Only the audio thread mutates the running engine. Samples are immutable during
 playback. The callback performs no file access, heap allocation or locking in application code.
 
-BrickSynth is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE). The original 5×7 glyphs
+Tumblefly is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE). The original 5×7 glyphs
 in [font.h](src/ui/font.h) are also dedicated to the public domain under CC0 1.0.
-Prism Drift, the mono kick and stereo snare were created for BrickSynth and ship under the
+Prism Drift, the mono kick and stereo snare were created for Tumblefly and ship under the
 project license. Run `python3 tools/demo.py` from the root to regenerate them using the Python
 standard library. SDL2 is dynamically linked. No external fonts are needed.

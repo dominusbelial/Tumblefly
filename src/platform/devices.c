@@ -22,7 +22,7 @@ static void device_name(MidiDevice *d, const char *path) {
 }
 
 static int scan(MidiDevice *d) {
-    const char *pattern=getenv("BRICKSYNTH_MIDI_GLOB");
+    const char *pattern=getenv("TUMBLEFLY_MIDI_GLOB");
     glob_t paths={0};
     int fd=-1;
     if (!glob(pattern ? pattern : "/dev/snd/midiC*D*",0,NULL,&paths)) {

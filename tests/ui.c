@@ -323,7 +323,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.simple);
     choose(&u,menu_pages(&u)+SAVE_SONG);
     press(&u,RIGHT); press(&u,EDIT); press(&u,EDIT);
-    assert(!access("songs/02.bsong",F_OK));
+    assert(!access("songs/02.tfly",F_OK));
     press(&u,AUDITION);
     choose(&u,menu_pages(&u)+LOAD_SONG);
     press(&u,RIGHT); press(&u,RIGHT); press(&u,EDIT); press(&u,EDIT);
@@ -353,7 +353,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.quit && !u.menu);
     ui_finish(&u);
     remove("settings.cfg");
-    remove("songs/02.bsong");
+    remove("songs/02.tfly");
     assert(chdir("../..")==0);
     bank_free(&bank);
     puts("Simple pages, shoulders, live FX, menu, randomise, mode restart, save/load, score and quit passed");
@@ -469,7 +469,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     play_blocks(&u,&e,1);
 
     const char *fifo="midiC7D2";
-    assert(getenv("BRICKSYNTH_MIDI_GLOB") && !strcmp(getenv("BRICKSYNTH_MIDI_GLOB"),"midiC*D*"));
+    assert(getenv("TUMBLEFLY_MIDI_GLOB") && !strcmp(getenv("TUMBLEFLY_MIDI_GLOB"),"midiC*D*"));
     remove(fifo);
     assert(!mkfifo(fifo,0600));
     assert(midi_start(&u.midi,&q,2));
@@ -562,7 +562,7 @@ int main(void) {
     Song song;
     Bank bank={0};
     char error[80];
-    assert(song_load(&song,"tests/fixtures/prism-drift.bsong",error,sizeof error));
+    assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     shared_test();
     setup_test(r);
     simple_test(s,r,&song);
@@ -700,14 +700,14 @@ int main(void) {
     assert(selected_step(&u)->field[NOTE]==OFF);
     assert(chdir("build/ui-fixture")==0);
     chord(&u,NAV,HELP);
-    assert(song_load(&song,"songs/01.bsong",error,sizeof error));
+    assert(song_load(&song,"songs/01.tfly",error,sizeof error));
     assert(song.phrase[0][0][0].field[NOTE]==OFF);
     tap(&u,CLEAR);
     chord(&u,NAV,CLEAR);
     assert(u.screen==SONG && selected_step(&u)->field[NOTE]==OFF);
     process_commands(&q,&e);
     assert(chdir("../..")==0);
-    assert(song_load(&song,"tests/fixtures/prism-drift.bsong",error,sizeof error));
+    assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     ui_init(&u,&q,&bank,&song);
     u.simple=false;
     engine_init(&e,&song,&q.bank);

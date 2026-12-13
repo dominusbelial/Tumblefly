@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_SETUP_H
-#define BRICKSYNTH_SETUP_H
+#ifndef TUMBLEFLY_SETUP_H
+#define TUMBLEFLY_SETUP_H
 #include "input.h"
 /* Guided "PRESS A" button setup. Fills map and saves it to path.
  * Returns false only if the app was asked to quit during setup. */

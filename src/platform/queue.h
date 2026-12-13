@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_QUEUE_H
-#define BRICKSYNTH_QUEUE_H
+#ifndef TUMBLEFLY_QUEUE_H
+#define TUMBLEFLY_QUEUE_H
 #include "../engine/audio_io.h"
 #include <stdatomic.h>
 

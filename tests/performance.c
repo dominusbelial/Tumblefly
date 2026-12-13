@@ -144,9 +144,9 @@ static void capture(void) {
     assert(sample_save(&s,"build/tape.wav") && !sample_save(&s,"build/tape.wav"));
     assert(sample_load(&read,"build/tape.wav") && read.frames==frames && read.channels==2);
     assert(!memcmp(pcm,read.pcm,frames*4));
-    assert(song_save(&e.song,"build/pass.bsong"));
+    assert(song_save(&e.song,"build/pass.tfly"));
     char error[128];
-    assert(song_load(&song,"build/pass.bsong",error,sizeof error));
+    assert(song_load(&song,"build/pass.tfly",error,sizeof error));
     engine_init(&ref,&song,NULL);
     engine_play(&ref,0,0,EMPTY);
     for (int i=0; i<frames; i+=317) {
@@ -304,7 +304,7 @@ static void render_sizes(void) {
 }
 
 static void format(void) {
-    const char *path="build/version.bsong";
+    const char *path="build/version.tfly";
     FILE *f=fopen(path,"w");
     char error[128];
     assert(f);

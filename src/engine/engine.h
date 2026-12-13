@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_ENGINE_H
-#define BRICKSYNTH_ENGINE_H
+#ifndef TUMBLEFLY_ENGINE_H
+#define TUMBLEFLY_ENGINE_H
 
 #include <stdbool.h>
 #include <stdint.h>

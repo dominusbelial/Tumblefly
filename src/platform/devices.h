@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_DEVICES_H
-#define BRICKSYNTH_DEVICES_H
+#ifndef TUMBLEFLY_DEVICES_H
+#define TUMBLEFLY_DEVICES_H
 #include "queue.h"
 #include <SDL2/SDL.h>
 

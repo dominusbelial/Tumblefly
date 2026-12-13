@@ -31,7 +31,7 @@ int main(void) {
     Song s;
     Bank bank={0};
     char error[96];
-    assert(song_load(&s,"tests/fixtures/prism-drift.bsong",error,sizeof error));
+    assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
     for (int pass=0; pass<4; pass++) {

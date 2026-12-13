@@ -76,5 +76,5 @@ for bar in range(8):
                 note += 12
             song.append(f"lane {8+bar} {i} {lane} {note} 5 {78 if i == 0 else 65} 7 {gate}")
 
-with open("tests/fixtures/prism-drift.bsong", "w", encoding="ascii") as out:
+with open("tests/fixtures/prism-drift.tfly", "w", encoding="ascii") as out:
     out.write("\n".join(song)+"\nend\n")

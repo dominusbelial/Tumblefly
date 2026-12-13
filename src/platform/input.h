@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BRICKSYNTH_INPUT_H
-#define BRICKSYNTH_INPUT_H
+#ifndef TUMBLEFLY_INPUT_H
+#define TUMBLEFLY_INPUT_H
 #include "../ui/ui.h"
 /* An action can come from a joystick button, a hat direction, an axis direction
  * (axis = -1 when unused, dir = +1/-1; pressed past half of the range) and a key. */
