@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine.h"
+#include "sound.h"
 #include <math.h>
 #include <string.h>
 
@@ -10,19 +10,24 @@ static float clamp(float x, float lo, float hi) {
     return x<lo ? lo : x>hi ? hi : x;
 }
 
-static void tune(Engine *e, Voice *v) {
+static void tune(Engine *e, int t, Voice *v) {
     double old=v->base;
     double key=v->note+v->arp+v->pitch/100.0;
     const int *p=v->patch.param;
     if (p[TYPE]==SAMPLE) {
+        int rate=e->bank ? e->bank->slot[v->sample.slot].rate : 0;
+        key+=(v->note-v->sample.root)*(p[TRACKING]-100)/100.;
+        v->base=exp2((key-v->sample.root)/12)*rate/RATE;
+    } else if (p[TYPE]==GRANULAR) {
         int rate=e->bank ? e->bank->slot[p[SLOT]].rate : 0;
-        v->base=exp2((key-60)/12)*rate/RATE;
+        v->base=exp2((key-p[ROOT_NOTE]+p[TRANSPOSE])/12)*rate/RATE;
     } else v->base=440*exp2((key-69)/12)/RATE;
     // Phrase slides and arpeggios transpose an in-progress pitch ramp too.
     if (old>0) {
         double factor=v->base/old;
         v->increment*=factor;
         v->delta*=factor;
+        if (p[TYPE]>=PLUCK) sound_control(v,e->mod[t],v->increment,false);
     }
 }
 
@@ -47,6 +52,7 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     float target[COEFFS]={a,g*a,g*g*a,gain*(pan>0 ? 1-pan : 1),gain*(pan<0 ? 1+pan : 1),
                           clamp(index,0,100)*0.1f,clamp(p[WIDTH]+100*m[MOD_WIDTH],1,99)*0.01f};
     double inc=v->base*exp2f(m[MOD_PITCH]);
+    if (p[TYPE]>=PLUCK) sound_control(v,m,inc,init);
     if (init) {
         memcpy(v->coeff,target,sizeof target);
         v->increment=inc;
@@ -71,7 +77,8 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
     if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
-    tune(e,v);
+    if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
+    tune(e,t,v);
     coefficients(e,t,v,true);
 }
 
@@ -180,7 +187,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
         if (v->channel!=ch) continue;
         if (event.type==MIDI_BEND && v->voice.stage) {
             v->voice.pitch=e->bend[ch];
-            tune(e,&v->voice);
+            tune(e,v->track,&v->voice);
         }
         if (event.type==MIDI_PEDAL && !event.value && !v->held) live_release(e,v);
         if ((event.type==MIDI_ON || event.type==MIDI_OFF) && v->key==event.key) {
@@ -203,7 +210,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
     start_voice(e,track,&pick->voice,note,inst,level,EMPTY);
     if (ch!=PAD_CHANNEL && e->bend[ch]) {
         pick->voice.pitch=e->bend[ch];
-        tune(e,&pick->voice);
+        tune(e,track,&pick->voice);
     }
     e->live_count=VOICES;
     NoteTake *a=e->take;
@@ -243,6 +250,7 @@ void engine_stop(Engine *e) {
 void engine_init(Engine *e, const Song *song, const Bank *bank) {
     memset(e,0,sizeof *e);
     for (int i=0; i<SINE_SIZE; i++) e->sine[i]=sin(TAU*i/SINE_SIZE);
+    sound_tables(e);
     e->song=*song;
     e->enabled=song->enabled;
     e->bank=bank;
@@ -275,8 +283,9 @@ void engine_tracks(Engine *e) {
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
         memset(e->input+LFOS+6*t,0,6*sizeof(float));
-        // Global bus modulation lives in the last fields of mod[0].
+        // Preserve the shared bus destinations on track zero.
         memset(e->mod[t],0,MOD_TIME*sizeof(float));
+        memset(e->mod[t]+MOD_BRIGHT,0,(DESTS-MOD_BRIGHT)*sizeof(float));
         if (e->take && e->take->track==t) notes_finish(e);
         if (e->recording.track==t) e->recording.length=0;
         for (int i=0; i<e->live_count; i++)
@@ -344,7 +353,7 @@ static void start_step(Engine *e, int t, int k, Voice *v) {
     int phrase=phrase_at(e,t,e->chain_row);
     if (phrase==EMPTY && !e->tick && e->step==0) release(v);
     const int *f=phrase==EMPTY ? empty_step.field : e->song.phrase[phrase][e->step][k].field;
-    if (!e->tick && v->arp) { v->arp=0; tune(e,v); }
+    if (!e->tick && v->arp) { v->arp=0; tune(e,t,v); }
     if (!e->tick) v->effect=NONE;
     if ((unsigned)f[NOTE]<OFF && f[OFFSET]!=e->tick) return;
     if (e->tick && (unsigned)f[NOTE]>=OFF) return;
@@ -386,11 +395,11 @@ static void tick(Engine *e) {
             v->arp=e->tick%3==1 ? x>>4 : e->tick%3==2 ? x&15 : 0;
             if (e->song.source[t].param[LOCK])
                 v->arp=snap_note(&e->song,v->note+v->arp)-v->note;
-            tune(e,v);
+            tune(e,t,v);
             break;
         case PITCH:
             v->pitch=clamp(v->pitch+delta,-4800,4800);
-            tune(e,v);
+            tune(e,t,v);
             break;
         case VOLUME: v->level=clamp(v->level+delta,0,100); break;
         case RETRIG:
@@ -458,17 +467,11 @@ static void mix(Engine *e, int t, Voice *v, float *out) {
     float src[2]={0};
     int channels=1;
     if (p[TYPE]==SAMPLE) {
-        const Sample *s=e->bank ? &e->bank->slot[p[SLOT]] : NULL;
-        if (!s || v->position>=s->frames) { v->stage=IDLE; return; }
-        int i=(int)v->position;
-        float frac=v->position-i;
-        channels=s->channels;
-        for (int ch=0; ch<channels; ch++) {
-            int a=i*channels+ch;
-            int b=i+1<s->frames ? a+s->channels : a;
-            src[ch]=(s->pcm[a]+frac*(s->pcm[b]-s->pcm[a]))/32768;
-        }
-        v->position+=v->increment;
+        channels=sample_frame(e->bank,v,src);
+        if (!channels) return;
+    } else if (p[TYPE]>=PLUCK) {
+        channels=sound_frame(e,v,src);
+        if (!channels) return;
     } else src[0]=oscillator(e,v,p);
 
     float *c=v->coeff;
@@ -480,6 +483,8 @@ static void mix(Engine *e, int t, Voice *v, float *out) {
         float low=v->low[ch]+c[A2]*v->band[ch]+c[A3]*diff;
         v->band[ch]=2*band-v->band[ch];
         v->low[ch]=2*low-v->low[ch];
+        if (p[TYPE]>=PLUCK && fabsf(low)+fabsf(band)<1e-20f && !src[ch])
+            v->band[ch]=v->low[ch]=0;
         src[ch]=low*gain;
     }
     out[0]+=src[0]*c[LEFT_GAIN];
@@ -497,6 +502,7 @@ void engine_tail(Engine *e) {
             Voice *v=&e->voice[t][k];
             memset(v->slope,0,sizeof v->slope);
             v->delta=0;
+            v->color_step=0;
         }
     }
 }

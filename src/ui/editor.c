@@ -130,12 +130,13 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file==17) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=SOUNDS_FILE) ui_message(u,"Choose slot 01-16");
         else ui_message(u,song_save(&u->song,path) ? "Saved" : "Save failed");
     } else {
-        if (u->file==17) {
+        if (u->file==NEW_FILE) {
             if (u->simple) simple_new(&u->song);
             else { song_init(&u->song); u->song.enabled=1; }
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
@@ -151,9 +152,9 @@ static void file_action(UI *u, bool save) {
         u->page=HOME;
         if (u->simple) select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<17) u->save_slot=u->file;
+        if (u->file>0 && u->file<SOUNDS_FILE) u->save_slot=u->file;
         u->choice=u->file;
-        ui_message(u,u->file==17 ? u->simple ? "New song" : "Blank song" : "Loaded");
+        ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
     }
 }
 
@@ -162,10 +163,32 @@ static void preview(UI *u) {
     const int *f=selected_step(u)->field;
     int inst=selected_instrument(u);
     const int *p=u->song.instrument[inst].param;
-    if (p[TYPE]==SAMPLE && !u->bank->slot[p[SLOT]].pcm) ui_message(u,"Sample slot empty");
+    int note=(unsigned)f[NOTE]<OFF ? f[NOTE] : 60;
+    int z=p[TYPE]==SAMPLE ? sample_zone(p,note) : 0;
+    if (uses_sample(p[TYPE]) && !u->bank->slot[p[zone_slot(z)]].pcm) ui_message(u,"Sample slot empty");
     u->preview_track=u->track;
-    send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=f[NOTE]>=0 && f[NOTE]<OFF ?
-                 f[NOTE] : 60,.instrument=inst,.level=f[LEVEL]});
+    send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=note,.instrument=inst,.level=f[LEVEL]});
+}
+
+// PATCH shows only the common controls and those belonging to this engine.
+static const int extra[TYPES][16]={
+    [PULSE]={WIDTH}, [FM]={RATIO,INDEX},
+    [SAMPLE]={SLOT,ROOT_NOTE,TRACKING,LOOP_ON,LOOP_START,LOOP_END,ZONES,
+              SPLIT2,SLOT2,ROOT2,SPLIT3,SLOT3,ROOT3,SPLIT4,SLOT4,ROOT4},
+    [PLUCK]={DAMPING,BRIGHTNESS,PICK,STRETCH},
+    [DRUM]={DRUM_MODEL,SWEEP,CLICK,DRIVE,BODY,LENGTH},
+    [WAVETABLE]={POSITION}, [SUPERSAW]={UNISON,DETUNE,SAW_MIX,STEREO},
+    [ORGAN]={BAR1,BAR2,BAR3,BAR4,BAR6,KEY_CLICK,ROTARY},
+    [MALLET]={MATERIAL,HARDNESS,RING},
+    [GRANULAR]={SLOT,ROOT_NOTE,GRAIN_MS,GRAIN_DENSITY,GRAIN_POS,SPRAY,TRANSPOSE}
+};
+int patch_rows(int type) {
+    int n=0;
+    while (n<16 && extra[type][n]) n++;
+    return WIDTH+n;
+}
+int patch_field(int type, int row) {
+    return row<WIDTH ? row : extra[type][row-WIDTH];
 }
 
 int source_field(const UI *u, int y) {
@@ -279,7 +302,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     }
     case SONG:
         if (y==0) {
-            u->file=reset ? 1 : bound(u->file+d*(coarse ? 4 : 1),0,17);
+            u->file=reset ? 1 : bound(u->file+d*(coarse ? 4 : 1),0,NEW_FILE);
             return;
         }
         if (y==1) { v=&u->song.bpm; min=40; max=300; def=120; jump=10; }
@@ -306,10 +329,19 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         }
         break;
     }
-    default:
-        v=&u->song.instrument[selected_instrument(u)].param[y];
+    default: {
+        int *p=u->song.instrument[selected_instrument(u)].param;
+        y=patch_field(p[TYPE],y);
+        v=p+y;
         min=param_min[y]; max=param_max[y]; def=default_instrument.param[y];
-        jump=max>=10000 ? 1000 : max>=1000 ? 100 : 10;
+        if (y==LOOP_START) max=p[LOOP_END]-1;
+        if (y==LOOP_END) min=p[LOOP_START]+1;
+        if (y==SPLIT2 || y==SPLIT3) max=p[y+3]-1;
+        if (y==SPLIT3 || y==SPLIT4) min=p[y-3]+1;
+        def=bound(def,min,max);
+        jump=max>=10000 ? 1000 : param_max[y]>=999 ? 100 : param_max[y]==127 ? 12 : 10;
+        break;
+    }
     }
     *v=reset ? def : bound(*v+d*(coarse ? jump : 1),min,max);
 sync:
@@ -356,12 +388,14 @@ static void direction(UI *u, int action) {
             if (u->screen==CHAIN) { ui_message(u,"Set a link with A + RIGHT"); return; }
             next=SONG;
         }
-        if (next==PATCH) u->patch_source=u->screen==MATRIX;
+        if (next==PATCH) { u->patch_source=u->screen==MATRIX; u->cursor[PATCH]=0; }
         u->screen=next;
     } else if (u->held[EDIT] && !u->consumed[EDIT]) { if (ui_room(u)) change(u,d,vertical,false); }
     else if (vertical) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
-        const int heights[]={ROWS+3,STEPS,STEPS,PARAMS,MODS+LFOS,type==TUMBLER ? 16 : type==BUTTERFLY ? 15 : 8,BUS_ROWS,EXPORT_FIELDS};
+        int rows=u->screen==PATCH ? patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]) : 0;
+        const int heights[]={ROWS+3,STEPS,STEPS,rows,MODS+LFOS,
+                             type==TUMBLER ? 16 : type==BUTTERFLY ? 15 : 8,BUS_ROWS,EXPORT_FIELDS};
         int *y=&u->cursor[u->screen];
         *y=(*y-d+heights[u->screen])%heights[u->screen];
         if (u->cursor[MATRIX]>=MODS && u->mod_column>=LFO_FIELDS) u->mod_column=LFO_FIELDS-1;
@@ -445,7 +479,10 @@ static void page(UI *u, int index) {
         select_visible(u);
         u->page=index==SOUND && !u->song.enabled ? HOME : index;
     } else {
-        if (index==PATCH) u->patch_source=u->screen!=PHRASE && u->song.source[u->track].param[SOURCE_TYPE];
+        if (index==PATCH) {
+            u->patch_source=u->screen!=PHRASE;
+            u->cursor[PATCH]=0;
+        }
         u->screen=index;
     }
     transition(u);
@@ -480,7 +517,7 @@ static void menu_action(UI *u, int action) {
             if (action>=LEFT) u->item=u->item>=10 ? u->item-10 : bound(u->item+10,0,n-1);
             else u->item=(u->item+n+d)%n;
         }
-        if (u->menu==LOAD_SLOT) u->choice=(u->choice+17+d)%17;
+        if (u->menu==LOAD_SLOT) u->choice=(u->choice+NEW_FILE+d)%NEW_FILE;
         if (u->menu==SAVE_SLOT) u->save_slot=1+(u->save_slot-1+16+d)%16;
     } else if (action==EDIT && ui_room(u)) {
         int menu=u->menu;
@@ -493,7 +530,7 @@ static void menu_action(UI *u, int action) {
             set_track(u,false);
             u->sound_row=u->cursor[SOURCE]=0;
         } else if (menu!=PAGES) {
-            u->file=menu==CONFIRM_NEW ? 17 : menu==CONFIRM_SAVE ? u->save_slot : u->choice;
+            u->file=menu==CONFIRM_NEW ? NEW_FILE : menu==CONFIRM_SAVE ? u->save_slot : u->choice;
             file_action(u,menu==CONFIRM_SAVE);
         } else if (u->item<pages) {
             if (u->simple && u->item==REMOVE_TRACK) {
@@ -528,7 +565,7 @@ static void menu_action(UI *u, int action) {
         case NOTE_RECORD: ui_notes(u); break;
         case UNDO_TAKE: ui_undo(u); break;
         case LOAD_SONG:
-            if (u->choice==17) u->choice=0;
+            if (u->choice==NEW_FILE) u->choice=0;
             u->menu=LOAD_SLOT;
             break;
         case SAVE_SONG: u->menu=SAVE_SLOT; break;
@@ -609,11 +646,11 @@ static void simple_action(UI *u, int action) {
             u->cursor[SOURCE]=u->sound_row=0;
             send_command(u,(Command){.type=SYNC});
         }
-        if (action==HELP) { u->sound_row=0; page(u,SOUND); }
+        if (action==HELP) { u->sound_row=PRESET; page(u,SOUND); }
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
         if (u->song_row==TARGET_TIME) u->time_unit=(u->time_unit+1)%3;
-        if (u->song_row==CHOOSE) u->menu=u->choice==17 ? CONFIRM_NEW : CONFIRM_LOAD;
+        if (u->song_row==CHOOSE) u->menu=u->choice==NEW_FILE ? CONFIRM_NEW : CONFIRM_LOAD;
         if (u->song_row==SAVE_ROW) u->menu=CONFIRM_SAVE;
         if (u->menu) transition(u);
     }

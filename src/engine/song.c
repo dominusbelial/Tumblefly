@@ -5,11 +5,36 @@
 #include <string.h>
 #include <errno.h>
 
-const int param_min[PARAMS] = {0,0,-100,0,0,0,0,30,0,1,1,0,0};
-const int param_max[PARAMS] = {TYPES-1,100,100,5000,5000,100,5000,20000,100,99,16,100,SAMPLES-1};
+const char *const type_name[TYPES]={"Sine","Pulse","Saw","Triangle","Noise","FM","Sample",
+                                    "Pluck","Drum","Wavetable","Supersaw","Organ","Mallet","Granular"};
+const int param_min[PARAMS] = {0,0,-100,0,0,0,0,30,0,1,1,0,0,
+    [LOOP_END]=1,[ZONES]=1,[SPLIT2]=1,[SPLIT3]=2,[SPLIT4]=3,[UNISON]=1,[GRAIN_MS]=10,[TRANSPOSE]=-24};
+const int param_max[PARAMS] = {TYPES-1,100,100,5000,5000,100,5000,20000,100,99,16,100,SAMPLES-1,
+    127,100,1,999,1000,4, 125,63,127,126,63,127,127,63,127,
+    100,100,100,100, DRUMS-1,100,100,100,100,100, 100, 7,100,100,100,
+    100,100,100,100,100,100,100, MATERIALS-1,100,100, 250,100,100,100,24};
 const int field_min[FIELDS] = {EMPTY,0,0,0,0,0};
 const int field_max[FIELDS] = {OFF,INSTRUMENTS-1,100,EFFECTS-1,65535,TICKS-1};
-const Instrument default_instrument = {{SINE,70,0,5,140,60,180,12000,10,50,2,25,0}};
+const Instrument default_instrument = {{SINE,70,0,5,140,60,180,12000,10,50,2,25,0,
+    60,100,0,0,1000,1, 48,1,48,60,2,60,72,3,72,
+    25,65,30,10, KICK,65,25,30,55,52, 35, 7,34,65,70,
+    90,54,32,22,12,20,40, WOOD,60,50, 80,80,40,20,0}};
+
+int sample_zone(const int *p, int note) {
+    int z=0;
+    while (z+1<p[ZONES] && note>=p[SPLIT2+3*z]) z++;
+    return z;
+}
+
+bool sample_reserved(const Song *s, int slot) {
+    for (int i=0; i<INSTRUMENTS; i++) {
+        const int *p=s->instrument[i].param;
+        if (p[TYPE]==GRANULAR && p[SLOT]==slot) return true;
+        if (p[TYPE]==SAMPLE) for (int z=0; z<p[ZONES]; z++)
+            if (p[zone_slot(z)]==slot) return true;
+    }
+    return false;
+}
 const Step empty_step = {{EMPTY,0,100,NONE,0}};
 
 const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0};
@@ -123,7 +148,8 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         memcpy(s->lfo[v[0]],v+1,LFO_FIELDS*sizeof(int));
     } else if (version>=2 && !strcmp(key,"mod") && n==ROUTE_FIELDS+1 && (unsigned)v[0]<MODS &&
                valid(v+1,route_min,route_max,ROUTE_FIELDS) && (unsigned)v[1+FROM]<LFOS+6*tracks &&
-               (unsigned)v[1+TARGET]<tracks && (version>=3 || v[1+DEST]<=MOD_SPEED)) {
+               (unsigned)v[1+TARGET]<tracks && (version>=3 || v[1+DEST]<=MOD_SPEED) &&
+               (version>=5 || v[1+DEST]<=MOD_FILTER)) {
         memcpy(s->mod[v[0]],v+1,ROUTE_FIELDS*sizeof(int));
     } else if (version>=3 && !strcmp(key,"bus") && n==BUS_FIELDS && valid(v,bus_min,bus_max,n)) {
         memcpy(s->bus,v,sizeof s->bus);
@@ -139,9 +165,12 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         Automation *a=&s->automation;
         if (a->count==MOVES || (a->count && a->move[a->count-1].step>=v[0])) return false;
         a->move[a->count++]=(Move){v[0],{v[1],v[2],v[3],v[4],v[5]}};
-    } else if (!strcmp(key,"inst") && n==PARAMS+1 && (unsigned)v[0]<INSTRUMENTS &&
-               valid(v+1, param_min, param_max, PARAMS)) {
-        memcpy(s->instrument[v[0]].param, v+1, PARAMS*sizeof(int));
+    } else if (!strcmp(key,"inst") && n==1+(version>=5 ? PARAMS : V4_PARAMS) &&
+               (unsigned)v[0]<INSTRUMENTS && valid(v+1,param_min,param_max,n-1)) {
+        const int *p=v+1;
+        if (version<5 ? p[TYPE]>SAMPLE :
+            p[LOOP_START]>=p[LOOP_END] || p[SPLIT2]>=p[SPLIT3] || p[SPLIT3]>=p[SPLIT4]) return false;
+        memcpy(s->instrument[v[0]].param,p,(n-1)*sizeof(int));
     } else return false;
     return true;
 }
@@ -153,6 +182,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     song_init(&tmp);
     int line=0, version=0;
     bool have_key=false, mix=false, end=false, enabled=false;
+    bool instruments[INSTRUMENTS]={0};
     unsigned tracks=4;
     for (;;) {
         char buf[256];
@@ -166,19 +196,20 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         buf[len]=0;
         char *key=strtok(buf," \t\r");
         if (!key || *key=='#') continue;
-        int v[SETTINGS+1], n=0;
+        int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
             long x=strtol(p,&tail,10);
-            if (*tail || x < -100 || x > 2160000 || n==SETTINGS+1) goto bad;
+            if (*tail || x < -100 || x > 2160000 || n==PARAMS+1) goto bad;
             v[n++]=(int)x;
         }
         if (!version) {
-            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>4)) goto bad;
+            if ((strcmp(key,"TUMBLEFLY") && strcmp(key,"BRICKSYNTH")) || n!=1 || (v[0]<1 || v[0]>5)) goto bad;
             version=v[0];
+            if (version==5) tracks=TRACKS;
         } else if (end) goto bad;
         else if (!strcmp(key,"enabled")) {
-            if (version!=4 || enabled || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
+            if (version<4 || enabled || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
             enabled=true;
             tmp.enabled=v[0];
         } else if (!strcmp(key,"end") && !n) end=true;
@@ -195,6 +226,10 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 if (mix || version<4 || tracks==TRACKS) goto bad;
                 tracks=TRACKS;
                 if (!parse_record(&tmp,key,v,n,version,tracks)) goto bad;
+            }
+            if (version==5 && !strcmp(key,"inst")) {
+                if (instruments[v[0]]) goto bad;
+                instruments[v[0]]=true;
             }
             if (!strcmp(key,"key")) have_key=true;
         }
@@ -220,7 +255,7 @@ bool song_save(const Song *s, const char *path) {
     if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
     FILE *f=fopen(temp,"w");
     if (!f) return false;
-    fprintf(f,"TUMBLEFLY 4\nmix %d",s->bpm);
+    fprintf(f,"TUMBLEFLY 5\nmix %d",s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
     fprintf(f,"enabled %d\nbus",s->enabled);

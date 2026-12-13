@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
+#include "../engine/presets.h"
 #include "font.h"
 #include <ctype.h>
 #include <math.h>
@@ -10,10 +11,19 @@
 
 enum { BG=0x101622, PANEL=0x1b2638, LINE=0x26354c, TEXT=0xe1eaf5,
        DIM=0x69778b, MUTED=0x95adc7, MINT=0x62ebc1, GOLD=0xffc96a };
-static const char *const types[]={"SINE","PULSE","SAW","TRIANGLE","NOISE","FM","SAMPLE"};
+
 static const char *const fx[]={"---","ARP","PIT","VOL","RTR","CUT","BPM","GAT"};
 static const char *const names[]={"TYPE","GAIN %","PAN","ATTACK MS","DECAY MS","SUSTAIN %",
-    "RELEASE MS","CUTOFF HZ","RESONANCE","PULSE WIDTH","FM RATIO","FM INDEX","SAMPLE SLOT"};
+    "RELEASE MS","CUTOFF HZ","RESONANCE","PULSE WIDTH","FM RATIO","FM INDEX","SAMPLE SLOT",
+    "ROOT NOTE","KEY TRACK %","LOOP","LOOP START","LOOP END","ZONES",
+    "ZONE 2 FROM","ZONE 2 SLOT","ZONE 2 ROOT","ZONE 3 FROM","ZONE 3 SLOT","ZONE 3 ROOT",
+    "ZONE 4 FROM","ZONE 4 SLOT","ZONE 4 ROOT","DAMPING","BRIGHTNESS","PICK POSITION","STRETCH",
+    "MODEL","PITCH SWEEP","CLICK","DRIVE","BODY","LENGTH","POSITION",
+    "SAWS","DETUNE","MIX","STEREO SPREAD","HARMONIC 1","HARMONIC 2","HARMONIC 3",
+    "HARMONIC 4","HARMONIC 6","KEY CLICK","ROTARY","MATERIAL","HARDNESS","RING",
+    "GRAIN MS","DENSITY","POSITION","SPRAY","SEMITONES"};
+static const char *const drums[]={"Kick","Snare","Hat shut","Hat open","Tom","Clap","Rim","Cowbell"};
+static const char *const material[]={"Marimba","Vibes","Glass","Bell"};
 
 static void color(SDL_Renderer *r, int c) {
     SDL_SetRenderDrawColor(r,c>>16,c>>8,c,255);
@@ -95,7 +105,8 @@ static void note_name(char *s, size_t len, int n) {
 
 static const char *file_label(int file, char *buf, size_t size) {
     if (file==0) return "DEMO";
-    if (file==17) return "NEW";
+    if (file==SOUNDS_FILE) return "SOUNDS";
+    if (file==NEW_FILE) return "NEW";
     snprintf(buf,size,"%02d",file);
     return buf;
 }
@@ -112,7 +123,7 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
     }
     if (screen==SONG) {
         text(r,38,95,2,MUTED,"FILE");
-        cell(r,120,92,100,cursor==0,file_label(u->file,s,sizeof s));
+        cell(r,120,92,130,cursor==0,file_label(u->file,s,sizeof s));
         text(r,300,95,2,MUTED,"BPM");
         snprintf(s,sizeof s,"%d",u->song.bpm);
         cell(r,390,92,88,cursor==1,s);
@@ -143,7 +154,16 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,40,105,3,MINT,"INSTRUMENT %02X",selected_instrument(u));
     }
     int first=screen==SONG && cursor>=3 ? (cursor-3)/STEPS*STEPS : 0;
-    for (int i=first; i<first+(screen==PATCH ? PARAMS : STEPS); i++) {
+    int rows=STEPS;
+    if (screen==PATCH) {
+        rows=patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]);
+        if (rows>STEPS) {
+            text(r,486,111,2,MUTED,"%02d / %02d",cursor+1,rows);
+            first=cursor>STEPS-1 ? cursor-STEPS+1 : 0;
+            rows=STEPS;
+        }
+    }
+    for (int i=first; i<first+rows; i++) {
         int y=176+31*(i-first);
         bool selected=cursor==i+(screen==SONG ? 3 : 0);
         if (i%4==0 || selected) rect(r,26,y-5,614,30,selected ? LINE : PANEL);
@@ -164,11 +184,18 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
                 cell(r,132+84*j,y,81,selected && u->column==j,s);
             }
         } else {
-            int v=u->song.instrument[selected_instrument(u)].param[i];
-            text(r,130,y,3,TEXT,"%s",names[i]);
-            if (i==TYPE) snprintf(s,sizeof s,"%s",types[v]);
-            else snprintf(s,sizeof s,i==SLOT ? "%02X" : "%d",v);
-            cell(r,448,y,170,selected,s);
+            const int *p=u->song.instrument[selected_instrument(u)].param;
+            int f=patch_field(p[TYPE],i), v=p[f];
+            text(r,130,y,3,TEXT,"%s",names[f]);
+            if (f==TYPE) snprintf(s,sizeof s,"%s",type_name[v]);
+            else if (f==DRUM_MODEL) snprintf(s,sizeof s,"%s",drums[v]);
+            else if (f==MATERIAL) snprintf(s,sizeof s,"%s",material[v]);
+            else if (f==LOOP_ON) snprintf(s,sizeof s,"%s",v ? "ON" : "OFF");
+            else if (f==LOOP_START || f==LOOP_END) snprintf(s,sizeof s,"%d.%d%%",v/10,v%10);
+            else if (f==ROOT_NOTE || f==ROOT2 || f==ROOT3 || f==ROOT4 ||
+                     f==SPLIT2 || f==SPLIT3 || f==SPLIT4) note_name(s,sizeof s,v);
+            else snprintf(s,sizeof s,f==SLOT || f==SLOT2 || f==SLOT3 || f==SLOT4 ? "%02X" : "%d",v);
+            cell(r,435,y,192,selected,s);
         }
     }
 }
@@ -286,7 +313,7 @@ static void source(const UI *u, SDL_Renderer *r) {
         else if (i==4) snprintf(buf,sizeof buf,"%s",scales[u->song.scale]);
         else if (i==5 || i==6) snprintf(buf,sizeof buf,"%d",i==5 ? u->song.seed : u->length);
         else if (field==SOURCE_TYPE) snprintf(buf,sizeof buf,"%s",kind[v]);
-        else if (field==PATCH_ID) snprintf(buf,sizeof buf,"%02X %s",v,types[u->song.instrument[v].param[TYPE]]);
+        else if (field==PATCH_ID) snprintf(buf,sizeof buf,"%02X %s",v,type_name[u->song.instrument[v].param[TYPE]]);
         else if (field==LOCK || field==BASS || field==TWIN) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
         else if (field==TIMING) snprintf(buf,sizeof buf,"%s",timing[v]);
         else if (field==DIVISION) snprintf(buf,sizeof buf,"%s",rate[v]);
@@ -300,7 +327,9 @@ static void source(const UI *u, SDL_Renderer *r) {
 static void matrix(const UI *u, SDL_Renderer *r) {
     const char *dest[]={"CUTOFF","RESONANCE","GAIN","PAN","PITCH","FM INDEX","WIDTH",
                         "SPIN","GRAVITY","CHAOS","SPEED","DLY SEND","ROOM SEND","DLY TIME",
-                        "FEEDBACK","DLY TONE","DELAY OUT","DECAY","ROOM OUT","FILTER"};
+                        "FEEDBACK","DLY TONE","DELAY OUT","DECAY","ROOM OUT","FILTER",
+                        "BRIGHT","DAMPING","DRIVE","BODY","WAVE POS","DETUNE","SAW MIX",
+                        "ROTARY","HARDNESS","GRAIN POS","DENSITY"};
     const char *shape[]={"SINE","TRIANGLE","SAW","SQUARE","S/H"};
     int row=u->cursor[MATRIX], col=u->mod_column;
     char buf[32];
@@ -314,7 +343,7 @@ static void matrix(const UI *u, SDL_Renderer *r) {
         if (src<LFOS) snprintf(buf,sizeof buf,"LFO %d",src+1);
         else snprintf(buf,sizeof buf,"T%d %s%c",axis/6+1,axis%6>=3 ? "TWIN " : "","XYZ"[axis%3]);
         cell(r,126,y,190,row==i && col==FROM,buf);
-        if (m[DEST]>=MOD_TIME) snprintf(buf,sizeof buf,"BUS");
+        if (bus_dest(m[DEST])) snprintf(buf,sizeof buf,"BUS");
         else snprintf(buf,sizeof buf,"T%d",m[TARGET]+1);
         cell(r,342,y,72,row==i && col==TARGET,buf);
         cell(r,461,y,195,row==i && col==DEST,dest[m[DEST]]);
@@ -484,9 +513,15 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
     text(r,685,190,3,GOLD,"%02X   %02X    %02X",(pos>>8)&255,(pos>>4)&15,pos&15);
     text(r,685,253,2,MUTED,"TRACK %d    INST %02X",u->track+1,selected_instrument(u));
     const int *p=u->song.instrument[selected_instrument(u)].param;
-    text(r,685,286,3,TEXT,"%s",types[p[TYPE]]);
-    if (p[TYPE]==SAMPLE) text(r,685,322,2,GOLD,"%02X.WAV %s",p[SLOT],
-                              u->bank->slot[p[SLOT]].pcm ? "READY" : "MISSING");
+    text(r,685,286,3,TEXT,"%s",type_name[p[TYPE]]);
+    if (uses_sample(p[TYPE])) {
+        int f=u->screen==PATCH ? patch_field(p[TYPE],u->cursor[PATCH]) : SLOT;
+        int z=f>=SPLIT2 && f<=ROOT4 ? 1+(f-SPLIT2)/3 : 0;
+        int slot=p[zone_slot(z)];
+        text(r,685,322,2,GOLD,"%02X.WAV %s",slot,u->bank->slot[slot].pcm ? "READY" : "MISSING");
+        if (p[TYPE]==SAMPLE && u->screen==PATCH)
+            text(r,685,366,2,z<p[ZONES] ? MINT : MUTED,"ZONE %d   %s",z+1,z<p[ZONES] ? "ACTIVE" : "OFF");
+    }
     if (u->screen==PHRASE) {
         text(r,685,370,2,MUTED,"ARP XY    PIT / VOL +/-");
         text(r,685,402,2,MUTED,"RTR 1-5   CUT 0-5");
@@ -575,7 +610,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         }
         polygon(r,&s,cx,cy,59);
     } else pattern(u,r,t,cx-72,cy,accent);
-    if (a->param[TYPE]==SAMPLE && !u->bank->slot[a->param[SLOT]].pcm) {
+    if (uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm) {
         rect(r,x+30,cy-16,176,32,BG);
         text(r,x+39,cy-10,3,GOLD,"NO SAMPLE");
     }
@@ -586,8 +621,8 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
 }
 
 static void simple_row(SDL_Renderer *r, int i, bool focus, const char *name, const char *value) {
-    int y=155+i*60;
-    rect(r,26,y,972,53,focus ? MINT : PANEL);
+    int y=155+i*56;
+    rect(r,26,y,972,49,focus ? MINT : PANEL);
     text(r,54,y+13,4,focus ? BG : TEXT,"%s",name);
     if (focus) {
         text(r,561,y+13,4,BG,"<");
@@ -613,12 +648,14 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         int tiles[TRACKS], n=simple_tiles(s,tiles);
         for (int i=0; i<n; i++) tile(u,r,i,tiles[i]);
     } else if (u->page==SOUND) {
-        const char *label[]={"PRESET","VOLUME","TONE","SPACE","ECHO","BALLS","SPIN","GRAVITY",
+        const char *label[]={"CATEGORY","PRESET","VOLUME","TONE","SPACE","ECHO","BALLS","SPIN","GRAVITY",
                              "CHAOS","SPEED","DENSITY"};
         const Instrument *a=&s->instrument[simple_patch(s,u->track)];
         text(r,36,103,4,accents[u->track],"TRACK %d   /   %s",u->track+1,sources[type]);
+        text(r,968-18*(int)strlen(type_name[a->param[TYPE]]),109,3,MUTED,"%s",type_name[a->param[TYPE]]);
         for (int i=0; i<EXTRA+(type ? 3 : 0); i++) {
-            if (i==PRESET) snprintf(buf,sizeof buf,"%s",preset_name(a));
+            if (i==CATEGORY) snprintf(buf,sizeof buf,"%s",category_name[preset_category(a)]);
+            else if (i==PRESET) snprintf(buf,sizeof buf,"%s",preset_name(a));
             else if (i==TONE_ROW) snprintf(buf,sizeof buf,"%d HZ",a->param[CUTOFF]);
             else if (i<EXTRA) snprintf(buf,sizeof buf,"%d%%",i==LEVEL_ROW ? s->volume[u->track] :
                                       s->send[u->track][i==SPACE]);
@@ -640,7 +677,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
             case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scales[s->scale]); break;
             case CHOOSE:
-                if (!u->choice || u->choice==17) snprintf(buf,sizeof buf,"%s",u->choice ? "NEW" : "DEMO");
+                if (!u->choice || u->choice>=SOUNDS_FILE) snprintf(buf,sizeof buf,"%s",u->choice==SOUNDS_FILE ? "SOUNDS" : u->choice ? "NEW" : "DEMO");
                 else snprintf(buf,sizeof buf,"SLOT %02d",u->choice);
                 break;
             case SAVE_ROW: snprintf(buf,sizeof buf,"SLOT %02d",u->save_slot); break;
@@ -807,11 +844,12 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
         bool confirm=u->menu>=CONFIRM_NEW;
         char buf[24];
-        int file=u->menu==CONFIRM_NEW ? 17 : save ? u->save_slot : u->choice;
+        int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
         rect(r,150,200,724,266,MINT);
         rect(r,154,204,716,258,BG);
-        text(r,199,238,4,TEXT,"%s",file==17 ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
-        if (file && file!=17) snprintf(buf,sizeof buf,"SLOT %02d",file);
+        text(r,199,238,4,TEXT,"%s",file==NEW_FILE ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
+        if (file==SOUNDS_FILE) snprintf(buf,sizeof buf,"SOUNDS");
+        else if (file && file!=NEW_FILE) snprintf(buf,sizeof buf,"SLOT %02d",file);
         else snprintf(buf,sizeof buf,"%s",file ? u->simple ? "STARTER SONG" : "BLANK SONG" : "DEMO");
         text(r,199,308,5,MINT,"%s",buf);
         if (confirm) text(r,199,392,3,GOLD,"%s",save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
@@ -895,7 +933,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (l || right) hints(r,1,"B","TAPE STOP","SELECT","DELAY THROW","START",start,"MENU","PAGES",NULL);
         else hints(r,1,"L/R","TAP PAGE","L","HOLD REPEAT","R","HOLD FILTER","B","TAPE STOP","SELECT","DELAY THROW",NULL);
     } else if (u->simple) {
-        const char *label=u->page==SOUND && !u->sound_row ? "PRESET" : "CHANGE";
+        const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
         if (u->page==SIMPLE_SONG && u->song_row>=CHOOSE) {
             const char *edit=u->song_row==CHOOSE ? "CHOOSE" : u->song_row==SAVE_ROW ? "SAVE" : "TIME UNIT";
             hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"A",edit,"B","PLAY PAGE",NULL);

@@ -46,7 +46,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, demo and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, both songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs and autosave
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -92,7 +92,7 @@ At least one track must stay enabled. A muted track stays in sync and
 appears grey with no animation or meter.
 
 Randomise skips disabled tracks and empty Tracker tiles. It changes melodic
-presets and varies the room send slightly on sample and noise Tracker tracks
+presets and varies the room send slightly on Sample, Granular, Drum and Noise Tracker tracks
 to preserve percussion.
 
 The CPU meter on PLAY and Advanced shows the smoothed percentage of
@@ -105,10 +105,18 @@ engages the effect immediately. Hold through a sixteenth boundary, longer
 for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
-Pick a preset and adjust volume, tone, space and echo. Tumbler adds balls,
+Press Y on PLAY to land on **Preset**. Go up to **Category** for Bass, Lead,
+Pad, Keys, Pluck, Mallet, Drums or FX. Changing category loads its first
+sound. Left/right on Preset cycles within that group. The engine appears at
+the top right. Recordings appears when your sample bank has takes in slots
+02–3F. There are 52 built-in presets. Adjust volume, tone, space and echo. Tumbler adds balls,
 spin and gravity. Butterfly adds chaos, speed and density. Preset and tone
 affect the main instrument on a Tracker track, leaving other kit voices alone.
 Changes to an instrument take effect on the next note. B returns to PLAY.
+
+To hear all seven new engines in one piece, choose **Menu → Load Song**.
+From Demo, press left once for **Sounds**, then A twice and Start. Save
+your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, song choice, save
 slot and export time. Press A on a song or save slot and confirm with A.
@@ -189,8 +197,41 @@ gold arrow follows playback.
 | Play from the selected song row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
 | Save to the selected file slot | Select + Y | Space + H |
-| Load the selected slot, demo or new song | Select + B | Space + X |
+| Load a slot, Demo, Sounds or New | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
+
+### Edit an instrument
+
+From Song, choose **Menu → Patch** for the assigned instrument. From Phrase,
+**Select + right** opens the instrument on that step. Use **A + left/right**
+on TYPE to change engines. Up/down moves between the envelope, filter and
+engine controls. Hold X to preview. Edits apply to the next note and affect
+every use of this instrument.
+
+| Engine | Try this |
+| --- | --- |
+| Pluck | Change Pick Position for a softer center or sharper edge. Increase Stretch for metallic overtones. |
+| Drum | Choose a model, then play different notes to tune it. Try Pitch Sweep, Click and Drive on a kick. |
+| Wavetable | Set Position to 50. On Mods route LFO 1 or a Butterfly axis to WAVE POS on that track with amount 40. |
+| Supersaw | Set Saws from 1 to 7. Mix brings the detuned voices in around the center saw. Stereo Spread separates them. |
+| Organ | Set five harmonic levels, then add Key Click and Rotary motion. |
+| Mallet | Choose Marimba, Vibes, Glass or Bell. Hardness adds upper modes and Ring extends the decay. |
+| Granular | Choose a sample slot. Adjust Grain MS, Density, Position, Spray and Semitones. Try modulating GRAIN POS and DENSITY. |
+
+**Play a recording across the keys.** Capture a single take on INPUT and
+leave it unsliced. In Advanced, select that track on Song, open Patch and
+set Root Note to the pitch you recorded. Key Track at 100% follows the
+keyboard, 50% moves half as far and 0% keeps the original pitch. Turn Loop
+on to repeat the region between Loop Start and Loop End while a note rings.
+These are percentages of each file, with a short crossfade at the wrap.
+
+For multiple recordings set **Zones** to 2–4. The first slot covers the
+lowest notes. Each additional zone begins at its **From** note, inclusive,
+with its own slot and root. Keep the three splits in ascending order,
+including inactive ones. Move the higher splits first if you need more
+room. Scroll down for the remaining controls. The sidebar shows the
+highlighted zone and whether its file is ready. Save the song and keep
+the WAVs in their assigned slots. The bank is shared between songs.
 
 ### Enable or disable a track
 
@@ -242,7 +283,7 @@ Advanced song starts blank with T1 enabled.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO and NEW are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS and NEW are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -350,7 +391,7 @@ resonant low-pass filters and stereo balance. A soft clipper bounds the master o
 
 Place files in `samples/` beside the binary as `00.wav` through `3F.wav` (uppercase hex digits).
 Restart to reload the bank. Each file may be up to 8 MiB, little-endian RIFF/WAVE, integer
-PCM format 1, 16-bit mono or stereo, up to 384 kHz. Samples play once at their native pitch
+PCM format 1, 16-bit mono or stereo, up to 384 kHz. By default samples play once at their native pitch
 on C4 and use linear interpolation for rate and note changes. Missing or rejected slots are
 silent and marked MISSING on sample instruments.
 
@@ -359,11 +400,11 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `TUMBLEFLY 4` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `TUMBLEFLY 5` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-TUMBLEFLY 4
+TUMBLEFLY 5
 mix 120 80 80 80 80 80 80 80 80
 key 50 3 1
 enabled 1
@@ -377,7 +418,7 @@ end
 | Record | Fields in order |
 | --- | --- |
 | `mix` | BPM 40–300, eight track levels 0–100 |
-| `enabled` | optional v4 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
+| `enabled` | optional v4–v5 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
 | `order` | song row 0–255, track 0–7, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
@@ -386,23 +427,23 @@ end
 | `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings |
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
 | `mod` | slot 0–7, source 0–49, target track 0–7, destination, signed amount |
-| `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot |
+| `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot, then the v5 fields below |
 | `bus` | delay division, feedback, tone, delay output, room decay, room output, signed filter |
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-The loader accepts v1–v3 and the earlier four-level v4 used for recording.
-They open with tracks 5–8 empty. Without an `enabled` record, a track
+The loader accepts v1–v4. Files from v1–v3 and the earlier four-level v4
+used for recording open with tracks 5–8 empty. Eight-track v4 retains all
+tracks. Older builds cannot open v5 saves. Keep copies before upgrading. Without an `enabled` record, a track
 starts enabled if it uses Tumbler or Butterfly or has a linked note in
 any lane. An entirely empty legacy song opens on ADD TRACK in Simple.
 New saves and autosaves include eight levels and an explicit mask, so even
 empty enabled tracks and disabled tracks with music survive a reload.
-Keep older copies for earlier builds that reject the new record.
 Bit 0 of each mix mask controls track 1 and bit 7 controls track 8. Mod sources 0 and 1 select LFOs. Each track then
 has six consecutive sources for X, Y, Z and its twin’s X, Y, Z.
 
-In v4, append a tick offset (0–5) to every step and lane. It delays a note
+In v4 and v5, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
 displays the offset in TICK. v1–v3 default to zero offset and no pads.
@@ -411,11 +452,32 @@ Version 1 and 2 songs acquire zero sends, a neutral master filter and an empty
 performance track. See [v3 fields and defaults](docs/reports/BS-M4-REPORT.md#song-format-v3)
 for new records and [the complete v2 field reference](docs/reports/BS-M3-REPORT.md#song-format-v2) for generator
 parameters, modulation ranges and defaults. Omitted links are empty. Omitted steps keep the voice playing. Empty notes can still apply
-effects. Omitted instruments use the parameters `0 70 0 5 140 60 180 12000 10 50 2 25 0`.
+effects. Omitted instruments start with `0 70 0 5 140 60 180 12000 10 50 2 25 0`.
 Types 0–6 are sine, variable-width square, saw, triangle, noise, two-operator FM and sample.
 Gain, sustain and resonance run 0–100. Pan runs −100 (left) to 100 (right). Envelope times
 are 0–5000 ms, cutoff 30–20000 Hz, pulse width 1–99%, FM ratio 1–16, FM index 0–100
 in tenths, and sample slot 0–63.
+
+In v5, append **all** the following groups to each `inst` in order, including
+controls for inactive engines. The full record has an instrument number and
+58 parameters. Omitted instruments and older songs acquire these defaults.
+Unless marked otherwise each new control runs from 0 to 100.
+
+| Type | Additional fields in order | Defaults |
+| --- | --- | --- |
+| 6 Sample | MIDI root 0–127, key tracking, loop 0/1, start and end in thousandths 0–1000 with start below end, zones 1–4 | `60 100 0 0 1000 1` |
+| Sample zones 2, 3, 4 | Three triples of ascending split 1–127, slot 0–63 and MIDI root 0–127 | `48 1 48 60 2 60 72 3 72` |
+| 7 Pluck | damping, brightness, pick position, stretch | `25 65 30 10` |
+| 8 Drum | model 0–7 (kick, snare, closed hat, open hat, tom, clap, rim, cowbell), sweep, click, drive, body, length | `0 65 25 30 55 52` |
+| 9 Wavetable | position | `35` |
+| 10 Supersaw | saws 1–7, detune, mix, stereo spread | `7 34 65 70` |
+| 11 Organ | harmonic levels 1, 2, 3, 4, 6, key click, rotary | `90 54 32 22 12 20 40` |
+| 12 Mallet | material 0–3 (marimba, vibes, glass, bell), hardness, ring | `0 60 50` |
+| 13 Granular | grain size 10–250 ms, density, position, spray, transpose −24 to +24 semitones. Uses the first sample slot and root. | `80 80 40 20 0` |
+
+Mod destinations 20–30 target tracks. In order they control pluck brightness
+and damping, drum drive and body, wave position, saw detune and mix, rotary,
+mallet hardness, grain position and grain density. IDs 0–19 are unchanged.
 
 | ID | Command | Value and timing |
 | --- | --- | --- |
@@ -426,9 +488,9 @@ in tenths, and sample slot 0–63.
 | 4 | RTR | Restart on multiples of the interval 1–5 within this step |
 | 5 | CUT | Silence immediately at tick 0–5 |
 | 6 | BPM | Set tempo at tick 0, decimal 40–300 |
-| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4), 0 disables the gate |
+| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4 and v5), 0 disables the gate |
 
-Except for v4 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
+Except for v4 and v5 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
 `FC` on screen is 252 in the file and subtracts four per tick. For simultaneous tempo
 commands the highest track number wins.
 
@@ -443,4 +505,6 @@ Tumblefly is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE). The origin
 in [font.h](src/ui/font.h) are also dedicated to the public domain under CC0 1.0.
 Prism Drift, the mono kick and stereo snare were created for Tumblefly and ship under the
 project license. Run `python3 tools/demo.py` from the root to regenerate them using the Python
-standard library. SDL2 is dynamically linked. No external fonts are needed.
+standard library. The original Sounds showcase is generated by
+[`tools/sounds.c`](tools/sounds.c). Running `make test` also writes
+a four-second audition of every preset to `build/presets/`. SDL2 is dynamically linked. No external fonts are needed.
