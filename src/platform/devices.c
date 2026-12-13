@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#define _POSIX_C_SOURCE 200809L
 #include "devices.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -48,6 +49,21 @@ int capture_devices(char names[][256], int max) {
     const char *driver=SDL_GetCurrentAudioDriver();
     if (driver && !strcmp(driver,"alsa")) n=add_name(names,n,max,CAPTURE_DEFAULT);
     return n;
+}
+
+SDL_AudioDeviceID open_default_audio(int capture, const SDL_AudioSpec *want, SDL_AudioSpec *have) {
+    SDL_AudioDeviceID id=SDL_OpenAudioDevice(NULL,capture,want,have,0);
+    const char *driver=SDL_GetCurrentAudioDriver();
+    if (id || getenv("AUDIODEV") || !driver || strcmp(driver,"alsa")) return id;
+    char error[256];
+    snprintf(error,sizeof error,"%s",SDL_GetError());
+    setenv("AUDIODEV",capture ? "Capture" : "Playback",1);
+    id=SDL_OpenAudioDevice(NULL,capture,want,have,0);
+    unsetenv("AUDIODEV");
+    if (id) fprintf(stderr,"default %s unusable (%s): using %s\n",capture ? "capture" : "playback",
+                    error,capture ? "Capture" : "Playback");
+    else SDL_SetError("%s",error);
+    return id;
 }
 
 void capture_callback(void *data, Uint8 *stream, int bytes) {

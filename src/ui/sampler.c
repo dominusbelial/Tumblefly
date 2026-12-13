@@ -53,7 +53,8 @@ void ui_scan(UI *u, int delta) {
         snprintf(a->name,sizeof a->name,"%s",name);
         sampler_disconnect(u);
         a->devices=total;
-        a->device=SDL_OpenAudioDevice(strcmp(a->name,CAPTURE_DEFAULT) ? a->name : NULL,1,&want,NULL,0);
+        a->device=strcmp(a->name,CAPTURE_DEFAULT) ? SDL_OpenAudioDevice(a->name,1,&want,NULL,0)
+                                                  : open_default_audio(1,&want,NULL);
         if (a->device) { configure(u); SDL_PauseAudioDevice(a->device,0); break; }
     }
     // A temporary fallback must not discard a remembered USB device.
