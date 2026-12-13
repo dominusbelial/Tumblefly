@@ -34,6 +34,10 @@ static void small_play(const UI *u, SDL_Renderer *r) {
     int first=tile_position(u,tiles,n)/4*4;
     char title[32];
     snprintf(title,sizeof title,"%s  %d/%d",u->keys ? "KEYS" : "PLAY",first/4+1,(n+3)/4);
+    unsigned v=pad_display(u,u->track);
+    if (!u->keys && (v || u->sticks.combo || u->prefs.steer || u->writing))
+        snprintf(title,sizeof title,"%s T%d %s",u->writing ? "REC" : "STICK",u->sticks.take ? u->sticks.take : u->track+1,
+                 (v&PAD_STEER) || (!(v&0x3fff) && u->prefs.steer) ? "STEER" : "FX");
     small_header(u,r,title);
     Performance fx=u->playing ? u->live.fx : (Performance){.mute=u->mute,.solo=u->solo};
     bool draw[4]={0};
@@ -80,6 +84,8 @@ static void small_play(const UI *u, SDL_Renderer *r) {
     for (int i=0; i<4; i++) if (draw[i])
         tile_scene(u,r,tiles[first+i],(240+312*(i%2))*8/5,(146+171*(i/2))*8/5);
     ui_canvas(r,true);
+    for (int i=0; i<4 && first+i<n; i++)
+        tile_pads(u,r,tiles[first+i],174+312*(i%2),98+171*(i/2),42);
     if (u->effect[0]) fx.repeat=u->division;
     if (u->effect[1]) fx.sweep=u->filter ? u->filter : u->sweep;
     if (u->keys) {

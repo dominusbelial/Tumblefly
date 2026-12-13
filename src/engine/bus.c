@@ -39,7 +39,7 @@ static Performance step_move(Engine *e) {
     Performance live=b->live;
     live.mute&=e->song.enabled;
     live.solo&=e->song.enabled;
-    if (e->writing) {
+    if (e->writing && !e->write_track) {
         Automation *a=&e->pass;
         if (!a->count || memcmp(&live,&a->move[a->count-1].fx,sizeof live)) {
             if (a->count<MOVES) a->move[a->count++]=(Move){e->song_step,live};
@@ -129,8 +129,13 @@ static void controls(Engine *e) {
     b->lp_target=f<0 ? 1-expf(-6*exp2f(10*f)) : 1;
     b->hp_target=f>0 ? 1-expf(-0.002f*exp2f(10*f)) : 0;
     if (!b->frames) { b->lp=b->lp_target; b->hp=b->hp_target; }
-    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) for (int j=0; j<2; j++)
-        b->send[t][j]=bound(e->song.send[t][j]*0.01f+e->mod[t][MOD_DELAY_SEND+j],0,1);
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
+        TrackPad *pad=&e->pad[t];
+        pad->ramp=b->frames && (pad->slew&((1u<<MOD_DELAY_SEND)|(1u<<MOD_ROOM_SEND)));
+        if (pad->ramp) memcpy(pad->previous,b->send[t],sizeof pad->previous);
+        for (int j=0; j<2; j++)
+            b->send[t][j]=bound(e->song.send[t][j]*0.01f+e->mod[t][MOD_DELAY_SEND+j],0,1);
+    }
 }
 
 // Four unequal lines. The reflection about their mean is orthogonal.
@@ -352,7 +357,17 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             out[2*i+c]+=x;
         }
         e->peak[t]=peak;
-        if (!o && (b->send[t][0] || b->send[t][1]))
+        if (!o && e->pad[t].ramp) {
+            const float *prev=e->pad[t].previous;
+            for (int i=0; i<n; i++) {
+                float f=((b->frames-n+i)%CONTROL+1)/(float)CONTROL;
+                float d=prev[0]+f*(b->send[t][0]-prev[0]), v=prev[1]+f*(b->send[t][1]-prev[1]);
+                for (int c=0; c<2; c++) {
+                    echo[i][c]+=a[i][c]*d;
+                    verb[i][c]+=a[i][c]*v;
+                }
+            }
+        } else if (!o && (b->send[t][0] || b->send[t][1]))
             for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
                 echo[i][c]+=a[i][c]*b->send[t][0];
                 verb[i][c]+=a[i][c]*b->send[t][1];

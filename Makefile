@@ -36,6 +36,8 @@ test:
 	./build/soundtest
 	$(CC) $(CFLAGS) $(WARN) -o build/performance tests/performance.c $(ENGINE) -lm
 	./build/performance
+	$(CC) $(CFLAGS) $(WARN) -o build/sticks tests/sticks.c $(ENGINE) -lm
+	./build/sticks
 	$(CC) $(CFLAGS) $(WARN) -o build/master tests/master.c $(ENGINE) -lm
 	./build/master
 	mkdir -p build/record-fixture
@@ -82,7 +84,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages

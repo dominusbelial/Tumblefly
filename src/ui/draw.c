@@ -1386,7 +1386,7 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) 
         "Y                   DELAY THROW",
         "STICK X             LP LEFT / HP RIGHT",
         "START / SELECT      MUTE / SOLO TRACK",
-        "RELEASE X           RETURN TO EDIT",
+        "PLAY MENU+Y         STICKS / MOVES / HELP",
         "EXPORT START        WRITE WAV FILES",
         "SCORE MODE          TIME + TEMPO RANGE",
         "SONG SELECT+A       ARRANGE / X CAPTURE",
@@ -1813,6 +1813,31 @@ static void tile_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy) {
     } else pattern(u,r,t,cx-72,cy,accent,u->playing ? (int)(u->live.local[t]&15) : EMPTY);
 }
 
+static unsigned pad_display(const UI *u, int t) {
+    return u->playing ? u->live.pad[t] : u->sticks.word[t];
+}
+
+// Keep the track name, level meter and status visible while performing.
+static void pad_plot(SDL_Renderer *r, int x, int y, int size, int gap, unsigned v) {
+    for (int j=0; j<2; j++,x+=size+gap) {
+        int half=size/2, range=half-7;
+        bool held=v&(j ? PAD_RIGHT : PAD_LEFT);
+        int ink=held ? GOLD : j ? 0x8cbaff : MINT;
+        rect(r,x,y,size,size,held ? GOLD : LINE);
+        rect(r,x+2,y+2,size-4,size-4,BG);
+        rect(r,x+half,y+3,1,size-6,0x38516b);
+        rect(r,x+3,y+half,size-6,1,0x38516b);
+        dot(r,x+half+range*pad_axis(v,2*j)/PAD_RANGE,y+half-range*pad_axis(v,2*j+1)/PAD_RANGE,4,ink);
+    }
+}
+
+static void tile_pads(const UI *u, SDL_Renderer *r, int t, int x, int y, int size) {
+    if (t==EMPTY || u->keys) return;
+    unsigned v=pad_display(u,t);
+    if (v || (t==u->track && u->sticks.combo))
+        pad_plot(r,x,y,size,small_ui(u) ? 48 : 104,v);
+}
+
 static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     int x=22+248*(pos%4), y=92+274*(pos/4);
     if (t==EMPTY) {
@@ -1922,7 +1947,12 @@ static void simple_header(const UI *u, SDL_Renderer *r) {
         if (i==page) rect(r,x,64,18*strlen(simple_tabs[i]),4,MINT);
     }
     dot(r,641,42,8,u->playing ? MINT : MUTED);
-    if (page==HOME && u->playing && u->in_scene) {
+    if (page==HOME && !u->keys && (pad_display(u,u->track) || u->sticks.combo || u->prefs.steer || u->writing)) {
+        unsigned v=pad_display(u,u->track);
+        text(r,661,19,2,MINT,"%s T%d %s",u->writing ? "REC" : "STICK",u->sticks.take ? u->sticks.take : u->track+1,
+             (v&PAD_STEER) || (!(v&0x3fff) && u->prefs.steer) ? "STEER" : "FX");
+        text(r,661,47,2,GOLD,"%+3d %+3d  %+3d %+3d",pad_axis(v,0),pad_axis(v,1),pad_axis(v,2),pad_axis(v,3));
+    } else if (page==HOME && u->playing && u->in_scene) {
         const Arrangement *a=&u->song.arrangement;
         text(r,661,34,2,MINT,"SCENE %c  BAR %d",'A'+a->order[u->live.slot],u->live.bar+1);
         if (u->live.queued>=0) text(r,661,56,2,GOLD,"NEXT %c",'A'+a->order[u->live.queued]);
@@ -1945,7 +1975,10 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
     char buf[32];
     if (u->page==HOME) {
         int tiles[TRACKS], n=simple_tiles(s,tiles);
-        for (int i=0; i<n; i++) tile(u,r,i,tiles[i]);
+        for (int i=0; i<n; i++) {
+            tile(u,r,i,tiles[i]);
+            tile_pads(u,r,tiles[i],34+248*(i%4),183+274*(i/4),54);
+        }
     } else if (u->page==SOUND) {
         const char *label[]={"CATEGORY","PRESET","VOLUME","TONE","SPACE","ECHO","BALLS","SPIN","GRAVITY",
                              "CHAOS","SPEED","DENSITY","PLANETS","RATIO SET","SPREAD",
@@ -2544,7 +2577,26 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (small && u->simple && u->page==HOME && !u->picker && !u->menu && !u->input_page &&
+    if (u->picker==STICK_SETUP) {
+        hint_line(r,small,0,"B","CANCEL","A","SKIP CLICK",NULL);
+        hint_line(r,small,1,"STICKS","USE UNASSIGNED AXES AND BUTTONS",NULL);
+    } else if (u->picker==STICK_HELP) {
+        hint_line(r,small,0,"Y / B","MOVES",NULL);
+        hint_line(r,small,1,"PLAY","MENU + Y OPENS MOVES",NULL);
+    } else if (u->picker==STICK_EDITOR) {
+        hint_line(r,small,0,"PAD","ROW / EDIT","X","REC MOVES","Y","HELP","B","BACK",NULL);
+        hint_line(r,small,1,"SELECT + X","CLEAR MOVES","START",start,NULL);
+    } else if (stick_home(u) && u->sticks.combo) {
+        hint_line(r,small,0,"PAD",u->sticks.combo==2 ? "ECHO / REVERB" : u->prefs.steer ? "STEER" : "CUTOFF / RES","A","LATCH / RELEASE",NULL);
+        hint_line(r,small,1,"RELEASE",u->sticks.combo==2 ? "R TO CENTRE" : "L TO CENTRE","MENU + Y","MOVES",NULL);
+    } else if (stick_home(u) && !u->add_tile && !u->held[L] && !u->held[R] &&
+               (u->held[MENU] || u->sticks.word[u->track] || pad_display(u,u->track) || u->prefs.steer)) {
+        hint_line(r,small,0,"LEFT",u->prefs.steer ? "STEER" : "FILTER","RIGHT","SPACE","L3/R3","LATCH",NULL);
+        hint_line(r,small,1,"MENU+L/R","XY","MENU+X","MODE","MENU+Y","MOVES",NULL);
+    } else if (u->sticks.available && u->sticks.knob.tracking && !u->layer && !u->keys && !u->menu && !u->help) {
+        hint_line(r,small,0,"LEFT STICK","MOVE","TURN RIGHT STICK","EDIT",NULL);
+        hint_line(r,small,1,"D-PAD","MOVE",u->simple || u->picker ? "LEFT/RIGHT" : "A + LEFT/RIGHT","EDIT",NULL);
+    } else if (small && u->simple && u->page==HOME && !u->picker && !u->menu && !u->input_page &&
         !u->keys && (u->held[CLEAR] || u->held[NAV])) {
         hint_line(r,true,0,"B","TAPE STOP","SELECT","DELAY THROW",NULL);
         hint_line(r,true,1,"START",start,"MENU","PAGES",NULL);
@@ -2628,7 +2680,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     } else if (u->menu) {
         if (u->menu>=CONFIRM_NEW) hint_line(r,small,0,"A","CONFIRM","B","CANCEL",NULL);
         else hint_line(r,small,0,"D-PAD",u->menu==PAGES ? "MOVE" : "SLOT","A","CHOOSE","B","CLOSE",NULL);
-        if (u->menu==PAGES && u->item==menu_pages(u)+MODE)
+        if (u->menu==PAGES && u->item==menu_pages(u)+SETUP)
+            hint_line(r,small,1,"A","BUTTON SETUP","X",u->sticks.mapped ? "SDL STICKS" : "STICK SETUP",NULL);
+        else if (u->menu==PAGES && u->item==menu_pages(u)+MODE)
             hint_line(r,small,1,"A",u->simple ? "SWITCH TO ADVANCED" : "SWITCH TO SIMPLE","X","UI SCALE",scale_label[u->prefs.ui_scale],"",NULL);
         else if (u->menu==PAGES && u->item>=menu_pages(u) && u->item<menu_pages(u)+LOAD_SONG) {
             const char *help[]={"MASTER WAV / QUICK REC WITH MENU + START","SAMPLE / MONITOR / MIDI / NOTE GRID",
@@ -2661,7 +2715,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
             else hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","L/R",u->simple ? "PAGE" : "RETURN","MENU","PAGES",NULL);
         }
     } else if (u->keys) {
-        char n[8][12];
+        char n[8][16];
         bool slices=u->song.instrument[simple_patch(&u->song,u->track)].slices.count>1;
         for (int i=0; i<8; i++) {
             if (i<u->song.pad_count[u->track]) snprintf(n[i],sizeof n[i],"P%d",i+1);
@@ -2983,7 +3037,75 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
 
 #include "small.h"
 
+static void stick_page(const UI *u, SDL_Renderer *r) {
+    bool small=small_ui(u);
+    ui_canvas(r,small);
+    color(r,BG);
+    SDL_RenderClear(r);
+    int x=small ? 16 : 32, w=small ? 608 : 960, z=small ? 2 : 3;
+    int top=small ? 62 : 96, dy=small ? 37 : 60;
+    const Sticks *s=&u->sticks;
+    const char *title=u->picker==STICK_SETUP ? "STICK SETUP" : u->picker==STICK_HELP ? "STICKS / HELP" : "STICKS / MOVES";
+    text(r,x,x,z+1,MINT,"%s",title);
+    rect(r,x,top-14,w,2,LINE);
+    if (u->picker==STICK_SETUP) {
+        const char *prompt[]={"LEFT STICK RIGHT","LEFT STICK UP","RIGHT STICK RIGHT","RIGHT STICK UP","CLICK L3","CLICK R3"};
+        text(r,x,top+dy,z,MUTED,"STEP %d / 6",s->step+1);
+        text(r,x,top+dy*3,z+2,GOLD,"%s",s->waiting ? "RETURN TO CENTRE" : prompt[s->step]);
+        text(r,x,top+dy*5,z,TEXT,"RELEASE AFTER EACH MOVE");
+        text(r,x,top+dy*6,z,MUTED,"BUTTON BINDINGS TAKE PRIORITY");
+    } else if (u->picker==STICK_HELP) {
+        const char *lines[]={"PLAY    LEFT XY    CUTOFF / RESONANCE",
+                             "        RIGHT XY   ECHO / REVERB SEND",
+                             "MENU + X   SWITCH LEFT TO STEER OR FX",
+                             "MENU + L / R THEN D-PAD   MOVE LEFT / RIGHT",
+                             "A WHILE HELD OR L3 / R3   LATCH / RELEASE",
+                             "RELEASE SHOULDER TO SPRING BACK",
+                             "X IN MOVES   REPLACE MOVES FROM THE TOP",
+                             "POINT   SIX TICKS PER STEP / GOLD IS HELD",
+                             "EDIT    LEFT MOVES / TURN RIGHT TO CHANGE"};
+        for (int i=0; i<9; i++) text(r,x,top+dy*i+6,z,i==2 || i==6 ? GOLD : TEXT,"%s",lines[i]);
+    } else {
+        int t=u->track;
+        const PadLane *lane=&u->song.automation.lane[t];
+        PadMove m=lane->point[s->point];
+        const char *labels[]={"LEFT STICK","MIDI CC 74 / 71","POINT","LEFT X","LEFT Y","ECHO SEND","REVERB SEND","MOVE TYPE","LATCH"};
+        const char *hold[]={"OFF","LEFT","RIGHT","BOTH"};
+        text(r,x+w-14*6*z,x,z,GOLD,"T%d %5d MOVES",t+1,lane->count);
+        int width=small ? 364 : 564;
+        for (int i=0; i<ST_ROWS; i++) {
+            char buf[24];
+            if (i==ST_MODE) strcpy(buf,u->prefs.steer ? "STEER" : "FX");
+            else if (i==ST_CC) strcpy(buf,u->song.pad_cc&(1<<t) ? "ON" : "OFF");
+            else if (!lane->count) strcpy(buf,"-");
+            else if (i==ST_POINT) snprintf(buf,sizeof buf,"%d",s->point+1);
+            else if (i==ST_DEST) strcpy(buf,m.word&PAD_STEER ? "STEER" : "FX");
+            else if (i==ST_LATCH) strcpy(buf,hold[(m.word>>28)&3]);
+            else snprintf(buf,sizeof buf,"%+d",pad_axis(m.word,i-ST_X));
+            bool focus=i==u->pick;
+            int y=top+dy*i;
+            rect(r,x,y,width,dy-3,focus ? MINT : PANEL);
+            text(r,x+10,y+dy/4,z,focus ? BG : TEXT,"%s",labels[i]);
+            text(r,x+width-12-6*z*strlen(buf),y+dy/4,z,focus ? BG : MINT,"%s",buf);
+        }
+        int col=x+width+16;
+        text(r,col,top+dy,z,TEXT,"LEFT     SPACE");
+        pad_plot(r,col,top+dy*2,small ? 108 : 178,6,m.word);
+        if (lane->count) {
+            text(r,col,top+dy*6,z,GOLD,"STEP %d",1+m.tick/TICKS);
+            text(r,col,top+dy*7,z,TEXT,"TICK %d / 6",1+m.tick%TICKS);
+        } else text(r,col,top+dy*6,z,MUTED,"NO MOVES");
+        if (u->writing) text(r,col,top+8*dy,z,GOLD,"RECORDING");
+    }
+    hint_bar(u,r);
+}
+
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
+    if (u->picker>=STICK_EDITOR) {
+        stick_page(u,r);
+        SDL_RenderPresent(r);
+        return;
+    }
     if (small_ui(u)) {
         small_draw(u,r,pos);
         SDL_RenderPresent(r);

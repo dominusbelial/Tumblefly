@@ -147,6 +147,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     a->frequency=SDL_GetPerformanceFrequency();
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
+    input_sticks(&ui,map,joy,pad,"buttons.cfg");
     ui_layout(&ui,ren);
     a->engine.bank=&a->queue.bank;
     midi_exit_handlers();
@@ -190,6 +191,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             if (!joy && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
             if (!joy) ui_message(&ui,"No gamepad connected");
             else if (!run_setup(ren,joy,map,"buttons.cfg")) ui.quit=true;
+            else input_sticks(&ui,map,joy,NULL,"buttons.cfg");
         }
         ui_update(&ui);
         // Keep the 30 fps cap while playing or interacting. Idle screens

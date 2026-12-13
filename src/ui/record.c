@@ -29,7 +29,7 @@ void settings_load(UI *u) {
             }
         }
         struct { const char *key; int *value, lo, hi; } fields[]={
-            {"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
+            {"steer",&p->steer,0,1},{"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
             {"input_mode",&p->mode,INPUT_AUTO,INPUT_STEREO},{"input_db",&p->db,MIN_DB,MAX_DB},
             {"mic_duck",&p->duck,0,1},
             {"count",&p->beats,0,12},{"threshold",&p->threshold,0,100},
@@ -55,6 +55,7 @@ void settings_save(UI *u) {
                           "input_mode %d\ninput_db %d\nmic_duck %d\n",u->simple ? "simple" : "advanced",
                           p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview,
                           p->mode,p->db,p->duck)>0;
+        if (p->steer && fprintf(f,"steer 1\n")<0) ok=false;
         if (fprintf(f,"ui_scale %s\n",scale_label[p->ui_scale])<0) ok=false;
         for (int i=0; i<MIDI_PORTS; i++) {
             MidiDelay *a=u->midi.delay+i;

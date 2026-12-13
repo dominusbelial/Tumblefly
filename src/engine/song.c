@@ -266,7 +266,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     Arrangement *a=&tmp->arrangement;
     unsigned tuned=0;
     unsigned routes=0;
-    bool clock=false;
+    bool clock=false, cc=false;
     bool fx=false, scene_mix=false, scene_key=false, order=false;
     uint64_t patches=0;
     int line=0, version=0;
@@ -287,7 +287,8 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock")))))) continue;
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
+            strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -371,6 +372,21 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             MidiRoute *r=&tmp->midi[v[0]];
             r->mode=v[1]; r->channel=v[2]; r->program=v[3];
             if (strcmp(device,"-")) strcpy(r->device,device);
+        } else if (!strcmp(key,"#tf-pad")) {
+            if (n!=7 || (unsigned)v[0]>=TRACKS || (unsigned)v[1]>=MAX_STEPS*TICKS ||
+                (unsigned)v[6]>7) goto bad;
+            PadLane *lane=&tmp->automation.lane[v[0]];
+            if (lane->count==MOVES || (lane->count && lane->point[lane->count-1].tick>=v[1])) goto bad;
+            unsigned word=(unsigned)v[6]<<28;
+            for (int j=0; j<4; j++) {
+                if (abs(v[j+2])>PAD_RANGE) goto bad;
+                word=pad_set(word,j,v[j+2]);
+            }
+            lane->point[lane->count++]=(PadMove){v[1],word};
+        } else if (!strcmp(key,"#tf-pad-cc")) {
+            if (cc || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
+            cc=true;
+            tmp->pad_cc=v[0];
         } else if (!strcmp(key,"#tf-clock")) {
             if (clock || n!=1 || (unsigned)v[0]>1) goto bad;
             clock=true;
@@ -462,6 +478,16 @@ static void write_settings(FILE *f, const Song *s, const char *prefix) {
         fprintf(f,"\nexport");
         for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);
         fprintf(f,"\n");
+        if (s->pad_cc) fprintf(f,"#tf-pad-cc %d\n",s->pad_cc);
+        for (int t=0; t<TRACKS; t++) {
+            const PadLane *lane=&s->automation.lane[t];
+            for (int i=0; i<lane->count; i++) {
+                PadMove m=lane->point[i];
+                fprintf(f,"#tf-pad %d %d",t,m.tick);
+                for (int j=0; j<4; j++) fprintf(f," %d",pad_axis(m.word,j));
+                fprintf(f," %u\n",m.word>>28);
+            }
+        }
         for (int i=0; i<s->automation.count; i++) {
             const Move *m=&s->automation.move[i];
             Performance p=m->fx;

@@ -103,6 +103,10 @@ static void butterfly(Engine *e, int t) {
     const int *p=e->song.source[t].param;
     double rho=limit(p[CHAOS]+35*e->mod[t][MOD_CHAOS],10,45);
     double speed=limit(p[SPEED]+30*e->mod[t][MOD_SPEED],1,30)/10;
+    if (e->pad[t].x || e->pad[t].y) {
+        rho=limit(rho+17*e->pad[t].x,10,45);
+        speed=limit(speed+1.5*e->pad[t].y,0.1,3);
+    }
     if (p[TWIN] && !s->twin) {
         s->orbit[1]=s->orbit[0];
         s->orbit[1].x+=1e-5;
@@ -209,6 +213,10 @@ static void physics(Engine *e, int t) {
     }
     for (int k=0; k<s->count; k++) {
         Ball *b=&g->ball[k];
+        if (e->pad[t].x || e->pad[t].y) {
+            b->vx+=2200*e->pad[t].x*dt;
+            b->vy-=3000*e->pad[t].y*dt;
+        }
         b->vy+=gravity*dt;
         b->x+=b->vx*dt; b->y+=b->vy*dt;
         for (int i=0; i<s->sides; i++) {
@@ -285,6 +293,7 @@ static void control(Engine *e) {
         else if (type>=ORRERY) tools_control(e,t);
     }
     float sum[TRACKS][DESTS]={0};
+    if (e->pads_active) pad_control(e,sum);
     for (int i=0; i<MODS; i++) {
         const int *m=e->song.mod[i];
         if (!bus_dest(m[DEST]) && !track_enabled(&e->song,m[TARGET])) continue;

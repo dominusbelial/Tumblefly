@@ -114,7 +114,25 @@ enum { MOVES=1024, TAPE_BARS=7, MAX_BEAT=RATE*60/40, MAX_STEPS=ROWS*STEPS*STEPS 
 enum { TAPE_STOP=1, CRUSH=2, THROW=4 };
 typedef struct { int repeat, flags, sweep, mute, solo; } Performance;
 typedef struct { int step; Performance fx; } Move;
-typedef struct { int count; Move move[MOVES]; } Automation;
+// One atomic word per track. Four signed 7-bit axes (-63..63), two
+// independent holds and the destination of the left pad.
+enum { PAD_LEFT=1<<28, PAD_RIGHT=1<<29, PAD_STEER=1<<30, PAD_RANGE=63 };
+static inline int pad_axis(unsigned word, int i) {
+    int v=(word>>(7*i))&127;
+    return v>63 ? v-128 : v;
+}
+static inline unsigned pad_set(unsigned word, int i, int value) {
+    return (word&~(127u<<(7*i))) | ((value&127u)<<(7*i));
+}
+typedef struct { int tick; unsigned word; } PadMove;
+typedef struct { int count; PadMove point[MOVES]; } PadLane;
+typedef struct { int count; Move move[MOVES]; PadLane lane[TRACKS]; } Automation;
+typedef struct {
+    unsigned live, playback, target, slew;
+    float previous[2]; // previous send gains for interpolation
+    bool ramp;
+    float x, y; // steering force, positive right and up
+} TrackPad;
 typedef struct { int field[FIELDS]; } Step;
 typedef struct { int count, frame[SLICES+1]; } SliceMap;
 typedef struct { int param[PARAMS]; SliceMap slices; } Instrument;
@@ -151,7 +169,7 @@ typedef struct {
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     MidiRoute midi[TRACKS];
-    int midi_clock;
+    int midi_clock, pad_cc;
     int bus[BUS_FIELDS], fx[FX_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
     Tuning tuning;
     Rhythm rhythm;
@@ -243,7 +261,7 @@ typedef struct {
     };
 } Scene;
 typedef struct {
-    uint64_t period, divisor, pulse, next;
+    uint64_t period, divisor, pulse, next, interval;
 } Planet;
 typedef struct { int wall, octave, patch, level; } WallHit;
 typedef struct {
@@ -440,6 +458,9 @@ typedef struct Engine {
     Bus bus;
     Tape tape;
     Automation pass;
+    TrackPad pad[TRACKS];
+    int write_track; // one-based for single-track overdub, zero for full FX pass
+    bool pads_active;
     int song_step, move, enabled, pending;
     bool writing, pass_ready, tempo_lock;
     float stem[TRACKS][2], peak[TRACKS];
@@ -527,6 +548,9 @@ void engine_render(Engine *e, float *out, size_t frames);
 int row_bars(const Song *s, int row);
 int song_bars(const Song *s);
 void performance_tick(Engine *e);
+void pad_tick(Engine *e);
+void pad_control(Engine *e, float sum[][DESTS]);
+void pad_finish(Engine *e);
 void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n);
 void bus_frame(Engine *e, float *out);
 void tape_arm(Engine *e, int16_t *pcm, int bars);

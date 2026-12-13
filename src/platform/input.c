@@ -57,6 +57,118 @@ bool input_load(Binding map[ACTIONS], const char *path) {
     return ok;
 }
 
+// A comment keeps the optional map readable by older button parsers.
+// The wizard rewrites the button rows, so preserve this line on remaps.
+static bool read_axes(const char *path, int a[6]) {
+    FILE *f=fopen(path,"r");
+    if (!f) return false;
+    char line[160], extra;
+    bool ok=false;
+    while (fgets(line,sizeof line,f)) {
+        if (sscanf(line,"#sticks %4d %4d %4d %4d %4d %4d %c",
+                   a,a+1,a+2,a+3,a+4,a+5,&extra)!=6) continue;
+        ok=a[4]>=-1 && a[4]<=255 && a[5]>=-1 && a[5]<=255 && (a[4]<0 || a[4]!=a[5]);
+        for (int i=0; i<4; i++) {
+            if (!a[i] || abs(a[i])>ST_AXES) ok=false;
+            for (int j=0; j<i; j++) if (abs(a[i])==abs(a[j])) ok=false;
+        }
+        break;
+    }
+    fclose(f);
+    return ok;
+}
+
+static bool save_map(const Binding map[ACTIONS], const char *path, const int *axes);
+static bool reserved(const Binding *map, int axis, int button) {
+    for (int i=0; i<ACTIONS; i++)
+        if ((axis>=0 && map[i].axis==axis) || (button>=0 && map[i].button==button)) return true;
+    return false;
+}
+
+static void install_axes(Sticks *s, const int *a) {
+    for (int i=0; i<4; i++) {
+        int axis=abs(a[i])-1;
+        s->map[i]=a[i];
+        int x=s->raw[axis]*(a[i]<0 ? -1 : 1);
+        s->centre[i]=s->axis[i]=abs(x)<8192 ? x : 0;
+    }
+    s->click[0]=a[4];
+    s->click[1]=a[5];
+    s->available=true;
+}
+
+void input_sticks(UI *u, Binding map[ACTIONS], SDL_Joystick *joy, SDL_GameController *pad, const char *path) {
+    Sticks *s=&u->sticks;
+    *s=(Sticks){.mapped=pad!=NULL,.click={-1,-1}};
+    int a[6]={1,-2,3,-4,-1,-1};
+    if (pad) {
+        SDL_GameControllerUpdate();
+        for (int i=0; i<4; i++) s->raw[i]=SDL_GameControllerGetAxis(pad,i);
+        install_axes(s,a);
+        s->available=SDL_GameControllerGetBindForAxis(pad,SDL_CONTROLLER_AXIS_LEFTX).bindType!=SDL_CONTROLLER_BINDTYPE_NONE ||
+                     SDL_GameControllerGetBindForAxis(pad,SDL_CONTROLLER_AXIS_RIGHTX).bindType!=SDL_CONTROLLER_BINDTYPE_NONE;
+    } else if (joy) {
+        SDL_JoystickUpdate();
+        int n=SDL_JoystickNumAxes(joy);
+        for (int i=0; i<n && i<ST_AXES; i++) s->raw[i]=SDL_JoystickGetAxis(joy,i);
+        if (!read_axes(path,a)) return;
+        for (int i=0; i<4; i++) {
+            int j=abs(a[i])-1;
+            if (j>=n || reserved(map,j,-1)) return;
+        }
+        install_axes(s,a);
+    }
+}
+
+static void axes_event(UI *u, int axis, int value) {
+    Sticks *s=&u->sticks;
+    if (axis>=ST_AXES) return;
+    s->raw[axis]=value;
+    for (int i=0; i<4; i++) if (abs(s->map[i])==axis+1) {
+        s->axis[i]=value*(s->map[i]<0 ? -1 : 1);
+        if (!i) {
+            int x=s->axis[0]-s->centre[0];
+            int span=28671+(x<0 ? s->centre[0] : -s->centre[0]);
+            ui_sweep(u,abs(x)<4096 ? 0 : (x-(x<0 ? -4096 : 4096))*100/span);
+        }
+    }
+}
+
+static bool learn_axes(UI *u, Binding *map, const SDL_Event *ev) {
+    Sticks *s=&u->sticks;
+    if (ev->type==SDL_JOYAXISMOTION && ev->jaxis.axis<ST_AXES) {
+        int j=ev->jaxis.axis, delta=ev->jaxis.value-s->rest[j];
+        s->raw[j]=ev->jaxis.value;
+        if (s->waiting) {
+            if (abs(s->learn[s->step])==j+1 && abs(delta)<4096) {
+                s->waiting=false;
+                s->step++;
+            }
+        } else if (s->step<4 && abs(delta)>22000 && !reserved(map,j,-1)) {
+            for (int i=0; i<s->step; i++) if (abs(s->learn[i])==j+1) return true;
+            s->learn[s->step]=(j+1)*(delta<0 ? -1 : 1);
+            s->waiting=true;
+        }
+        return true;
+    }
+    if (ev->type==SDL_JOYBUTTONDOWN && s->step>=4) {
+        int b=ev->jbutton.button;
+        if (b==map[EDIT].button) b=-1;
+        else if (reserved(map,-1,b)) return false;
+        if (s->step==5 && b>=0 && b==s->learn[4]) return true;
+        s->learn[s->step++]=b;
+        if (s->step==6) {
+            bool ok=save_map(map,"buttons.cfg",s->learn);
+            install_axes(s,s->learn);
+            u->picker=NO_PICKER;
+            ui_cancel_input(u);
+            ui_message(u,ok ? "Sticks saved" : "Sticks active - save failed");
+        }
+        return true;
+    }
+    return false;
+}
+
 void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
     if (ev->type==SDL_AUDIODEVICEREMOVED && ev->adevice.iscapture &&
         ev->adevice.which==u->sampler.device) {
@@ -64,7 +176,19 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
         ui_message(u,"Audio input disconnected");
         return;
     }
-    if (ev->type==SDL_JOYAXISMOTION && !ev->jaxis.axis) {
+    if (ev->type==SDL_JOYDEVICEREMOVED) {
+        for (int i=0; i<ACTIONS; i++) map[i].sources=0;
+        ui_cancel_input(u);
+        return;
+    }
+    if (u->picker==STICK_SETUP && learn_axes(u,map,ev)) return;
+    if (ev->type==SDL_JOYAXISMOTION) axes_event(u,ev->jaxis.axis,ev->jaxis.value);
+    if (ev->type==SDL_JOYBUTTONDOWN && !reserved(map,-1,ev->jbutton.button))
+        for (int i=0; i<2; i++) if (ev->jbutton.button==u->sticks.click[i]) {
+            stick_click(u,i);
+            return;
+        }
+    if (ev->type==SDL_JOYAXISMOTION && !ev->jaxis.axis && !u->sticks.map[0]) {
         bool mapped=false;
         for (int i=0; i<ACTIONS; i++) if (!map[i].axis) mapped=true;
         int x=ev->jaxis.value;
@@ -130,6 +254,11 @@ bool input_provisional(const char *path) {
 
 /* Write the map atomically: a temporary file renamed over the old one. */
 bool input_save(const Binding map[ACTIONS], const char *path) {
+    int axes[6];
+    return save_map(map,path,read_axes(path,axes) ? axes : NULL);
+}
+
+static bool save_map(const Binding map[ACTIONS], const char *path, const int *axes) {
     char tmp[512];
     if (snprintf(tmp,sizeof tmp,"%s.tmp",path)>=(int)sizeof tmp) return false;
     FILE *f=fopen(tmp,"w");
@@ -147,6 +276,8 @@ bool input_save(const Binding map[ACTIONS], const char *path) {
         const char *key=b->key ? SDL_GetKeyName(b->key) : "-";
         fprintf(f,"%-10s %-8s %-7s %s\n",names[i],btn,hat,*key ? key : "-");
     }
+    if (axes) fprintf(f,"#sticks %d %d %d %d %d %d\n",
+                      axes[0],axes[1],axes[2],axes[3],axes[4],axes[5]);
     bool ok=!ferror(f);
     ok=!fclose(f) && ok;
     if (ok && rename(tmp,path)) ok=false;
@@ -207,9 +338,8 @@ void controller_event(UI *u, Binding map[ACTIONS], SDL_GameController *pad, cons
     int action=MENU;
     bool down=ev->type==SDL_CONTROLLERBUTTONDOWN;
     if (ev->type==SDL_CONTROLLERAXISMOTION) {
-        if (ev->caxis.axis==SDL_CONTROLLER_AXIS_LEFTX) {
-            int x=ev->caxis.value;
-            ui_sweep(u,abs(x)<4096 ? 0 : (x-(x<0 ? -4096 : 4096))*100/28671);
+        if (ev->caxis.axis<=SDL_CONTROLLER_AXIS_RIGHTY) {
+            axes_event(u,ev->caxis.axis,ev->caxis.value);
             return;
         }
         if (ev->caxis.axis!=SDL_CONTROLLER_AXIS_TRIGGERLEFT || bound(pad,buttons[MENU]) ||
@@ -218,6 +348,10 @@ void controller_event(UI *u, Binding map[ACTIONS], SDL_GameController *pad, cons
     } else {
         int b=ev->cbutton.button;
         if (b==SDL_CONTROLLER_BUTTON_RIGHTSTICK && !bound(pad,buttons[MENU])) b=buttons[MENU];
+        if (b==SDL_CONTROLLER_BUTTON_LEFTSTICK || b==SDL_CONTROLLER_BUTTON_RIGHTSTICK) {
+            if (down) stick_click(u,b==SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+            return;
+        }
         for (action=0; action<ACTIONS && (int)buttons[action]!=b; action++) {}
         if (action==ACTIONS) return;
     }

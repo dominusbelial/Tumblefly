@@ -27,12 +27,22 @@ static void end_live(MidiOut *m, MidiHeld *v) {
     v->sent=0;
 }
 
+// Store bipolar offsets, so unused controls never emit a message.
+static void filter_cc(MidiOut *m, int t, unsigned word) {
+    for (int i=0; i<2; i++) {
+        int *old=&m->track[t].filter[i], next=pad_axis(word,i);
+        if (*old!=next) channel(m,t,0xb0,i ? 71 : 74,64+next);
+        *old=next;
+    }
+}
+
 static void silence(MidiOut *m, int t) {
     MidiTrack *a=m->track+t;
     for (int i=0; i<VOICES; i++) {
         if (a->key[i]) channel(m,t,0x80,a->key[i]-1,0);
         if (m->live[i].track==t) end_live(m,m->live+i);
     }
+    filter_cc(m,t,0);
     channel(m,t,0xb0,64,0);
     channel(m,t,0xb0,123,0);
     *a=(MidiTrack){0};
@@ -124,6 +134,8 @@ void midi_out_sync(Engine *e) {
         int volume=(s->volume[t]*127+50)/100;
         if (volume!=a->volume) channel(m,t,0xb0,7,volume);
         a->volume=volume;
+        unsigned pad=e->pad[t].target;
+        filter_cc(m,t,e->playing && (s->pad_cc&(1<<t)) && !(pad&PAD_STEER) ? pad : 0);
         pan(e,t,a->source ? s->source[t].param[PATCH_ID] : a->patch);
     }
     for (int i=0; i<m->clocks; i++) if (!contains(clock,count,m->clock[i]))

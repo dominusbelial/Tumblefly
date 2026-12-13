@@ -10,6 +10,7 @@ bool input_load(Binding map[ACTIONS], const char *path);
 bool input_save(const Binding map[ACTIONS], const char *path);
 /* True when the file still carries the shipped "provisional" marker. */
 bool input_provisional(const char *path);
+void input_sticks(UI *u, Binding map[ACTIONS], SDL_Joystick *joy, SDL_GameController *pad, const char *path);
 void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev);
 SDL_GameController *input_controller(void);
 void controller_event(UI *u, Binding map[ACTIONS], SDL_GameController *pad, const SDL_Event *ev);

@@ -148,6 +148,8 @@ transport. The app remembers this choice in `settings.cfg` in the data folder.
 | Menu → Randomise | Esc, arrows, Z | Reroll the seed and vary populated, enabled tracks in the same key |
 | Menu → Remove Track | Esc, arrows, Z | A confirms removal, B cancels |
 
+See [Sticks (and the same with buttons)](#sticks-and-the-same-with-buttons) for per-track pads, steering and recorded moves.
+
 **Choose a source.** Press **X** on a track. The D-pad wraps across the
 four columns and three rows. **NOW** marks the current source. Only the
 highlighted tile moves. Press **A** to keep it or **B / Menu** to cancel.
@@ -620,6 +622,99 @@ These attacks use the Source instrument. Choose a sustaining patch for
 held parts. Without a progression the song key supplies the root.
 **Role Octave** runs from 0 to 5 and starts at 2 (C2 is MIDI 36).
 
+## Sticks (and the same with buttons)
+
+On **PLAY**, select a track and press **Start**. Try pulling the left
+stick left to darken the sound. Push up to add resonance. Release to
+glide back to the saved sound, or click **L3** to keep the change.
+A gold dot and border mark a latch. Click again to let go. Latches
+stay with their tracks across tile and page changes. Stop, focus loss
+and controller removal clear live latches.
+
+| PLAY | With sticks | With buttons |
+| --- | --- | --- |
+| Cutoff and resonance | Left stick, right and up increase | Menu + L, then D-pad |
+| Echo send and reverb send | Right stick, right and up increase | Menu + R, then D-pad |
+| Latch or release either pad | L3 or R3 | A while holding that pad's shoulder |
+| Switch the left pad between FX and Steer | Menu + X | Menu + X |
+| Edit or record moves | Menu + Y | Menu + Y |
+
+**Press Menu first**, then the other button within a second. For a pad,
+release Menu and keep holding the shoulder. Tap the D-pad to nudge
+the point or hold to travel. Release the shoulder to spring back.
+To release a latch later, enter the same combo and tap A again.
+On desktop, use Esc for Menu, Q / E for L / R, Z for A, C for X and H for Y.
+
+The pads offset the playing track's own sound and sends. They leave the
+patch, other tracks and shared echo feedback settings alone. Raise the
+delay and reverb returns on FX to hear the sends. Holding **R alone**
+still sweeps the master filter with the left stick or D-pad. **L alone**
+still repeats.
+
+**Steer** is a local preference in `settings.cfg`, initially off.
+The left pad now steers the selected generator during playback. Returning
+to centre removes the force. The simulation continues from wherever it
+has reached. Tracker and LOOP have no generator to steer. The right pad
+always controls space.
+
+| Generator | What changes |
+| --- | --- |
+| Tumbler | Tilt gravity across the polygon |
+| Swarm | Move the flock's target |
+| Butterfly | Change chaos horizontally and speed vertically |
+| Rain | Blow new drops toward one side of the pond |
+| Pendulums | Push or soften the swing and its strikes |
+| Double Pendulum | Apply torque to the two arms |
+| Orrery | Shorten or stretch the next pickup intervals |
+| Fireflies | Change coupling and the flash rate |
+| Life | Plant three cells at the pad position on each local step |
+| Rings | Rotate the patterns by a fraction of each ring's length |
+
+**Edit pages.** Move the left stick like the D-pad in lists, menus and
+editors. Circle the right stick clockwise to increase the highlighted
+value, anticlockwise to decrease it. Turn faster for larger changes.
+Return to centre before repositioning. This uses the same edits as
+left/right in SOUND, SONG, Rhythm and MIDI OUT, and **A + left/right**
+on Advanced pages including FX, Patch and Source. On Advanced FX, hold
+X for the original performance layer.
+
+**Record and edit.** On PLAY press **Menu + Y** for Moves. **Y** opens
+help and **B** goes back. Press **X** in Moves to replace the selected
+track's pad recording from the top. Perform on PLAY. Stop with **Start**
+or finish one tracker order cycle. Other tracks' moves and the master
+FX pass stay intact. Save the song to keep the recording.
+
+- Each track holds up to 1,024 changes, sampled six times per sixteenth.
+  Latches and the FX or Steer destination travel with the point. A live
+  pad temporarily overrides that recorded pair. The same lane plays in
+  each scene, restarting at scene entry and each tracker order wrap.
+- In Moves use up/down for a row and left/right to edit. On **Point**,
+  hold A with left/right to jump 16 points. Edit the four signed offsets,
+  the recorded destination or the latch flags. A centres an axis.
+  Editing a held axis changes the whole contiguous hold. **Select + X**
+  clears only this track's pad lane.
+- **MIDI CC 74 / 71** opts this track into brightness and resonance
+  changes on an active MIDI or Both route. Centre is 64. Steer leaves
+  the controls at centre. This is off by default.
+- **Select + down on Advanced FX** replaces the master pass and **all**
+  pad lanes together. Use Moves for a single track.
+
+**Connect sticks.** SDL GameController mappings work automatically.
+For a manual map, highlight **Menu → Button Setup** and press **X**
+with both sticks centred. Follow the right and up prompts for each
+stick, returning to centre each time. Click L3 then R3, or press A to
+skip a click. B cancels. Existing button bindings take priority. If SDL
+uses R3 for Menu, latch the right pad with Menu + R, then A.
+
+The wizard adds a comment such as `#sticks 1 -2 3 -4 9 10` to
+`buttons.cfg`. The first four numbers are signed **one-based** axes
+for left rightward, left upward, right rightward and right upward.
+Negative reverses an axis. The last two are **zero-based** click
+buttons or −1 to skip. This example uses raw axes 0–3 and buttons 9
+and 10. Learn the actual layout on your device. Axes already bound
+as buttons remain buttons. Without a map the original raw axis 0
+sweep stays available when unassigned.
+
 ## Record a performance
 
 These menu actions work in Simple and Advanced. Up/down steps through the
@@ -1044,8 +1139,8 @@ Use left/right while help is open to change help screens.
 | Select | Space | Toggle solo for selected track |
 
 Moves latch on sixteenths. Hold repeat through a full subdivision to capture the
-slice at the next matching grid line, then keep holding to repeat it. The stick uses
-unassigned joystick axis 0 with a center dead zone. Multiple solo tracks can sound
+slice at the next matching grid line, then keep holding to repeat it. The sweep uses
+left stick X or unassigned raw axis 0 with a centre dead zone. Multiple solo tracks can sound
 together. Mute wins and the toggles reset on transport stop.
 
 - **Select + down on FX** starts a replacement automation pass from the top. Stop
@@ -1144,7 +1239,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored except for the MIDI, FX, harmony, rhythm, loop and arrangement tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the optional tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -1181,6 +1276,15 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+[Pad moves](#sticks-and-the-same-with-buttons) use optional v7/v8 comments.
+`#tf-pad track tick x y echo reverb flags` stores a complete point.
+Tracks run from 0 to 7 and ticks from 0 to 393215, strictly increasing
+per track, up to 1,024 points each. All axes are −63 to 63. Flag bits
+0 and 1 mark left and right latches and bit 2 selects steering.
+A single `#tf-pad-cc mask` enables filter CC for the selected tracks
+(0–255, bit 0 for T1). Missing lanes and masks are neutral. These tags
+are shared by all scenes. Older builds ignore them and drop them on save.
 
 The optional v7/v8 comment `#tf-tuning target id hz [intervals...]` stores
 one [tuning](#choose-a-tuning) per target. Target −1 is the base song.

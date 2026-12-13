@@ -24,9 +24,11 @@ typedef struct {
     int recorded, captured, chord, bar_step;
     unsigned local[TRACKS], phase[TRACKS];
     Performance fx;
+    unsigned pad[TRACKS];
 } Snapshot;
 typedef struct {
     atomic_uint head, tail, write, read, ready;
+    atomic_uint pad[TRACKS];
     atomic_uint controls, tape_ready, pass_ready, stopped;
     Jam jam;
     Capture input;
@@ -112,6 +114,7 @@ static inline void publish(Queue *q, Engine *e) {
         s->local[t]=local ? (unsigned)(c->row<<8 | c->pos<<4 | (int)(c->step%STEPS)) : s->position;
         s->phase[t]=local ? c->step%bar_steps(&e->song) : (unsigned)e->bar_step;
         s->scene[t]=a && t==a->track ? a->generator[t].scene : e->generator[t].scene;
+        s->pad[t]=e->pad[t].target;
         s->peak[t]=e->peak[t];
         e->peak[t]=0;
     }
@@ -264,7 +267,11 @@ static inline void process_commands(Queue *q, Engine *e) {
             q->started=c.id;
             engine_play(e,0,0,EMPTY);
             e->writing=true;
-            e->pass=(Automation){0};
+            if (c.length) {
+                e->write_track=c.track+1;
+                e->pass=e->song.automation;
+                memset(&e->pass.lane[c.track],0,sizeof(PadLane));
+            } else memset(&e->pass,0,sizeof e->pass);
             break;
         case ARM: tape_arm(e,c.sample.pcm,c.length); break;
         case CANCEL_TAPE:
@@ -317,6 +324,11 @@ static inline void process_commands(Queue *q, Engine *e) {
     atomic_store(&q->midi_tail,tail);
     if (atomic_exchange(&q->panic,0)) live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0);
     // A dense stream of stick changes must never crowd out a button release.
+    for (int t=0; t<TRACKS; t++) {
+        unsigned word=atomic_load_explicit(&q->pad[t],memory_order_relaxed);
+        e->pad[t].live=word;
+        if (word) e->pads_active=true;
+    }
     unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
     int sweep=(bits>>6)&255;
     e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,

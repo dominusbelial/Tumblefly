@@ -68,6 +68,7 @@ void ui_export(UI *u) {
     atomic_store(&j->progress,0);
     atomic_store(&u->queue->stopped,0);
     enqueue(u->queue,(Command){.type=EXPORT_STOP},NULL);
+    stick_reset(u);
     u->playing=u->looping=false;
     u->mute=u->solo=0;
     atomic_store(&u->queue->controls,0);
@@ -110,11 +111,15 @@ void ui_jobs(UI *u) {
     if (j->thread && (progress<0 || progress==100)) finish_export(u);
     if (atomic_load(&q->pass_ready) && (u->quit || ui_room(u))) {
         u->writing=false;
-        if (q->pass.count) {
+        bool full=q->pass.count==MOVES;
+        for (int t=0; t<TRACKS; t++) if (q->pass.lane[t].count==MOVES) full=true;
+        if (q->pass.count || u->sticks.take) {
+            u->sticks.point=0;
             u->song.automation=q->pass;
             enqueue(q,(Command){.type=SYNC},&u->song);
-            ui_message(u,q->pass.count==MOVES ? "FX take full" : "FX take saved in song");
+            ui_message(u,full ? "FX take full" : "FX take saved in song");
         }
+        u->sticks.take=0;
         atomic_store(&q->pass_ready,0);
     }
     sample_jobs(u);

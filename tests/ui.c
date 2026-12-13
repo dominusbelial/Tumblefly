@@ -2339,6 +2339,228 @@ static void layout_test(void) {
     puts("AUTO, both overrides, centred bars, paging, held effects and hidden mute passed");
 }
 
+static void axis_event(UI *u, Binding *map, int axis, int value) {
+    SDL_Event ev={.jaxis={.type=SDL_JOYAXISMOTION,.axis=axis,.value=value}};
+    input_event(u,map,&ev);
+}
+
+static void stick_button(UI *u, Binding *map, int button) {
+    SDL_Event ev={.jbutton={.type=SDL_JOYBUTTONDOWN,.button=button}};
+    input_event(u,map,&ev);
+    ev.type=SDL_JOYBUTTONUP;
+    input_event(u,map,&ev);
+}
+
+static void pad_time(UI *u, int ticks) {
+    while (ticks--) stick_tick(u);
+}
+
+static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) {
+    Encoder k={0};
+    assert(!encoder_turn(&k,-1,-0.12f));
+    assert(encoder_turn(&k,-1,0.12f)==2);
+    assert(encoder_turn(&k,-1,-0.12f)==-2);
+    assert(!encoder_turn(&k,0,0));
+    int slow=0;
+    for (int i=0; i<=5; i++) slow+=encoder_turn(&k,cosf(i*0.1f),-sinf(i*0.1f));
+    assert(!encoder_turn(&k,0.2f,0.1f) && !encoder_turn(&k,1,0));
+    assert(slow==2 && encoder_turn(&k,cosf(0.5f),-sinf(0.5f))>slow);
+    static UI u;
+    static Engine e;
+    static Queue q;
+    Bank bank={0};
+    Binding map[ACTIONS];
+    assert(input_load(map,"app/buttons.cfg"));
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    remove("buttons.cfg");
+    ui_init(&u,&q,&bank,song);
+    engine_init(&e,song,&bank);
+    tap(&u,MENU);
+    u.item=menu_pages(&u)+SETUP;
+    tap(&u,AUDITION);
+    assert(u.picker==STICK_SETUP);
+    capture(&u,surface,r,"../stick-setup.bmp");
+    int order[]={2,3,1,0}, sign[]={-1,1,1,-1};
+    for (int i=0; i<4; i++) {
+        axis_event(&u,map,order[i],28000*sign[i]);
+        assert(u.sticks.waiting && u.sticks.step==i);
+        axis_event(&u,map,order[i],0);
+    }
+    capture(&u,surface,r,"../stick-click.bmp");
+    stick_button(&u,map,9);
+    stick_button(&u,map,10);
+    assert(!u.picker && u.sticks.available);
+    assert(input_load(map,"buttons.cfg") && input_save(map,"buttons.cfg"));
+    int index=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_UNKNOWN,4,12,0);
+    assert(index>=0);
+    SDL_Joystick *joy=SDL_JoystickOpen(index);
+    assert(joy && !SDL_JoystickSetVirtualAxis(joy,2,-5100));
+    input_sticks(&u,map,joy,NULL,"buttons.cfg");
+    assert(u.sticks.available && u.sticks.map[0]==-3 && u.sticks.centre[0]==5100);
+    axis_event(&u,map,2,-7000);
+    pad_time(&u,90);
+    assert(!u.sticks.word[0] && u.sticks.centre[0]>6800);
+    axis_event(&u,map,2,-5100);
+    u.message_until=0;
+    tap(&u,START);
+    play_blocks(&u,&e,80);
+    // Physical and button pads must converge to identical words, including
+    // the latch bit and destination. Exercise both signs and both axes.
+    for (int mode=0; mode<3; mode++) {
+        int side=mode==1, shoulder=L+side;
+        if (mode==2) {
+            chord(&u,MENU,AUDITION);
+            assert(u.prefs.steer);
+            settings_load(&u);
+            assert(u.prefs.steer);
+        }
+        for (int dir=UP; dir<=RIGHT; dir++) {
+            int i=2*side+(dir<=DOWN);
+            axis_event(&u,map,order[i],32767*sign[i]*(dir==UP || dir==RIGHT ? 1 : -1));
+            pad_time(&u,30);
+            unsigned expected=u.sticks.word[0];
+            assert(pad_axis(expected,i)==(dir==UP || dir==RIGHT ? PAD_RANGE : -PAD_RANGE));
+            assert(!!(expected&PAD_STEER)==(mode==2));
+            stick_button(&u,map,9+side);
+            axis_event(&u,map,order[i],i ? 0 : -5100);
+            pad_time(&u,20);
+            unsigned held=expected|(side ? PAD_RIGHT : PAD_LEFT);
+            assert(atomic_load(&q.pad[0])==held);
+            stick_button(&u,map,9+side);
+            stick_tick(&u);
+            int first=abs(pad_axis(u.sticks.word[0],i));
+            assert(first>0 && first<PAD_RANGE);
+            pad_time(&u,20);
+            assert(!atomic_load(&q.pad[0]));
+            ui_action(&u,MENU,true);
+            ui_action(&u,shoulder,true);
+            ui_action(&u,MENU,false);
+            ui_action(&u,dir,true);
+            pad_time(&u,42);
+            ui_action(&u,dir,false);
+            assert(atomic_load(&q.pad[0])==expected);
+            if (mode==1 && dir==RIGHT) {
+                play_blocks(&u,&e,3);
+                capture(&u,surface,r,"../stick-buttons.bmp");
+            }
+            tap(&u,EDIT);
+            assert(atomic_load(&q.pad[0])==held);
+            ui_action(&u,shoulder,false);
+            pad_time(&u,20);
+            assert(atomic_load(&q.pad[0])==held && u.page==HOME && !u.menu && !u.mute);
+            stick_button(&u,map,9+side);
+            pad_time(&u,20);
+        }
+    }
+    axis_event(&u,map,2,16400); axis_event(&u,map,3,22400);
+    axis_event(&u,map,1,26000); axis_event(&u,map,0,-19100);
+    pad_time(&u,20);
+    play_blocks(&u,&e,20);
+    assert(e.pad[0].x<0 && e.pad[0].y>0 && !e.pad[1].x);
+    capture(&u,surface,r,"../stick-steer.bmp");
+    chord(&u,MENU,AUDITION);
+    stick_tick(&u);
+    stick_button(&u,map,10);
+    play_blocks(&u,&e,30);
+    assert(e.mod[0][MOD_CUTOFF]<0 && e.mod[0][MOD_RES]>0);
+    capture(&u,surface,r,"../stick-xy.bmp");
+    tap(&u,RIGHT);
+    assert(u.track==1 && u.sticks.word[0]&PAD_RIGHT && !pad_axis(u.sticks.word[0],0));
+    tap(&u,LEFT);
+    ui_cancel_input(&u);
+    assert(!atomic_load(&q.pad[0]));
+    pad_time(&u,1);
+    chord(&u,MENU,HELP);
+    assert(u.picker==STICK_EDITOR);
+    tap(&u,HELP);
+    capture(&u,surface,r,"../stick-help.bmp");
+    tap(&u,CLEAR);
+    tap(&u,AUDITION);
+    assert(u.writing && !u.picker);
+    axis_event(&u,map,3,26000);
+    pad_time(&u,10);
+    stick_click(&u,0);
+    play_blocks(&u,&e,14);
+    stick_click(&u,0);
+    axis_event(&u,map,3,0);
+    pad_time(&u,20);
+    play_blocks(&u,&e,14);
+    tap(&u,START);
+    play_blocks(&u,&e,2);
+    PadLane *lane=&u.song.automation.lane[0];
+    assert(!u.writing && lane->count==2 && lane->point[0].word&PAD_LEFT);
+    chord(&u,MENU,HELP);
+    tap(&u,DOWN); tap(&u,RIGHT);
+    assert(u.song.pad_cc==1);
+    tap(&u,DOWN); tap(&u,RIGHT);
+    assert(u.sticks.point==1);
+    tap(&u,LEFT); tap(&u,DOWN);
+    tap(&u,LEFT);
+    assert(pad_axis(lane->point[0].word,0)==-1);
+    capture(&u,surface,r,"../stick-editor.bmp");
+    chord(&u,NAV,AUDITION);
+    assert(!lane->count);
+    tap(&u,CLEAR);
+    u.message_until=0;
+    // One slow clockwise detent matches one fine edit in every editor.
+    for (int page=0; page<7; page++) {
+        u.simple=page<3;
+        u.page=page==0 ? SOUND : SIMPLE_SONG;
+        u.screen=page==3 ? BUS : page==4 ? SOURCE : PATCH;
+        u.picker=page==2 ? RHYTHM_EDITOR : page==5 ? MIDI_EDITOR : NO_PICKER;
+        u.midi_row=MIDI_CHANNEL_ROW;
+        u.pick=SWING_ROW;
+        u.sound_row=LEVEL_ROW;
+        u.song_row=TEMPO_ROW;
+        u.cursor[PATCH]=ATTACK;
+        u.cursor[BUS]=FEEDBACK;
+        u.cursor[SOURCE]=2;
+        if (page==4) assert(source_field(&u,2)==PATCH_ID);
+        play_blocks(&u,&e,1);
+        static Song initial, manual;
+        initial=u.song;
+        if (u.simple || u.picker) tap(&u,RIGHT);
+        else chord(&u,EDIT,RIGHT);
+        manual=u.song;
+        assert(memcmp(&initial,&manual,sizeof initial));
+        u.song=initial;
+        for (int i=0; i<=3; i++) {
+            axis_event(&u,map,1,30000);
+            axis_event(&u,map,0,i*4000);
+            stick_tick(&u);
+        }
+        assert(!memcmp(&manual,&u.song,sizeof manual));
+        if (page==1) capture(&u,surface,r,"../stick-knob.bmp");
+        axis_event(&u,map,1,0); axis_event(&u,map,0,0);
+        stick_tick(&u);
+    }
+    u.picker=NO_PICKER;
+    u.screen=PATCH;
+    u.cursor[PATCH]=1;
+    // A fast turn still uses one song snapshot.
+    play_blocks(&u,&e,1);
+    unsigned before=atomic_load(&q.head);
+    axis_event(&u,map,1,30000);
+    stick_tick(&u);
+    axis_event(&u,map,0,24000);
+    stick_tick(&u);
+    assert(atomic_load(&q.head)==(before+1)%CAPACITY);
+    axis_event(&u,map,1,0);
+    axis_event(&u,map,0,0);
+    axis_event(&u,map,3,-26000);
+    stick_tick(&u);
+    assert(u.cursor[PATCH]==2);
+    SDL_JoystickClose(joy);
+    assert(!SDL_JoystickDetachVirtual(index));
+    bank_free(&bank);
+    remove("buttons.cfg");
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Raw stick setup, calibration, glide, latches, virtual XY, steer, moves and encoder parity passed");
+}
+
 static void controller_test(void) {
     assert(!SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER));
     int index=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_UNKNOWN,2,16,0);
@@ -2364,6 +2586,13 @@ static void controller_test(void) {
     u.song.enabled=1;
     Binding map[ACTIONS]={0};
     SDL_Joystick *joy=SDL_GameControllerGetJoystick(pad);
+    input_sticks(&u,map,NULL,pad,NULL);
+    assert(u.sticks.available);
+    assert(!SDL_JoystickSetVirtualAxis(joy,0,28000));
+    SDL_Event motion;
+    while (SDL_PollEvent(&motion)) controller_event(&u,map,pad,&motion);
+    pad_time(&u,10);
+    assert(pad_axis(u.sticks.word[0],0)>40);
     for (int i=0; i<2; i++) {
         assert(!SDL_JoystickSetVirtualButton(joy,3,!i));
         SDL_Event ev;
@@ -2394,6 +2623,7 @@ int main(void) {
     shared_test();
     setup_test(r);
     controller_test();
+    stick_test(s,r,&song);
     simple_test(s,r,&song);
     track_test(s,r);
     picker_test(s,r);

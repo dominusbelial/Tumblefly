@@ -405,15 +405,19 @@ void engine_stop(Engine *e) {
     memset(e->stem,0,sizeof e->stem);
     memset(e->peak,0,sizeof e->peak);
     if (e->writing) {
+        pad_finish(e);
         Automation *a=&e->pass;
         Performance off={0};
-        if (a->count && a->count<MOVES && e->song_step+1<MAX_STEPS &&
+        if (!e->write_track && a->count && a->count<MOVES && e->song_step+1<MAX_STEPS &&
             memcmp(&a->move[a->count-1].fx,&off,sizeof off))
             a->move[a->count++]=(Move){e->song_step+1,off};
         e->writing=false;
         e->pass_ready=true;
     }
     if (e->tape.pcm && !e->tape.done) { e->tape.frames=0; e->tape.done=true; }
+    e->write_track=0;
+    e->pads_active=false;
+    memset(e->pad,0,sizeof e->pad);
     memset(&e->bus,0,sizeof e->bus);
     e->recording.length=0;
     memset(e->voice,0,sizeof e->voice);
@@ -1149,6 +1153,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 e->clock-=PERIOD;
                 tick(e);
                 if (!e->tick || e->tick==TICKS/2) performance_tick(e);
+                pad_tick(e);
             } else if (e->tempo_clock>=e->next_track) tick_tracks(e,false);
             else e->edges=0;
             if (e->frame>=e->next_note) pending_notes(e);

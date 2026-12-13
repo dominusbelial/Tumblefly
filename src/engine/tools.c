@@ -46,6 +46,7 @@ static void orbit_init(Engine *e, int t) {
             a->period=bar_units(&e->song);
             a->divisor=base[set]+i;
         }
+        a->interval=0;
         a->divisor*=p[PICKUPS];
         // Seek to the current pair on live edits instead of replaying old hits.
         uint64_t local=now*track_rate(&e->song,t)/4;
@@ -74,8 +75,19 @@ void orrery_hits(Engine *e) {
                 int pickup=a->pulse%p[PICKUPS];
                 play(e,t,scale_note(&e->song,i*p[NOTE_SPREAD]),92-i*5-(pickup ? 10 : 0));
                 g->scene.flash[pickup]=1;
-                a->pulse++;
-                a->next=pickup_time(&e->song,t,a);
+                // Scale the next inter-pickup interval, retaining phase
+                // on release. Never rescan old crossings after a slowdown.
+                TrackPad *pad=&e->pad[t];
+                if (a->interval || pad->x || pad->y) {
+                    uint64_t prev=pickup_time(&e->song,t,a);
+                    a->pulse++;
+                    double scale=1-0.4*pad->x-0.2*pad->y;
+                    a->interval=llround((pickup_time(&e->song,t,a)-prev)*scale);
+                    a->next+=a->interval;
+                } else {
+                    a->pulse++;
+                    a->next=pickup_time(&e->song,t,a);
+                }
             }
             if (a->next<*deadline) *deadline=a->next;
         }
@@ -90,7 +102,8 @@ static void orrery(Engine *e, int t, float *out) {
     for (int i=0; i<p[N_PLANETS]; i++) {
         Planet *a=&g->planet[i];
         double span=(double)a->period/a->divisor*(1+(a->pulse&1 ? 1 : -1)*p[SWING]*0.01);
-        if (e->song.feel[t].speed || (p[RATIO_SET]!=GOLDEN && track_swing(&e->song,t))) {
+        if (a->interval) span=a->interval;
+        else if (e->song.feel[t].speed || (p[RATIO_SET]!=GOLDEN && track_swing(&e->song,t))) {
             if (a->pulse) {
                 Planet prev=*a;
                 prev.pulse--;
@@ -160,6 +173,8 @@ static void fireflies(Engine *e, int t, float *out) {
     out[MEAN_PHASE]=mean<0 ? mean+1 : mean;
     for (int i=0; i<n; i++) {
         double speed=1+0.01*p[FREQ_SPREAD]*g->detune[i]+0.02*p[COUPLING]*(y*c[i]-x*s[i]);
+        if (e->pad[t].x || e->pad[t].y)
+            speed+=1.5*e->pad[t].x*(y*c[i]-x*s[i])+0.45*e->pad[t].y;
         g->phase[i]+=dt*(speed<0.05 ? 0.05 : speed);
         g->scene.glow[i]*=0.988f;
         if (g->scene.glow[i]<0.005f) g->scene.glow[i]=0;
@@ -241,6 +256,12 @@ static void life_step(Engine *e, int t) {
             life_seed(&e->song,t,++g->generation,s->cells);
             census(s);
         }
+    }
+    if (e->pad[t].x || e->pad[t].y) {
+        int x=lroundf((1+e->pad[t].x)*7.5f), y=lroundf((1+e->pad[t].y)*3.5f);
+        s->cells[x]|=(1<<y)|(1<<((y+1)%LIFE_ROWS));
+        s->cells[(x+1)%STEPS]|=1<<y;
+        census(s);
     }
     g->steps++;
     s->column=local_step(e,t)%STEPS;

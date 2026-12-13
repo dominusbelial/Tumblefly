@@ -26,7 +26,8 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
+pages = ("stick-setup", "stick-click", "stick-buttons", "stick-xy", "stick-steer", "stick-help", "stick-editor", "stick-knob",
+             "tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
              "midi-out", "midi-devices", "midi-channel", "midi-program", "midi-help", "midi-loop",
              "fx-mix", "fx-space", "fx-dynamics", "fx-delay", "fx-reverb", "fx-key", "fx-help",
              "arrange", "arrange-song", "arrange-empty", "arrange-pick", "arrange-scale", "arrange-live", "arrange-exit", "arrange-play",

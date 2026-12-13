@@ -37,8 +37,10 @@ static void wave_init(Engine *e, int t) {
     e->next_orbit=0;
 }
 
-static double amplitude(const int *p, double cycle) {
-    return p[AMPLITUDE]*0.01*(1-0.009*p[WAVE_DAMP]*cycle);
+static double amplitude(const int *p, double cycle, const TrackPad *pad) {
+    double amp=p[AMPLITUDE]*0.01*(1-0.009*p[WAVE_DAMP]*cycle);
+    if (pad->x || pad->y) amp=unit(amp+0.4*pad->x+0.6*pad->y);
+    return amp;
 }
 
 void wave_hits(Engine *e, int t) {
@@ -48,7 +50,7 @@ void wave_hits(Engine *e, int t) {
         Planet *a=&g->planet[i];
         if (e->tempo_clock>=a->next) {
             double cycle=(a->pulse%a->divisor)/(double)a->divisor;
-            strike(e,t,i*p[INTERVAL],20+80*amplitude(p,cycle),EMPTY);
+            strike(e,t,i*p[INTERVAL],20+80*amplitude(p,cycle,&e->pad[t]),EMPTY);
             g->scene.glow[i]=1;
             a->pulse+=2;
             a->next=track_deadline(&e->song,t,(a->period*a->pulse+a->divisor-1)/a->divisor);
@@ -62,7 +64,7 @@ static void pendulums(Engine *e, int t, float *out) {
     const int *p=e->song.source[t].param;
     int n=p[N_BOBS], bars=8<<p[CYCLE];
     uint64_t period=bars*bar_units(&e->song), clock=e->tempo_clock*track_rate(&e->song,t)/4%period;
-    double amp=amplitude(p,(double)clock/period), x=0,y=0;
+    double amp=amplitude(p,(double)clock/period,&e->pad[t]), x=0,y=0;
     for (int i=0; i<n; i++) {
         double angle=TAU*((clock*(bars+i))%period)/period;
         double s=sin(angle);
@@ -109,6 +111,10 @@ static void double_pendulum(Engine *e, int t) {
     double l=p[ARM_RATIO]*0.01,m=p[MASS_RATIO]*0.01,d=p[FRICTION]*0.004;
     for (int i=0; i<=g->scene.twin; i++) {
         DoubleBob z=g->scene.pair[i];
+        if ((e->pad[t].x || e->pad[t].y) && bob_energy(z,p)<250) {
+            z.u+=dt*12*e->pad[t].x;
+            z.v+=dt*16*e->pad[t].y;
+        }
         int before=floor(z.b*12/TAU);
         DoubleBob a=derivative(z,l,m,d);
         DoubleBob b=derivative(advance(z,a,dt/2),l,m,d);
@@ -138,12 +144,17 @@ static void pair_signals(Generator *g, const int *p, float *out) {
 
 // The pond is two units wide by one high. A bit per stone prevents
 // repeated strikes while the same wave continues across the pond.
-static void splash(Generator *g) {
+static void splash(Generator *g, const TrackPad *pad) {
     Scene *s=&g->scene;
     while (g->pending>0 && s->count<DROPS) {
         g->reached[s->count]=0;
         double x=2*uniform(g);
-        s->wave[s->count++]=(Ripple){x,uniform(g),0};
+        double y=uniform(g);
+        if (pad->x || pad->y) {
+            x=2*unit(0.5*x+0.45*pad->x);
+            y=unit(y-0.45*pad->y);
+        }
+        s->wave[s->count++]=(Ripple){x,y,0};
         g->pending--;
         g->arrivals++;
         g->rate+=1.f/6;
@@ -245,6 +256,10 @@ static void flock(Engine *e, int t) {
     g->heading=atan2f(v,u)/(TAU/2);
     double time=e->frame/(double)RATE*(track_rate(&e->song,t)*0.25);
     float tx=0.5+0.43*sin(1.13*time+t),ty=0.5+0.44*sin(1.51*time+1.7*t);
+    if (e->pad[t].x || e->pad[t].y) {
+        tx=0.5f+0.5f*e->pad[t].x;
+        ty=0.5f-0.5f*e->pad[t].y;
+    }
     float cohesion=p[COHESION]*0.05f, speed=p[FLOCK_SPEED]*0.006f;
     for (int i=0; i<n; i++) {
         Boid *b=a+i;
@@ -272,8 +287,13 @@ static void rings(Engine *e, int t) {
     for (int i=0; i<p[N_RINGS]; i++) {
         const int *r=p+i*RING_FIELDS;
         int j=step%r[R_STEPS];
-        if (euclidean_hit(j,r[R_STEPS],r[R_HITS],r[ROTATION]) && uniform(g)*100<r[PROBABILITY]) {
-            int level=r[VELOCITY]+(j==r[ROTATION] ? r[ACCENT] : 0);
+        int rotation=r[ROTATION];
+        if (e->pad[t].x || e->pad[t].y) {
+            int n=r[R_STEPS], shift=lroundf(n*(0.5f*e->pad[t].x+0.25f*e->pad[t].y));
+            rotation=(rotation+n+shift)%n;
+        }
+        if (euclidean_hit(j,r[R_STEPS],r[R_HITS],rotation) && uniform(g)*100<r[PROBABILITY]) {
+            int level=r[VELOCITY]+(j==rotation ? r[ACCENT] : 0);
             strike(e,t,r[DEGREE],level>100 ? 100 : level,EMPTY);
             g->scene.glow[i]=1;
         }
@@ -288,7 +308,7 @@ void motion_step(Engine *e, int t) {
         // A grid edge can fall between control updates. Advance the old
         // waves exactly to that frame before starting the new ones.
         if (e->frame!=g->last_clock) rain(e,t);
-        splash(g);
+        splash(g,&e->pad[t]);
     } else if (g->scene.type==SWARM && g->flashes && (p[FLOCK_GRID]!=2 || !(local_step(e,t)&1))) zone_notes(e,t);
 }
 
@@ -311,7 +331,7 @@ void motion_control(Engine *e, int t) {
         g->rate*=0.99866755f; // One-second exponential average at 750 Hz.
         if (g->rate<1e-8f) g->rate=0;
         rain(e,t);
-        if (!p[RAIN_GRID] && g->pending) splash(g);
+        if (!p[RAIN_GRID] && g->pending) splash(g,&e->pad[t]);
         out[DROPLETS]=unit(g->rate); out[RIPPLE_ENERGY]=g->energy;
         break;
     case SWARM:

@@ -50,6 +50,8 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     engine_init(&q->audition,song,&q->bank);
     engine_init(&q->outgoing,song,&q->bank);
     u->live.slot=u->live.queued=EMPTY;
+    u->sticks.click[0]=u->sticks.click[1]=EMPTY;
+    for (int i=0; i<TRACKS; i++) atomic_init(&q->pad[i],0);
     atomic_init(&q->controls,0);
     atomic_init(&q->pass_ready,0);
     atomic_init(&q->tape_ready,0);
@@ -73,11 +75,19 @@ bool ui_room(UI *u) {
 }
 
 static void send_command(UI *u, Command c) {
+    // A fast turn may traverse several detents in one control update.
+    // Publish just the final song snapshot instead of one per detent.
+    if (u->sticks.turning && c.type==SYNC) { u->sticks.sync=true; return; }
     enqueue(u->queue,c,&u->song);
 }
 
 static void scene_cursor(UI *u) {
+    int previous=u->track;
     if (u->simple) select_visible(u);
+    if (u->track!=previous || u->add_tile) {
+        stick_leave(u);
+        u->sticks.point=0;
+    }
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (u->sound_row>=sound_rows(type)) u->sound_row=0;
     if (u->cursor[SOURCE]>=source_rows(type)+source_extra(type)+2) u->cursor[SOURCE]=0;
@@ -112,6 +122,7 @@ void ui_receive(UI *u) {
         }
         q->editor_revision=s->revision;
         if (s->finished && u->playing && s->transport==q->requested) {
+            stick_reset(u);
             u->playing=u->recording=false;
             ui_restore_base(u);
         }
@@ -164,6 +175,7 @@ void ui_receive(UI *u) {
 }
 
 static void stop(UI *u) {
+    stick_reset(u);
     ui_restore_base(u);
     send_command(u,(Command){.type=STOP});
     u->playing=u->looping=u->recording=false;
@@ -508,6 +520,7 @@ static void direction(UI *u, int action) {
                 if (!ui_room(u)) return;
                 if (action==UP) ui_tape(u);
                 else if (!u->notes && !u->writing && !u->capture && !u->recording) {
+                    u->sticks.take=0;
                     u->playing=u->writing=true;
                     u->looping=false; u->preview_track=EMPTY;
                     send_command(u,(Command){.type=WRITE_FX});
@@ -555,7 +568,7 @@ static void direction(UI *u, int action) {
     else if (u->screen==PHRASE) u->column=bound(u->column+d,0,FIELDS-1);
 }
 
-static bool home(const UI *u) {
+bool stick_home(const UI *u) {
     return !u->picker && !u->keys && !u->input_page && u->simple && u->page==HOME && !u->menu && !u->job.pending;
 }
 
@@ -569,7 +582,7 @@ static void controls(UI *u) {
         else if (u->held[DOWN]) bits|=4;
         flags=u->held[EDIT]*TAPE_STOP+u->held[CLEAR]*CRUSH+u->held[HELP]*THROW;
         sweep=u->sweep;
-    } else if (home(u)) {
+    } else if (stick_home(u)) {
         if (u->effect[0]) bits|=u->division;
         if (u->effect[1]) sweep=u->filter ? u->filter : u->sweep;
         if (u->held[CLEAR] && !u->consumed[CLEAR]) flags|=TAPE_STOP;
@@ -580,7 +593,7 @@ static void controls(UI *u) {
 
 void ui_sweep(UI *u, int value) {
     u->sweep=bound(value,-100,100);
-    if (home(u) && u->held[R] && !u->consumed[R] && value) {
+    if (stick_home(u) && u->held[R] && !u->consumed[R] && value) {
         u->effect[1]=true;
         u->filter=0;
     }
@@ -595,6 +608,9 @@ static void release_preview(UI *u) {
 }
 
 void ui_cancel_input(UI *u) {
+    stick_reset(u);
+    if (u->picker==STICK_SETUP) u->picker=NO_PICKER;
+    memcpy(u->sticks.axis,u->sticks.centre,sizeof u->sticks.axis);
     release_preview(u);
     if (u->keys && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL)) atomic_store(&u->queue->panic,1);
     memset(u->held,0,sizeof u->held);
@@ -607,6 +623,7 @@ void ui_cancel_input(UI *u) {
 
 // Ignore held controls until released across overlay and page transitions.
 static void transition(UI *u) {
+    stick_leave(u);
     library_hear(u,false);
     release_preview(u);
     if (u->keys && u->menu==PAGES && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL))
@@ -647,13 +664,14 @@ static void page(UI *u, int index) {
 }
 
 static void select_tile(UI *u, int t) {
+    stick_leave(u);
     u->add_tile=t==EMPTY;
     if (!u->add_tile) u->track=t;
     u->cursor[SOURCE]=u->sound_row=0;
 }
 
 static void cycle(UI *u, int d) {
-    if (home(u) && small_ui(u)) {
+    if (stick_home(u) && small_ui(u)) {
         int tiles[TRACKS], count=simple_tiles(&u->song,tiles);
         if (count>4) {
             int pos=tile_position(u,tiles,count);
@@ -683,7 +701,16 @@ int menu_pages(const UI *u) {
 
 static void menu_action(UI *u, int action) {
     int pages=menu_pages(u), n=pages+MENU_ITEMS;
-    if (u->menu==PAGES && u->item==pages+MODE && action==AUDITION) {
+    if (u->menu==PAGES && u->item==pages+SETUP && action==AUDITION) {
+        u->menu=CLOSED;
+        transition(u);
+        Sticks *s=&u->sticks;
+        if (s->mapped) { ui_message(u,"Sticks mapped by SDL"); return; }
+        s->waiting=false;
+        s->step=0;
+        memcpy(s->rest,s->raw,sizeof s->rest);
+        u->picker=STICK_SETUP;
+    } else if (u->menu==PAGES && u->item==pages+MODE && action==AUDITION) {
         u->prefs.ui_scale=(u->prefs.ui_scale+1)%UI_SCALES;
         settings_save(u);
     } else if (action==CLEAR || action==MENU) {
@@ -1313,8 +1340,87 @@ static void midi_action(UI *u, int action) {
     }
 }
 
+static void stick_mode(UI *u) {
+    u->prefs.steer=!u->prefs.steer;
+    settings_save(u);
+}
+
+static void stick_panel(UI *u, int action) {
+    Sticks *s=&u->sticks;
+    int t=u->track, row=u->pick;
+    PadLane *lane=&u->song.automation.lane[t];
+    bool back=action==CLEAR || action==MENU;
+    bool select=u->held[NAV] && !u->consumed[NAV];
+    if (back || (action==HELP && u->picker!=STICK_SETUP)) {
+        if (u->picker==STICK_HELP) u->picker=STICK_EDITOR;
+        else u->picker=back ? NO_PICKER : STICK_HELP;
+        transition(u);
+        return;
+    }
+    if (u->picker!=STICK_EDITOR) return;
+    if (action==START) { transport(u); return; }
+    if (action<=DOWN) {
+        u->pick=(row+ST_ROWS+(action==UP ? -1 : 1))%ST_ROWS;
+        return;
+    }
+    if (action==AUDITION && !select) {
+        if (u->notes || u->writing || u->capture || u->recording || !track_enabled(&u->song,t)) return;
+        ui_restore_base(u);
+        u->playing=u->writing=true;
+        u->looping=false;
+        u->preview_track=EMPTY;
+        s->take=t+1;
+        send_command(u,(Command){.type=WRITE_FX,.track=t,.length=1});
+        u->picker=NO_PICKER;
+        transition(u);
+        return;
+    }
+    int d=action==LEFT ? -1 : 1;
+    if (action==LEFT || action==RIGHT || action==EDIT) {
+        if (row==ST_MODE) {
+            if (action==EDIT || u->prefs.steer!=(d>0)) stick_mode(u);
+            return;
+        }
+        if (row==ST_POINT) {
+            if (lane->count) s->point=bound(s->point+d*(u->held[EDIT] ? 16 : 1),0,lane->count-1);
+            return;
+        }
+        if (u->writing) return;
+        if (row==ST_CC) {
+            if (action==EDIT || !!(u->song.pad_cc&(1<<t))!=(d>0)) u->song.pad_cc^=1<<t;
+        } else {
+            if (!lane->count) return;
+            unsigned *v=&lane->point[s->point].word;
+            if (row==ST_DEST) *v^=PAD_STEER;
+            else if (row==ST_LATCH) {
+                unsigned latch=((*v>>28)+d)&3;
+                *v=(*v&~(PAD_LEFT|PAD_RIGHT))|(latch<<28);
+            } else {
+                int i=row-ST_X, value=pad_axis(*v,i)+d;
+                // The opposite pad can add points during a hold. Edit
+                // the entire held value, including copies at those points.
+                unsigned flag=i<2 ? PAD_LEFT : PAD_RIGHT;
+                int first=s->point, last=first;
+                if (*v&flag) {
+                    while (first && (lane->point[first-1].word&flag)) first--;
+                    while (last+1<lane->count && (lane->point[last+1].word&flag)) last++;
+                }
+                for (int j=first; j<=last; j++) {
+                    unsigned *word=&lane->point[j].word;
+                    *word=pad_set(*word,i,action==EDIT ? 0 : bound(value,-PAD_RANGE,PAD_RANGE));
+                }
+            }
+        }
+    } else if (select && action==AUDITION && !u->writing) {
+        memset(lane,0,sizeof *lane);
+        s->point=0;
+    } else return;
+    send_command(u,(Command){.type=SYNC});
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=STICK_EDITOR) { stick_panel(u,action); return; }
     if (u->picker==TUNING_PICKER) { tuning_action(u,action); return; }
     if (action==AUDITION && (u->picker==SCALE_PICKER || u->picker==KEY_SCALE_PICKER)) {
         bool scene=u->picker==KEY_SCALE_PICKER;
@@ -1518,6 +1624,28 @@ static void move(UI *u, int action) {
     else direction(u,action);
 }
 
+// Keep encoder detents on the ordinary editing paths. In Advanced
+// a horizontal button alone would change the column or track.
+void stick_edit(UI *u, int action, int detents) {
+    if (u->help) return;
+    if (!detents) { move(u,action); return; }
+    Sticks *s=&u->sticks;
+    int picker=u->picker;
+    s->turning=true;
+    for (int i=0; i<detents && picker==u->picker; i++) {
+        if (u->menu || u->picker || u->input_page || u->simple || u->drawing) move(u,action);
+        else if (ui_room(u)) {
+            u->pick_tap=false;
+            change(u,action==RIGHT ? 1 : -1,false,false);
+        }
+    }
+    s->turning=false;
+    if (s->sync) {
+        s->sync=false;
+        send_command(u,(Command){.type=SYNC});
+    }
+}
+
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
     Uint32 now=SDL_GetTicks();
@@ -1525,6 +1653,38 @@ void ui_action(UI *u, int action, bool down) {
     bool consumed=u->consumed[action];
     if (!down) u->consumed[action]=false;
     if (down && action!=EDIT) u->pick_tap=false;
+    Sticks *s=&u->sticks;
+    if (stick_home(u) && !u->add_tile && down && u->held[MENU] &&
+        (action==L || action==R || action==AUDITION || action==HELP)) {
+        u->consumed[MENU]=u->consumed[action]=true;
+        s->seen=true;
+        if (action==HELP) {
+            u->picker=STICK_EDITOR;
+            u->pick=ST_MODE;
+            s->point=0;
+            transition(u);
+        } else if (action==AUDITION) stick_mode(u);
+        else {
+            s->combo=1+action-L;
+            u->effect[action-L]=false;
+            controls(u);
+        }
+        return;
+    }
+    if (s->combo) {
+        if (action==L+s->combo-1 && !down) {
+            memset(s->virtual,0,sizeof s->virtual);
+            s->combo=0;
+            return;
+        }
+        if (action<=EDIT) {
+            if (down && action==EDIT) stick_click(u,s->combo-1);
+            if (down && action<=RIGHT) stick_direction(u,action);
+            u->consumed[action]=down;
+            return;
+        }
+    }
+
     if (u->picker) {
         if (down) {
             if (u->menu) menu_action(u,action);
@@ -1608,8 +1768,8 @@ void ui_action(UI *u, int action, bool down) {
         if (u->menu || u->help) return;
         if (down) {
             u->shoulder[action-L]=now;
-            if (!home(u)) cycle(u,action==L ? -1 : 1);
-        } else if (home(u) && !consumed) {
+            if (!stick_home(u)) cycle(u,action==L ? -1 : 1);
+        } else if (stick_home(u) && !consumed) {
             bool active=u->effect[action-L];
             u->effect[action-L]=false;
             if (action==R) u->filter=0;
@@ -1631,7 +1791,7 @@ void ui_action(UI *u, int action, bool down) {
             else open_picker(u);
         }
         if (action==AUDITION) release_preview(u);
-        if (home(u)) controls(u);
+        if (stick_home(u)) controls(u);
         return;
     }
     if (u->help) {
@@ -1643,7 +1803,7 @@ void ui_action(UI *u, int action, bool down) {
         move(u,action);
         u->repeat=now+350;
     } else if (u->menu) menu_action(u,action);
-    else if (home(u) && (action==NAV || action==CLEAR)) controls(u);
+    else if (stick_home(u) && (action==NAV || action==CLEAR)) controls(u);
     else if (!ui_room(u)) return;
     else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
@@ -1694,12 +1854,20 @@ void ui_action(UI *u, int action, bool down) {
 void ui_update(UI *u) {
     ui_receive(u);
     Uint32 now=SDL_GetTicks();
+    Sticks *s=&u->sticks;
+    Uint32 elapsed=now-s->last;
+    s->last=now;
+    s->fraction+=60*(elapsed>50 ? 50 : elapsed);
+    while (s->fraction>=1000) {
+        s->fraction-=1000;
+        if (s->available || s->seen) stick_tick(u);
+    }
     if (!u->picker && u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) u->quit=true;
     if (!u->picker && !u->keys && !u->input_page && !u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) u->quit=true;
     } else u->exit_since=0;
-    if (home(u)) for (int i=L; i<=R; i++) {
+    if (stick_home(u)) for (int i=L; i<=R; i++) {
         if (u->held[i] && !u->consumed[i] && !u->effect[i-L] && now-u->shoulder[i-L]>=HOLD_MS) {
             u->effect[i-L]=true;
             controls(u);

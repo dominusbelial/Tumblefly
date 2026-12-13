@@ -12,7 +12,24 @@ enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
 enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
-       ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE };
+       ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP };
+enum { ST_MODE, ST_CC, ST_POINT, ST_X, ST_Y, ST_ECHO, ST_ROOM, ST_DEST, ST_LATCH, ST_ROWS };
+enum { ST_AXES=32 };
+typedef struct {
+    bool tracking;
+    float angle, remainder;
+} Encoder;
+typedef struct {
+    // Signed one-based raw axes. Positive motion means right or up.
+    int map[4], click[2], raw[ST_AXES], rest[ST_AXES], learn[6], step;
+    bool mapped, available, seen, waiting, blocked[2];
+    int axis[4], centre[4], direction, repeat, combo, point, take;
+    bool turning, sync;
+    float virtual[4], smooth[4];
+    unsigned word[TRACKS];
+    Encoder knob;
+    Uint32 last, fraction;
+} Sticks;
 enum { MIDI_MODE_ROW, MIDI_DEVICE_ROW, MIDI_CHANNEL_ROW, MIDI_PROGRAM_ROW,
        MIDI_DELAY_ROW, MIDI_CLOCK_ROW, MIDI_THRU_ROW, MIDI_ROWS };
 enum { TIMELINE, PART_ROW, DURATION_ROW, EXIT_ROW, FADE_ROW, RAMP_ROW, LIFT_ROW, ROOT_ROW,
@@ -70,7 +87,7 @@ typedef struct {
 } SampleJob;
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
-    int mode, db, duck, ui_scale;
+    int mode, db, duck, ui_scale, steer;
     char device[256];
 } Preferences;
 typedef struct {
@@ -128,6 +145,7 @@ typedef struct {
     MidiList ports;
     int midi_row;
     Preferences prefs;
+    Sticks sticks;
     Sampler sampler;
     char midi_name[48];
     Undo undo;
@@ -217,6 +235,14 @@ void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);
 void ui_sweep(UI *u, int value);
+void stick_reset(UI *u);
+void stick_leave(UI *u);
+void stick_tick(UI *u);
+void stick_click(UI *u, int side);
+void stick_direction(UI *u, int action);
+void stick_edit(UI *u, int action, int detents);
+int encoder_turn(Encoder *knob, float x, float y);
+bool stick_home(const UI *u);
 void ui_action(UI *u, int action, bool down);
 void ui_receive(UI *u);
 void ui_update(UI *u);
