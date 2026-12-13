@@ -6,7 +6,7 @@
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
 enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1024 };
-enum { HOME, SOUND, SIMPLE_SONG, SIMPLE_PAGES };
+enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1 };
 enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
@@ -14,9 +14,40 @@ enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
-enum { DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
-       START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
-enum { TRIM_START, TRIM_END, NORMALISE, SLICE_MODE, SLICE_COUNT, APPLY, EDIT_ROWS };
+enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
+       START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
+enum { REC_PANEL, LIB_PANEL, EDIT_PANEL, USE_PANEL, PANELS };
+enum { LIB_PLAY, LIB_RENAME, LIB_COPY, LIB_DELETE, LIB_ACTIONS };
+enum { DIALOG_NONE, RENAME, DELETE_SAMPLE };
+enum { TRIM_START, TRIM_END, ZOOM, NORMALISE, REVERSE, FADE_IN, FADE_OUT, FADE_MS, EDIT_DB,
+       SLICE_MODE, SLICE_COUNT, SENSITIVITY_ROW, APPLY, EDIT_UNDO, EDIT_ROWS };
+enum { ONE_SHOT, PITCHED, LOOPED, GRAINS_MODE, SLICE_KEYS, USE_MODES };
+enum { USE_TYPE, USE_TRACK, USE_POS, USE_SIZE, USE_DENSITY, USE_ROWS };
+enum { THUMB=88, WAVE=480, NAME_LEN=12 };
+enum { INDEX_BANK, ANALYSE, TAKE_INPUT, TAKE_TAPE, DUPLICATE, PROCESS, CALIBRATE };
+typedef struct {
+    char name[NAME_LEN+1];
+    uint8_t thumb[THUMB];
+    int64_t stamp;
+    unsigned tracks;
+    bool cached;
+} Entry;
+typedef struct {
+    int first, last, count, cuts[SLICES+1];
+    uint8_t wave[WAVE];
+} SampleView;
+typedef struct {
+    SDL_Thread *thread;
+    atomic_int progress;
+    int kind, slot, slices, sensitivity, db;
+    SampleEdit edit;
+    Sample src, result;
+    Capture *input;
+    SampleView view;
+    Sample bank[SAMPLES];
+    uint8_t thumb[SAMPLES][THUMB];
+    char path[280];
+} SampleJob;
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
     int mode, db, duck;
@@ -24,11 +55,18 @@ typedef struct {
 } Preferences;
 typedef struct {
     SDL_AudioDeviceID device;
-    bool builtin, monitor, edit, normalise, transient, leveling;
-    int devices, index, row, edit_row, target, slot, start, end, slices, count, cuts[PADS+1];
+    bool builtin, monitor, resample, leveling, fx_tape;
+    bool indexed, refresh, normalise, reverse, fade_in, fade_out, transient, hearing;
+    int devices, index, row, target, panel, slot, total, order[SAMPLES], action, dialog, key;
+    int start, end, focus, slices, sensitivity, edit_row, zoom, fade_ms, db, undo;
+    int mode, use_row, position, size, density;
+    char draft[NAME_LEN+1];
+    Entry entry[SAMPLES];
+    SampleView view;
+    SampleJob work;
+    int16_t *retired;
     float meter[2];
     Uint32 clip_until;
-    int wave[480];
     char name[256];
 } Sampler;
 enum { HOLD_MS=200 };
@@ -88,6 +126,16 @@ void ui_scan(UI *u, int delta);
 void ui_record_jobs(UI *u);
 void ui_record_finish(UI *u);
 const char *monitor_warning(const Sampler *a);
+extern const char keyboard[];
+void library_init(UI *u);
+void library_open(UI *u, int panel);
+void library_select(UI *u, int slot);
+void library_action(UI *u, int action);
+bool library_room(UI *u);
+void library_hear(UI *u, bool play);
+void sample_jobs(UI *u);
+void sample_finish(UI *u);
+void sample_take(UI *u, int kind);
 void sampler_jobs(UI *u);
 void sampler_disconnect(UI *u);
 void ui_input_action(UI *u, int action);

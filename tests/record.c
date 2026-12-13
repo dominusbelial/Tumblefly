@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 
 static Engine engine;
 static Song song;
@@ -378,8 +379,65 @@ static void streamer(void) {
     puts("65.536 s streamed, 312 forced drops counted, every PCM sample, checkpoint, rename and sparse RF64 passed");
 }
 
+static void editing(void) {
+    int16_t pcm[]={100,-100,200,-200,300,-300,400,-400,500,-500};
+    Sample s={24000,2,5,pcm};
+    SampleEdit edits[]={{.start=1,.end=4},{.end=5,.normalise=true},{.end=5,.reverse=true},
+                        {.end=5,.fade_in=5},{.end=5,.fade_out=3},{.end=5,.db=6}};
+    int want[][5]={{200,300,400},{6553,13106,19660,26213,32767},{500,400,300,200,100},
+                   {0,50,150,300,500},{100,200,300,200,0},{199,399,598,798,997}};
+    for (int i=0; i<6; i++) {
+        Sample a=sample_process(&s,edits[i],NULL);
+        assert(a.rate==24000 && a.channels==2 && a.frames==(i ? 5 : 3));
+        for (int j=0; j<a.frames; j++) assert(a.pcm[2*j]==want[i][j] && a.pcm[2*j+1]==-want[i][j]);
+        free(a.pcm);
+    }
+    int16_t peaks[16000]={0};
+    peaks[3000]=700; peaks[8999]=-32768;
+    Sample mono={32000,1,16000,peaks};
+    int cuts[SLICES+1];
+    for (int k=2; k<=16; k*=2) {
+        assert(sample_detect(&mono,0,16000,k,0,cuts)==k);
+        for (int i=0; i<=k; i++) assert(cuts[i]==i*16000/k);
+    }
+    assert(sample_detect(&mono,0,16000,16,50,cuts)==2 && cuts[1]==8999);
+    assert(sample_detect(&mono,0,16000,16,90,cuts)==3 && cuts[1]==3000 && cuts[2]==8999);
+    uint8_t wave[4];
+    sample_wave(&mono,0,16000,wave,4);
+    assert(wave[0]==5 && !wave[1] && wave[2]==255 && !wave[3]);
+    Sample hot=sample_process(&mono,(SampleEdit){.end=16000,.db=12},NULL);
+    assert(hot.pcm[8999]==-32768);
+    free(hot.pcm);
+    puts("Exact trim, normalise, reverse, stereo fades, dB gain, saturation, cuts and peak cache passed");
+
+    Bank b={0};
+    mkdir("bank",0755);
+    remove("bank/voice A.WAV"); remove("bank/B.wav"); remove("bank/07.wav"); remove("bank/slots.cfg");
+    song_init(&song);
+    assert(sample_save(&mono,"bank/voice A.WAV") && sample_save(&s,"bank/07.wav"));
+    assert(bank_load(&b,"bank",&song) && b.slot[2].frames==16000 && b.slot[7].frames==5);
+    bank_free(&b);
+    assert(sample_save(&s,"bank/B.wav") && bank_load(&b,"bank",&song));
+    assert(b.slot[2].frames==16000 && b.slot[3].frames==5);
+    bank_free(&b);
+    puts("Numbered and arbitrary WAVs retain slots after adding earlier filename");
+    song.instrument[0].param[TYPE]=SAMPLE;
+    song.instrument[0].slices=(SliceMap){2,{0,3000000,(WAV_LIMIT-44)/2}};
+    char error[128];
+    static Song roundtrip;
+    assert(song_save(&song,"slices.tfly") && song_load(&roundtrip,"slices.tfly",error,sizeof error));
+    assert(!memcmp(&roundtrip,&song,sizeof song));
+    int invalid[]={-1,0,(WAV_LIMIT-44)/2,(WAV_LIMIT-44)/2+1};
+    for (unsigned i=0; i<sizeof invalid/sizeof *invalid; i++) {
+        song.instrument[0].slices.frame[1]=invalid[i];
+        assert(song_save(&song,"bad-slices.tfly") && !song_load(&roundtrip,"bad-slices.tfly",error,sizeof error));
+        assert(roundtrip.instrument[0].slices.frame[1]==3000000);
+    }
+    puts("Large slice offsets, reversed, empty and out-of-range intervals checked");
+}
+
 int main(void) {
     assert(!chdir("build/record-fixture"));
-    parser(); notes(); format(); sampling(); microphone(); ducking(); streamer();
+    editing(); parser(); notes(); format(); sampling(); microphone(); ducking(); streamer();
     return 0;
 }

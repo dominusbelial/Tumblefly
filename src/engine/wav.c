@@ -20,7 +20,7 @@ bool sample_load(Sample *out, const char *path) {
     bool ok=false;
     if (fseek(f,0,SEEK_END)) goto done;
     long length=ftell(f);
-    if (length<44 || length>8*1024*1024 || fseek(f,0,SEEK_SET)) goto done;
+    if (length<44 || length>WAV_LIMIT || fseek(f,0,SEEK_SET)) goto done;
     if (fread(b,1,12,f)!=12 || memcmp(b,"RIFF",4) || memcmp(b+8,"WAVE",4) ||
         read32(b+4)!=(unsigned)length-8) goto done;
     unsigned left=(unsigned)length-12;
@@ -83,7 +83,7 @@ static void header(FILE *f, unsigned frames, int rate, int bits, int channels) {
 }
 
 bool sample_save(const Sample *s, const char *path) {
-    if (!s->pcm || (s->channels!=1 && s->channels!=2) || s->frames<1 || s->frames>4*TAPE_BARS*MAX_BEAT) return false;
+    if (!s->pcm || (s->channels!=1 && s->channels!=2) || s->frames<1 || s->frames>(WAV_LIMIT-44)/(2*s->channels)) return false;
     FILE *f=fopen(path,"wbx");
     if (!f) return false;
     header(f,s->frames,s->rate,16,s->channels);

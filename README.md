@@ -60,7 +60,7 @@ make ui-test
 ## Simple mode
 
 A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
-and any buttons you hold. Tap **L / R** (Q / E) to cycle PLAY, SOUND and SONG.
+and any buttons you hold. Tap **L / R** (Q / E) to cycle PLAY, SOUND, SONG and SAMPLE.
 Tap **Menu** to choose a page or an action. Use the D-pad to move, A to choose,
 and B to close. **Mode** changes the interface while keeping the same song and
 transport. The app remembers this choice in `settings.cfg` beside the executable.
@@ -208,8 +208,14 @@ The live instrument responds immediately. The saved take uses gates for
 note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
-**Sample audio.** Choose **Menu → Input**. Use up/down for rows and
-left/right for values. On Device, select **Built-in Mic** on the Brick Pro
+## SAMPLE
+
+Tap **L** from PLAY to reach SAMPLE. **Select + left/right** switches
+RECORD, LIBRARY, EDIT and USE. **Menu → Input** opens RECORD in either
+mode. **Menu → Sample** in Advanced opens LIBRARY. B backs out and a
+shoulder tap returns to the previous Advanced page.
+
+**RECORD.** Use up/down for rows and left/right for values. On Source, select **Built-in Mic** on the Brick Pro
 or a USB input by name. A scans again. **Use headphones before turning on
 Monitor.** The speaker feeds the mic and can cause feedback. Monitoring
 starts off and switches off on disconnect. Monitor Gain changes only what
@@ -237,20 +243,55 @@ The Brick launcher uses `amixer` when available to save card 0's
 exit. The stock 18/31 can clip nearby voices. Missing or inaccessible mixer
 controls leave the app usable. A forced power-off can prevent restoration.
 
-Press **X** to arm a take on the selected track. Count In waits the chosen
-beats at the current tempo, then Start Level waits for a peak on a selected
-channel after Input Gain. Zero disables each option. X stops early.
-Max Length sets a cap of 1–30 seconds.
-The take becomes a new sample patch and opens the editor. Each bank slot
-from 02 through 3F appears in SOUND as Rec 1 through Rec 62 when populated.
+Press **A** on RECORD to arm or stop. **X** works from any recording row.
+Choose Immediate, On Sound or Count In. Start Level sets a peak threshold
+after Input Gain. Count In waits up to eight beats at the current tempo.
+You can set both to count first and then listen. Zero disables either
+wait. Max Length sets a cap of 1–30 seconds. Start plays or stops the song.
 
-In the editor, trim either end in 10 ms steps or hold Select for 1 ms.
-Choose Normalise and the number of slices. Transient mode looks for attacks
-up to that count. The gold markers preview the cuts. A writes new WAVs and
-maps up to eight slices to Keys and MIDI notes C4 through G4. One slice
-plays chromatically. B backs out and Y on INPUT reopens the latest sample.
-The original WAV stays in the shared bank. Selecting another SOUND preset
-clears this track's pad map. Save the song to retain assignments.
+For **Resample Tumblefly**, choose 1–7 bars. Play the song with Start,
+then press A on RECORD. The stereo master capture starts on the next
+bar. It includes live playing and FX. A or stopping the song cancels an
+unfinished pass. Each completed take goes to the shared library. You can
+record several takes before changing a track.
+
+**LIBRARY.** Up/down picks a sample, newest first, followed by the
+read-only factory sounds. Numbers under On Tracks identify tracks in
+the current song. Left/right chooses an action. A runs it.
+
+- **Play** or X auditions the file. B stops it. Auditions reach jam REC.
+- **Rename** uses the D-pad to select letters, digits, space and dash.
+  A types, X erases, Start saves and B cancels. Names have up to 12 characters.
+- **Duplicate** makes a new user WAV, including from a factory sound.
+- **Delete** needs a second A. B cancels. The current song protects
+  every sample referenced by a patch, even an unassigned patch.
+  **Other saved songs can lose sounds if you delete their WAVs.**
+
+**EDIT.** Up/down moves through the left column, then the right.
+Left/right adjusts a setting. Start and end are frame numbers, with the end
+excluded. Zoom follows the last selected marker. A step is 10 ms at 1×
+and shrinks as you zoom. Hold L or R while moving for a single frame.
+X plays the marked source region. Choose Normalise, Reverse, Fade In,
+Fade Out, fade length and gain. **A applies the settings to a new WAV.**
+The source stays intact. **Y** undoes the last edit by returning to the
+source. The edited copy remains available. The Undo row also takes A.
+
+For slices, set Equal and 2, 4, 8 or 16, or use Transient with that
+maximum and adjust Sensitivity. Gold lines show the cuts. Go directly
+to USE for a slice instrument. Applying other edits recalculates cuts on
+the new WAV. Moving to another sample resets the markers.
+
+**USE.** Left/right picks a mode. Down reaches the destination track
+and any grain controls. Press A to assign the sound. Use the track's
+generator, Keys, MIDI or Tracker to play it. Save the song to retain it.
+
+| Mode | Playback |
+| --- | --- |
+| One-shot | Fixed pitch. A short tap plays the whole file. |
+| Pitched | C4 is the original pitch. An octave up doubles playback speed. |
+| Looped | Pitched playback from the beginning, then repeat between the edit markers with a short crossfade. |
+| Granular | Adjust position, size in milliseconds and density. |
+| Slices | Chromatic hits from C3 (MIDI 48), repeating beyond the mapped notes. Keys uses L for the first eight and R for the next eight. |
 
 ## Advanced controls
 
@@ -294,8 +335,8 @@ every use of this instrument.
 | Mallet | Choose Marimba, Vibes, Glass or Bell. Hardness adds upper modes and Ring extends the decay. |
 | Granular | Choose a sample slot. Adjust Grain MS, Density, Position, Spray and Semitones. Try modulating GRAIN POS and DENSITY. |
 
-**Play a recording across the keys.** Capture a single take on INPUT and
-leave it unsliced. In Advanced, select that track on Song, open Patch and
+**Play a recording across the keys.** Choose Pitched on SAMPLE → USE and
+assign the track. In Advanced, select that track on Song, open Patch and
 set Root Note to the pitch you recorded. Key Track at 100% follows the
 keyboard, 50% moves half as far and 0% keeps the original pitch. Turn Loop
 on to repeat the region between Loop Start and Loop End while a note rings.
@@ -527,7 +568,10 @@ resonant low-pass filters and stereo balance. A soft clipper bounds the master o
 
 ### Samples
 
-Place files in `samples/` beside the binary as `00.wav` through `3F.wav` (uppercase hex digits).
+Place WAV files in `samples/` beside the binary. Slots `00.wav` and `01.wav` are
+reserved for factory sounds. User slots are `02.wav` through `3F.wav` in hex.
+Other WAV filenames are assigned free slots at startup. Keep `slots.cfg`
+with those files to preserve assignments and `names.cfg` to preserve labels.
 Restart to reload the bank. Each file may be up to 8 MiB, little-endian RIFF/WAVE, integer
 PCM format 1, 16-bit mono or stereo, up to 384 kHz. By default samples play once at their native pitch
 on C4 and use linear interpolation for rate and note changes. Missing or rejected slots are
@@ -538,7 +582,8 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `TUMBLEFLY 7` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
@@ -556,7 +601,7 @@ end
 | Record | Fields in order |
 | --- | --- |
 | `mix` | BPM 40–300, eight track levels 0–100 |
-| `enabled` | optional v4–v7 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
+| `enabled` | optional v4–v8 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
 | `order` | song row 0–255, track 0–7, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
@@ -569,14 +614,15 @@ end
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
 | `mod` | slot 0–7, source 0–361, target track 0–7, destination, signed amount |
 | `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot, then the v5 fields below |
+| `slices` | v8 only, follows a single-zone non-looping sample instrument. Instrument number followed by 2–17 increasing frame boundaries. One interval plays as a one-shot. |
 | `bus` | delay division, feedback, tone, delay output, room decay, room output, signed filter |
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-The loader accepts v1–v6. Files from v1–v3 and the earlier four-level v4
+The loader accepts v1–v8, including earlier files with the legacy header. Files from v1–v3 and the earlier four-level v4
 used for recording open with tracks 5–8 empty. Eight-track v4 retains all
-tracks. Older builds cannot open v7 saves. Keep copies before upgrading. Without an `enabled` record, a track
+tracks. Readers supporting only v7 cannot open v8 saves. Keep copies before upgrading. Without an `enabled` record, a track
 starts enabled if it uses a generator or has a linked note in
 any lane. An entirely empty legacy song opens on ADD TRACK in Simple.
 New saves and autosaves include eight levels and an explicit mask, so even
@@ -637,7 +683,7 @@ The others range from zero to one.
 | 9–11 | Flock density, spread, heading |
 | 12–16 | Phases of rings 1–4, probability-weighted hit density |
 
-In v4–v7, append a tick offset (0–5) to every step and lane. It delays a note
+In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
 displays the offset in TICK. v1–v3 default to zero offset and no pads.
@@ -652,7 +698,7 @@ Gain, sustain and resonance run 0–100. Pan runs −100 (left) to 100 (right). 
 are 0–5000 ms, cutoff 30–20000 Hz, pulse width 1–99%, FM ratio 1–16, FM index 0–100
 in tenths, and sample slot 0–63.
 
-In v5–v7, append **all** the following groups to each `inst` in order, including
+In v5–v8, append **all** the following groups to each `inst` in order, including
 controls for inactive engines. The full record has an instrument number and
 58 parameters. Omitted instruments and older songs acquire these defaults.
 Unless marked otherwise each new control runs from 0 to 100.
@@ -682,9 +728,9 @@ mallet hardness, grain position and grain density. IDs 0–19 are unchanged.
 | 4 | RTR | Restart on multiples of the interval 1–5 within this step |
 | 5 | CUT | Silence immediately at tick 0–5 |
 | 6 | BPM | Set tempo at tick 0, decimal 40–300 |
-| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4–v7), 0 disables the gate |
+| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4–v8), 0 disables the gate |
 
-Except for v4–v7 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
+Except for v4–v8 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
 `FC` on screen is 252 in the file and subtracts four per tick. For simultaneous tempo
 commands the highest track number wins.
 

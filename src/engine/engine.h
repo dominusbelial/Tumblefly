@@ -8,7 +8,7 @@
 #include "midi.h"
 
 enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
-       INSTRUMENTS=64, SAMPLES=64, PADS=8, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
+       INSTRUMENTS=64, SAMPLES=64, PADS=8, SLICES=16, SLICE_C3=48, WAV_LIMIT=8388608, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
 enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, PLUCK, DRUM, WAVETABLE, SUPERSAW, ORGAN, MALLET, GRANULAR, TYPES };
 enum { KICK, SNARE, CLOSED_HAT, OPEN_HAT, TOM, CLAP, RIM, COWBELL, DRUMS };
@@ -75,7 +75,8 @@ typedef struct { int repeat, flags, sweep, mute, solo; } Performance;
 typedef struct { int step; Performance fx; } Move;
 typedef struct { int count; Move move[MOVES]; } Automation;
 typedef struct { int field[FIELDS]; } Step;
-typedef struct { int param[PARAMS]; } Instrument;
+typedef struct { int count, frame[SLICES+1]; } SliceMap;
+typedef struct { int param[PARAMS]; SliceMap slices; } Instrument;
 typedef struct { int param[SETTINGS]; uint8_t cells[STEPS], stone[STONES]; } Source;
 void pond_layout(Source *src);
 bool euclidean_hit(int step, int n, int k, int rotation);
@@ -110,7 +111,8 @@ bool song_load(Song *s, const char *path, char *error, size_t size);
 bool song_save(const Song *s, const char *path);
 
 typedef struct { int rate, channels, frames; int16_t *pcm; } Sample;
-typedef struct { Sample slot[SAMPLES]; } Bank;
+typedef struct { Sample slot[SAMPLES]; char file[SAMPLES][256]; } Bank;
+bool bank_load(Bank *bank, const char *dir, const Song *song);
 bool sample_load(Sample *out, const char *path);
 bool sample_save(const Sample *s, const char *path);
 void bank_free(Bank *bank);
@@ -200,7 +202,7 @@ typedef struct {
     uint32_t phase, second;
 } DrumVoice;
 typedef struct {
-    int start, end, fade, slot, root;
+    int start, end, fade, slot, root, stop;
 } SampleVoice;
 enum { GRAINS=3 };
 typedef struct {

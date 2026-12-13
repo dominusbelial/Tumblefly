@@ -2,10 +2,11 @@
 #ifndef TUMBLEFLY_QUEUE_H
 #define TUMBLEFLY_QUEUE_H
 #include "../engine/audio_io.h"
+#include "../engine/sound.h"
 #include <stdatomic.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
+enum { SYNC, BROWSE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
@@ -29,6 +30,8 @@ typedef struct {
     atomic_uint notes_ready;
     Tape tape;
     Automation pass;
+    Voice listen;
+    atomic_uint listening, retired, meter_master, master[2];
     Bank bank; // Audio-owned slot metadata, PCM remains immutable.
     float cpu; // Callback-owned. The next snapshot carries the completed measurement.
     Snapshot live[CAPACITY];
@@ -115,6 +118,12 @@ static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, in
     if (m.type==MIDI_ON && m.channel!=PAD_CHANNEL) atomic_store(&q->last_note,m.key+1);
 }
 
+static inline void silence_slot(Voice *v, int slot) {
+    int type=v->patch.param[TYPE];
+    if ((type==SAMPLE && v->sample.slot==slot) || (type==GRANULAR && v->patch.param[SLOT]==slot))
+        v->stage=IDLE;
+}
+
 // Consume at most one ring per callback, even under continuous input.
 static inline void process_commands(Queue *q, Engine *e) {
     unsigned i=atomic_load_explicit(&q->tail,memory_order_relaxed);
@@ -169,9 +178,31 @@ static inline void process_commands(Queue *q, Engine *e) {
             e->pass=(Automation){0};
             break;
         case ARM: tape_arm(e,c.sample.pcm,c.length); break;
+        case CANCEL_TAPE:
+            if (e->tape.pcm) { e->tape.done=true; e->tape.frames=0; }
+            break;
+        case HEAR:
+            q->listen.stage=IDLE;
+            if (c.instrument>=0) {
+                const Sample *s=&q->bank.slot[c.instrument];
+                q->listen.sample=(SampleVoice){.slot=c.instrument,.stop=c.length};
+                q->listen.position=c.row;
+                q->listen.increment=(double)s->rate/RATE;
+                q->listen.stage=HOLD;
+            }
+            atomic_store(&q->listening,c.instrument+1);
+            break;
         case INSTALL:
             q->bank.slot[c.instrument]=c.sample;
             e->bank=&q->bank;
+            if (!c.sample.pcm) {
+                // The editor reclaims the old buffer only after this handoff.
+                // A released voice can outlive a patch change.
+                for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
+                    silence_slot(&e->voice[t][k],c.instrument);
+                for (int k=0; k<e->live_count; k++) silence_slot(&e->live[k].voice,c.instrument);
+                atomic_store(&q->retired,1);
+            }
             break;
         case EXPORT_STOP:
             engine_stop(e);
@@ -199,6 +230,25 @@ static inline void process_commands(Queue *q, Engine *e) {
 static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
     process_commands(q,e);
     engine_render(e,samples,count);
+    if (atomic_load(&q->meter_master)) for (int ch=0; ch<2; ch++) {
+        float peak=0;
+        for (int i=ch; i<2*count; i+=2) {
+            float x=samples[i];
+            if (x<0) x=-x;
+            if (x>peak) peak=x;
+        }
+        unsigned level=peak>=1 ? 32768 : (unsigned)(peak*32768);
+        if (level>atomic_load(&q->master[ch])) atomic_store(&q->master[ch],level);
+    }
+    if (q->listen.stage) for (int i=0; i<count; i++) {
+        float src[2];
+        int n=sample_frame(&q->bank,&q->listen,src);
+        if (!n) { atomic_store(&q->listening,0); break; }
+        for (int c=0; c<2; c++) {
+            float x=samples[2*i+c]+.65f*src[c%n];
+            samples[2*i+c]=x>1 ? 1 : x< -1 ? -1 : x;
+        }
+    }
     monitor_mix(&q->input,samples,count);
     jam_push(&q->jam,samples,count);
     publish(q,e);

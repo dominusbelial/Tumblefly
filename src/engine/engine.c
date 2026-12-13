@@ -197,7 +197,7 @@ void generate_note(Engine *e, int t, Step note, int stream) {
 }
 
 static void release(Voice *v) {
-    if (v->stage==IDLE || v->stage==TAIL) return;
+    if (v->stage==IDLE || v->stage==TAIL || v->patch.slices.count) return;
     v->release_start=v->env;
     v->stage=TAIL;
     v->age=0;
@@ -410,7 +410,7 @@ static void start_step(Engine *e, int t, int k, Voice *v) {
     if (e->tick && (unsigned)f[NOTE]>=OFF) return;
     if (f[NOTE]==OFF) release(v);
     else if (f[NOTE]!=EMPTY) {
-        bool lock=e->song.source[t].param[LOCK];
+        bool lock=e->song.source[t].param[LOCK] && !e->song.instrument[f[INSTRUMENT]].slices.count;
         for (int i=0; i<e->song.pad_count[t]; i++)
             if (f[INSTRUMENT]==e->song.pads[t][i]) lock=false;
         int note=lock ? snap_note(&e->song,f[NOTE]) : f[NOTE];

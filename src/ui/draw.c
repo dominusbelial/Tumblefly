@@ -918,7 +918,7 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
 }
 
 static const char *const tabs[]={"SONG","CHAIN","PHRASE","PATCH","MODS","SOURCE","FX","EXPORT"};
-static const char *const simple_tabs[]={"PLAY","SOUND","SONG","RANDOMISE","REMOVE TRACK"};
+static const char *const simple_tabs[]={"PLAY","SOUND","SONG","SAMPLE","RANDOMISE","REMOVE TRACK"};
 static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE","PENDULUMS","DOUBLE","RAIN","SWARM","RINGS"};
 static const int accents[]={MINT,0x91bcff,GOLD,0xe0a6ff,0xff9985,0x71dafa,0xb5eb77,0xffa9d3};
 
@@ -1094,6 +1094,16 @@ static void picker(const UI *u, SDL_Renderer *r) {
     text(r,512-12*strlen(label),630,4,TEXT,"%s",label);
 }
 
+static const char *sound_label(const UI *u, const Instrument *a) {
+    int slot=a->param[SLOT];
+    if (uses_sample(a->param[TYPE]) && u->sampler.entry[slot].name[0] && preset_id(a)==EMPTY) {
+        static char label[NAME_LEN+5];
+        snprintf(label,sizeof label,"REC %s",u->sampler.entry[slot].name);
+        return label;
+    }
+    return preset_name(a);
+}
+
 static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     int x=22+248*(pos%4), y=92+274*(pos/4);
     if (t==EMPTY) {
@@ -1115,7 +1125,8 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         rect(r,x,y,236,258,selected ? 0xbfc5cf : 0x414650);
         rect(r,x+4,y+4,228,250,selected ? 0x2d313a : 0x20242b);
         text(r,x+12,y+20,3,0xabb0ba,"T%d %s",t+1,sources[type]);
-        text(r,x+16,y+61,3,0x939aa6,"%s",preset_name(&u->song.instrument[simple_patch(&u->song,t)]));
+        const char *label=sound_label(u,&u->song.instrument[simple_patch(&u->song,t)]);
+        text(r,x+16,y+61,strlen(label)>11 ? 2 : 3,0x939aa6,"%s",label);
         text(r,x+60,y+142,4,0xbfc5cf,"MUTED");
         return;
     }
@@ -1137,7 +1148,8 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     text(r,x+19,y+20,3,BG,"T%d",t+1);
     text(r,x+65,y+20,3,accent,"%s",sources[type]);
     const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
-    text(r,x+16,y+61,3,TEXT,"%s",preset_name(a));
+    const char *label=sound_label(u,a);
+    text(r,x+16,y+61,strlen(label)>11 ? 2 : 3,TEXT,"%s",label);
     int cx=x+118, cy=y+152;
     if (type>=ORRERY) tool_scene(u,r,t,cx,cy,false);
     else if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62,u->live.frame*0.15/RATE);
@@ -1177,21 +1189,28 @@ static void simple_row(SDL_Renderer *r, int i, bool focus, const char *name, con
         text(r,561,y+13,4,BG,"<");
         text(r,947,y+13,4,BG,">");
     }
-    text(r,778-12*(int)strlen(value),y+13,4,focus ? BG : MINT,"%s",value);
+    int scale=strlen(value)>13 ? 3 : 4;
+    text(r,778-3*scale*(int)strlen(value),y+13,scale,focus ? BG : MINT,"%s",value);
+}
+
+static void simple_header(const UI *u, SDL_Renderer *r) {
+    int page=u->input_page ? SAMPLE_PAGE : u->page;
+    text(r,28,32,3,TEXT,"TUMBLEFLY");
+    const int positions[]={214,308,420,514};
+    for (int i=0; i<SIMPLE_PAGES; i++) {
+        int x=positions[i];
+        text(r,x,32,3,i==page ? MINT : MUTED,"%s",simple_tabs[i]);
+        if (i==page) rect(r,x,64,18*strlen(simple_tabs[i]),4,MINT);
+    }
+    dot(r,641,42,8,u->playing ? MINT : MUTED);
+    text(r,660,32,3,TEXT,"%s %d BPM",u->playing ? "PLAY" : "STOP",u->song.bpm);
 }
 
 static void simple_page(const UI *u, SDL_Renderer *r) {
     const Song *s=&u->song;
     const int *p=s->source[u->track].param;
     int type=p[SOURCE_TYPE];
-    text(r,28,28,4,TEXT,"TUMBLEFLY");
-    for (int i=0; i<SIMPLE_PAGES; i++) {
-        int x=292+114*i;
-        text(r,x,32,3,i==u->page ? MINT : MUTED,"%s",simple_tabs[i]);
-        if (i==u->page) rect(r,x,64,18*strlen(simple_tabs[i]),4,MINT);
-    }
-    dot(r,635,42,9,u->playing ? MINT : MUTED);
-    text(r,660,32,3,TEXT,"%s %d BPM",u->playing ? "PLAY" : "STOP",s->bpm);
+    simple_header(u,r);
     char buf[32];
     if (u->page==HOME) {
         int tiles[TRACKS], n=simple_tiles(s,tiles);
@@ -1208,7 +1227,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         text(r,968-18*(int)strlen(type_name[a->param[TYPE]]),109,3,MUTED,"%s",type_name[a->param[TYPE]]);
         for (int i=0; i<EXTRA+(type ? 3 : 0); i++) {
             if (i==CATEGORY) snprintf(buf,sizeof buf,"%s",category_name[preset_category(a)]);
-            else if (i==PRESET) snprintf(buf,sizeof buf,"%s",preset_name(a));
+            else if (i==PRESET) snprintf(buf,sizeof buf,"%s",sound_label(u,a));
             else if (i==TONE_ROW) snprintf(buf,sizeof buf,"%d HZ",a->param[CUTOFF]);
             else if (i<EXTRA) snprintf(buf,sizeof buf,"%d%%",i==LEVEL_ROW ? s->volume[u->track] :
                                       s->send[u->track][i==SPACE]);
@@ -1253,81 +1272,76 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
 }
 static const char *const grids[]={"OFF","1/16","1/8"};
 
-static void input_page(const UI *u, SDL_Renderer *r) {
+static void record_panel(const UI *u, SDL_Renderer *r) {
     const Sampler *a=&u->sampler;
     const Capture *c=&u->queue->input;
     const Preferences *p=&u->prefs;
-    text(r,30,25,5,MINT,"%s",a->edit ? "SAMPLE EDIT" : "INPUT");
-    text(r,820,32,3,TEXT,"TRACK %d",(atomic_load(&c->state) ? a->target : u->track)+1);
-    if (a->edit) {
-        const Sample *s=&u->bank->slot[a->slot];
-        text(r,30,96,3,TEXT,"REC %d   %.3F S   /   %d SLICES",a->slot-1,s->frames/(double)RATE,a->count);
-        rect(r,32,139,960,142,PANEL);
-        for (int j=0; j<480; j++) {
-            int left=s->frames*j/480, h=a->wave[j];
-            rect(r,32+2*j,210-h,2,1+h*2,left<a->start || left>=a->end ? LINE : MINT);
-        }
-        for (int i=0; i<=a->count; i++) rect(r,32+a->cuts[i]*960/s->frames,138,3,144,GOLD);
-        const char *names[]={"TRIM START","TRIM END","NORMALISE","SLICE MODE","SLICE COUNT","SAVE NEW"};
-        for (int i=0; i<EDIT_ROWS; i++) {
-            int y=300+55*i;
-            bool sel=i==a->edit_row;
-            rect(r,32,y,960,48,sel ? MINT : PANEL);
-            text(r,58,y+13,3,sel ? BG : TEXT,"%s",names[i]);
-            char value[32];
-            if (i<=TRIM_END) snprintf(value,sizeof value,"%.3F S",(i ? a->end : a->start)/(double)RATE);
-            if (i==NORMALISE) strcpy(value,a->normalise ? "ON" : "OFF");
-            if (i==SLICE_MODE) strcpy(value,a->transient ? "TRANSIENT" : "EQUAL");
-            if (i==SLICE_COUNT) snprintf(value,sizeof value,"%s%d",a->transient ? "UP TO " : "",a->slices);
-            if (i==APPLY) strcpy(value,"A TO APPLY");
-            text(r,665,y+13,3,sel ? BG : MINT,"%s",value);
-        }
-        return;
-    }
-    if (!a->device) {
-        text(r,32,95,3,GOLD,"NO AUDIO INPUT. CONNECT A USB AUDIO DEVICE");
-        text(r,32,131,3,GOLD,"OR THE PIANO OVER USB.");
-    } else {
-        int mode=capture_mode(c);
-        bool mono=mode!=INPUT_STEREO;
+    bool tape=a->resample, armed=tape ? u->capture!=NULL : atomic_load(&c->state)!=CAP_IDLE;
+    int red=0xff6372, mode=tape ? INPUT_STEREO : capture_mode(c);
+    bool mono=mode!=INPUT_STEREO;
+    int tint=armed ? red : a->row==RECORD_KEY ? MINT : PANEL;
+    rect(r,28,150,280,112,tint);
+    if (armed) rect(r,54,191,30,30,BG);
+    else dot(r,69,206,17,red);
+    text(r,102,192,4,tint==PANEL ? TEXT : BG,"%s",armed ? "STOP" : "RECORD");
+    if (a->device || tape) {
         if (mono) {
-            rect(r,32,87,39,36,MINT);
-            text(r,44,95,3,BG,"M");
+            rect(r,330,161,36,36,MINT);
+            text(r,340,169,3,BG,"M");
         }
-        for (int k=0; k<2; k++) {
-            if (mono && mode!=INPUT_LEFT+k) continue;
-            int y=mono ? 91 : 80+25*k;
-            text(r,92,y+(mono ? 3 : 0),3,TEXT,"%s",k ? "R" : "L");
-            for (int i=0; i<60; i++) rect(r,130+13*i,y,10,mono ? 28 : 21,i>=60*a->meter[k] ? LINE :
-                                          i<45 ? MINT : i<57 ? GOLD : 0xff525e);
+        SDL_Rect bars[88];
+        int colors[]={LINE,MINT,GOLD,red};
+        for (int j=0; j<4; j++) {
+            int n=0;
+            for (int k=0; k<2; k++) {
+                if (mono && mode!=INPUT_LEFT+k) continue;
+                int y=mono ? 160 : 150+30*k;
+                if (!j) text(r,380,y+3,3,TEXT,"%c",k ? 'R' : 'L');
+                for (int i=0; i<44; i++) {
+                    int shade=i>=44*a->meter[k] ? 0 : i<33 ? 1 : i<41 ? 2 : 3;
+                    if (shade==j) bars[n++]=(SDL_Rect){410+11*i,y,9,mono ? 36 : 23};
+                }
+            }
+            color(r,colors[j]);
+            if (n) SDL_RenderFillRects(r,bars,n);
         }
-        if (p->threshold) rect(r,130+p->threshold*78/10,78,3,50,TEXT);
-        if (!SDL_TICKS_PASSED(SDL_GetTicks(),a->clip_until)) text(r,922,94,3,0xff525e,"CLIP");
-        unsigned state=atomic_load(&c->state), wait=atomic_load(&c->remaining);
-        unsigned progress=atomic_load(&c->progress);
-        if (a->leveling) text(r,32,138,3,GOLD,"AUTO LEVEL   LISTENING   %.1F S",(LEVEL_SECONDS*RATE-progress)/(double)RATE);
-        else if (wait && state) text(r,32,138,3,GOLD,"COUNT IN   %.1F S",wait/(double)RATE);
-        else if (state && !progress) text(r,32,138,3,GOLD,"ARMED   WAITING FOR SOUND");
-        else if (state) text(r,32,138,3,0xff525e,"SAMPLING   %.2F / %d S%s",progress/(double)RATE,p->seconds,
-                             a->builtin && p->duck ? "   SONG -12 DB" : "");
-        else text(r,32,138,3,MUTED,"X TO SAMPLE   /   MONITOR %s",a->monitor ? "ON" : "OFF");
-    }
+        if (!tape && p->threshold) rect(r,410+p->threshold*484/100,148,3,57,TEXT);
+        if (!SDL_TICKS_PASSED(SDL_GetTicks(),a->clip_until)) text(r,912,167,3,red,"CLIP");
+    } else text(r,335,168,3,GOLD,"NO AUDIO INPUT - CONNECT USB");
+    unsigned wait=atomic_load(&c->remaining), progress=atomic_load(&c->progress);
+    if (tape && armed) text(r,335,229,3,red,"MASTER    %.2F S   /   %d BARS",u->live.captured/(double)RATE,u->bars);
+    else if (tape) text(r,335,229,3,MUTED,"%s",u->playing ? "STARTS ON NEXT BAR" : "PRESS START TO PLAY SONG");
+    else if (a->leveling) text(r,335,229,3,GOLD,"AUTO LEVEL   LISTENING   %.1F S",(LEVEL_SECONDS*RATE-progress)/(double)RATE);
+    else if (armed && wait) text(r,335,229,3,GOLD,"COUNT IN   %.1F S",wait/(double)RATE);
+    else if (armed && !progress) text(r,335,229,3,GOLD,"ARMED   WAITING FOR SOUND");
+    else if (armed) text(r,335,229,3,red,"%.2F / %d S%s",progress/(double)RATE,p->seconds,
+                         a->builtin && p->duck ? "   SONG -12 DB" : "");
+    else text(r,335,229,3,MUTED,"MONITOR %s    /    MAX %d S",a->monitor ? "ON" : "OFF",p->seconds);
     const char *modes[]={"AUTO","LEFT","RIGHT","STEREO"};
-    const char *label[]={"DEVICE","MONITOR","MONITOR GAIN","CHANNEL MODE","INPUT GAIN","AUTO LEVEL",
-                         "DUCK SONG ON MIC","START LEVEL","COUNT IN","MAX LENGTH","MIDI CHANNEL","NOTE GRID","NOTE TAKE"};
-    for (int i=0; i<INPUT_ROWS; i++) {
+    const char *label[]={"","SOURCE","MONITOR","MONITOR GAIN","CHANNEL MODE","INPUT GAIN","AUTO LEVEL",
+                         "DUCK SONG ON MIC","START MODE","START LEVEL","COUNT IN","MAX LENGTH","MIDI CHANNEL","NOTE GRID","NOTE TAKE"};
+    int first=a->row<=8 ? 1 : INPUT_ROWS-8;
+    for (int k=0; k<8; k++) {
+        int i=k+first;
+        if (tape && i>2) break;
         char v[48];
         switch (i) {
         case DEVICE:
-            if (a->devices>0) snprintf(v,sizeof v,"%d/%d %.24s",a->index+1,a->devices,a->builtin ? "BUILT-IN MIC" : a->name);
+            if (tape) strcpy(v,"RESAMPLE TUMBLEFLY");
+            else if (a->devices>0) snprintf(v,sizeof v,"%d/%d %.22s",a->index+1,a->devices,a->builtin ? "BUILT-IN MIC" : a->name);
             else strcpy(v,"A TO SCAN");
             break;
-        case MONITOR: strcpy(v,a->monitor ? "ON" : "OFF"); break;
+        case MONITOR:
+            if (tape) snprintf(v,sizeof v,"%d BARS",u->bars);
+            else strcpy(v,a->monitor ? "ON" : "OFF");
+            break;
         case MON_GAIN: snprintf(v,sizeof v,"%d%%",p->gain); break;
         case CHANNEL_MODE: strcpy(v,modes[p->mode]); break;
         case INPUT_GAIN: snprintf(v,sizeof v,"%+d DB",p->db); break;
         case AUTO_LEVEL: strcpy(v,a->leveling ? "LISTENING" : "A   /   3 S"); break;
         case MIC_DUCK: strcpy(v,p->duck ? "ON   /   -12 DB" : "OFF"); break;
+        case START_MODE: strcpy(v,p->beats ? p->threshold ? "COUNT + SOUND" : "COUNT IN" :
+                               p->threshold ? "ON SOUND" : "IMMEDIATE"); break;
         case START_LEVEL: snprintf(v,sizeof v,"%d%%",p->threshold); break;
         case COUNT_IN: snprintf(v,sizeof v,"%d BEATS",p->beats); break;
         case LIMIT: snprintf(v,sizeof v,"%d S",p->seconds); break;
@@ -1335,14 +1349,205 @@ static void input_page(const UI *u, SDL_Renderer *r) {
         case QUANTISE: strcpy(v,grids[p->grid]); break;
         default: if (p->bars) snprintf(v,sizeof v,"%d BARS",p->bars); else strcpy(v,"UNTIL STOP");
         }
-        int y=174+i*35;
+        int y=279+k*44;
         bool sel=i==a->row;
-        rect(r,32,y,960,32,sel ? MINT : PANEL);
-        text(r,55,y+6,3,sel ? BG : TEXT,"%s",label[i]);
-        text(r,970-18*(int)strlen(v),y+6,3,sel ? BG : MINT,"%s",v);
+        rect(r,28,y,968,39,sel ? MINT : PANEL);
+        text(r,48,y+9,3,sel ? BG : TEXT,"%s",tape && i==2 ? "LENGTH" : label[i]);
+        text(r,969-18*(int)strlen(v),y+9,3,sel ? BG : MINT,"%s",v);
+    }
+    if (!tape) rect(r,1001,279+(first-1)*23,5,185,MUTED);
+    else {
+        text(r,42,435,4,TEXT,"STEREO MASTER   /   48 KHZ");
+        text(r,42,502,3,MUTED,"INCLUDES TRACK FX AND LIVE PLAYING");
+        text(r,42,553,3,MUTED,"A CANCELS AN UNFINISHED PASS");
     }
 }
 
+static void library_panel(const UI *u, SDL_Renderer *r) {
+    const Sampler *a=&u->sampler;
+    int pos=0;
+    while (pos<a->total && a->order[pos]!=a->slot) pos++;
+    text(r,30,154,3,TEXT,"LIBRARY   %d / 64",a->total);
+    text(r,440,158,2,MUTED,"8 MIB PER FILE");
+    text(r,781,158,2,GOLD,"NEWEST FIRST");
+    int first=pos>4 ? pos-4 : 0;
+    for (int k=first; k<a->total && k<first+5; k++) {
+        int id=a->order[k], y=198+70*(k-first);
+        const Entry *e=&a->entry[id];
+        const Sample *s=&u->bank->slot[id];
+        bool sel=id==a->slot;
+        int ink=sel ? BG : TEXT;
+        rect(r,28,y,968,64,sel ? MINT : PANEL);
+        text(r,44,y+11,3,ink,"%s%s",id<2 ? "" : "REC ",e->name);
+        text(r,44,y+41,2,sel ? BG : id<2 ? GOLD : MUTED,"%02X   %s",id,id<2 ? "FACTORY / READ ONLY" : "USER");
+        SDL_Rect bars[THUMB];
+        for (int i=0; i<THUMB; i++) {
+            int h=e->thumb[i]*24/255;
+            bars[i]=(SDL_Rect){360+2*i,y+32-h,2,2*h+1};
+        }
+        color(r,sel ? BG : MINT);
+        SDL_RenderFillRects(r,bars,THUMB);
+        text(r,576,y+11,3,ink,"%.2F S",s->frames/(double)s->rate);
+        text(r,576,y+41,2,sel ? BG : MUTED,"%s",s->channels==1 ? "MONO" : "STEREO");
+        char tracks[TRACKS+1]={0};
+        int n=0;
+        for (int t=0; t<TRACKS; t++) if (e->tracks&(1<<t)) tracks[n++]='1'+t;
+        text(r,801,y+12,2,ink,"%s",n ? "ON TRACKS" : "UNASSIGNED");
+        if (n) text(r,801,y+33,3,ink,"%s",tracks);
+    }
+    const char *actions[]={"PLAY","RENAME","DUPLICATE","DELETE"};
+    for (int i=0; i<LIB_ACTIONS; i++) {
+        int x=28+244*i;
+        bool focus=i==a->action;
+        rect(r,x,566,236,56,focus ? GOLD : LINE);
+        text(r,x+118-9*strlen(actions[i]),584,3,focus ? BG : TEXT,"%s",actions[i]);
+    }
+    if (atomic_load(&u->queue->listening)) text(r,34,644,3,MINT,"PLAYING   /   B TO STOP");
+}
+
+static void sample_dialog(const Sampler *a, SDL_Renderer *r) {
+    if (a->dialog==DELETE_SAMPLE) {
+        rect(r,58,206,908,334,0xff6372);
+        rect(r,62,210,900,326,PANEL);
+        text(r,100,260,5,TEXT,"DELETE REC %s?",a->entry[a->slot].name);
+        text(r,100,353,3,GOLD,"THIS REMOVES THE WAV FROM THE BANK.");
+        text(r,100,406,3,TEXT,"OTHER SAVED SONGS MAY USE THIS FILE.");
+        text(r,100,475,3,MUTED,"B TO KEEP IT");
+        return;
+    }
+    text(r,48,171,4,TEXT,"RENAME");
+    text(r,788,181,3,MUTED,"%d / %d",(int)strlen(a->draft),NAME_LEN);
+    rect(r,48,225,928,76,PANEL);
+    text(r,70,246,5,MINT,"%s",a->draft);
+    rect(r,70+30*strlen(a->draft),285,25,4,GOLD);
+    for (int i=0; i<40; i++) {
+        int x=48+94*(i%10), y=333+74*(i/10);
+        bool sel=a->key==i;
+        rect(r,x,y,82,62,sel ? MINT : LINE);
+        int ink=sel ? BG : i>=36 ? GOLD : TEXT;
+        if (i==36 || i>=38) text(r,x+41-(i==36 ? 30 : i==38 ? 18 : 12),y+24,2,ink,"%s",
+                                  i==36 ? "SPACE" : i==38 ? "DEL" : "OK");
+        else text(r,x+30,y+17,4,ink,"%c",keyboard[i]);
+    }
+}
+
+static void waveform(const UI *u, SDL_Renderer *r) {
+    const Sampler *a=&u->sampler;
+    const Sample *s=&u->bank->slot[a->slot];
+    const SampleView *v=&a->view;
+    int span=v->last-v->first;
+    text(r,32,150,3,TEXT,"%s%s",a->slot<2 ? "" : "REC ",a->entry[a->slot].name);
+    text(r,397,150,3,MUTED,"%.3F S",s->frames/(double)s->rate);
+    text(r,752,150,3,GOLD,"%d SLICES",v->count);
+    rect(r,32,188,960,124,PANEL);
+    if (!span) return;
+    SDL_Rect bars[2][WAVE];
+    int n[2]={0};
+    for (int j=0; j<WAVE; j++) {
+        int at=v->first+(int64_t)span*j/WAVE, h=v->wave[j]*57/255;
+        int active=at>=a->start && at<a->end;
+        bars[active][n[active]++]=(SDL_Rect){32+j*2,250-h,2,2*h+1};
+    }
+    for (int i=0; i<2; i++) {
+        color(r,i ? MINT : DIM);
+        if (n[i]) SDL_RenderFillRects(r,bars[i],n[i]);
+    }
+    for (int i=0; i<=v->count; i++) {
+        int at=i==0 ? a->start : i==v->count ? a->end : v->cuts[i];
+        if (at<v->first || at>v->last) continue;
+        int x=32+(int64_t)(at-v->first)*957/span;
+        if (i==0 || i==v->count) {
+            rect(r,x,183,3,134,TEXT);
+            rect(r,x-(i ? 11 : 0),183,14,8,TEXT);
+        } else rect(r,x,191,2,118,GOLD);
+    }
+}
+
+static void edit_panel(const UI *u, SDL_Renderer *r) {
+    const Sampler *a=&u->sampler;
+    const char *names[]={"TRIM START","TRIM END","ZOOM","NORMALISE","REVERSE","FADE IN","FADE OUT",
+                         "FADE LENGTH","GAIN","SLICE","COUNT","SENSITIVITY","APPLY","UNDO"};
+    for (int i=0; i<EDIT_ROWS; i++) {
+        int x=28+i/7*490, y=330+i%7*43;
+        char v[32];
+        switch (i) {
+        case TRIM_START: case TRIM_END: snprintf(v,sizeof v,"%d",i ? a->end : a->start); break;
+        case ZOOM: snprintf(v,sizeof v,"%dX",1<<a->zoom); break;
+        case NORMALISE: strcpy(v,a->normalise ? "ON" : "OFF"); break;
+        case REVERSE: strcpy(v,a->reverse ? "ON" : "OFF"); break;
+        case FADE_IN: strcpy(v,a->fade_in ? "ON" : "OFF"); break;
+        case FADE_OUT: strcpy(v,a->fade_out ? "ON" : "OFF"); break;
+        case FADE_MS: snprintf(v,sizeof v,"%d MS",a->fade_ms); break;
+        case EDIT_DB: snprintf(v,sizeof v,"%+d DB",a->db); break;
+        case SLICE_MODE: strcpy(v,a->transient ? "TRANSIENT" : "EQUAL"); break;
+        case SLICE_COUNT: snprintf(v,sizeof v,"%s%d",a->transient ? "MAX " : "",a->slices); break;
+        case SENSITIVITY_ROW: snprintf(v,sizeof v,"%d%%",a->sensitivity); break;
+        case APPLY: strcpy(v,"NEW WAV"); break;
+        default: strcpy(v,a->undo==EMPTY ? "-" : "Y");
+        }
+        bool sel=a->edit_row==i;
+        rect(r,x,y,478,38,sel ? MINT : PANEL);
+        text(r,x+16,y+9,3,sel ? BG : TEXT,"%s",names[i]);
+        text(r,x+460-18*strlen(v),y+9,3,sel ? BG : i>=SLICE_MODE ? GOLD : MINT,"%s",v);
+    }
+    text(r,30,648,2,MUTED,"MARKERS IN FRAMES    /    USE SLICES PLAYS CUTS WITHOUT APPLY");
+}
+
+static void use_panel(const UI *u, SDL_Renderer *r) {
+    const Sampler *a=&u->sampler;
+    const char *modes[]={"ONE-SHOT","PITCHED","LOOPED","GRANULAR","SLICES"};
+    const char *help[]={"FIXED PITCH   /   PLAYS TO END","C4 ROOT   /   100% KEY TRACKING",
+                        "EDIT MARKERS   /   CROSSFADE","GRAINS   /   C4 ROOT","C3 AND UP   /   L AND R IN KEYS"};
+    for (int i=0; i<USE_MODES; i++) {
+        int x=28+195*i;
+        bool sel=a->mode==i;
+        rect(r,x,337,188,54,sel ? a->use_row==USE_TYPE ? MINT : GOLD : LINE);
+        text(r,x+94-9*strlen(modes[i]),354,3,sel ? BG : TEXT,"%s",modes[i]);
+    }
+    text(r,34,413,3,MUTED,"%s",help[a->mode]);
+    bool track=a->use_row==USE_TRACK;
+    rect(r,28,462,968,68,track ? MINT : PANEL);
+    text(r,52,482,4,track ? BG : TEXT,"USE ON TRACK %d",u->track+1);
+    text(r,638,486,3,track ? BG : GOLD,"%s",sources[u->song.source[u->track].param[SOURCE_TYPE]]);
+    if (a->mode==GRAINS_MODE) {
+        const char *labels[]={"POSITION","SIZE MS","DENSITY"};
+        int values[]={a->position,a->size,a->density};
+        for (int i=0; i<3; i++) {
+            int x=28+i*325;
+            bool sel=a->use_row==USE_POS+i;
+            rect(r,x,549,318,67,sel ? MINT : PANEL);
+            text(r,x+18,572,3,sel ? BG : TEXT,"%s",labels[i]);
+            text(r,x+237,572,3,sel ? BG : MINT,"%d",values[i]);
+        }
+    }
+}
+
+static void input_page(const UI *u, SDL_Renderer *r) {
+    const Sampler *a=&u->sampler;
+    const char *panels[]={"RECORD","LIBRARY","EDIT","USE"};
+    simple_header(u,r);
+    for (int i=0; i<PANELS; i++) {
+        int x=28+244*i;
+        rect(r,x,82,236,47,i==a->panel ? MINT : LINE);
+        text(r,x+118-9*strlen(panels[i]),95,3,i==a->panel ? BG : MUTED,"%s",panels[i]);
+    }
+    if (a->dialog) sample_dialog(a,r);
+    else if (a->panel==REC_PANEL) record_panel(u,r);
+    else if (a->slot==EMPTY) text(r,65,284,4,MUTED,"EMPTY BANK   /   RECORD A TAKE");
+    else if (a->panel==LIB_PANEL) library_panel(u,r);
+    else {
+        waveform(u,r);
+        if (a->panel==EDIT_PANEL) edit_panel(u,r);
+        else use_panel(u,r);
+    }
+    if (a->work.thread) {
+        int n=atomic_load(&a->work.progress);
+        rect(r,28,630,968,43,BG);
+        text(r,32,644,3,GOLD,"WORKING  %d%%",n);
+        rect(r,320,647,670,14,LINE);
+        if (n>0) rect(r,320,647,670*n/100,14,MINT);
+    }
+}
 static void status_line(const UI *u, SDL_Renderer *r, bool effects) {
     int n=atomic_load(&u->queue->last_note);
     char name[12];
@@ -1350,7 +1555,9 @@ static void status_line(const UI *u, SDL_Renderer *r, bool effects) {
     text(r,28,642,3,u->midi_name[0] ? MINT : MUTED,"MIDI  %.14s  %s",u->midi_name[0] ? u->midi_name : "OFF",name);
     if (u->keys) {
         int pads=u->song.pad_count[u->track];
-        if (pads) text(r,520,642,3,GOLD,"%d PADS   C4 UP",pads);
+        int slices=u->song.instrument[simple_patch(&u->song,u->track)].slices.count;
+        if (slices>1) text(r,510,642,3,GOLD,"%d SLICES   BANK %d",slices,1+(u->octave>0));
+        else if (pads) text(r,520,642,3,GOLD,"%d PADS   C4 UP",pads);
         else text(r,520,642,3,GOLD,"KEYS  T%d  OCT %+d  %s",u->track+1,u->octave,grids[u->prefs.grid]);
     } else if (!effects) text(r,548,642,3,MUTED,"MENU + START   /   REC");
 }
@@ -1412,7 +1619,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         text(r,125,117,4,MINT,"PAGE MENU");
         for (int i=0; i<n; i++) {
             int x=120+406*(i/10), y=182+44*(i%10);
-            const char *name=i>=pages ? items[i-pages] : u->simple ? simple_tabs[i] : tabs[i];
+            const char *name=i>=pages ? items[i-pages] : u->simple ? simple_tabs[i] : i==EXPORT ? "SAMPLE" : tabs[i];
             if (i==u->item) rect(r,x-8,y-8,390,37,MINT);
             int tint=i<pages ? TEXT : i<pages+LOAD_SONG ? GOLD : MUTED;
             text(r,x+10,y,3,i==u->item ? BG : tint,"%s",name);
@@ -1505,29 +1712,36 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
             hints(r,1,"A",help[u->item-menu_pages(u)],NULL);
         } else hints(r,1,"MENU","CLOSE OR HOLD 1 SECOND TO QUIT",NULL);
     } else if (u->input_page) {
-        const char *warning=monitor_warning(&u->sampler);
-        if (u->sampler.edit) {
-            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","EDIT","SELECT","HOLD FINE TRIM",NULL);
-            hints(r,1,"A","SAVE NEW / MAP PADS","B","BACK","MENU","KEYS TO PLAY",NULL);
-        } else if (atomic_load(&u->queue->input.state)) {
-            hints(r,0,"X",u->sampler.leveling ? "CANCEL" : "STOP AND EDIT","B","BACK","START",start,NULL);
-            if (warning) text(r,32,730,3,GOLD,"%s",warning);
-            else hints(r,1,"MENU","PAGES","MENU + START","REC JAM",NULL);
+        const Sampler *a=&u->sampler;
+        const char *warning=monitor_warning(a);
+        if (a->dialog==RENAME) {
+            hints(r,0,"D-PAD","MOVE","A","TYPE","X","ERASE",NULL);
+            hints(r,1,"START","SAVE","B","CANCEL",NULL);
+        } else if (a->dialog==DELETE_SAMPLE) {
+            hints(r,0,"A","DELETE WAV","B","CANCEL",NULL);
         } else {
-            hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",u->sampler.row==AUTO_LEVEL ? "LISTEN" :
-                  u->sampler.row ? "NEXT" : "SCAN",NULL);
-            if (warning) text(r,32,730,3,GOLD,"%s",warning);
-            else if (u->sampler.slot>=0) hints(r,1,"X",u->sampler.device ? "SAMPLE" : "SCAN","Y","EDIT LAST","B","BACK","START",start,"MENU","PAGES",NULL);
-            else hints(r,1,"X",u->sampler.device ? "SAMPLE" : "SCAN","B","BACK","START",start,"MENU","PAGES",NULL);
+            if (a->panel==REC_PANEL) {
+                bool armed=atomic_load(&u->queue->input.state) || u->capture;
+                const char *verb=a->leveling || u->capture ? "CANCEL" : armed ? "STOP" :
+                    a->row==RECORD_KEY ? "RECORD" : a->row==DEVICE ? "SCAN" : a->row==AUTO_LEVEL ? "LISTEN" : "NEXT";
+                hints(r,0,"D-PAD","ROW / CHANGE","A",verb,"X",armed ? "STOP" : "RECORD","START",start,NULL);
+            } else if (a->panel==LIB_PANEL)
+                hints(r,0,"UP/DOWN","SAMPLE","LEFT/RIGHT","ACTION","A","CHOOSE","X","PLAY","B","STOP / BACK",NULL);
+            else if (a->panel==EDIT_PANEL)
+                hints(r,0,"D-PAD","EDIT","HOLD L/R","FINE","A",a->edit_row==EDIT_UNDO ? "UNDO" : "APPLY","Y","UNDO","X","PLAY TRIM",NULL);
+            else hints(r,0,"D-PAD","ROW / CHANGE","A","USE","X","PLAY WAV","B","STOP / BACK",NULL);
+            if (warning) hints(r,1,"SELECT + LEFT/RIGHT","PANEL","MIC",warning,NULL);
+            else hints(r,1,"SELECT + LEFT/RIGHT","PANEL","L/R",u->simple ? "PAGE" : "RETURN","MENU","PAGES",NULL);
         }
     } else if (u->keys) {
         char n[8][12];
+        bool slices=u->song.instrument[simple_patch(&u->song,u->track)].slices.count>1;
         for (int i=0; i<8; i++) {
             if (i<u->song.pad_count[u->track]) snprintf(n[i],sizeof n[i],"P%d",i+1);
-            else note_name(n[i],sizeof n[i],pad_note(&u->song,i,u->octave));
+            else note_name(n[i],sizeof n[i],slices ? SLICE_C3+i+(u->octave>0 ? PADS : 0) : pad_note(&u->song,i,u->octave));
         }
         hints(r,0,"UP",n[0],"DOWN",n[1],"LEFT",n[2],"RIGHT",n[3],"A",n[4],"B",n[5],"X",n[6],"Y",n[7],NULL);
-        hints(r,1,"L/R","OCTAVE","START",start,"SELECT",u->notes ? "END TAKE" : "REC NOTES","MENU","EXIT KEYS / INPUT",NULL);
+        hints(r,1,"L/R",slices ? "BANK" : "OCTAVE","START",start,"SELECT",u->notes ? "END TAKE" : "REC NOTES","MENU","EXIT KEYS / INPUT",NULL);
     } else if (u->help) {
         hints(r,0,"D-PAD",u->help_fx ? "LEFT / RIGHT FOR EDITING" : "LEFT / RIGHT FOR PERFORMANCE","Y / B","CLOSE",NULL);
         hints(r,1,"MENU","PAGES OR HOLD TO QUIT",NULL);
@@ -1618,7 +1832,7 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     }
     if (u->help) help(r,u->help_fx);
     else if (u->menu) overlay(u,r);
-    else if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) {
+    else if ((!u->input_page || !u->sampler.work.thread) && !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) {
         int y=u->simple || u->keys || u->input_page || u->writer || u->notes ? 642 : 28;
         rect(r,16,y-7,992,42,BG);
         text(r,32,y,3,GOLD,"%.*s",y==28 ? 47 : 53,u->message);

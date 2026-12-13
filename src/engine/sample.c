@@ -8,6 +8,13 @@ void sample_start(const Bank *bank, Voice *v) {
     int z=sample_zone(p,v->note);
     a->slot=p[zone_slot(z)];
     a->root=p[zone_slot(z)+1];
+    const SliceMap *m=&v->patch.slices;
+    if (m->count) {
+        int k=((v->note-SLICE_C3)%m->count+m->count)%m->count;
+        v->position=m->frame[k];
+        a->stop=m->frame[k+1];
+        return;
+    }
     if (!bank || !p[LOOP_ON]) return;
     const Sample *s=&bank->slot[a->slot];
     // Per mille lets one pair of points work on different length recordings.
@@ -26,9 +33,9 @@ static float read_pcm(const Sample *s, int i, int ch, float frac) {
 int sample_frame(const Bank *bank, Voice *v, float *out) {
     const SampleVoice *a=&v->sample;
     const Sample *s=bank ? &bank->slot[a->slot] : NULL;
-    if (!s || v->position>=s->frames) { v->stage=IDLE; return 0; }
+    if (!s || v->position>=s->frames || (a->stop && v->position>=a->stop)) { v->stage=IDLE; return 0; }
     int i=(int)v->position;
-    float frac=v->position-i;
+    float frac=i+1==a->stop ? 0 : v->position-i;
     for (int c=0; c<s->channels; c++) out[c]=read_pcm(s,i,c,frac);
     if (a->end && i>=a->end-a->fade) {
         // Crossfade into the pre-roll, mirroring at frame zero. This keeps

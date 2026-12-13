@@ -56,6 +56,52 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r) {
     tap(u,CLEAR);
 }
 
+static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
+    for (int i=2; i<7; i++) assert(sample_load(&u->bank->slot[i],"app/samples/01.wav"));
+    library_init(u);
+    tap(u,L);
+    assert(u->input_page);
+    if (!u->playing) tap(u,START);
+    assert(u->playing);
+    Sampler *a=&u->sampler;
+    a->slices=SLICES;
+    const char *names[]={"Record","Library","Edit","Use","Keyboard","Delete","Resample"};
+    for (int page=0; page<7; page++) {
+        library_open(u,page==6 ? REC_PANEL : page>=PANELS ? LIB_PANEL : page);
+        if (page==0) {
+            a->device=1; a->devices=1; a->builtin=true;
+            a->meter[0]=a->meter[1]=.85f;
+        }
+        if (page==6) a->resample=true;
+        if (page==4) a->dialog=RENAME;
+        if (page==5) a->dialog=DELETE_SAMPLE;
+        a->mode=GRAINS_MODE;
+        for (int i=0; a->work.thread && i<2000; i++) { SDL_Delay(1); ui_receive(u); }
+        assert(!a->work.thread);
+        unsigned peak=0;
+        clock_t cpu=0;
+        for (int i=0; i<257; i++) {
+            float audio[512];
+            render_block(u->queue,e,audio,256);
+            if (page==0) a->device=0;
+            ui_receive(u);
+            if (page==0) a->device=1;
+            calls=0;
+            clock_t start=clock();
+            ui_draw(u,r,u->live.position);
+            cpu+=clock()-start;
+            if (calls>peak) peak=calls;
+        }
+        if (page==0) a->device=0;
+        printf("Sample %s peak %u calls, mean %.1f us/frame\n",names[page],peak,1e6*cpu/CLOCKS_PER_SEC/257);
+        assert(peak<=247);
+    }
+    for (int i=2; i<7; i++) {
+        free(u->bank->slot[i].pcm);
+        u->bank->slot[i]=(Sample){0};
+    }
+}
+
 int main(void) {
     static UI u;
     static Queue q;
@@ -123,7 +169,7 @@ int main(void) {
         printf("%s playing peak over 257 frames: %u\n",label[j],peak);
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
-        if (j==2) measure_picker(&u,&e,r);
+        if (j==2) { measure_picker(&u,&e,r); measure_samples(&u,&e,r); }
     }
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(s);
