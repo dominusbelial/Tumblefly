@@ -104,6 +104,43 @@ static void owner(const Bank *bank) {
     }
 }
 
+// Sustained stereo clip per track, with time compression and expansion.
+// Include mixing, transport and all matching searches in the per-frame cost.
+static void stretch_budget(void) {
+    static int16_t pcm[2*RATE*3];
+    Bank bank={0};
+    Song s;
+    song_init(&s);
+    s.bpm=137;
+    s.instrument[0].param[TYPE]=SAMPLE;
+    for (int i=0; i<3*RATE; i++) {
+        pcm[2*i]=11000*sin(.039*i)+9000*sin(.091*i);
+        pcm[2*i+1]=14000*sin(.056*i);
+    }
+    bank.slot[0]=(Sample){RATE,2,3*RATE,pcm};
+    for (int t=0; t<TRACKS; t++) {
+        int *p=s.source[t].param;
+        p[SOURCE_TYPE]=LOOP;
+        p[L_LENGTH]=2+t%2;
+        p[L_FIT]=FIT_STRETCH;
+        s.send[t][0]=s.send[t][1]=40;
+    }
+    engine_init(&e,&s,&bank);
+    engine_play(&e,0,0,EMPTY);
+    float out[512];
+    double start=now();
+    int frames=20*RATE;
+    for (int i=0; i<frames; i+=256) {
+        engine_render(&e,out,256);
+        for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
+    }
+    double elapsed=now()-start;
+    for (int t=0; t<TRACKS; t++) assert(e.peak[t]>0 && e.player[t].pass>=5);
+    assert(!e.serial);
+    printf("8 stereo LOOP STRETCH + sends 20s in %.6fs = %.2fx realtime, %.2f ns/sample (%.2f ns/track/sample)\n",
+           elapsed,20/elapsed,1e9*elapsed/frames,1e9*elapsed/(frames*TRACKS));
+}
+
 int main(void) {
     Song s;
     Bank bank={0};
@@ -229,5 +266,6 @@ int main(void) {
                pass==2 ? "worst + REC + monitor (0 drops)" : pass ? "worst" : "demo",seconds,elapsed,seconds/elapsed,full,(unsigned long long)e.serial);
         assert(e.serial && (!pass || full>3000));
     }
+    stretch_budget();
     bank_free(&bank);
 }

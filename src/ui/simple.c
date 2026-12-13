@@ -240,6 +240,7 @@ void simple_randomise(UI *u) {
         if (!track_enabled(s,t)) continue;
         int type=s->source[t].param[SOURCE_TYPE];
         int *p=s->source[t].param, roll=s->seed/(t+1);
+        if (type==LOOP) continue;
         if (type==ORRERY) {
             p[N_PLANETS]=2+roll%4;
             p[RATIO_SET]=roll/4%5;
@@ -319,6 +320,25 @@ void harmony_change(Harmony *h, int row, int d, bool reset) {
     *v[row]=reset ? (row==OCTAVE_ROW ? 2 : 0) : (*v[row]+count[row]+d)%count[row];
 }
 
+void loop_change(UI *u, int field, int delta, bool reset) {
+    int *p=u->song.source[u->track].param;
+    int lo=source_min[field], hi=source_max[field];
+    const SliceMap *m=&u->song.instrument[p[PATCH_ID]].slices;
+    if (field==L_START) {
+        lo=m->count>1 ? -m->count : 0;
+        hi=p[L_END]-1;
+        if (p[field]<0) delta=delta>0 ? 1 : -1;
+    }
+    if (field==L_END && p[L_START]>=0) lo=p[L_START]+1;
+    if (field==L_END && p[L_START]<0 && -p[L_START]<=m->count) {
+        int frames=u->bank->slot[u->song.instrument[p[PATCH_ID]].param[SLOT]].frames;
+        int start=m->frame[-p[L_START]-1];
+        if (start<frames) lo=1+(int64_t)start*1000/frames;
+    }
+    p[field]=clamp(reset ? default_source.param[field] : p[field]+delta,lo,hi);
+    if (field==L_START && p[field]<0) loop_change(u,L_END,0,false);
+}
+
 bool simple_change(UI *u, int d) {
     Song *s=&u->song;
     int t=u->track, y=u->sound_row, *p=s->source[t].param;
@@ -337,6 +357,14 @@ bool simple_change(UI *u, int d) {
             break;
         }
         }
+    } else if (p[SOURCE_TYPE]==LOOP && y>=EXTRA) {
+        int field=L_LENGTH+y-EXTRA;
+        loop_change(u,field,d*(field==L_START || field==L_END ? 10 : field==L_CHANCE ? 5 : 1),false);
+    } else if (p[SOURCE_TYPE]==LOOP && y<=PRESET) {
+        if (y==CATEGORY) return false;
+        Instrument *a=simple_editable(u,t,false);
+        if (!a) return false;
+        a->param[ROOT_NOTE]=clamp(a->param[ROOT_NOTE]+d,0,127);
     } else if (y>=sound_controls(p[SOURCE_TYPE])) {
         harmony_change(&s->harmony[t],y-sound_controls(p[SOURCE_TYPE]),d,false);
     } else if (y<=PRESET || y==TONE_ROW) {

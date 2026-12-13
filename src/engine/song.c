@@ -40,16 +40,19 @@ const Step empty_step = {{EMPTY,0,100,NONE,0}};
 const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
     1,0,1,1,0,0, 4,0,0,0, 0,1,0,1,0,0,
     [N_BOBS]=4,0,1,10,0,0, 50,50,30,0,1,0, 1,40,3,0,0,0, 8,0,10,4,1,0, 1,1,0,
-    1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0};
-const int source_max[SETTINGS]={RINGS,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
+    1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0,
+    [L_START]=-SLICES,1,0,1,0,1,0,1,0};
+const int source_max[SETTINGS]={LOOP,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
                                 45,30,2,4,100,1,1,
     PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
     BOBS,2,4,100,100,1, 200,200,175,100,20,1, 60,180,STONES,2,100,2, BOIDS,100,100,8,12,2, LOOPS,LOOPS,65535,
-    32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100};
+    32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100,
+    6,FIT_REPITCH,999,1000,RESTART_FREE,64,100,4,KEY_CHORD,10,1};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
     3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
     [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
-    8,3,0,0,83,100,15, 16,5,2,4,67,85,20, 12,5,1,7,55,75,25, 16,7,3,10,50,70,20},
+    8,3,0,0,83,100,15, 16,5,2,4,67,85,20, 12,5,1,7,55,75,25, 16,7,3,10,50,70,20,
+    0,FIT_TRIM,0,1000,RESTART_LOOP,4,100,1,KEY_OFF,4,0},
     .stone={34,92,82,44,71,23,105,54}};
 
 void pond_layout(Source *src) {
@@ -131,6 +134,12 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
             if (v[i+1]<0 || v[i+1]>100) return false;
             s->volume[i] = v[i+1];
         }
+    } else if (!strcmp(key,"#tf-loop") && n==2+SETTINGS-L_LENGTH && (unsigned)v[0]<tracks &&
+               (unsigned)v[1]<=1 && valid(v+2,source_min+L_LENGTH,source_max+L_LENGTH,n-2) &&
+               v[2+L_START-L_LENGTH]<v[2+L_END-L_LENGTH]) {
+        int *p=s->source[v[0]].param;
+        if (v[1]) p[SOURCE_TYPE]=LOOP;
+        memcpy(p+L_LENGTH,v+2,(n-2)*sizeof(int));
     } else if (!strcmp(key,"#tf-chord") && n==3 && s->progression.count<CHORDS &&
                (unsigned)v[0]<12 && (unsigned)v[1]<QUALITIES && (v[2]==1 || v[2]==2 || v[2]==4)) {
         s->progression.chord[s->progression.count++]=(Chord){v[0],v[1],v[2]};
@@ -247,7 +256,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *key=strtok(buf," \t\r");
-        if (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony"))))) continue;
+        if (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop"))))) continue;
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
@@ -339,14 +348,20 @@ bool song_save(const Song *s, const char *path) {
         }
         fprintf(f,"send %d %d %d\n",i,s->send[i][0],s->send[i][1]);
         fprintf(f,"source %d",i);
-        for (int j=0; j<V6_SETTINGS; j++) fprintf(f," %d",s->source[i].param[j]);
+        const int *p=s->source[i].param;
+        bool loop=p[SOURCE_TYPE]==LOOP;
+        for (int j=0; j<V6_SETTINGS; j++) fprintf(f," %d",loop && j==SOURCE_TYPE ? PHRASE_SOURCE : p[j]);
+        if (loop || memcmp(p+L_LENGTH,default_source.param+L_LENGTH,(SETTINGS-L_LENGTH)*sizeof(int))) {
+            fprintf(f,"\n#tf-loop %d %d",i,loop);
+            for (int j=L_LENGTH; j<SETTINGS; j++) fprintf(f," %d",p[j]);
+        }
         fprintf(f,"\ncells %d",i);
         for (int j=0; j<STEPS; j++) fprintf(f," %u",s->source[i].cells[j]);
         fprintf(f,"\nmotion %d",i);
         for (int j=V6_SETTINGS; j<R_STEPS; j++) fprintf(f," %d",s->source[i].param[j]);
         for (int j=0; j<STONES; j++) fprintf(f," %u",s->source[i].stone[j]);
         fprintf(f,"\nrings %d",i);
-        for (int j=R_STEPS; j<SETTINGS; j++) fprintf(f," %d",s->source[i].param[j]);
+        for (int j=R_STEPS; j<L_LENGTH; j++) fprintf(f," %d",s->source[i].param[j]);
         fprintf(f,"\n");
     }
     for (int i=0; i<LFOS; i++)

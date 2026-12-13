@@ -29,7 +29,7 @@ int chord_index(const Progression *p, uint64_t bar) {
 
 void update_chord(Engine *e) {
     const Progression *p=e->preview.count ? &e->preview : &e->song.progression;
-    uint64_t bar=e->first_step/STEPS+e->tempo_clock/(RATE*240u);
+    uint64_t bar=e->first_step/STEPS+e->tempo_clock/bar_units();
     e->chord=chord_index(p,bar);
 }
 

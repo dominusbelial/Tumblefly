@@ -358,6 +358,11 @@ void engine_tracks(Engine *e) {
     for (int t=0; t<TRACKS; t++) if (changed&(1<<t)) {
         if (track_enabled(&e->song,t)) {
             if (e->playing) {
+                const int *p=e->song.source[t].param;
+                if (p[SOURCE_TYPE]==LOOP && p[L_JOIN] && e->loop_phrase==EMPTY) {
+                    generator_reset(e,t);
+                    continue;
+                }
                 e->pending|=1<<t;
                 b->mute[t]=1; // Hold silence until the grid, then use the normal fade.
             }
@@ -415,7 +420,8 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
 
 void engine_record(Engine *e, int track, int length, unsigned id) {
     if (!e->playing || e->loop_phrase!=EMPTY || (unsigned)track>=TRACKS ||
-        !track_enabled(&e->song,track) || !e->song.source[track].param[SOURCE_TYPE] || length<1 || length>TAKE) return;
+        !track_enabled(&e->song,track) || !e->song.source[track].param[SOURCE_TYPE] ||
+        e->song.source[track].param[SOURCE_TYPE]==LOOP || length<1 || length>TAKE) return;
     Recording *r=&e->recording;
     r->id=id;
     r->track=track;
@@ -509,6 +515,7 @@ static bool role_tick(Engine *e, int t) {
 static void tick_tracks(Engine *e) {
     int ready=e->enabled & ~e->pending;
     for (int t=0; t<TRACKS; t++) if (ready&(1<<t)) {
+        if (e->generator[t].scene.type==LOOP) continue;
         bool tracker=e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE];
         if ((e->song.harmony[t].role || e->generator[t].role) &&
             (e->loop_phrase==EMPTY || t==e->track) && role_tick(e,t)) {
@@ -629,6 +636,36 @@ static inline float filtered(Voice *v, int ch, float x) {
     if (p[TYPE]>=PLUCK && fabsf(low)+fabsf(band)<1e-20f && !x)
         v->band[ch]=v->low[ch]=0;
     return low;
+}
+
+static void mix_loop(Engine *e, int t, float out[][2], int n) {
+    float raw[CONTROL][2];
+    loop_block(e,t,raw,n);
+    LoopPlayer *l=&e->player[t];
+    if (!l->started || !l->bpm || l->done) return;
+    Voice *v=&l->filter;
+    const Instrument *a=&e->song.instrument[e->song.source[t].param[PATCH_ID]];
+    if (!v->stage || !(e->frame%CONTROL)) {
+        if (!v->stage || memcmp(v->patch.param+GAIN,a->param+GAIN,(RESONANCE-GAIN+1)*sizeof(int))) {
+            memcpy(v->patch.param,a->param,sizeof a->param);
+            v->patch.param[TYPE]=SAMPLE;
+            v->steady=false;
+        }
+        v->stream=EMPTY;
+        coefficients(e,t,v,!v->stage);
+        v->stage=HOLD;
+    }
+    int channels=e->bank->slot[l->slot].channels;
+    float gain=e->song.volume[t]*0.000045f;
+    for (int i=0; i<n; i++) {
+        for (int c=0; c<channels; c++) {
+            raw[i][c]=filtered(v,c,raw[i][c])*gain;
+            if (fabsf(v->low[c])+fabsf(v->band[c])<1e-20f) v->low[c]=v->band[c]=0;
+        }
+        out[i][0]+=raw[i][0]*v->coeff[LEFT_GAIN];
+        out[i][1]+=raw[i][channels-1]*v->coeff[RIGHT_GAIN];
+        if (!v->steady) for (int j=0; j<COEFFS; j++) v->coeff[j]+=v->slope[j];
+    }
 }
 
 static inline void mix(Engine *e, int t, Voice *v, float *out, int type, bool steady) {
@@ -802,6 +839,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->song.source[t].param[SOURCE_TYPE]=type;
     a->loop_phrase=type==PHRASE_SOURCE && t==e->track ? e->loop_phrase : EMPTY;
     a->tempo_lock=true;
+    a->clock=e->clock;
     a->frame=e->frame;
     a->tempo_clock=e->tempo_clock;
     a->chord=e->chord;
@@ -826,6 +864,7 @@ void engine_choose(Engine *e, int t) {
         return;
     }
     e->generator[t]=a->generator[t];
+    if (e->generator[t].scene.type==LOOP) e->player[t]=a->player[t];
     for (int i=0; i<DESTS; i++) if (!bus_dest(i)) e->mod[t][i]=a->mod[t][i];
     e->next_orbit=0;
     memset(e->voice[t],0,sizeof e->voice[t]);
@@ -865,6 +904,7 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
     while (n) {
         generator_frame(a,boundary);
         int count=span(a,n);
+        if (a->generator[t].scene.type==LOOP) mix_loop(a,t,out,count);
         for (int k=0; k<VOICES; k++) {
             Voice *v=&a->voice[t][k];
             if (v->stage) voice_block(a,t,v,out,count);
@@ -903,6 +943,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
         for (int t=0; t<TRACKS; t++) {
             if (!track_enabled(&e->song,t)) continue;
             memset(stem[t],0,n*sizeof stem[t][0]);
+            if (e->playing && e->generator[t].scene.type==LOOP) mix_loop(e,t,stem[t],n);
             for (int k=0; k<VOICES; k++) {
                 Voice *v=&e->voice[t][k];
                 if (v->stage) voice_block(e,t,v,stem[t],n);

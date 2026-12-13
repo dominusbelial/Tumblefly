@@ -9,7 +9,8 @@ def chunk(name, data):
     return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
 
 
-for page in ("sample-record", "sample-edit", "sample-library", "sample-use", "sample-rename", "sample-delete",
+for page in ("loop-picker", "loop-library", "loop-length", "loop-sound", "loop-timing", "loop-source", "loop-play", "loop-slices", "loop-help",
+             "sample-record", "sample-edit", "sample-library", "sample-use", "sample-rename", "sample-delete",
              "mic-listen", "mic-level", "mic-warning", "mic-clip",
              "chords-song", "chords-off", "chords", "chord-presets", "chord-pick", "chords-play",
              "harmony-sound", "harmony-source", "scale-song", "scale-simple", "scale-advanced", "scale-root",

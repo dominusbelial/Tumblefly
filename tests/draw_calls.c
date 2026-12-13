@@ -53,6 +53,9 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
     } else {
         tap(u,AUDITION);
         assert(u->picker==SOURCE_PICKER);
+        // Start at the top left regardless of the saved source.
+        while (u->pick%4) tap(u,LEFT);
+        while (u->pick) tap(u,UP);
     }
     int tiles=scale ? SCALES : SOURCES+1;
     calls=0;
@@ -82,6 +85,10 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
             if (scale) {
                 tap(u,RIGHT);
                 if (seen&(1u<<u->pick)) tap(u,DOWN);
+            } else if (tile==11) {
+                tap(u,LEFT); tap(u,LEFT); tap(u,DOWN); // LOOP to Remove Track
+            } else if (tile==12) {
+                tap(u,DOWN); tap(u,RIGHT);
             } else tap(u,tile%4==3 ? DOWN : RIGHT);
         }
         printf("%s picker %s peak %u calls, mean %.1f us/frame, slowest tile %.1f us/frame\n",

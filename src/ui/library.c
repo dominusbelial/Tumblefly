@@ -349,6 +349,19 @@ void sample_jobs(UI *u) {
         if (!u->quit && !ui_room(u)) return;
         complete(u);
     }
+    // Loaded songs can show LOOP before the first library visit.
+    if (!u->quit && !a->indexed && !j->thread) for (int t=0; t<TRACKS; t++) {
+        const int *p=u->song.source[t].param;
+        if (p[SOURCE_TYPE]!=LOOP) continue;
+        int id=u->song.instrument[p[PATCH_ID]].param[SLOT];
+        Entry *entry=&a->entry[id];
+        const Sample *s=&u->bank->slot[id];
+        if (!entry->cached && s->pcm) {
+            sample_wave(s,0,s->frames,entry->thumb,THUMB);
+            entry->cached=true;
+            break;
+        }
+    }
     if (!u->quit && u->input_page && !j->thread) {
         if (a->panel==LIB_PANEL && !a->indexed) library_open(u,LIB_PANEL);
         if (a->panel>=EDIT_PANEL) analyse(u);

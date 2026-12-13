@@ -66,7 +66,7 @@ static void render(int frames, int block, float *dst) {
 
 static void all_chords(void) {
     int notes=0;
-    for (int type=TUMBLER; type<SOURCES; type++) {
+    for (int type=TUMBLER; type<LOOP; type++) {
         int *p=setup(type);
         p[N_BALLS]=4;
         p[TWIN]=1;
@@ -83,7 +83,7 @@ static void all_chords(void) {
 
 static void all_scales(void) {
     unsigned total=0;
-    for (int type=0; type<SOURCES; type++) for (int i=0; i<SCALES; i++) {
+    for (int type=0; type<LOOP; type++) for (int i=0; i<SCALES; i++) {
         int *p=setup(type);
         song.scale=i;
         song.root=127;
@@ -110,7 +110,7 @@ static void all_scales(void) {
         assert(e.serial && e.frame==30*RATE);
         total+=e.serial;
     }
-    printf("%d sources x %d scales x 30 seconds, %u triggers in range and in scale passed\n",SOURCES,SCALES,total);
+    printf("%d sources x %d scales x 30 seconds, %u triggers in range and in scale passed\n",LOOP,SCALES,total);
 
     // A collision queued before a preview must respect both the new
     // intervals and the new number of degrees per octave at playback.

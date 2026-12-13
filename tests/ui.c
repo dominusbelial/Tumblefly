@@ -614,7 +614,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
-    assert(u.pick==11);
+    assert(u.pick==11); press(&u,DOWN); assert(u.pick==SOURCES);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_REMOVE);
     capture(&u,s,r,"../picker-remove.bmp");
@@ -631,9 +631,9 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.prefs.preview);
     press(&u,AUDITION);
     assert(!picker_remove(&u));
-    press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==8);
-    press(&u,DOWN); press(&u,LEFT); assert(u.pick==3);
-    press(&u,UP); assert(u.pick==7);
+    press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==11);
+    press(&u,DOWN); assert(u.pick==3);
+    press(&u,UP); assert(u.pick==11);
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
@@ -655,9 +655,10 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT); press(&u,UP); press(&u,CLEAR);
     assert(!u.picker && !memcmp(&u.song,&song,sizeof song));
     play_blocks(&u,&e,1);
-    chord(&u,EDIT,RIGHT); chord(&u,EDIT,RIGHT);
+    chord(&u,EDIT,RIGHT); chord(&u,EDIT,RIGHT); chord(&u,EDIT,RIGHT);
     assert(!u.picker && u.song.source[0].param[SOURCE_TYPE]==PHRASE_SOURCE);
     chord(&u,EDIT,LEFT);
+    assert(u.song.source[0].param[SOURCE_TYPE]==LOOP); chord(&u,EDIT,LEFT);
     assert(u.song.source[0].param[SOURCE_TYPE]==RINGS);
     play_blocks(&u,&e,1);
     ui_finish(&u);
@@ -898,6 +899,105 @@ static void settle(UI *u) {
         ui_receive(u);
     }
     assert(!u->sampler.work.thread);
+}
+
+static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    song_init(&song);
+    song.enabled=3;
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(sample_load(&bank.slot[42],"app/samples/01.wav"));
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    for (int cancel=1; cancel>=0; cancel--) {
+        press(&u,AUDITION); press(&u,UP); press(&u,LEFT);
+        assert(pick_order[u.pick]==LOOP);
+        capture(&u,s,r,"../loop-picker.bmp");
+        press(&u,EDIT);
+        assert(u.picker==SAMPLE_PICKER);
+        settle(&u);
+        assert(u.sampler.slot==42);
+        capture(&u,s,r,"../loop-library.bmp");
+        press(&u,DOWN); assert(!u.sampler.slot);
+        press(&u,UP); press(&u,AUDITION);
+        play_blocks(&u,&e,1);
+        assert(atomic_load(&q.listening)==43);
+        press(&u,cancel ? CLEAR : EDIT);
+        play_blocks(&u,&e,1);
+        assert(!u.picker && !atomic_load(&q.listening));
+        if (cancel) assert(!memcmp(&song,&u.song,sizeof song));
+    }
+    int *p=u.song.source[0].param;
+    int id=p[PATCH_ID];
+    assert(p[SOURCE_TYPE]==LOOP && id && u.song.instrument[id].param[SLOT]==42);
+    assert(!memcmp(&song.instrument[0],&u.song.instrument[0],sizeof(Instrument)));
+    simple_randomise(&u);
+    assert(u.song.instrument[id].param[SLOT]==42);
+    press(&u,HELP);
+    assert(u.page==SOUND && !u.sound_row);
+    for (int j=0; j<EXTRA; j++) press(&u,DOWN);
+    press(&u,EDIT); assert(u.picker==LENGTH_PICKER);
+    capture(&u,s,r,"../loop-length.bmp");
+    press(&u,DOWN); press(&u,EDIT); assert(p[L_LENGTH]==1);
+    press(&u,DOWN); press(&u,RIGHT); assert(p[L_FIT]==FIT_STRETCH);
+    capture(&u,s,r,"../loop-sound.bmp");
+    play_blocks(&u,&e,1);
+    for (int j=L_START; j<SETTINGS; j++) {
+        press(&u,DOWN);
+        int old=p[j];
+        press(&u,old==source_max[j] ? LEFT : RIGHT);
+        assert(p[j]!=old);
+        play_blocks(&u,&e,1);
+    }
+    capture(&u,s,r,"../loop-timing.bmp");
+    press(&u,CLEAR); press(&u,START);
+    assert(play_blocks(&u,&e,80)>0 && u.live.scene[0].loop.head>0.35f);
+    capture(&u,s,r,"../loop-play.bmp");
+    ui_jam(&u); assert(u.writer);
+    float mix[512];
+    render_block(&q,&e,mix,256);
+    ui_jam(&u);
+    Sample jam={0};
+    assert(sample_load(&jam,q.jam.path) && jam.frames==256);
+    int peak=0;
+    for (int i=0; i<512; i++) {
+        assert(jam.pcm[i]==(int16_t)(mix[i]*32767));
+        if (abs(jam.pcm[i])>peak) peak=abs(jam.pcm[i]);
+    }
+    assert(peak);
+    free(jam.pcm); remove(q.jam.path);
+    press(&u,AUDITION); press(&u,EDIT);
+    assert(!u.picker && p[SOURCE_TYPE]==LOOP);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    for (int j=0; j<LOOP_LENGTH_ROW; j++) press(&u,DOWN);
+    press(&u,EDIT); assert(u.picker==LENGTH_PICKER); press(&u,CLEAR);
+    press(&u,DOWN); chord(&u,EDIT,RIGHT);
+    assert(p[L_FIT]==FIT_REPITCH);
+    play_blocks(&u,&e,5);
+    capture(&u,s,r,"../loop-source.bmp");
+    press(&u,HELP); capture(&u,s,r,"../loop-help.bmp"); press(&u,CLEAR);
+    press(&u,DOWN);
+    u.song.instrument[id].slices=(SliceMap){3,{0,1200,3000,6000}};
+    press(&u,EDIT); assert(u.picker==SLICE_PICKER);
+    press(&u,DOWN); press(&u,DOWN); capture(&u,s,r,"../loop-slices.bmp");
+    press(&u,EDIT); assert(p[L_START]==-2);
+    play_blocks(&u,&e,1); assert(e.player[0].first==1200);
+    press(&u,CLEAR); assert(!p[L_START]);
+    press(&u,AUDITION); assert(u.picker==SAMPLE_PICKER);
+    press(&u,DOWN); press(&u,EDIT);
+    assert(!u.song.instrument[id].param[SLOT] && !u.song.instrument[id].slices.count);
+    play_blocks(&u,&e,5);
+    ui_finish(&u);
+    bank_free(&bank);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("LOOP picker, sample audition, cancel, assignment, controls, slice start and playhead passed");
 }
 
 static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
@@ -1749,6 +1849,7 @@ int main(void) {
     simple_test(s,r,&song);
     track_test(s,r);
     picker_test(s,r);
+    loop_test(s,r);
     scale_picker_test(s,r);
     chords_test(s,r);
     recording_test(s,r);

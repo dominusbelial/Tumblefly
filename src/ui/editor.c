@@ -211,6 +211,7 @@ int patch_field(int type, int row) {
 static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS};
 
 int source_rows(int type) {
+    if (type==LOOP) return LOOP_LENGTH_ROW+SETTINGS-L_LENGTH;
     if (type==RINGS) return 8+2+RING_FIELDS;
     if (type==LIFE) return 8+SCATTER-RULE;
     return type ? 8+first_field[type+1]-first_field[type] : 8;
@@ -219,6 +220,7 @@ int source_rows(int type) {
 int source_field(const UI *u, int y) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (y==TRACK_ROW || y>=source_rows(type)) return EMPTY;
+    if (type==LOOP && y>=LOOP_LENGTH_ROW) return L_LENGTH+y-LOOP_LENGTH_ROW;
     if (y>TRACK_ROW) y--;
     if (y<3) return y;
     if (y<7) return EMPTY;
@@ -227,6 +229,9 @@ int source_field(const UI *u, int y) {
 }
 
 static void record(UI *u) {
+    if (u->song.source[u->track].param[SOURCE_TYPE]==LOOP) {
+        ui_message(u,"Use jam REC for loop audio"); return;
+    }
     if (!u->playing || u->looping || !track_enabled(&u->song,u->track) || !u->song.source[u->track].param[SOURCE_TYPE]) {
         ui_message(u,"Play a generator first");
         return;
@@ -297,7 +302,10 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         break;
     case SOURCE: {
         if (y==TRACK_ROW) { set_track(u,reset || d>0); return; }
-        int extra=y-source_rows(u->song.source[u->track].param[SOURCE_TYPE]);
+        int type=u->song.source[u->track].param[SOURCE_TYPE];
+        if (type==LOOP && y==LOOP_SAMPLE_ROW) return;
+        int extra=y-source_rows(type);
+        if (type==LOOP && extra>=0) return;
         if (extra>=0) {
             if (extra>=HARMONY_ROWS) return;
             harmony_change(&u->song.harmony[u->track],extra,d,reset);
@@ -306,6 +314,11 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         }
         int field=source_field(u,y);
         if (y>TRACK_ROW) y--;
+        if (field>=L_LENGTH) {
+            loop_change(u,field,d*(coarse ? (field==L_START || field==L_END ? 100 : 10) : 1),reset);
+            send_command(u,(Command){.type=SYNC});
+            return;
+        }
         if (field>=0) {
             if (field==SOURCE_TYPE && (u->notes || (u->recording && u->rec_track==u->track))) {
                 ui_message(u,"Finish recording first"); return;
@@ -459,7 +472,7 @@ static void direction(UI *u, int action) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
         int rows=u->screen==PATCH ? patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]) : 0;
         const int heights[]={ROWS+3,STEPS,STEPS,rows,MODS+LFOS,
-                             source_rows(type)+HARMONY_ROWS+1,BUS_ROWS,EXPORT_FIELDS};
+                             source_rows(type)+source_extra(type)+1,BUS_ROWS,EXPORT_FIELDS};
         int *y=&u->cursor[u->screen];
         *y=(*y-d+heights[u->screen])%heights[u->screen];
         if (u->cursor[MATRIX]>=MODS && u->mod_column>=LFO_FIELDS) u->mod_column=LFO_FIELDS-1;
@@ -680,7 +693,7 @@ static void simple_direction(UI *u, int action) {
         }
     } else if (action<=DOWN) {
         int *y=u->page==SOUND ? &u->sound_row : &u->song_row;
-        int n=u->page==SOUND ? sound_controls(type)+HARMONY_ROWS : SONG_ROWS;
+        int n=u->page==SOUND ? sound_rows(type) : SONG_ROWS;
         *y=(*y+n+d)%n;
     } else if (ui_room(u) && simple_change(u,d)) send_command(u,(Command){.type=SYNC});
 }
@@ -701,7 +714,7 @@ static void transport(UI *u) {
 const int pick_order[SOURCES+1]={
     PHRASE_SOURCE,BUTTERFLY,DOUBLE_PENDULUM,TUMBLER,
     PENDULUMS,ORRERY,RINGS,FIREFLIES,
-    RAIN,SWARM,LIFE,EMPTY
+    RAIN,SWARM,LIFE,LOOP,EMPTY
 };
 
 bool picker_remove(const UI *u) {
@@ -745,8 +758,12 @@ static void browse(UI *u) {
     else if (u->picker==SCALE_PICKER)
         send_command(u,u->prefs.preview ? (Command){.type=PREVIEW_SCALE,.row=u->pick} :
                                          (Command){.type=SET_SCALE,.row=u->song.scale});
-    else if (track_enabled(&u->song,u->track))
-        send_command(u,(Command){.type=BROWSE,.track=u->track,.row=u->prefs.preview ? pick_order[u->pick] : EMPTY});
+    else if (track_enabled(&u->song,u->track)) {
+        int type=u->prefs.preview ? pick_order[u->pick] : EMPTY;
+        const int *v=u->song.instrument[u->song.source[u->track].param[PATCH_ID]].param;
+        if (type==LOOP && (!uses_sample(v[TYPE]) || !u->bank->slot[v[SLOT]].pcm)) type=EMPTY;
+        send_command(u,(Command){.type=BROWSE,.track=u->track,.row=type});
+    }
 }
 
 static void open_picker(UI *u) {
@@ -848,16 +865,87 @@ static void chord_action(UI *u, int action) {
     }
 }
 
+static void loop_picker(UI *u, int picker) {
+    const int *p=u->song.source[u->track].param;
+    const Instrument *a=&u->song.instrument[p[PATCH_ID]];
+    u->picker=picker;
+    u->message_until=0;
+    transition(u);
+    if (picker==SAMPLE_PICKER) {
+        library_open(u,LIB_PANEL);
+        if (uses_sample(a->param[TYPE]) && u->bank->slot[a->param[SLOT]].pcm)
+            library_select(u,a->param[SLOT]);
+    } else if (picker==LENGTH_PICKER) u->pick=p[L_LENGTH];
+    else u->pick=p[L_START]<0 && -p[L_START]<=a->slices.count ? -p[L_START] : 0;
+}
+
+static void loop_pick_action(UI *u, int action) {
+    int *p=u->song.source[u->track].param;
+    bool sample=u->picker==SAMPLE_PICKER;
+    if (action==START) { transport(u); return; }
+    if (action==CLEAR || action==MENU) {
+        u->picker=NO_PICKER;
+        transition(u);
+        return;
+    }
+    if (action!=EDIT) {
+        if (sample) {
+            if (action<=DOWN || action==AUDITION) library_action(u,action);
+        } else if (action<=RIGHT) {
+            int n=u->picker==LENGTH_PICKER ? 7 : 1+u->song.instrument[p[PATCH_ID]].slices.count;
+            u->pick=(u->pick+n+(action==UP || action==LEFT ? -1 : 1))%n;
+        }
+        return;
+    }
+    if (sample) {
+        int slot=u->sampler.slot;
+        if (slot==EMPTY) return;
+        // Do not rewrite the track's backing phrases or a shared instrument.
+        int old=p[SOURCE_TYPE], id=p[PATCH_ID];
+        p[SOURCE_TYPE]=LOOP;
+        Instrument *a=&u->song.instrument[id];
+        if (!uses_sample(a->param[TYPE]) || a->param[SLOT]!=slot) {
+            a=simple_editable(u,u->track,!uses_sample(a->param[TYPE]));
+            if (!a) { p[SOURCE_TYPE]=old; return; }
+            p[PATCH_ID]=a-u->song.instrument;
+            if (!uses_sample(a->param[TYPE])) {
+                *a=default_instrument;
+                a->param[ROOT_NOTE]=u->song.root;
+                a->param[GAIN]=100;
+            }
+            a->param[TYPE]=SAMPLE;
+            a->param[SLOT]=slot;
+            a->param[ZONES]=1;
+            a->param[LOOP_ON]=0;
+            a->slices=(SliceMap){0};
+            p[L_START]=0;
+            p[L_END]=1000;
+        }
+        if (old!=LOOP) u->cursor[SOURCE]=u->sound_row=0;
+        u->cursor[PATCH]=0;
+        ui_route(u);
+    } else if (u->picker==LENGTH_PICKER) p[L_LENGTH]=u->pick;
+    else {
+        p[L_START]=-u->pick;
+        loop_change(u,L_END,0,false);
+    }
+    u->picker=NO_PICKER;
+    transition(u);
+    send_command(u,(Command){.type=SYNC});
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=SAMPLE_PICKER && u->picker<=SLICE_PICKER) { loop_pick_action(u,action); return; }
     if (u->picker>=CHORD_EDITOR) { chord_action(u,action); return; }
     if (action<=RIGHT) {
         int d=action==UP || action==LEFT ? -1 : 1;
         if (u->picker==SCALE_PICKER) u->pick=move_scale(u->pick,action,d);
-        else do {
-            if (action<=DOWN) u->pick=(u->pick+12+4*d)%12;
-            else u->pick=u->pick/4*4+(u->pick+4+d)%4;
-        } while (pick_order[u->pick]==EMPTY && !picker_remove(u));
+        else if (u->pick==SOURCES) u->pick=d>0 ? 3 : 11;
+        else if (picker_remove(u) && ((u->pick==3 && action==UP) || (u->pick==11 && action==DOWN)))
+            u->pick=SOURCES;
+        else if (action<=DOWN) u->pick=(u->pick+12+4*d)%12;
+        else u->pick=u->pick/4*4+(u->pick+4+d)%4;
         if (u->prefs.preview) browse(u);
     } else if (action==HELP) {
         u->prefs.preview=!u->prefs.preview;
@@ -886,6 +974,17 @@ static void picker_action(UI *u, int action) {
             return;
         }
         int *current=&u->song.source[u->track].param[SOURCE_TYPE];
+        if (action==EDIT && type==LOOP) {
+            int id=simple_patch(&u->song,u->track);
+            const int *v=u->song.instrument[id].param;
+            if (!uses_sample(v[TYPE]) || !u->bank->slot[v[SLOT]].pcm) {
+                if (u->playing && u->prefs.preview)
+                    send_command(u,(Command){.type=BROWSE,.track=u->track,.row=EMPTY});
+                loop_picker(u,SAMPLE_PICKER);
+                return;
+            }
+            u->song.source[u->track].param[PATCH_ID]=id;
+        }
         if (action==EDIT && *current!=type) {
             *current=type;
             u->cursor[SOURCE]=u->sound_row=0;
@@ -958,7 +1057,11 @@ static void draw_action(UI *u, int action) {
 
 static void simple_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
-    if (u->page==SOUND && action==AUDITION && (type==DOUBLE_PENDULUM || type==RINGS))
+    if (u->page==SOUND && type==LOOP && (action==EDIT || action==AUDITION)) {
+        if (u->sound_row==CATEGORY || action==AUDITION) loop_picker(u,SAMPLE_PICKER);
+        else if (u->sound_row==EXTRA) loop_picker(u,LENGTH_PICKER);
+        else if (u->sound_row==EXTRA+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
+    } else if (u->page==SOUND && action==AUDITION && (type==DOUBLE_PENDULUM || type==RINGS))
         motion_action(u);
     else if (u->page==SOUND && action==AUDITION && type==FIREFLIES)
         scatter_flies(u);
@@ -977,7 +1080,7 @@ static void simple_action(UI *u, int action) {
         }
         if (action==EDIT) u->mute^=1<<u->track;
         if (action==AUDITION) open_picker(u);
-        if (action==HELP) { u->sound_row=PRESET; page(u,SOUND); }
+        if (action==HELP) { u->sound_row=type==LOOP ? CATEGORY : PRESET; page(u,SOUND); }
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
         if (u->song_row==SCALE_ROW) open_scales(u);
@@ -1100,7 +1203,9 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (!down) {
         if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
-            if (u->cursor[SOURCE]==SOURCE_SCALE_ROW) open_scales(u);
+            if (u->cursor[SOURCE]==LOOP_LENGTH_ROW) loop_picker(u,LENGTH_PICKER);
+            else if (u->cursor[SOURCE]==LOOP_LENGTH_ROW+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
+            else if (u->cursor[SOURCE]==SOURCE_SCALE_ROW) open_scales(u);
             else open_picker(u);
         }
         if (action==AUDITION) release_preview(u);
@@ -1126,7 +1231,13 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
+    } else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
+             (action==AUDITION || (action==EDIT && u->cursor[SOURCE]==LOOP_SAMPLE_ROW)))
+        loop_picker(u,SAMPLE_PICKER);
+    else if (u->screen==SOURCE && action==EDIT && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
+             (source_field(u,u->cursor[SOURCE])==L_LENGTH || source_field(u,u->cursor[SOURCE])==L_START))
+        u->pick_tap=true;
+    else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
         scatter_flies(u);
     else if (u->screen==SOURCE && action==AUDITION &&
              (u->song.source[u->track].param[SOURCE_TYPE]==DOUBLE_PENDULUM ||
@@ -1135,7 +1246,8 @@ void ui_action(UI *u, int action, bool down) {
                                     u->song.source[u->track].param[SOURCE_TYPE]==RAIN) &&
              (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
     else if (action==EDIT && u->screen==SOURCE &&
-             u->cursor[SOURCE]==source_rows(u->song.source[u->track].param[SOURCE_TYPE])+HARMONY_ROWS)
+             u->cursor[SOURCE]==source_rows(u->song.source[u->track].param[SOURCE_TYPE])+
+                                source_extra(u->song.source[u->track].param[SOURCE_TYPE]))
         open_chords(u);
     else if (action==EDIT && u->screen==SOURCE && (!u->cursor[SOURCE] || u->cursor[SOURCE]==SOURCE_SCALE_ROW)) u->pick_tap=true;
     else if (action==HELP) u->help=true;

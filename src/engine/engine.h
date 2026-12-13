@@ -46,7 +46,7 @@ extern const Progression progressions[PROGRESSIONS];
 extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
-enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, SOURCES };
+enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -63,7 +63,12 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        N_BOIDS, COHESION, FLOCK_SPEED, BANDS, ZONE_RATE, FLOCK_GRID,
        N_RINGS, SELECT_RING, IMPULSE,
        R_STEPS, R_HITS, ROTATION, DEGREE, VELOCITY, PROBABILITY, ACCENT,
-       RING_FIELDS=ACCENT-R_STEPS+1, SETTINGS=R_STEPS+LOOPS*RING_FIELDS };
+       RING_FIELDS=ACCENT-R_STEPS+1, L_LENGTH=R_STEPS+LOOPS*RING_FIELDS,
+       L_FIT, L_START, L_END, L_RESTART, L_BARS, L_CHANCE, L_SKIP, L_FOLLOW, L_FADE, L_JOIN, SETTINGS };
+enum { FIT_TRIM, FIT_STRETCH, FIT_REPITCH };
+enum { RESTART_LOOP, RESTART_BARS, RESTART_ONCE, RESTART_FREE };
+enum { KEY_OFF, KEY_SONG, KEY_CHORD };
+static inline uint64_t bar_units(void) { return (uint64_t)RATE*60*4; }
 enum { FREE, SIXTEENTH, THIRTY_SECOND };
 enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
 enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
@@ -148,6 +153,7 @@ typedef struct {
     int column, births, population, roll;
     union {
         float swing[BOBS];
+        struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
         Ripple wave[DROPS];
         Boid flock[BOIDS];
@@ -292,6 +298,16 @@ typedef struct {
     float sample[WAVE_LENGTH];
     FilterState state[WAVE_LENGTH/CHECKPOINT];
 } NoteWave;
+// Dedicated clip transport. The voice supplies only the shared filter and gain ramps.
+typedef struct {
+    Voice filter;
+    uint64_t start, end, restart, pass;
+    int bpm, fit, length, mode, interval, slot, first, limit, shift;
+    bool started, done, audible;
+    double position, speed, grain, previous;
+    int age, hop, fade, cross, write;
+    float history[1024][2];
+} LoopPlayer;
 typedef struct Engine {
     struct Engine *audition;
     const struct Engine *parent;
@@ -311,6 +327,7 @@ typedef struct Engine {
     const Bank *bank;
     Voice voice[TRACKS][VOICES];
     Generator generator[TRACKS];
+    LoopPlayer player[TRACKS];
     LfoState lfo[LFOS];
     float input[INPUTS], mod[TRACKS][DESTS];
     Recording recording;
@@ -338,6 +355,9 @@ int snap_note(const Song *s, int note);
 void lorenz_step(Lorenz *l, double rho, double h);
 void life_seed(const Song *song, int t, unsigned round, uint8_t cells[STEPS]);
 int life_evolve(uint8_t cells[STEPS], int rule);
+int loop_bars(const Sample *s, int frames, int bpm);
+void loop_region(const Instrument *a, const int *p, int frames, int *first, int *limit);
+void loop_block(Engine *e, int t, float out[][2], int n);
 void generator_edit(Engine *e, int t, const Source *old, bool reseed);
 void generator_reset(Engine *e, int t);
 void generator_frame(Engine *e, bool boundary);

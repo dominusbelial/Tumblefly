@@ -9,7 +9,7 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
-enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER };
+enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER };
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
@@ -17,7 +17,11 @@ enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
-static inline int sound_controls(int type) { return EXTRA+(type ? 3 : 0); }
+static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? SETTINGS-L_LENGTH : type ? 3 : 0); }
+static inline int sound_rows(int type) { return sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
+static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS; }
+enum { LOOP_SAMPLE_ROW=3, LOOP_LENGTH_ROW=7 };
+
 void harmony_change(Harmony *h, int row, int d, bool reset);
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
@@ -123,6 +127,7 @@ typedef struct {
     char message[96];
 } UI;
 
+void loop_change(UI *u, int field, int delta, bool reset);
 extern const int pick_order[SOURCES+1];
 bool picker_remove(const UI *u);
 void settings_load(UI *u);
@@ -163,7 +168,7 @@ int simple_patch(const Song *s, int t);
 const char *preset_name(const Instrument *inst);
 static inline int ring_offset(const int *p) { return (p[SELECT_RING]-1)*RING_FIELDS; }
 static inline int ring_field(int field) {
-    return field>=R_STEPS ? R_STEPS+(field-R_STEPS)%RING_FIELDS : field;
+    return field>=R_STEPS && field<L_LENGTH ? R_STEPS+(field-R_STEPS)%RING_FIELDS : field;
 }
 void ring_preset(int *p);
 int sound_field(int type, int row);

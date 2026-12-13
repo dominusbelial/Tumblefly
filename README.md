@@ -8,8 +8,8 @@ Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and
 Each track can play phrases, a rotating polygon (**Tumbler**), a Lorenz
 attractor (**Butterfly**), orbiting planets (**Orrery**), coupled oscillators
 (**Fireflies**), a cellular sequencer (**Life**), a phasing wave (**Pendulums**),
-a chaotic **Double Pendulum**, ripples (**Rain**), a flock (**Swarm**) or
-Euclidean rhythms (**Rings**). The startup song, made on the device,
+a chaotic **Double Pendulum**, ripples (**Rain**), a flock (**Swarm**),
+Euclidean rhythms (**Rings**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -18,7 +18,8 @@ Each track has six lanes. The sequencer shares 32 sounding voices across the eig
 tracks. When all 32 are busy, harmony parts give way first.
 With only lead voices left, the engine takes a voice from the busiest tracks,
 favoring older quiet notes and release tails. It protects each track’s newest note.
-Keys and MIDI share six additional live voices.
+Keys and MIDI share six additional live voices. Each LOOP track has its own
+player, so a busy arrangement cannot steal the recording’s voice.
 
 ## Build and play
 
@@ -87,7 +88,7 @@ Opening the picker releases held performance effects. L/R stay on this page.
 
 | Group | Sources |
 | --- | --- |
-| Write | Tracker |
+| Write | Tracker, Loop |
 | Chaos | Butterfly, Double Pendulum |
 | Physics | Tumbler, Pendulums |
 | Rhythm | Orrery, Rings, Fireflies |
@@ -114,12 +115,13 @@ empty Trackers. The source picker opens immediately. Cancelling leaves the
 new or restored track enabled with its starting source. On PLAY, use
 **Y** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
 
-**Remove a track.** Choose **Remove Track** at the bottom right of the
-picker or use **Menu → Remove Track**. A confirms and B goes back.
+**Remove a track.** Press down from LOOP or up from Tumbler to select
+**Remove Track** in the picker header, or use **Menu → Remove Track**. A confirms and B goes back.
 The picker hides removal when only one track is enabled.
 Removal keeps notes, links, sounds and generator settings. It stops the
 track's voices and simulation, and takes the track out of playback and
-export. Adding it during playback restarts it on the next sixteenth.
+export. Adding it during playback restarts it on the next sixteenth,
+except for LOOP which uses its Join setting.
 At least one track must stay enabled. A muted track stays in sync and
 appears grey with no animation or meter.
 
@@ -160,6 +162,7 @@ Changes to an instrument take effect on the next note. B returns to PLAY.
 | Rain | Drops / Sec, Ripple Speed, Stones | |
 | Swarm | Boids, Cohesion, Speed | |
 | Rings | Edit Ring, Hits, Probability | Next pattern on the selected ring |
+| Loop | Sample, Root Note and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools** or three times
@@ -175,6 +178,53 @@ and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
+
+### Play a recording with LOOP
+
+1. Record on [SAMPLE](#sample) or put a WAV in the sample bank. On PLAY
+   select a track, press **X**, choose **LOOP** at bottom right and press **A**.
+   LOOP uses the main Sample or Granular instrument’s first slot. If it
+   has no audio, the library opens. Use up/down, **X** to listen, **A**
+   to assign or **B / Menu** to cancel. Factory samples work too.
+2. Press **Start**. The gold line follows the recording between the mint
+   markers. **Y** opens SOUND. Use up/down for rows, left/right to change
+   values and **X** to choose another file. For a two-bar piano phrase,
+   choose **Length → 2 Bars** and **Fit → Stretch**.
+3. In Advanced, open **Source**. **X** opens the library. Hold **A** with
+   left/right for fine changes or up/down for larger changes. **B** resets a
+   field. In either mode tap **A** on Length to pick a duration or on Start
+   to select a slice boundary. The sample’s Root Note is also on Patch.
+
+| Setting | What you hear |
+| --- | --- |
+| Length | Auto rounds the selected audio to the nearest whole 4/4 bar at the current tempo, minimum one. The value shows the result. Fixed choices are 1/2, 1, 2, 4, 8 and 16 bars. |
+| Fit | Trim plays at recorded speed and cuts or pads with silence. Stretch keeps the pitch while fitting the whole region. Repitch changes playback speed and pitch together. |
+| Start / End | Percent of the WAV. Start can also use a saved slice marker. Play continues through later slices to End. Choosing a new file restores the full range. |
+| Restart | Every Loop starts again at each Length. Every N also forces a restart every 1–64 bars, even partway through a longer loop. Once plays one pass from the first downbeat, then waits for the next transport start or track enable. Free repeats the region at native speed, ignoring Length, Fit, Follow Key and tempo changes. |
+| Chance / Skip | Chance is the percentage of passes to play. Skip can admit just every second, third or fourth pass, counting the first as eligible. Silent passes keep time. The song seed, track and pass number repeat the same choices. |
+| Follow Key | Off by default. Song shifts the sample’s Root Note to the nearest song tonic. Chord targets the current chord root and falls back to the tonic. Ties go down. Stretch shifts pitch independently. Trim and Repitch also change speed, so the sample can end early or be cut at the next restart. Repitch wraps early finishes. |
+| Crossfade | 1–10 ms, initially 4 ms. A longer blend softens a hard cut and can soften a drum attack. |
+| Join | Enabling during play waits for the next bar. In Phase joins immediately at the song position. Once always waits for the bar. |
+
+**Start** begins at bar one of the loop. The loop continues through order
+wraps. Stretch and Repitch keep their position across tempo changes.
+Auto recalculates at the next pass. Trim continues at its current speed
+and realigns at the next bar. Muting keeps the playhead moving internally.
+Randomise keeps the recording and settings but changes the song seed.
+
+Stretch overlaps short sections of sound and matches their waveforms.
+Large changes, dense chords, very short regions and sharp transients may
+sound grainy, doubled or blurred. Repitch uses linear interpolation and
+can alias at high speeds. For an unchanged take at its native tempo use
+Trim with the original number of bars.
+
+LOOP runs without note triggers. It ignores patch envelopes, note loops,
+phrase lock, note harmony and roles. Volume, gain, pan, filter, their
+modulation, sends, mute/solo and performance FX work as usual. Jam REC
+records the mix. Export includes the track in the master and its dry
+stem. Whole Song still follows the order length. Use Bars for a longer
+render. Use jam REC or resampling to capture the audio. Generator note
+recording has no notes to capture on LOOP.
 
 ### Choose a scale
 
@@ -685,7 +735,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored except for the two harmony tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the harmony and loop tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -723,7 +773,7 @@ end
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-Two optional comment records extend v7 and v8. Older readers skip them.
+Three optional comment records extend v7 and v8. Older readers skip them.
 Saving from an older build discards these settings. The example gives
 T1 a triad following one bar of I and two bars of vi.
 
@@ -740,6 +790,23 @@ T1 a triad following one bar of I and two bars of vi.
   harmony (0 Off, 1 Third, 2 Fifth, 3 Triad, 4 Octave, 5 Power),
   role (0 Off, 1 Root, 2 Bass, 3 Drone) and octave (0–5).
   Omitted tracks use `0 0 0 2`.
+
+LOOP is source ID 11 in memory. Its `source` record uses the Tracker
+fallback (0), so previous builds play any underlying phrases. A following
+`#tf-loop` line stores the track, active flag and eleven values. For example,
+T1 with all defaults uses `#tf-loop 0 1 0 0 0 1000 0 4 100 1 0 4 0`.
+Inactive edits use flag 0 and leave the selected source intact.
+
+| Fields in order | Values |
+| --- | --- |
+| Length, Fit | 0–6 for Auto through 16 bars, 0 Trim / 1 Stretch / 2 Repitch |
+| Start, End | Thousandths 0–999 and 1–1000, Start before End. Negative Start −1 through −16 selects that one-based slice. |
+| Restart, N | 0 Every Loop / 1 Every N / 2 Once / 3 Free, 1–64 bars |
+| Chance, Skip | 0–100 percent, 1–4 pass interval |
+| Follow Key, Crossfade, Join | 0 Off / 1 Song / 2 Chord, 1–10 ms, 0 Next Bar / 1 In Phase |
+
+The WAV stays in its sample slot, referenced by the usual instrument.
+Keep the bank and slot assignments with the song.
 
 Scale IDs 0–9 keep their original meanings. IDs 10–21 are Mixolydian,
 Locrian, Harmonic Minor, Melodic Minor, Blues, In-sen, Iwato, Pelog,

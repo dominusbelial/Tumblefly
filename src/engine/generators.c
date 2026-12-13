@@ -260,6 +260,7 @@ static void control(Engine *e) {
     // Feedback to an orbit uses the previous control interval on all tracks.
     for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
         int type=e->generator[t].scene.type;
+        if (type==LOOP) continue;
         if (type==BUTTERFLY) butterfly(e,t);
         else if (type>=PENDULUMS) motion_control(e,t);
         else if (type>=ORRERY) tools_control(e,t);
@@ -290,6 +291,7 @@ void generator_frame(Engine *e, bool boundary) {
     for (int t=0; t<TRACKS; t++) {
         if (!track_enabled(&e->song,t)) continue;
         Generator *g=&e->generator[t];
+        if (g->scene.type==LOOP) continue;
         if (g->scene.type>=FIREFLIES && boundary && !e->tick) {
             if (g->scene.type>=PENDULUMS) motion_step(e,t);
             else tools_step(e,t);

@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "engine.h"
+#include <math.h>
+#include <string.h>
+
+int loop_bars(const Sample *s, int frames, int bpm) {
+    if (!s || !s->rate) return 1;
+    uint64_t unit=bar_units()/RATE*s->rate;
+    int bars=((uint64_t)frames*bpm+unit/2)/unit;
+    return bars ? bars : 1;
+}
+
+// Negative starts name exact slice boundaries. A replacement WAV or
+// instrument may have fewer cuts, so always intersect with the live slot.
+void loop_region(const Instrument *a, const int *p, int frames, int *first, int *limit) {
+    int start=p[L_START];
+    *first=start>=0 ? (int64_t)frames*start/1000 :
+        -start<=a->slices.count ? a->slices.frame[-start-1] : 0;
+    if (*first>=frames) *first=0;
+    *limit=((int64_t)frames*p[L_END]+999)/1000;
+    if (*limit<=*first) *limit=frames;
+}
+
+static bool plays(const Engine *e, int t, uint64_t pass) {
+    const int *p=e->song.source[t].param;
+    uint32_t x=e->song.seed ^ (0x9e3779b9u*(t+1)) ^ (uint32_t)pass*0x85ebca6bu;
+    x^=x>>16; x*=0x7feb352d; x^=x>>15; x*=0x846ca68b; x^=x>>16;
+    return !(pass%p[L_SKIP]) && (int)(x%100)<p[L_CHANCE];
+}
+
+static void crossfade(LoopPlayer *l, int ms) {
+    l->fade=l->cross=ms*(RATE/1000);
+    l->age=0;
+    l->previous=0;
+}
+
+// Positions here and in the grain search are relative to the selected region.
+static inline float read_at(const Sample *s, int first, int len, double x, int c) {
+    if (x>=len) {
+        // Reflect very short clips at the edges instead of reading outside
+        // the selection or introducing a discontinuity within a grain.
+        x=fmod(x,2.*len);
+        if (x>=len) x=2.*len-x;
+    }
+    int i=(int)x;
+    if (i>=len-1) return s->pcm[(first+len-1)*s->channels+c];
+    const int16_t *a=s->pcm+(first+i)*s->channels+c;
+    return a[0]+(float)(x-i)*(a[s->channels]-a[0]);
+}
+
+enum { OVERLAP=384, TAPS=16 };
+// Waveform-similarity overlap-add. Compare a sparse 8 ms excerpt of the
+// outgoing grain against candidates within 6 ms of the grid position.
+// Refine the best offset to one output frame. Both channels move together.
+static double match(const Sample *s, LoopPlayer *l, double target, double rate) {
+    int len=l->limit-l->first;
+    double max=len-(l->hop+OVERLAP)*rate;
+    if (max<=0 || fabs(target-l->grain)<1e-6) return target;
+    if (target>max) target=max;
+    float ref[TAPS];
+    int channel=0;
+    if (s->channels==2) {
+        float energy[2]={0};
+        for (int c=0; c<2; c++) for (int i=0; i<TAPS; i++)
+            energy[c]+=fabsf(read_at(s,l->first,len,l->grain+i*(OVERLAP/TAPS)*rate,c));
+        channel=energy[1]>energy[0];
+    }
+    for (int i=0; i<TAPS; i++)
+        ref[i]=read_at(s,l->first,len,l->grain+i*(OVERLAP/TAPS)*rate,channel);
+    double best=target;
+    float score=INFINITY;
+    for (int step=6; step; step/=6) {
+        double center=best;
+        int range=step==6 ? 288 : 5;
+        for (int j=-range; j<=range; j+=step) {
+            double x=center+j*rate;
+            if (x<0 || x>max) continue;
+            float err=0;
+            for (int i=0; i<TAPS; i++) {
+                float d=read_at(s,l->first,len,x+i*(OVERLAP/TAPS)*rate,channel)-ref[i];
+                err+=d*d;
+                if (err>score) break;
+            }
+            if (err<score || (err==score && fabs(x-target)<fabs(best-target))) {
+                score=err;
+                best=x;
+            }
+        }
+    }
+    return best;
+}
+
+static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool join) {
+    const int *p=e->song.source[t].param;
+    LoopPlayer *l=&e->player[t];
+    int len=l->limit-l->first;
+    int bars=loop_bars(s,len,e->bpm);
+    uint64_t bar=bar_units();
+    uint64_t duration=l->length ? (bar/2)<<(l->length-1) : bar*bars;
+    if (join) {
+        uint64_t interval=l->interval*bar;
+        if (l->mode==RESTART_BARS) {
+            uint64_t groups=e->tempo_clock/interval;
+            start=groups*interval;
+            l->pass=groups*((interval+duration-1)/duration);
+            l->restart=start+interval;
+        }
+        uint64_t extra=(e->tempo_clock-start)/duration;
+        start+=extra*duration;
+        l->pass+=extra;
+    }
+    l->start=start;
+    l->end=start+duration;
+    l->position=0;
+    if (join || (l->fit!=FIT_TRIM && l->mode!=RESTART_FREE)) {
+        if (l->mode==RESTART_FREE) {
+            double x=e->frame*(double)s->rate/RATE;
+            l->pass=(uint64_t)(x/len);
+            l->position=fmod(x,len);
+        } else {
+            double phase=(e->tempo_clock-start)/(double)duration;
+            l->position=l->fit==FIT_TRIM ? phase*duration/e->bpm*s->rate/RATE : phase*len;
+            if (l->fit!=FIT_STRETCH) l->position*=l->speed;
+        }
+    }
+    l->audible=plays(e,t,l->pass);
+    l->started=true;
+    l->grain=l->position;
+    crossfade(l,p[L_FADE]);
+    if (!l->audible) l->cross=0;
+    e->generator[t].scene.loop.bars=bars;
+}
+
+// The engine splits spans at sequencer ticks. Every musical deadline is
+// an integer multiple of a tick, even when a tempo change carries debt.
+void loop_block(Engine *e, int t, float out[][2], int n) {
+    LoopPlayer *l=&e->player[t];
+    Scene *scene=&e->generator[t].scene;
+    const int *p=e->song.source[t].param;
+    const Instrument *a=&e->song.instrument[p[PATCH_ID]];
+    const int *v=a->param;
+    const Sample *s=e->bank ? &e->bank->slot[v[SLOT]] : NULL;
+    memset(out,0,n*sizeof *out);
+    scene->loop.audible=false;
+    if (!s || !s->pcm || !uses_sample(v[TYPE])) {
+        l->bpm=0;
+        l->start=e->tempo_clock;
+        return;
+    }
+    int first, limit;
+    loop_region(a,p,s->frames,&first,&limit);
+    int len=limit-first;
+    uint64_t clock=e->tempo_clock, bar=bar_units();
+    bool free_run=p[L_RESTART]==RESTART_FREE;
+    bool stretch=!free_run && p[L_FIT]==FIT_STRETCH;
+    const Chord *ch=p[L_FOLLOW]==KEY_CHORD ? current_chord(e) : NULL;
+    int shift=p[L_FOLLOW] && !free_run ?
+        (e->song.root+(ch ? ch->degree : 0)-v[ROOT_NOTE]+150)%12-6 : 0;
+    if (l->shift!=shift || !l->speed) {
+        l->shift=shift;
+        l->speed=exp2(shift/12.);
+        if (stretch && l->started && l->audible) { l->grain=l->position; crossfade(l,p[L_FADE]); }
+    }
+    if (l->done && p[L_RESTART]==RESTART_ONCE) return;
+    bool timing=!free_run && (l->fit!=p[L_FIT] || l->length!=p[L_LENGTH] ||
+                   (p[L_RESTART]==RESTART_BARS && l->interval!=p[L_BARS]));
+    if (!l->bpm || l->slot!=v[SLOT] || l->first!=first || l->limit!=limit ||
+        l->mode!=p[L_RESTART] || timing) {
+        bool join=l->started || ((p[L_JOIN] || e->parent) && p[L_RESTART]!=RESTART_ONCE);
+        l->slot=v[SLOT]; l->first=first; l->limit=limit;
+        l->fit=p[L_FIT]; l->mode=p[L_RESTART]; l->interval=p[L_BARS]; l->length=p[L_LENGTH];
+        l->done=l->started=false;
+        l->pass=0;
+        l->hop=1104+13*t; // stagger searches on simultaneous tracks
+        uint64_t at=l->bpm ? clock : l->start;
+        l->bpm=e->bpm;
+        l->start=join ? 0 : ((at+bar-1)/bar)*bar;
+        l->restart=l->mode==RESTART_BARS ? l->start+bar*l->interval : UINT64_MAX;
+        if (join) begin_pass(e,t,s,0,true);
+    }
+    if (l->done || clock<l->start) return;
+    if (!l->started) begin_pass(e,t,s,l->start,false);
+    if (l->bpm!=e->bpm) {
+        // A Tracker tempo command on the downbeat arrives just after
+        // tick() carried the fractional-frame overshoot into e->clock.
+        bool downbeat=clock%bar<(unsigned)l->bpm;
+        l->bpm=e->bpm;
+        if (!free_run && l->fit==FIT_TRIM && l->mode!=RESTART_ONCE) {
+            uint64_t next=downbeat ? clock-clock%bar : ((clock+bar-1)/bar)*bar;
+            if (next<l->end && next>l->start) l->end=next;
+        }
+    }
+    if (!free_run && (clock>=l->end || clock>=l->restart)) {
+        if (l->mode==RESTART_ONCE) { l->done=true; return; }
+        uint64_t next=l->end;
+        if (clock>=l->restart) {
+            next=l->restart;
+            l->restart+=bar*l->interval;
+        }
+        l->pass++;
+        begin_pass(e,t,s,next,false);
+    }
+    double natural=s->rate/(double)RATE*l->speed;
+    double step=free_run || l->fit==FIT_TRIM ? natural :
+                len*(double)e->bpm/(l->end-l->start)*(stretch ? 1 : l->speed);
+    uint64_t stop=l->restart<l->end ? l->restart : l->end;
+    // Count output frames including the current one. A region ending
+    // exactly one frame short still needs the ramp into digital silence.
+    double left=free_run ? 0 : (double)((stop-clock+e->bpm-1)/e->bpm);
+    bool ending=!free_run && left<n+10*RATE/1000 &&
+                (l->mode==RESTART_ONCE || !plays(e,t,l->pass+1));
+    bool pad=!free_run && l->fit==FIT_TRIM && len-l->position<=step*(left-1)+1e-6;
+    for (int i=0; i<n; i++) {
+        if (l->position>=len && (free_run || l->fit==FIT_REPITCH)) {
+            if (free_run) {
+                l->pass+=(uint64_t)(l->position/len);
+                l->audible=plays(e,t,l->pass);
+            }
+            l->position=fmod(l->position,len);
+            crossfade(l,p[L_FADE]);
+        }
+        if (l->audible && l->position<len) {
+            if (stretch && l->age==l->hop) {
+                l->previous=l->grain;
+                l->grain=match(s,l,l->position,natural);
+                l->age=0;
+            }
+            float gain=1;
+            if (ending) gain=fmin(1,(left-i)/l->fade);
+            if (pad)
+                gain=fmin(gain,(len-l->position)/(step*l->fade));
+            for (int c=0; c<s->channels; c++) {
+                float x=read_at(s,first,len,stretch ? l->grain : l->position,c);
+                if (stretch && l->previous>0 && l->age<OVERLAP) {
+                    float old=read_at(s,first,len,l->previous,c);
+                    x=old+(x-old)*(l->age/(float)OVERLAP);
+                }
+                out[i][c]=x*(gain/32768);
+            }
+            if (stretch) {
+                l->grain+=natural;
+                if (l->previous>0) l->previous+=natural;
+                l->age++;
+            }
+        }
+        // Mirror the last few milliseconds into the incoming head. The
+        // history is bounded and a new restart can interrupt a crossfade.
+        if (l->cross) {
+            int j=(l->write-1-2*(l->fade-l->cross))&1023;
+            float w=--l->cross/(float)l->fade;
+            for (int c=0; c<s->channels; c++)
+                out[i][c]+=w*(l->history[j][c]-out[i][c]);
+        }
+        memcpy(l->history[l->write],out[i],sizeof *out);
+        l->write=(l->write+1)&1023;
+        l->position+=step;
+    }
+    scene->loop.head=(first+fmin(l->position,len))/s->frames;
+    scene->loop.audible=l->audible && l->position<len;
+}

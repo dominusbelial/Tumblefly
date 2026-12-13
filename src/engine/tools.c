@@ -260,7 +260,13 @@ void tools_control(Engine *e, int t) {
 void tools_reset(Engine *e, int t) {
     Generator *g=&e->generator[t];
     Scene *s=&g->scene;
-    if (s->type>=PENDULUMS) motion_reset(e,t);
+    if (s->type==LOOP) {
+        // A pending track is reset just inside tick(), after residual carry.
+        uint64_t at=e->tempo_clock;
+        if (e->pending&(1<<t)) at-=e->clock;
+        else if (e->clock>=TICK_UNITS) at-=e->clock-TICK_UNITS;
+        e->player[t]=(LoopPlayer){.start=at};
+    } else if (s->type>=PENDULUMS) motion_reset(e,t);
     else if (s->type==ORRERY) orbit_init(e,t);
     else if (s->type==FIREFLIES) scatter(e,t);
     else if (s->type==LIFE) {
@@ -277,6 +283,7 @@ void generator_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=src->param, *q=old->param;
     int type=p[SOURCE_TYPE];
     if (g->scene.type!=type) generator_reset(e,t);
+    else if (type==LOOP) return;
     else if (type>=PENDULUMS) motion_edit(e,t,old,reseed);
     else if (type==ORRERY) {
         if (p[N_PLANETS]!=q[N_PLANETS] || p[RATIO_SET]!=q[RATIO_SET] ||
