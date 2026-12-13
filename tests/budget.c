@@ -79,6 +79,29 @@ static void owner(const Bank *bank) {
         assert(e.serial);
         for (int j=0; j<512; j++) assert(isfinite(out[j]) && (!stopped || !out[j]));
     }
+    static Engine candidate;
+    engine_init(&candidate,&s,bank);
+    for (int preview=0; preview<=1; preview++) {
+        engine_play(&e,0,0,EMPTY);
+        assert(!chdir("build/record-fixture"));
+        assert(jam_begin(&jam));
+        pthread_t thread;
+        assert(!pthread_create(&thread,NULL,writer,NULL));
+        double start=now();
+        for (int i=0; i<seconds*RATE/256; i++) {
+            if (preview && !(i%64)) engine_browse(&e,&candidate,1,(i/64)%SOURCES);
+            engine_render(&e,out,256);
+            jam_push(&jam,out,256);
+        }
+        double elapsed=now()-start;
+        atomic_store(&jam.enabled,0);
+        assert(!pthread_join(thread,NULL));
+        assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
+        remove(jam.path);
+        assert(!chdir("../.."));
+        printf("Owner + REC, preview %s (0 drops) %ds in %.6fs = %.2fx realtime\n",
+               preview ? "T2" : "off",seconds,elapsed,seconds/elapsed);
+    }
 }
 
 int main(void) {

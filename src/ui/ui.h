@@ -17,7 +17,7 @@ enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_S
 enum { DEVICE, MONITOR, MON_GAIN, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
 enum { TRIM_START, TRIM_END, NORMALISE, SLICE_MODE, SLICE_COUNT, APPLY, EDIT_ROWS };
 typedef struct {
-    int gain, channel, grid, beats, threshold, seconds, bars;
+    int gain, channel, grid, beats, threshold, seconds, bars, preview;
     char device[256];
 } Preferences;
 typedef struct {
@@ -52,6 +52,8 @@ typedef struct {
     bool input_page, keys, notes;
     int octave, armed_track;
     bool simple, setup, effect[2], add_tile;
+    bool picker, pick_tap;
+    int pick;
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;
@@ -73,6 +75,8 @@ typedef struct {
     char message[96];
 } UI;
 
+extern const int pick_order[SOURCES+1];
+bool picker_remove(const UI *u);
 void settings_load(UI *u);
 void settings_save(UI *u);
 void ui_jam(UI *u);
@@ -115,6 +119,7 @@ void ui_sweep(UI *u, int value);
 void ui_action(UI *u, int action, bool down);
 void ui_receive(UI *u);
 void ui_update(UI *u);
+void ui_prepare_picker(SDL_Renderer *r);
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned position);
 int patch_field(int type, int row);
 int patch_rows(int type);

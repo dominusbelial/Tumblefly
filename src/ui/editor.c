@@ -46,6 +46,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     if (u->simple) select_visible(u);
     ui_route(u);
     q->bank=*bank;
+    engine_init(&q->audition,song,&q->bank);
     atomic_init(&q->controls,0);
     atomic_init(&q->pass_ready,0);
     atomic_init(&q->tape_ready,0);
@@ -370,7 +371,8 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         break;
     }
     }
-    *v=reset ? def : bound(*v+d*(coarse ? jump : 1),min,max);
+    if (u->screen==SOURCE && !y && !reset && !coarse) *v=(*v+d+SOURCES)%SOURCES;
+    else *v=reset ? def : bound(*v+d*(coarse ? jump : 1),min,max);
 sync:
     if (u->screen==SOURCE) {
         int field=source_field(u,u->cursor[SOURCE]);
@@ -458,7 +460,7 @@ static void direction(UI *u, int action) {
 }
 
 static bool home(const UI *u) {
-    return !u->keys && !u->input_page && u->simple && u->page==HOME && !u->menu && !u->job.pending;
+    return !u->picker && !u->keys && !u->input_page && u->simple && u->page==HOME && !u->menu && !u->job.pending;
 }
 
 static void controls(UI *u) {
@@ -501,7 +503,7 @@ void ui_cancel_input(UI *u) {
     if (u->keys && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL)) atomic_store(&u->queue->panic,1);
     memset(u->held,0,sizeof u->held);
     memset(u->consumed,0,sizeof u->consumed);
-    u->layer=false;
+    u->pick_tap=u->layer=false;
     u->effect[0]=u->effect[1]=false;
     u->filter=u->sweep=u->exit_since=0;
     controls(u);
@@ -512,7 +514,7 @@ static void transition(UI *u) {
     release_preview(u);
     if (u->keys && u->menu==PAGES && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL))
         atomic_store(&u->queue->panic,1);
-    u->drawing=u->help=u->layer=false;
+    u->pick_tap=u->drawing=u->help=u->layer=false;
     u->filter=0;
     memcpy(u->consumed,u->held,sizeof u->held);
     u->effect[0]=u->effect[1]=false;
@@ -573,7 +575,8 @@ static void menu_action(UI *u, int action) {
         if (menu==LOAD_SLOT) u->menu=CONFIRM_LOAD;
         else if (menu==SAVE_SLOT) u->menu=CONFIRM_SAVE;
         else if (menu==CONFIRM_REMOVE) {
-            page(u,HOME);
+            u->picker=false;
+            page(u,u->simple ? HOME : SOURCE);
             set_track(u,false);
             u->sound_row=u->cursor[SOURCE]=0;
         } else if (menu!=PAGES) {
@@ -670,6 +673,72 @@ static void transport(UI *u) {
     controls(u);
 }
 
+const int pick_order[SOURCES+1]={
+    PHRASE_SOURCE,BUTTERFLY,DOUBLE_PENDULUM,TUMBLER,
+    PENDULUMS,ORRERY,RINGS,FIREFLIES,
+    RAIN,SWARM,LIFE,EMPTY
+};
+
+bool picker_remove(const UI *u) {
+    return track_enabled(&u->song,u->track) && u->song.enabled!=(1<<u->track);
+}
+
+static void browse(UI *u) {
+    if (u->playing && track_enabled(&u->song,u->track))
+        send_command(u,(Command){.type=BROWSE,.track=u->track,.row=u->prefs.preview ? pick_order[u->pick] : EMPTY});
+}
+
+static void open_picker(UI *u) {
+    u->pick_tap=false;
+    if (u->notes || (u->recording && u->track==u->rec_track)) {
+        ui_message(u,"Finish recording first");
+        return;
+    }
+    u->picker=true;
+    u->message_until=0;
+    u->pick=0;
+    while (pick_order[u->pick]!=u->song.source[u->track].param[SOURCE_TYPE]) u->pick++;
+    transition(u);
+    if (u->looping && u->prefs.preview) browse(u);
+}
+
+static void picker_action(UI *u, int action) {
+    if (!ui_room(u)) return;
+    if (action<=RIGHT) {
+        int d=action==UP || action==LEFT ? -1 : 1;
+        do {
+            if (action<=DOWN) u->pick=(u->pick+12+4*d)%12;
+            else u->pick=u->pick/4*4+(u->pick+4+d)%4;
+        } while (pick_order[u->pick]==EMPTY && !picker_remove(u));
+        if (u->prefs.preview) browse(u);
+    } else if (action==HELP) {
+        u->prefs.preview=!u->prefs.preview;
+        browse(u);
+        settings_save(u);
+    } else if (action==START) {
+        transport(u);
+        if (u->prefs.preview) browse(u);
+    } else if (action==EDIT || action==CLEAR || action==MENU) {
+        int type=pick_order[u->pick];
+        if (action==EDIT && type==EMPTY) {
+            if (can_remove(u)) {
+                u->menu=CONFIRM_REMOVE;
+                transition(u);
+            }
+            return;
+        }
+        int *current=&u->song.source[u->track].param[SOURCE_TYPE];
+        if (action==EDIT && *current!=type) {
+            *current=type;
+            u->cursor[SOURCE]=u->sound_row=0;
+            send_command(u,(Command){.type=SYNC});
+        } else if (u->playing && u->prefs.preview && (type!=*current || u->looping))
+            send_command(u,(Command){.type=BROWSE,.track=u->track,.row=EMPTY});
+        u->picker=false;
+        transition(u);
+    }
+}
+
 static void scatter_flies(UI *u) {
     int *v=&u->song.source[u->track].param[SCATTER];
     *v=(*v+1)&65535;
@@ -744,19 +813,12 @@ static void simple_action(UI *u, int action) {
             if (action==EDIT) {
                 simple_add(u);
                 send_command(u,(Command){.type=SYNC});
+                open_picker(u);
             }
             return;
         }
         if (action==EDIT) u->mute^=1<<u->track;
-        if (action==AUDITION) {
-            if (u->notes || (u->recording && u->track==u->rec_track)) {
-                ui_message(u,"Finish recording first"); return;
-            }
-            int *type=&u->song.source[u->track].param[SOURCE_TYPE];
-            *type=(*type+1)%SOURCES;
-            u->cursor[SOURCE]=u->sound_row=0;
-            send_command(u,(Command){.type=SYNC});
-        }
+        if (action==AUDITION) open_picker(u);
         if (action==HELP) { u->sound_row=PRESET; page(u,SOUND); }
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
@@ -769,6 +831,7 @@ static void simple_action(UI *u, int action) {
 
 static void move(UI *u, int action) {
     if (u->menu) menu_action(u,action);
+    else if (u->picker) picker_action(u,action);
     else if (u->input_page) ui_input_action(u,action);
     else if (u->simple) simple_direction(u,action);
     else direction(u,action);
@@ -780,6 +843,15 @@ void ui_action(UI *u, int action, bool down) {
     u->held[action]=down;
     bool consumed=u->consumed[action];
     if (!down) u->consumed[action]=false;
+    if (down && action!=EDIT) u->pick_tap=false;
+    if (u->picker) {
+        if (down) {
+            if (u->menu) menu_action(u,action);
+            else picker_action(u,action);
+            if (action<=RIGHT) u->repeat=now+350;
+        }
+        return;
+    }
     if (action==START && down && u->held[MENU] && !u->menu && !u->job.pending) {
         u->consumed[MENU]=u->consumed[START]=true;
         ui_jam(u);
@@ -848,6 +920,7 @@ void ui_action(UI *u, int action, bool down) {
         return;
     }
     if (!down) {
+        if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) open_picker(u);
         if (action==AUDITION) release_preview(u);
         if (home(u)) controls(u);
         return;
@@ -879,6 +952,7 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && (u->song.source[u->track].param[SOURCE_TYPE]==LIFE ||
                                     u->song.source[u->track].param[SOURCE_TYPE]==RAIN) &&
              (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
+    else if (action==EDIT && u->screen==SOURCE && !u->cursor[SOURCE]) u->pick_tap=true;
     else if (action==HELP) u->help=true;
     else if (action==CLEAR) change(u,0,false,true);
     else if (action==AUDITION) preview(u);
@@ -891,8 +965,8 @@ void ui_action(UI *u, int action, bool down) {
 void ui_update(UI *u) {
     ui_receive(u);
     Uint32 now=SDL_GetTicks();
-    if (u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) u->quit=true;
-    if (!u->keys && !u->input_page && !u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
+    if (!u->picker && u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) u->quit=true;
+    if (!u->picker && !u->keys && !u->input_page && !u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) u->quit=true;
     } else u->exit_since=0;

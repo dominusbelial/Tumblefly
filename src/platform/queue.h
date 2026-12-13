@@ -5,7 +5,7 @@
 #include <stdatomic.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
+enum { SYNC, BROWSE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
@@ -33,6 +33,7 @@ typedef struct {
     float cpu; // Callback-owned. The next snapshot carries the completed measurement.
     Snapshot live[CAPACITY];
     Recording result;
+    Engine audition; // Private sequencer and voice pool for a single candidate.
     uint64_t preview[TRACKS];
     Command cmd[CAPACITY];
     Song snapshot[CAPACITY];
@@ -75,7 +76,8 @@ static inline void publish(Queue *q, Engine *e) {
     s->captured=e->tape.frames;
     s->recorded=r->length ? r->count : 0;
     for (int t=0; t<TRACKS; t++) {
-        s->scene[t]=e->generator[t].scene;
+        const Engine *a=e->audition;
+        s->scene[t]=a && t==a->track ? a->generator[t].scene : e->generator[t].scene;
         s->peak[t]=e->peak[t];
         e->peak[t]=0;
     }
@@ -127,6 +129,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             musical_event(q,e,(MidiEvent){c.type==PAD_ON ? MIDI_ON : MIDI_OFF,PAD_CHANNEL,c.row,115},
                           c.track,c.instrument,c.note);
             break;
+        case BROWSE: engine_browse(e,&q->audition,c.track,c.row); break;
         case SYNC: {
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
@@ -134,7 +137,10 @@ static inline void process_commands(Queue *q, Engine *e) {
             for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
             e->song=q->snapshot[i];
             engine_tracks(e);
-            if (e->playing && e->loop_phrase==EMPTY) for (int t=0; t<TRACKS; t++) {
+            if (e->playing) for (int t=0; t<TRACKS; t++) {
+                if (old[t].param[SOURCE_TYPE]!=e->song.source[t].param[SOURCE_TYPE])
+                    engine_choose(e,t);
+                if (e->loop_phrase!=EMPTY) continue;
                 if (!track_enabled(&e->song,t) || (e->pending&(1<<t))) continue;
                 generator_edit(e,t,&old[t],reseed);
             }

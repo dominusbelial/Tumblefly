@@ -69,7 +69,7 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 | --- | --- | --- |
 | D-pad | Arrows | Move between visible tiles in the 4 × 2 grid |
 | A | Z | Toggle mute until the next stop, or activate ADD TRACK |
-| X | C | Cycle Tracker, Tumbler, Butterfly, Orrery, Fireflies, Life, Pendulums, Double, Rain, Swarm and Rings |
+| X | C | Open the source picker for this track |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
@@ -79,15 +79,43 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 | Menu → Randomise | Esc, arrows, Z | Reroll the seed and vary populated, enabled tracks in the same key |
 | Menu → Remove Track | Esc, arrows, Z | A confirms removal, B cancels |
 
+**Choose a source.** Press **X** on a track. The D-pad wraps across the
+four columns and three rows. **NOW** marks the current source. Only the
+highlighted tile moves. Press **A** to keep it or **B / Menu** to cancel.
+Opening the picker releases held performance effects. L/R stay on this page.
+
+| Group | Sources |
+| --- | --- |
+| Write | Tracker |
+| Chaos | Butterfly, Double Pendulum |
+| Physics | Tumbler, Pendulums |
+| Rhythm | Orrery, Rings, Fireflies |
+| Texture | Rain, Swarm, Life |
+
+**Y** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
+your choice in `settings.cfg`. During playback, hear the highlighted generator
+in the song key through the track’s assigned instrument. Tracker plays its
+linked notes and can be silent on an empty track. Mute, solo and track
+on/off still apply. When stopped you can browse silently or press **Start**
+to play. **REC includes what you hear**, even if you cancel.
+
+With preview off, the song keeps playing unchanged until you pick. With
+preview on, the original source continues in sync in the background.
+Cancel fades back to it. Shared delay and room tails can linger. Every track
+keeps all its generator settings in the song, including inactive sources.
+
 **Add or restore a track.** PLAY shows enabled tracks in numerical order.
 On the startup song move right three times from T1 to **ADD TRACK** and
 press **A** for T4. The tile always brings back the lowest disabled number.
 After the first four tiles, move down from the first column to reach the
 second row. At eight tracks the add tile disappears. New slots start as
-empty Trackers. Use **X** to change source, **Y** for SOUND or record
-notes with Keys. Press **B** in SOUND to return to PLAY.
+empty Trackers. The source picker opens immediately. Cancelling leaves the
+new or restored track enabled with its starting source. On PLAY, use
+**Y** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
 
-**Remove a track.** Select a track and choose **Menu → Remove Track**.
+**Remove a track.** Choose **Remove Track** at the bottom right of the
+picker or use **Menu → Remove Track**. A confirms and B goes back.
+The picker hides removal when only one track is enabled.
 Removal keeps notes, links, sounds and generator settings. It stops the
 track's voices and simulation, and takes the track out of playback and
 export. Adding it during playback restarts it on the next sixteenth.
@@ -161,8 +189,8 @@ after stopping. Allow about 11 MiB per minute. On an interrupted run, copy
 the `.wav.tmp` file and open it as WAV to hear through the last two-second
 checkpoint. Very long takes automatically use RF64 at the RIFF size limit.
 
-**Keys and MIDI.** Choose an enabled track on PLAY or Advanced Song. On PLAY, X cycles
-to Tracker. In Advanced choose Phrases on Source. Menu → Keys opens the pad
+**Keys and MIDI.** Choose an enabled track on PLAY or Advanced Song. On PLAY,
+press X, highlight Tracker and press A. Advanced Source calls Tracker “Phrases”. Menu → Keys opens the pad
 layout. Up, down, left, right, A, B, X, Y play the first eight scale degrees.
 Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
 MIDI works with Keys off too. The first readable raw MIDI port drives the
@@ -268,8 +296,10 @@ Advanced song starts blank with T1 enabled.
 - From Song, use **Select + left** (Space + left) for Source. Repeat to reach Mods,
   then Patch for the generator instrument. Select + up jumps to Source from Song,
   Chain, Patch or Mods. Select + right from Source returns to Song.
-- On Source, left/right changes tracks. Up/down chooses a field. Hold A (Z) with the
-  arrows to edit. Song root, scale and seed apply to all tracks. Restart playback to
+- On Source, left/right changes tracks. Up/down chooses a field. Tap **A**
+  on the first row for the same source picker as PLAY. Hold **A + left/right**
+  to cycle types directly. On other rows hold A (Z) with the arrows to edit.
+  Song root, scale and seed apply to all tracks. Restart playback to
   repeat the seeded drops, density choices and sample-and-hold sequence.
 - Tumbler assigns each wall a scale degree. Timing can play hits immediately or on the
   next sixteenth or thirty-second. Spread distributes balls over successive octaves.

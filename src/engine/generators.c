@@ -229,8 +229,18 @@ static void lfo(Engine *e, int i) {
 }
 
 static void control(Engine *e) {
-    memset(e->input,0,sizeof e->input);
-    for (int i=0; i<LFOS; i++) lfo(e,i);
+    if (e->parent) {
+        // Hear incoming routes and LFOs in sync without sending the
+        // candidate's modulation back into the rest of the song.
+        int t=e->track;
+        memcpy(e->input,e->parent->input,sizeof e->input);
+        memset(e->input+LFOS+6*t,0,6*sizeof(float));
+        memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
+        memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
+    } else {
+        memset(e->input,0,sizeof e->input);
+        for (int i=0; i<LFOS; i++) lfo(e,i);
+    }
     // Feedback to an orbit uses the previous control interval on all tracks.
     for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
         int type=e->generator[t].scene.type;
@@ -244,7 +254,9 @@ static void control(Engine *e) {
         if (!bus_dest(m[DEST]) && !track_enabled(&e->song,m[TARGET])) continue;
         sum[bus_dest(m[DEST]) ? 0 : m[TARGET]][m[DEST]]+=e->input[m[FROM]]*m[AMOUNT]*0.01f;
     }
+    static const float zero[DESTS]={0};
     for (int t=0; t<TRACKS; t++) {
+        if (!memcmp(sum[t],zero,sizeof zero) && !memcmp(e->mod[t],zero,sizeof zero)) continue;
         for (int i=0; i<DESTS; i++) {
             if (bus_dest(i) ? t!=0 : !track_enabled(&e->song,t)) continue;
             float *m=&e->mod[t][i];

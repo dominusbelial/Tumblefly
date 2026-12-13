@@ -733,6 +733,128 @@ static void track_switches(void) {
     assert(!e.generator[2].rng && e.generator[1].rng && e.serial);
 }
 
+// Compare every dry sample, including cross-track modulation, tempo FX,
+// shared voice pressure and a grid that falls between sample instants.
+static void browsing(void) {
+    static Engine e, ref;
+    static Queue q;
+    Song s;
+    song_init(&s);
+    s.bpm=137;
+    s.root=36;
+    s.scale=DORIAN;
+    for (int t=0; t<TRACKS; t++) {
+        s.order[0][t]=s.chain[t][0]=t;
+        for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++)
+            s.phrase[t][i][k]=(Step){{48+t+k,0,85,GATE,9}};
+    }
+    s.source[0].param[SOURCE_TYPE]=BUTTERFLY;
+    s.source[0].param[PATCH_ID]=3;
+    s.source[0].param[DIVISION]=2;
+    s.source[0].param[DENSITY]=100;
+    s.phrase[0][1][0]=(Step){{60,0,85,TEMPO,208}};
+    s.mod[0][FROM]=LFOS;
+    s.mod[0][TARGET]=1;
+    s.mod[0][DEST]=MOD_PITCH;
+    s.mod[0][AMOUNT]=66;
+    engine_init(&e,&s,NULL);
+    engine_init(&ref,&s,NULL);
+    engine_init(&q.audition,&s,NULL);
+    engine_play(&e,0,0,EMPTY);
+    engine_play(&ref,0,0,EMPTY);
+    float a[2], b[2];
+    int changed=0;
+    for (int i=0; i<30000; i++) {
+        if (i==1379 || i==9100 || i==18641 || i==27000) {
+            int type=i==1379 ? PHRASE_SOURCE : i==9100 ? ORRERY : i==18641 ? RINGS : EMPTY;
+            assert(enqueue(&q,(Command){.type=BROWSE,.track=0,.row=type},NULL));
+            process_commands(&q,&e);
+        }
+        engine_render(&e,a,1);
+        engine_render(&ref,b,1);
+        assert(e.frame==ref.frame && e.bpm==137 && e.tempo_clock==ref.tempo_clock);
+        assert(!memcmp(&e.stem[1],&ref.stem[1],(TRACKS-1)*sizeof e.stem[0]));
+        if (memcmp(e.stem[0],ref.stem[0],sizeof e.stem[0])) changed++;
+        if (i>=27256) assert(!memcmp(a,b,sizeof a));
+    }
+    assert(changed>12000 && !e.audition && !memcmp(&s,&e.song,sizeof s));
+    assert(!memcmp(e.generator,ref.generator,sizeof e.generator));
+    // Exercise every source on a different lane, including switching away
+    // from an orbital deadline and accepting a running, customized Rings.
+    for (int type=0; type<SOURCES; type++) {
+        int t=type==RINGS ? 0 : 1;
+        engine_browse(&e,&q.audition,t,type);
+        advance(&e,13000);
+        if (type) {
+            assert(e.audition && e.audition->generator[t].scene.type==type);
+            assert(e.audition->frame==e.frame && e.audition->tempo_clock==e.tempo_clock);
+        }
+        if (type!=RINGS) engine_browse(&e,&q.audition,t,EMPTY);
+    }
+    Generator before=e.audition->generator[0];
+    s.source[0].param[SOURCE_TYPE]=RINGS;
+    assert(enqueue(&q,(Command){.type=SYNC},&s));
+    process_commands(&q,&e);
+    assert(!e.audition && !memcmp(&before,&e.generator[0],sizeof before));
+    advance(&e,12000);
+    int voices=0;
+    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) voices+=!!e.voice[t][k].stage;
+    assert(voices<=VOICE_BUDGET);
+
+    // A silent Tracker previewing a custom ring must sound exactly like
+    // that ring after the fade, including on a subsequent step and pick.
+    song_init(&s);
+    s.enabled=4;
+    s.bpm=137; s.scale=DORIAN; s.root=49;
+    int *ring=s.source[2].param;
+    ring[N_RINGS]=1; ring[R_HITS]=ring[R_STEPS]; ring[DEGREE]=6;
+    ring[PATCH_ID]=4; s.instrument[4].param[TYPE]=TRIANGLE;
+    engine_init(&e,&s,NULL);
+    engine_play(&e,0,2,EMPTY);
+    engine_browse(&e,&q.audition,2,RINGS);
+    ring[SOURCE_TYPE]=RINGS;
+    engine_init(&ref,&s,NULL);
+    engine_play(&ref,0,2,EMPTY);
+    float block[512], expected[512];
+    for (int i=0; i<80; i++) {
+        if (i==32) {
+            assert(enqueue(&q,(Command){.type=SYNC},&s));
+            process_commands(&q,&e);
+            assert(!e.audition);
+        }
+        engine_render(&e,block,256);
+        engine_render(&ref,expected,256);
+        if (!i) {
+            Voice *v=&e.audition->voice[2][0];
+            assert(v->instrument==4 && v->note==scale_note(&s,6) && fabsf(e.stem[2][0])>0.0001f);
+        } else assert(!memcmp(block,expected,sizeof block));
+    }
+
+    // A near-DC pulse makes any cut, even halfway through a fade, obvious.
+    song_init(&s);
+    s.enabled=1;
+    s.order[0][0]=s.chain[0][0]=0;
+    s.phrase[0][0][0]=(Step){{0,0,100}};
+    int *p=s.instrument[0].param;
+    p[TYPE]=PULSE; p[ATTACK]=p[DECAY]=0; p[SUSTAIN]=100;
+    engine_init(&e,&s,NULL);
+    engine_play(&e,0,0,EMPTY);
+    advance(&e,320);
+    float prev=e.stem[0][0], delta=0;
+    assert(prev>0.15f);
+    for (int i=0; i<1152; i++) {
+        if (!i || i==128 || i==512 || i==800)
+            engine_browse(&e,&q.audition,0,i==0 || i==512 ? RAIN : EMPTY);
+        engine_render(&e,a,1);
+        delta=fmaxf(delta,fabsf(prev-e.stem[0][0]));
+        assert(fabsf(a[0]-prev)<0.005f);
+        prev=e.stem[0][0];
+        if (i==799) assert(!prev);
+    }
+    assert(prev>0.15f && delta<0.005f);
+    printf("Source audition: %d changed frames, seven identical stems, pulse peak step %.6f passed\n",changed,delta);
+}
+
 static void demo_golden(void) {
     Bank bank={0};
     Song s;
@@ -778,6 +900,7 @@ int main(void) {
     polyphony();
     upper_tracks();
     track_switches();
+    browsing();
     for (int timing=FREE; timing<=THIRTY_SECOND; timing++) {
         uint32_t hash=tumbler(333,timing);
         assert(hash==tumbler(333,timing) && hash!=tumbler(334,timing));

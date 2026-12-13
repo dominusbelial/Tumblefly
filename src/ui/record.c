@@ -6,7 +6,7 @@
 
 void settings_load(UI *u) {
     Preferences *p=&u->prefs;
-    *p=(Preferences){.gain=75,.grid=1,.seconds=10,.bars=4};
+    *p=(Preferences){.gain=75,.grid=1,.seconds=10,.bars=4,.preview=1};
     u->sampler=(Sampler){.slot=EMPTY,.slices=1};
     FILE *f=fopen("settings.cfg","r");
     if (!f) return;
@@ -16,7 +16,7 @@ void settings_load(UI *u) {
         if (!strcmp(line,"mode advanced")) u->simple=false;
         if (!strncmp(line,"device ",7) && strlen(line+7)<sizeof p->device) strcpy(p->device,line+7);
         struct { const char *key; int *value, lo, hi; } fields[]={
-            {"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
+            {"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
             {"count",&p->beats,0,8},{"threshold",&p->threshold,0,100},
             {"seconds",&p->seconds,1,MAX_SECONDS},{"bars",&p->bars,0,16}
         };
@@ -36,8 +36,8 @@ void settings_save(UI *u) {
     FILE *f=fopen("settings.cfg.tmp","w");
     if (f) {
         bool ok=fprintf(f,"mode %s\ndevice %s\ngain %d\nchannel %d\nquantise %d\ncount %d\n"
-                          "threshold %d\nseconds %d\nbars %d\n",u->simple ? "simple" : "advanced",
-                          p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars)>0;
+                          "threshold %d\nseconds %d\nbars %d\npreview %d\n",u->simple ? "simple" : "advanced",
+                          p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview)>0;
         if (!fclose(f) && ok && !rename("settings.cfg.tmp","settings.cfg")) return;
         remove("settings.cfg.tmp");
     }

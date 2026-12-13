@@ -247,6 +247,12 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             b->mute[t]=ramp(b->mute[t],muted);
             for (int c=0; c<2; c++) a[i][c]*=1-b->mute[t];
         }
+        // Crossfade the last audible stereo value into the new source.
+        // A second change mid-fade starts from the actual blended stem.
+        if (b->source_fade[t]) for (int i=0; i<n && b->source_fade[t]; i++) {
+            float f=--b->source_fade[t]/256.f;
+            for (int c=0; c<2; c++) a[i][c]+=f*(b->previous[t][c]-a[i][c]);
+        }
         float peak=e->peak[t];
         for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
             float x=a[i][c];

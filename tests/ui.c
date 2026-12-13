@@ -187,13 +187,13 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.track==1 && u.mute==2 && e.bus.active.mute==2 && !e.bus.active.flags);
     press(&u,EDIT);
     press(&u,AUDITION);
+    assert(u.picker && u.pick==3 && u.prefs.preview);
+    press(&u,LEFT); press(&u,LEFT); press(&u,EDIT);
     play_blocks(&u,&e,28);
     assert(!e.bus.active.mute && u.song.source[1].param[SOURCE_TYPE]==BUTTERFLY);
-    for (int i=BUTTERFLY; i<SOURCES+TUMBLER; i++) {
-        press(&u,AUDITION);
-        assert(u.song.source[1].param[SOURCE_TYPE]==(i+1)%SOURCES);
-        play_blocks(&u,&e,1);
-    }
+    press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT); press(&u,EDIT);
+    assert(!u.picker && u.song.source[1].param[SOURCE_TYPE]==TUMBLER);
+    play_blocks(&u,&e,1);
     press(&u,HELP);
     assert(u.page==SOUND);
     capture(&u,surface,renderer,"../sound.bmp");
@@ -251,6 +251,9 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
         press(&u,EDIT);
         assert(!u.add_tile && u.track==t && track_enabled(&u.song,t));
         assert(!strcmp(preset_name(&u.song.instrument[simple_patch(&u.song,t)]),"Soft keys"));
+        assert(u.picker && !u.pick);
+        if (t==4) capture(&u,surface,renderer,"../picker-add.bmp");
+        press(&u,CLEAR);
         press(&u,RIGHT);
     }
     assert(u.song.enabled==TRACK_MASK && u.track==7 && !u.add_tile);
@@ -268,8 +271,8 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,EDIT);
     press(&u,LEFT); press(&u,LEFT); press(&u,LEFT);
     assert(u.track==4);
-    press(&u,AUDITION); press(&u,AUDITION);
-    press(&u,RIGHT); press(&u,AUDITION);
+    press(&u,AUDITION); press(&u,RIGHT); press(&u,EDIT);
+    press(&u,RIGHT); press(&u,AUDITION); press(&u,LEFT); press(&u,EDIT);
     press(&u,HELP); press(&u,RIGHT); press(&u,CLEAR);
     play_blocks(&u,&e,1);
     saved=u.song;
@@ -346,7 +349,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     choose(&u,menu_pages(&u)+SAVE_SONG);
     press(&u,RIGHT); press(&u,EDIT); press(&u,EDIT);
     assert(!access("songs/02.tfly",F_OK));
-    press(&u,AUDITION);
+    press(&u,AUDITION); press(&u,RIGHT); press(&u,EDIT);
     choose(&u,menu_pages(&u)+LOAD_SONG);
     press(&u,RIGHT); press(&u,RIGHT); press(&u,EDIT); press(&u,EDIT);
     assert(!memcmp(&saved,&u.song,sizeof saved));
@@ -430,7 +433,8 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(!u.menu && u.song.enabled==5);
     press(&u,EDIT);
     assert(!u.add_tile && u.track==1 && !memcmp(&demo,&u.song,sizeof demo));
-    assert(!strcmp(u.message,"X SOURCE  Y SOUND"));
+    assert(u.picker && u.pick==1);
+    press(&u,CLEAR);
     play_blocks(&u,&e,32);
     assert(e.generator[1].scene.type==BUTTERFLY && u.count[1]);
 
@@ -481,6 +485,8 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(u.add_tile);
     press(&u,EDIT);
     assert(u.track==3 && u.song.enabled==15 && selected_step(&u)->field[NOTE]==60);
+    assert(u.picker && !u.pick);
+    press(&u,EDIT);
     play_blocks(&u,&e,1);
     for (int n=0; n<3; n++) {
         choose(&u,REMOVE_TRACK);
@@ -504,6 +510,155 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(!chdir("../.."));
     bank_free(&bank);
     puts("Demo tiles, removal, cancellation, last track, sparse navigation, restore, OFF and note enable passed");
+}
+
+static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e, ref;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    char error[96];
+    assert(song_load(&song,"tests/fixtures/owner-4tools.tfly",error,sizeof error));
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    int *p=song.source[0].param;
+    p[COHESION]=73;
+    p[N_BALLS]=6;
+    p[DENSITY]=84;
+    p[R_HITS]=7;
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    button(&u,L,true); press(&u,UP);
+    button(&u,CLEAR,true); button(&u,NAV,true);
+    assert(atomic_load(&q.controls));
+    press(&u,AUDITION);
+    assert(u.picker && u.pick==9 && !atomic_load(&q.controls));
+    button(&u,L,false); button(&u,CLEAR,false); button(&u,NAV,false);
+    press(&u,L); press(&u,R);
+    assert(u.picker && !u.page && !atomic_load(&q.controls));
+    press(&u,DOWN); assert(u.pick==1);
+    press(&u,UP); assert(u.pick==9);
+    press(&u,LEFT); press(&u,LEFT); assert(u.pick==11);
+    press(&u,RIGHT); assert(u.pick==8);
+    assert(!play_blocks(&u,&e,10) && !e.playing && !e.audition);
+    press(&u,HELP);
+    capture(&u,s,r,"../picker-off.bmp");
+    // The stopped, preview-off animation stays inside the selected tile.
+    SDL_Surface *still=SDL_ConvertSurface(s,s->format,0);
+    assert(still);
+    SDL_Delay(100);
+    ui_draw(&u,r,u.live.position);
+    int changed=0;
+    for (int y=82; y<609; y++) for (int x=0; x<1024; x++) {
+        Uint32 a=((Uint32 *)s->pixels)[y*(s->pitch/4)+x];
+        Uint32 b=((Uint32 *)still->pixels)[y*(still->pitch/4)+x];
+        if (a!=b) {
+            assert(x>=22 && x<258 && y>=440);
+            changed++;
+        }
+    }
+    assert(changed);
+    SDL_FreeSurface(still);
+    press(&u,MENU);
+    assert(!u.picker && !u.menu && !u.quit && !memcmp(&u.song,&song,sizeof song));
+    ui_init(&u,&q,&bank,&song);
+    assert(!u.prefs.preview && access("settings.cfg.tmp",F_OK));
+    press(&u,START);
+    engine_init(&ref,&song,&bank);
+    engine_play(&ref,0,0,EMPTY);
+    press(&u,AUDITION);
+    float a[512], b[512];
+    for (int i=0; i<160; i++) {
+        if (!(i%20)) press(&u,i%40 ? LEFT : UP);
+        render_block(&q,&e,a,256);
+        ui_receive(&u);
+        engine_render(&ref,b,256);
+        assert(!e.audition && !memcmp(a,b,sizeof a));
+    }
+    press(&u,CLEAR);
+    press(&u,AUDITION); press(&u,HELP);
+    assert(u.prefs.preview);
+    press(&u,UP); // Swarm -> Orrery
+    assert(u.pick==5);
+    ui_jam(&u);
+    assert(u.writer);
+    static int16_t recorded[210*512];
+    for (int i=0; i<210; i++) {
+        render_block(&q,&e,a,256);
+        for (int j=0; j<512; j++) recorded[i*512+j]=(int16_t)(a[j]*32767);
+        ui_receive(&u);
+    }
+    assert(e.audition && e.audition->serial && u.live.scene[0].type==ORRERY);
+    capture(&u,s,r,"../picker.bmp");
+    press(&u,CLEAR);
+    play_blocks(&u,&e,2);
+    assert(!u.picker && !e.audition && !memcmp(&u.song,&song,sizeof song) && !memcmp(&e.song,&song,sizeof song));
+    ui_jam(&u);
+    assert(!atomic_load(&q.jam.drops) && q.jam.frames==210*256);
+    Sample jam={0};
+    assert(sample_load(&jam,q.jam.path) && jam.frames==210*256 && jam.channels==2);
+    assert(!memcmp(jam.pcm,recorded,sizeof recorded));
+    free(jam.pcm);
+    remove(q.jam.path);
+    press(&u,AUDITION); press(&u,DOWN); // Butterfly
+    play_blocks(&u,&e,52);
+    assert(e.audition && e.audition->generator[0].scene.type==BUTTERFLY);
+    press(&u,HELP); play_blocks(&u,&e,2);
+    assert(!e.audition && !u.prefs.preview);
+    press(&u,HELP); play_blocks(&u,&e,2);
+    assert(e.audition && u.prefs.preview);
+    press(&u,MENU); play_blocks(&u,&e,1);
+    assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
+    press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
+    assert(u.pick==11);
+    press(&u,EDIT);
+    assert(u.menu==CONFIRM_REMOVE);
+    capture(&u,s,r,"../picker-remove.bmp");
+    press(&u,CLEAR);
+    assert(u.picker && !u.menu && !memcmp(&u.song,&song,sizeof song));
+    press(&u,EDIT); press(&u,EDIT);
+    play_blocks(&u,&e,1);
+    assert(!u.picker && !u.menu && u.track==1 && u.song.enabled==254 && !e.audition);
+    press(&u,START); play_blocks(&u,&e,1);
+
+    song.enabled=1;
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    assert(u.prefs.preview);
+    press(&u,AUDITION);
+    assert(!picker_remove(&u));
+    press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==8);
+    press(&u,DOWN); press(&u,LEFT); assert(u.pick==3);
+    press(&u,UP); assert(u.pick==7);
+    press(&u,DOWN); assert(u.pick==3);
+    press(&u,EDIT); play_blocks(&u,&e,1);
+    assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
+    press(&u,HELP); press(&u,UP); press(&u,UP); press(&u,RIGHT); press(&u,CLEAR);
+    assert(u.song.source[0].param[GRAVITY]==p[GRAVITY]+50);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    chord(&u,EDIT,RIGHT);
+    assert(!u.picker && u.song.source[0].param[SOURCE_TYPE]==BUTTERFLY);
+    press(&u,EDIT);
+    assert(u.picker && u.pick==1);
+    press(&u,UP); assert(u.pick==9);
+    capture(&u,s,r,"../picker-advanced.bmp");
+    press(&u,EDIT);
+    assert(!u.picker && u.screen==SOURCE && !u.simple);
+    p[GRAVITY]+=50;
+    assert(!memcmp(&u.song,&song,sizeof song));
+    press(&u,EDIT); press(&u,UP); press(&u,CLEAR);
+    assert(!u.picker && !memcmp(&u.song,&song,sizeof song));
+    play_blocks(&u,&e,1);
+    chord(&u,EDIT,RIGHT); chord(&u,EDIT,RIGHT);
+    assert(!u.picker && u.song.source[0].param[SOURCE_TYPE]==PHRASE_SOURCE);
+    chord(&u,EDIT,LEFT);
+    assert(u.song.source[0].param[SOURCE_TYPE]==RINGS);
+    play_blocks(&u,&e,1);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Picker controls, wrapping, preview off PCM, REC, remove, Advanced and persistence passed");
 }
 
 static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
@@ -1033,10 +1188,12 @@ int main(void) {
     Bank bank={0};
     char error[80];
     assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
+    ui_prepare_picker(r);
     shared_test();
     setup_test(r);
     simple_test(s,r,&song);
     track_test(s,r);
+    picker_test(s,r);
     recording_test(s,r);
     sound_pack(s,r);
     tools_song(s,r);

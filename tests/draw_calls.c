@@ -14,6 +14,48 @@ static unsigned calls;
 #define SDL_RenderFillRects(...) (calls++, SDL_RenderFillRects(__VA_ARGS__))
 #include "draw.c"
 
+static void tap(UI *u, int action) {
+    ui_action(u,action,true);
+    ui_action(u,action,false);
+}
+
+static void measure_picker(UI *u, Engine *e, SDL_Renderer *r) {
+    tap(u,AUDITION);
+    assert(u->picker);
+    calls=0;
+    clock_t start=clock();
+    ui_draw(u,r,u->live.position);
+    printf("Picker first draw: %u calls, %.1f us\n",calls,1e6*(clock()-start)/CLOCKS_PER_SEC);
+    for (int mode=0; mode<2; mode++) {
+        if (mode) tap(u,START);
+        clock_t total=0, worst=0;
+        unsigned peak=0;
+        unsigned seen=0;
+        for (int tile=0; tile<12; tile++) {
+            seen|=1u<<u->pick;
+            clock_t cpu=0;
+            for (int i=0; i<257; i++) {
+                float audio[512];
+                render_block(u->queue,e,audio,256);
+                ui_receive(u);
+                calls=0;
+                start=clock();
+                ui_draw(u,r,u->live.position);
+                cpu+=clock()-start;
+                if (calls>peak) peak=calls;
+            }
+            total+=cpu;
+            if (cpu>worst) worst=cpu;
+            tap(u,tile%4==3 ? DOWN : RIGHT);
+        }
+        printf("Picker %s peak %u calls, mean %.1f us/frame, slowest tile %.1f us/frame\n",
+               u->playing ? "playing" : "stopped",peak,1e6*total/CLOCKS_PER_SEC/(12*257),
+               1e6*worst/CLOCKS_PER_SEC/257);
+        assert(seen==4095 && peak<=158);
+    }
+    tap(u,CLEAR);
+}
+
 int main(void) {
     static UI u;
     static Queue q;
@@ -26,6 +68,10 @@ int main(void) {
     assert(s);
     SDL_Renderer *r=SDL_CreateSoftwareRenderer(s);
     assert(r);
+    clock_t setup=clock();
+    ui_prepare_picker(r);
+    printf("Picker startup cache: %u calls, %.1f us\n",calls,1e6*(clock()-setup)/CLOCKS_PER_SEC);
+    calls=0;
     assert(song_load(&song,"app/songs/demo.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
@@ -77,6 +123,7 @@ int main(void) {
         printf("%s playing peak over 257 frames: %u\n",label[j],peak);
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
+        if (j==2) measure_picker(&u,&e,r);
     }
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(s);
