@@ -347,10 +347,11 @@ bool simple_change(UI *u, int d) {
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
-        case RHYTHM_ROW: case CHORDS_ROW: return false;
+        case ARRANGE_ROW: case RHYTHM_ROW: case CHORDS_ROW: return false;
         case CHOOSE: u->choice=(u->choice+d+NEW_FILE+1)%(NEW_FILE+1); return false;
         case SAVE_ROW: u->save_slot=1+(u->save_slot-1+d+16)%16; return false;
         case TARGET_TIME: {
+            if (s->arrangement.length) return false;
             const int unit[]={100,1,6000};
             int *v=&s->output[CENTISECONDS];
             *v=clamp(*v+d*unit[u->time_unit],1,output_max[CENTISECONDS]);

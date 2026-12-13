@@ -356,6 +356,14 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
 }
 
 void engine_stop(Engine *e) {
+    if (e->arranged) {
+        scene_restore(&e->song,&e->original,true,0);
+        e->bpm=e->song.bpm;
+    }
+    e->arranged=e->finished=false;
+    e->slot=e->queued=EMPTY;
+    e->scene_mute=e->transpose=0;
+    e->fade_units=0;
     e->audition=NULL;
     e->preview.count=0;
     e->chord=EMPTY;
@@ -391,6 +399,7 @@ void engine_init(Engine *e, const Song *song, const Bank *bank) {
     for (int i=0; i<SINE_SIZE; i++) e->sine[i]=sin(TAU*i/SINE_SIZE);
     sound_tables(e);
     e->song=*song;
+    e->slot=e->queued=EMPTY;
     e->chord=EMPTY;
     e->enabled=song->enabled;
     e->bank=bank;
@@ -448,6 +457,13 @@ void engine_tracks(Engine *e) {
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
     engine_stop(e);
     e->playing=true;
+    e->bpm=e->song.bpm;
+    if (loop_phrase==EMPTY && e->song.arrangement.length) {
+        arrangement_start(e);
+        row=0;
+        e->enabled=e->song.enabled;
+        for (int t=0; t<TRACKS; t++) e->bus.mute[t]=(e->scene_mute>>t)&1;
+    }
     e->song_step=-1;
     for (int i=0; i<row; i++) e->song_step+=STEPS*row_bars(&e->song,i);
     e->first_step=e->song_step+1;
@@ -456,7 +472,6 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     update_chord(e);
     e->next_orbit=e->next_free=e->next_track=e->next_note=UINT64_MAX;
     e->independent=e->edges=e->bar_step=0;
-    e->bpm=e->song.bpm;
     e->row=row;
     e->chain_row=0;
     e->step=-1;
@@ -464,6 +479,10 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->clock=PERIOD;
     e->loop_phrase=loop_phrase;
     e->track=track;
+    restart_tracks(e);
+}
+
+void restart_tracks(Engine *e) {
     for (int i=0; i<LFOS; i++)
         e->lfo[i]=(LfoState){.rng=0x37af501du*(i+1)^e->song.seed};
     for (int t=0; t<TRACKS; t++) {
@@ -504,6 +523,12 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             if (f[INSTRUMENT]==e->song.pads[t][i]) lock=false;
         const Harmony *h=&e->song.harmony[t];
         int note=f[NOTE];
+        if (e->transpose && !e->song.instrument[f[INSTRUMENT]].slices.count &&
+            e->song.instrument[f[INSTRUMENT]].param[TYPE]!=DRUM) {
+            note+=e->transpose;
+            if (note<0) note+=12;
+            if (note>127) note-=12;
+        }
         if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
         if (h->follow || h->role) note=follow_note(e,t,note);
         trigger(e,t,v,note,f[INSTRUMENT],velocity(e,t,f[LEVEL],beat),EMPTY);
@@ -615,7 +640,7 @@ static void tick_tracks(Engine *e, bool boundary) {
             if (e->loop_phrase!=EMPTY) phrase=t==e->track ? e->loop_phrase : EMPTY;
             else phrase=phrase_index(&e->song,t,local ? c->row : e->row,local ? c->pos : e->chain_row);
             // Tempo follows the swung grid, never human jitter or roles.
-            if (phrase!=EMPTY && !tick && !e->tempo_lock) for (int k=0; k<VOICES; k++) {
+            if (phrase!=EMPTY && !tick && !e->tempo_lock && !e->arranged) for (int k=0; k<VOICES; k++) {
                 const int *f=e->song.phrase[phrase][step][k].field;
                 if (f[FX]==TEMPO) e->bpm=f[VALUE];
             }
@@ -853,6 +878,28 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
 }
 
 void engine_tail(Engine *e) {
+    if (e->arranged) {
+        if (!e->tempo_lock && e->tempo_clock/TICK_UNITS>=(unsigned)e->ramp_ticks)
+            e->bpm=e->song.bpm;
+        notes_finish(e);
+        e->audition=NULL;
+        e->fade_units=0;
+        if (e->tape.pcm) e->tape.done=true;
+        for (int i=0; i<e->live_count; i++) {
+            Voice *v=&e->live[i].voice;
+            live_release(e,&e->live[i]);
+            memset(v->slope,0,sizeof v->slope);
+            v->delta=v->color_step=0;
+        }
+        if (e->writing) { e->writing=false; e->pass_ready=true; }
+        for (int t=0; t<TRACKS; t++) {
+            if (!track_enabled(&e->song,t)) memset(e->stem[t],0,sizeof e->stem[t]);
+            else if (e->generator[t].scene.type==LOOP) {
+                memcpy(e->bus.previous[t],e->stem[t],sizeof e->stem[t]);
+                e->bus.source_fade[t]=256;
+            }
+        }
+    }
     e->playing=false;
     e->bus.active.repeat=e->bus.active.flags=e->bus.active.sweep=0;
     for (int t=0; t<TRACKS; t++) {
@@ -913,7 +960,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
         return;
     }
     source_fade(e,t);
-    if (!e->audition) a->song=e->song;
+    if (!e->audition) memcpy(&a->song,&e->song,offsetof(Song,arrangement));
     a->parent=e;
     a->bank=e->bank;
     if (a->track!=t) { a->generator[a->track]=(Generator){0}; a->delayed[a->track].count=0; }
@@ -1010,6 +1057,37 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
     }
 }
 
+// Run the outgoing scene on its old clock until the crossfade ends.
+// Its dry stems join the incoming stems before the single master bus.
+void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
+    for (int i=0; i<n;) {
+        bool boundary=e->clock>=PERIOD;
+        if (boundary) { e->clock-=PERIOD; tick(e); }
+        else if (e->tempo_clock>=e->next_track) tick_tracks(e,false);
+        else e->edges=0;
+        if (e->frame>=e->next_note) pending_notes(e);
+        generator_frame(e,boundary);
+        int count=span(e,n-i);
+        for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
+            float (*a)[2]=stem[t]+i;
+            memset(a,0,count*sizeof *a);
+            if (e->generator[t].scene.type==LOOP) mix_loop(e,t,a,count);
+            for (int k=0; k<VOICES; k++) {
+                Voice *v=&e->voice[t][k];
+                if (v->stage) voice_block(e,t,v,a,count);
+            }
+        }
+        for (int j=0; j<e->live_count; j++) {
+            LiveVoice *v=&e->live[j];
+            if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track]+i,count);
+        }
+        e->frame+=count;
+        e->tempo_clock+=count*e->bpm;
+        e->clock+=count*e->bpm;
+        i+=count;
+    }
+}
+
 void engine_render(Engine *e, float *out, size_t frames) {
     if (e->enabled!=e->song.enabled) engine_tracks(e);
     if (!frames) return;
@@ -1022,6 +1100,8 @@ void engine_render(Engine *e, float *out, size_t frames) {
         int n=CONTROL-e->bus.frames%CONTROL;
         if (frames<(unsigned)n) n=frames;
         bool boundary=false;
+        if (e->playing && e->clock>=PERIOD && (e->arranged || e->queued!=EMPTY))
+            arrangement_tick(e);
         if (e->playing) {
             boundary=e->clock>=PERIOD;
             if (boundary) {

@@ -130,7 +130,14 @@ bool export_plan(const Song *s, double seconds, Plan *p) {
     if (v[BPM_MIN]>v[BPM_MAX]) return false;
     *p=(Plan){.bpm=s->bpm,.bits=v[BIT_DEPTH] ? 24 : 16,.rate=v[SAMPLE_RATE] ? 44100 : RATE,
               .stems=v[STEMS],.score=v[LENGTH_MODE]==SCORE};
-    if (v[LENGTH_MODE]<=BY_BARS) {
+    if (s->arrangement.length && v[LENGTH_MODE]<=BY_BARS) {
+        p->arranged=v[LENGTH_MODE]==WHOLE_SONG;
+        p->bars=v[BARS];
+        uint64_t frames=arrangement_frames(s,&p->bars,p->arranged);
+        if (frames>21600u*RATE) return false;
+        p->music=frames;
+        seconds=frames/(double)RATE+(p->arranged ? TAIL_SECONDS : 0);
+    } else if (v[LENGTH_MODE]<=BY_BARS) {
         uint64_t end=v[LENGTH_MODE]==BY_BARS ? v[BARS]*bar_units(s) :
                      (uint64_t)song_bars(s)*STEPS*STEP_UNITS;
         p->bars=end/bar_units(s);
@@ -188,8 +195,9 @@ static void pcm(FILE *f, int bits, float x) {
 
 bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(void *,int), void *data) {
     int files=1, track[1+TRACKS];
+    int mask=export_tracks(&e->song);
     if (p->stems) for (int t=0; t<TRACKS; t++)
-        if (track_enabled(&e->song,t)) track[files++]=t;
+        if (mask&(1<<t)) track[files++]=t;
     FILE *f[1+TRACKS]={0};
     char name[1+TRACKS][4096], temp[1+TRACKS][4104];
     size_t len=strlen(path);
@@ -206,6 +214,15 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
         opened++;
         header(f[i],p->frames,p->rate,p->bits,2);
     }
+    Engine *storage=NULL;
+    if (e->song.arrangement.length && !e->outgoing) {
+        storage=malloc(sizeof *storage);
+        if (storage) {
+            engine_init(storage,&e->song,e->bank);
+            e->outgoing=storage;
+        } else ok=false;
+    }
+    e->offline=true;
     engine_play(e,0,0,EMPTY);
     e->tempo_lock=p->score;
     if (p->score) e->bpm=p->bpm;
@@ -219,14 +236,14 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
         uint64_t time=(uint64_t)n*160;
         unsigned center=convert ? time/PHASES : n;
         while (src<=center+(convert ? TAPS/2 : 0)) {
-            if (p->score && src==p->music) engine_tail(e);
+            if ((p->score || p->arranged) && src==p->music) engine_tail(e);
             float *frame=ring[src%TAPS];
             engine_render(e,frame,1);
             for (int i=1; i<files; i++) memcpy(frame+2*i,e->stem[track[i]],sizeof e->stem[0]);
             src++;
         }
         float gain=1;
-        if (p->score && p->frames-n<=fade) gain=(p->frames-n-1)/(float)fade;
+        if ((p->score || p->arranged) && p->frames-n<=fade) gain=(p->frames-n-1)/(float)fade;
         for (int c=0; c<2*files; c++) {
             float x=ring[center%TAPS][c];
             if (convert) {
@@ -240,7 +257,8 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
             if (progress) progress(data,(uint64_t)n*100/p->frames);
         }
     }
-    e->tempo_lock=false;
+    e->tempo_lock=e->offline=false;
+    if (storage) { e->outgoing=NULL; free(storage); }
     for (int i=0; i<opened; i++) {
         if (ferror(f[i])) ok=false;
         if (fclose(f[i])) ok=false;

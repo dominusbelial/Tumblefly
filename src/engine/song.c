@@ -26,14 +26,19 @@ int sample_zone(const int *p, int note) {
     return z;
 }
 
-bool sample_reserved(const Song *s, int slot) {
+bool instrument_reserved(const Instrument *bank, int slot) {
     for (int i=0; i<INSTRUMENTS; i++) {
-        const int *p=s->instrument[i].param;
+        const int *p=bank[i].param;
         if (p[TYPE]==GRANULAR && p[SLOT]==slot) return true;
         if (p[TYPE]==SAMPLE) for (int z=0; z<p[ZONES]; z++)
             if (p[zone_slot(z)]==slot) return true;
     }
     return false;
+}
+bool sample_reserved(const Song *s, int slot) {
+    for (int i=0; i<s->arrangement.count; i++)
+        if (instrument_reserved(s->arrangement.scene[i].state.instrument,slot)) return true;
+    return instrument_reserved(s->instrument,slot);
 }
 const Step empty_step = {{EMPTY,0,100,NONE,0}};
 
@@ -247,8 +252,12 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
 bool song_load(Song *s, const char *path, char *error, size_t size) {
     FILE *f = fopen(path,"rb");
     if (!f) { snprintf(error,size,"%s",strerror(errno)); return false; }
-    Song tmp;
-    song_init(&tmp);
+    Song *tmp=malloc(sizeof *tmp), *part=NULL;
+    if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
+    song_init(tmp);
+    Arrangement *a=&tmp->arrangement;
+    bool scene_mix=false, scene_key=false, order=false;
+    uint64_t patches=0;
     int line=0, version=0;
     bool have_key=false, mix=false, end=false, enabled=false;
     bool instruments[INSTRUMENTS]={0};
@@ -264,8 +273,11 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *key=strtok(buf," \t\r");
-        if (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel"))))) continue;
+        bool detail=key && version>=7 && !strcmp(key,"#tf-s");
+        bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
+        if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel")))))) continue;
+        if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
@@ -278,10 +290,52 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (!strcmp(key,"enabled")) {
+        else if (detail) {
+            if (!part || order || !parse_record(part,key,v,n,8,TRACKS)) goto bad;
+            if (!strcmp(key,"mix")) {
+                if (scene_mix) goto bad;
+                scene_mix=true;
+            } else if (!strcmp(key,"key")) {
+                if (scene_key || v[1]>=SCALES) goto bad;
+                scene_key=true;
+            } else if (!strcmp(key,"inst")) {
+                uint64_t bit=UINT64_C(1)<<v[0];
+                if (patches&bit) goto bad;
+                patches|=bit;
+            } else if (!strcmp(key,"order") || !strcmp(key,"step") || !strcmp(key,"chain") ||
+                       !strcmp(key,"lane") || !strcmp(key,"move") || !strcmp(key,"export") ||
+                       !strcmp(key,"mod") || !strcmp(key,"lfo") || !strcmp(key,"bus")) goto bad;
+        } else if (header) {
+            if (order) goto bad;
+            if (part) {
+                if (!scene_mix || !scene_key) goto bad;
+                scene_capture(&a->scene[a->count-1].state,part);
+            }
+            if (!strcmp(key,"#tf-order")) {
+                if (!part || n<2 || n>ORDER_SLOTS+1 || (unsigned)v[0]>1) goto bad;
+                order=true;
+                a->loop=v[0];
+                a->length=n-1;
+                for (int j=1; j<n; j++) {
+                    if ((unsigned)v[j]>=(unsigned)a->count) goto bad;
+                    a->order[j-1]=v[j];
+                }
+            } else {
+                if (a->count==SCENES || n!=8 || (unsigned)v[0]>SCENE_BARS ||
+                    (unsigned)v[1]>=TRANSITIONS || v[2]<1 || v[2]>TRANSITION_BARS ||
+                    (unsigned)v[3]>TRANSITION_BARS || v[4]<-12 || v[4]>12 ||
+                    (unsigned)v[5]>1 || (unsigned)v[6]>TRACK_MASK || (unsigned)v[7]>TRACK_MASK) goto bad;
+                if (!part && !(part=malloc(sizeof *part))) goto bad;
+                song_init(part);
+                scene_mix=scene_key=false;
+                patches=0;
+                a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
+                part->enabled=v[7];
+            }
+        } else if (!strcmp(key,"enabled")) {
             if (version<4 || enabled || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
             enabled=true;
-            tmp.enabled=v[0];
+            tmp->enabled=v[0];
         } else if (!strcmp(key,"end") && !n) end=true;
         else {
             // M6 also used v4 for offsets, long gates and pads. Its four
@@ -291,11 +345,11 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 if (version==4 && n==TRACKS+1) tracks=TRACKS;
                 mix=true;
             }
-            if (!parse_record(&tmp,key,v,n,version,tracks)) {
+            if (!parse_record(tmp,key,v,n,version,tracks)) {
                 // A high track reference before mix requires eight levels later.
                 if (mix || version<4 || tracks==TRACKS) goto bad;
                 tracks=TRACKS;
-                if (!parse_record(&tmp,key,v,n,version,tracks)) goto bad;
+                if (!parse_record(tmp,key,v,n,version,tracks)) goto bad;
             }
             if (version>=5 && !strcmp(key,"inst")) {
                 if (instruments[v[0]]) goto bad;
@@ -304,20 +358,95 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             if (!strcmp(key,"key")) have_key=true;
         }
     }
-    if ((version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
-    if (enabled && tmp.enabled>=(1<<tracks)) goto bad;
+    if ((part && !order) || (version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
+    if (enabled && tmp->enabled>=(1<<tracks)) goto bad;
     fclose(f);
     if (!enabled) {
-        tmp.enabled=0;
+        tmp->enabled=0;
         for (int t=0; t<TRACKS; t++)
-            if (tmp.source[t].param[SOURCE_TYPE] || track_has_notes(&tmp,t)) tmp.enabled|=1<<t;
+            if (tmp->source[t].param[SOURCE_TYPE] || track_has_notes(tmp,t)) tmp->enabled|=1<<t;
     }
-    *s=tmp;
+    *s=*tmp;
+    free(tmp); free(part);
     return true;
 bad:
+    free(tmp); free(part);
     snprintf(error,size,"Invalid song at line %d",line);
     fclose(f);
     return false;
+}
+
+static void write_settings(FILE *f, const Song *s, const char *prefix) {
+    fputs(prefix,f);
+    fprintf(f,"mix %d",s->bpm);
+    for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
+    fprintf(f,"\n%skey %d %d %d\n",prefix,s->root,s->scale,s->seed);
+    const Rhythm *r=&s->rhythm;
+    if (r->meter || r->group || r->swing || r->eighth || r->down || r->back || r->off || r->click)
+        fprintf(f,"%s#tf-rhythm %d %d %d %d %d %d %d %d\n",prefix,r->meter,r->group,r->swing,r->eighth,
+                r->down,r->back,r->off,r->click);
+    for (int t=0; t<TRACKS; t++) {
+        const Feel *a=&s->feel[t];
+        if (a->speed || a->swing!=EMPTY || a->timing || a->velocity)
+            fprintf(f,"%s#tf-feel %d %d %d %d %d\n",prefix,t,a->speed,a->swing,a->timing,a->velocity);
+    }
+    for (int i=0; i<s->progression.count; i++) {
+        Chord c=s->progression.chord[i];
+        fprintf(f,"%s#tf-chord %d %d %d\n",prefix,c.degree,c.quality,c.bars);
+    }
+    for (int t=0; t<TRACKS; t++) {
+        Harmony h=s->harmony[t];
+        if (h.follow || h.harmony || h.role || h.octave!=2)
+            fprintf(f,"%s#tf-harmony %d %d %d %d %d\n",prefix,t,h.follow,h.harmony,h.role,h.octave);
+    }
+    if (!*prefix) {
+        fprintf(f,"enabled %d\nbus",s->enabled);
+        for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
+        fprintf(f,"\nexport");
+        for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);
+        fprintf(f,"\n");
+        for (int i=0; i<s->automation.count; i++) {
+            const Move *m=&s->automation.move[i];
+            Performance p=m->fx;
+            fprintf(f,"move %d %d %d %d %d %d\n",m->step,p.repeat,p.flags,p.sweep,p.mute,p.solo);
+        }
+    }
+    for (int i=0; i<TRACKS; i++) {
+        if (s->pad_count[i]) {
+            fprintf(f,"%spads %d",prefix,i);
+            for (int k=0; k<s->pad_count[i]; k++) fprintf(f," %d",s->pads[i][k]);
+            fputc('\n',f);
+        }
+        fprintf(f,"%ssend %d %d %d\n",prefix,i,s->send[i][0],s->send[i][1]);
+        fprintf(f,"%ssource %d",prefix,i);
+        const int *p=s->source[i].param;
+        bool loop=p[SOURCE_TYPE]==LOOP;
+        for (int j=0; j<V6_SETTINGS; j++) fprintf(f," %d",loop && j==SOURCE_TYPE ? PHRASE_SOURCE : p[j]);
+        if (loop || memcmp(p+L_LENGTH,default_source.param+L_LENGTH,(SETTINGS-L_LENGTH)*sizeof(int))) {
+            fprintf(f,"\n%s#tf-loop %d %d",prefix,i,loop);
+            for (int j=L_LENGTH; j<SETTINGS; j++) fprintf(f," %d",p[j]);
+        }
+        fprintf(f,"\n%scells %d",prefix,i);
+        for (int j=0; j<STEPS; j++) fprintf(f," %u",s->source[i].cells[j]);
+        fprintf(f,"\n%smotion %d",prefix,i);
+        for (int j=V6_SETTINGS; j<R_STEPS; j++) fprintf(f," %d",s->source[i].param[j]);
+        for (int j=0; j<STONES; j++) fprintf(f," %u",s->source[i].stone[j]);
+        fprintf(f,"\n%srings %d",prefix,i);
+        for (int j=R_STEPS; j<L_LENGTH; j++) fprintf(f," %d",s->source[i].param[j]);
+        fprintf(f,"\n");
+    }
+    for (int i=0; i<INSTRUMENTS; i++) {
+        const int *p=s->instrument[i].param;
+        if (!memcmp(p,default_instrument.param,sizeof default_instrument.param)) continue;
+        fprintf(f,"%sinst %d",prefix,i);
+        for (int j=0; j<PARAMS; j++) fprintf(f," %d",p[j]);
+        const SliceMap *m=&s->instrument[i].slices;
+        if (m->count) {
+            fprintf(f,"\n%sslices %d",prefix,i);
+            for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
+        }
+        fprintf(f,"\n");
+    }
 }
 
 bool song_save(const Song *s, const char *path) {
@@ -327,61 +456,8 @@ bool song_save(const Song *s, const char *path) {
     if (!f) return false;
     int version=7;
     for (int i=0; i<INSTRUMENTS; i++) if (s->instrument[i].slices.count) version=8;
-    fprintf(f,"TUMBLEFLY %d\nmix %d",version,s->bpm);
-    for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
-    fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
-    const Rhythm *r=&s->rhythm;
-    if (r->meter || r->group || r->swing || r->eighth || r->down || r->back || r->off || r->click)
-        fprintf(f,"#tf-rhythm %d %d %d %d %d %d %d %d\n",r->meter,r->group,r->swing,r->eighth,
-                r->down,r->back,r->off,r->click);
-    for (int t=0; t<TRACKS; t++) {
-        const Feel *a=&s->feel[t];
-        if (a->speed || a->swing!=EMPTY || a->timing || a->velocity)
-            fprintf(f,"#tf-feel %d %d %d %d %d\n",t,a->speed,a->swing,a->timing,a->velocity);
-    }
-    for (int i=0; i<s->progression.count; i++) {
-        Chord c=s->progression.chord[i];
-        fprintf(f,"#tf-chord %d %d %d\n",c.degree,c.quality,c.bars);
-    }
-    for (int t=0; t<TRACKS; t++) {
-        Harmony h=s->harmony[t];
-        if (h.follow || h.harmony || h.role || h.octave!=2)
-            fprintf(f,"#tf-harmony %d %d %d %d %d\n",t,h.follow,h.harmony,h.role,h.octave);
-    }
-    fprintf(f,"enabled %d\nbus",s->enabled);
-    for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
-    fprintf(f,"\nexport");
-    for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);
-    fprintf(f,"\n");
-    for (int i=0; i<s->automation.count; i++) {
-        const Move *m=&s->automation.move[i];
-        Performance p=m->fx;
-        fprintf(f,"move %d %d %d %d %d %d\n",m->step,p.repeat,p.flags,p.sweep,p.mute,p.solo);
-    }
-    for (int i=0; i<TRACKS; i++) {
-        if (s->pad_count[i]) {
-            fprintf(f,"pads %d",i);
-            for (int k=0; k<s->pad_count[i]; k++) fprintf(f," %d",s->pads[i][k]);
-            fputc('\n',f);
-        }
-        fprintf(f,"send %d %d %d\n",i,s->send[i][0],s->send[i][1]);
-        fprintf(f,"source %d",i);
-        const int *p=s->source[i].param;
-        bool loop=p[SOURCE_TYPE]==LOOP;
-        for (int j=0; j<V6_SETTINGS; j++) fprintf(f," %d",loop && j==SOURCE_TYPE ? PHRASE_SOURCE : p[j]);
-        if (loop || memcmp(p+L_LENGTH,default_source.param+L_LENGTH,(SETTINGS-L_LENGTH)*sizeof(int))) {
-            fprintf(f,"\n#tf-loop %d %d",i,loop);
-            for (int j=L_LENGTH; j<SETTINGS; j++) fprintf(f," %d",p[j]);
-        }
-        fprintf(f,"\ncells %d",i);
-        for (int j=0; j<STEPS; j++) fprintf(f," %u",s->source[i].cells[j]);
-        fprintf(f,"\nmotion %d",i);
-        for (int j=V6_SETTINGS; j<R_STEPS; j++) fprintf(f," %d",s->source[i].param[j]);
-        for (int j=0; j<STONES; j++) fprintf(f," %u",s->source[i].stone[j]);
-        fprintf(f,"\nrings %d",i);
-        for (int j=R_STEPS; j<L_LENGTH; j++) fprintf(f," %d",s->source[i].param[j]);
-        fprintf(f,"\n");
-    }
+    fprintf(f,"TUMBLEFLY %d\n",version);
+    write_settings(f,s,"");
     for (int i=0; i<LFOS; i++)
         fprintf(f,"lfo %d %d %d %d\n",i,s->lfo[i][0],s->lfo[i][1],s->lfo[i][2]);
     for (int i=0; i<MODS; i++)
@@ -392,18 +468,6 @@ bool song_save(const Song *s, const char *path) {
     for (int i=0; i<CHAINS; i++)
         for (int j=0; j<STEPS; j++)
             if (s->chain[i][j]!=EMPTY) fprintf(f,"chain %d %d %d\n",i,j,s->chain[i][j]);
-    for (int i=0; i<INSTRUMENTS; i++) {
-        const int *p=s->instrument[i].param;
-        if (!memcmp(p,default_instrument.param,sizeof default_instrument.param)) continue;
-        fprintf(f,"inst %d",i);
-        for (int j=0; j<PARAMS; j++) fprintf(f," %d",p[j]);
-        const SliceMap *m=&s->instrument[i].slices;
-        if (m->count) {
-            fprintf(f,"\nslices %d",i);
-            for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
-        }
-        fprintf(f,"\n");
-    }
     for (int i=0; i<PHRASES; i++)
         for (int j=0; j<STEPS; j++) for (int lane=0; lane<VOICES; lane++) {
             const int *p=s->phrase[i][j][lane].field;
@@ -413,6 +477,22 @@ bool song_save(const Song *s, const char *path) {
             for (int k=0; k<FIELDS; k++) fprintf(f," %d",p[k]);
             fprintf(f,"\n");
         }
+    const Arrangement *a=&s->arrangement;
+    if (a->length) {
+        Song *part=malloc(sizeof *part);
+        if (!part) { fclose(f); remove(temp); return false; }
+        for (int i=0; i<a->count; i++) {
+            const SongScene *c=&a->scene[i];
+            fprintf(f,"#tf-scene %d %d %d %d %d %d %d %d\n",c->bars,c->transition,c->fade,
+                    c->ramp,c->transpose,c->sounds,c->mute,c->state.enabled);
+            scene_restore(part,&c->state,true,0);
+            write_settings(f,part,"#tf-s ");
+        }
+        free(part);
+        fprintf(f,"#tf-order %d",a->loop);
+        for (int i=0; i<a->length; i++) fprintf(f," %d",a->order[i]);
+        fputc('\n',f);
+    }
     fprintf(f,"end\n");
     bool ok=!ferror(f);
     if (fclose(f)==0 && ok && rename(temp,path)==0) return true;

@@ -8,12 +8,15 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
 typedef struct {
     unsigned position;
+    unsigned revision, transport;
+    int slot, queued, bar;
+    bool finished;
     uint64_t frame;
     Scene scene[TRACKS];
     float input[INPUTS], peak[TRACKS], cpu;
@@ -42,6 +45,10 @@ typedef struct {
     Engine audition; // Private sequencer and voice pool for a single candidate.
     bool preview_scale;
     uint64_t preview[TRACKS];
+    Engine outgoing;
+    unsigned published, started; // Audio-owned
+    unsigned editor_revision, requested; // UI-owned
+    SceneState state[CAPACITY]; // Only written at scene changes
     Command cmd[CAPACITY];
     Song snapshot[CAPACITY];
 } Queue;
@@ -73,11 +80,23 @@ static inline void publish(Queue *q, Engine *e) {
         r->length=0;
         atomic_store_explicit(&q->ready,1,memory_order_release);
     }
+    if (e->arranged && e->revision!=q->published)
+        atomic_fetch_and(&q->controls,(1u<<MUTE_SHIFT)-1);
     unsigned i=atomic_load_explicit(&q->write,memory_order_relaxed), next=(i+1)%CAPACITY;
     if (next==atomic_load_explicit(&q->read,memory_order_acquire)) return;
     Snapshot *s=&q->live[i];
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
+    s->revision=e->revision;
+    s->transport=q->started;
+    s->slot=e->arranged ? e->slot : EMPTY;
+    s->queued=e->queued;
+    s->finished=e->finished;
+    s->bar=e->arranged ? e->tempo_clock/bar_units(&e->song) : 0;
+    if (e->arranged && e->revision!=q->published) {
+        scene_capture(&q->state[i],&e->song);
+        q->published=e->revision;
+    }
     s->chord=e->chord;
     s->bar_step=e->bar_step;
     s->cpu=q->cpu;
@@ -103,8 +122,19 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     unsigned i=atomic_load_explicit(&q->head,memory_order_relaxed);
     unsigned next=(i+1)%CAPACITY;
     if (next==atomic_load_explicit(&q->tail,memory_order_acquire)) return false;
+    if (cmd.type==PLAY || cmd.type==WRITE_FX) cmd.id=++q->requested;
+    if (!s) {
+        if (cmd.type==SYNC || cmd.type==SET_ORDER) return false;
+    } else if (cmd.type==SYNC) {
+        cmd.id=q->editor_revision;
+        // Ordinary track edits need only the base song. Arrangement
+        // records travel on SET_ORDER and on a full song replacement.
+        if (!s->arrangement.length) {
+            memcpy(&q->snapshot[i],s,offsetof(Song,arrangement));
+            q->snapshot[i].arrangement.length=0;
+        } else q->snapshot[i]=*s;
+    } else if (cmd.type==SET_ORDER) q->snapshot[i].arrangement=s->arrangement;
     q->cmd[i]=cmd;
-    if (cmd.type==SYNC) q->snapshot[i]=*s;
     atomic_store_explicit(&q->head,next,memory_order_release);
     return true;
 }
@@ -136,6 +166,7 @@ static inline void silence_slot(Voice *v, int slot) {
 
 // Consume at most one ring per callback, even under continuous input.
 static inline void process_commands(Queue *q, Engine *e) {
+    e->outgoing=&q->outgoing;
     unsigned i=atomic_load_explicit(&q->tail,memory_order_relaxed);
     unsigned end=atomic_load_explicit(&q->head,memory_order_acquire);
     while (i!=end) {
@@ -160,7 +191,19 @@ static inline void process_commands(Queue *q, Engine *e) {
             q->preview_scale=c.type==PREVIEW_SCALE;
             e->song.scale=c.row;
             break;
+        case QUEUE_SCENE: scene_queue(e,c.row); break;
+        case SET_ORDER:
+            e->song.arrangement=q->snapshot[i].arrangement;
+            break;
         case SYNC: {
+            if (e->finished) engine_stop(e);
+            // A GUI edit produced before the audio thread crossed a bar
+            // must not replace the newly selected scene with stale settings.
+            if (e->arranged && c.id!=e->revision) {
+                SceneState current;
+                scene_capture(&current,&e->song);
+                scene_restore(&q->snapshot[i],&current,true,0);
+            }
             int scale=e->song.scale;
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
@@ -169,7 +212,11 @@ static inline void process_commands(Queue *q, Engine *e) {
             Feel feel[TRACKS];
             memcpy(feel,e->song.feel,sizeof feel);
             for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
-            e->song=q->snapshot[i];
+            if (q->snapshot[i].arrangement.length) e->song=q->snapshot[i];
+            else {
+                memcpy(&e->song,&q->snapshot[i],offsetof(Song,arrangement));
+                if (e->song.arrangement.length) memset(&e->song.arrangement,0,sizeof(Arrangement));
+            }
             // A recording may finish and publish an edit mid-audition.
             if (q->preview_scale) e->song.scale=scale;
             update_chord(e);
@@ -194,6 +241,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             break;
         }
         case PLAY:
+            q->started=c.id;
             engine_play(e,c.row,c.track,c.phrase);
             for (int t=0; t<TRACKS; t++) q->preview[t]=0;
             break;
@@ -211,6 +259,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             }
             break;
         case WRITE_FX:
+            q->started=c.id;
             engine_play(e,0,0,EMPTY);
             e->writing=true;
             e->pass=(Automation){0};
@@ -239,6 +288,12 @@ static inline void process_commands(Queue *q, Engine *e) {
                 for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
                     silence_slot(&e->voice[t][k],c.instrument);
                 for (int k=0; k<e->live_count; k++) silence_slot(&e->live[k].voice,c.instrument);
+                if (e->fade_units) {
+                    for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
+                        silence_slot(&q->outgoing.voice[t][k],c.instrument);
+                    for (int k=0; k<q->outgoing.live_count; k++)
+                        silence_slot(&q->outgoing.live[k].voice,c.instrument);
+                }
                 atomic_store(&q->retired,1);
             }
             break;
