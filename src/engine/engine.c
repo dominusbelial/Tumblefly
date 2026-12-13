@@ -267,6 +267,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
 }
 
 void engine_stop(Engine *e) {
+    e->audition=NULL;
     notes_finish(e);
     memset(e->live,0,sizeof e->live);
     e->live_count=0;
@@ -324,6 +325,8 @@ void engine_tracks(Engine *e) {
             e->stem[t][c]=b->send[t][c]=0;
         }
         b->fade=256;
+        b->source_fade[t]=0;
+        if (e->audition && e->audition->track==t) e->audition=NULL;
         e->peak[t]=b->mute[t]=0;
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
@@ -419,15 +422,7 @@ static void start_step(Engine *e, int t, int k, Voice *v) {
     if (v->effect==GATE) v->gate=v->value;
 }
 
-static void tick(Engine *e) {
-    if (++e->tick==TICKS) {
-        e->tick=0;
-        if (++e->step==STEPS) { e->step=0; next_phrase(e); }
-        if (e->pending) {
-            for (int t=0; t<TRACKS; t++) if (e->pending&(1<<t)) generator_reset(e,t);
-            e->pending=0;
-        }
-    }
+static void tick_tracks(Engine *e) {
     int ready=e->enabled & ~e->pending;
     for (int t=0; t<TRACKS; t++) if (ready&(1<<t)) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
@@ -460,6 +455,19 @@ static void tick(Engine *e) {
         }
     }
 }
+
+static void tick(Engine *e) {
+    if (++e->tick==TICKS) {
+        e->tick=0;
+        if (++e->step==STEPS) { e->step=0; next_phrase(e); }
+        if (e->pending) {
+            for (int t=0; t<TRACKS; t++) if (e->pending&(1<<t)) generator_reset(e,t);
+            e->pending=0;
+        }
+    }
+    tick_tracks(e);
+}
+
 static void envelope(Voice *v, const int *p) {
     int attack=p[ATTACK]*MS, decay=p[DECAY]*MS, release=p[RELEASE]*MS;
     float sustain=p[SUSTAIN]*0.01f;
@@ -669,6 +677,101 @@ static int span(const Engine *e, int n) {
     return n ? n : 1;
 }
 
+static void source_fade(Engine *e, int t) {
+    memcpy(e->bus.previous[t],e->stem[t],sizeof e->stem[t]);
+    e->bus.source_fade[t]=256;
+}
+
+// Keep the real track running for tempo commands, modulation routes and
+// voice stealing. Auditions replace only its sequenced audio before FX.
+void engine_browse(Engine *e, Engine *a, int t, int type) {
+    if (!e->playing || !track_enabled(&e->song,t)) return;
+    if (type==EMPTY || (e->loop_phrase==EMPTY && type==e->song.source[t].param[SOURCE_TYPE])) {
+        if (e->audition) source_fade(e,t);
+        e->audition=NULL;
+        return;
+    }
+    source_fade(e,t);
+    if (!e->audition) a->song=e->song;
+    a->parent=e;
+    a->bank=e->bank;
+    if (a->track!=t) a->generator[a->track]=(Generator){0};
+    a->track=t;
+    a->enabled=a->song.enabled=1<<t;
+    a->song.source[t].param[SOURCE_TYPE]=type;
+    a->loop_phrase=type==PHRASE_SOURCE && t==e->track ? e->loop_phrase : EMPTY;
+    a->tempo_lock=true;
+    a->frame=e->frame;
+    a->tempo_clock=e->tempo_clock;
+    a->next_free=a->next_orbit=UINT64_MAX;
+    memcpy(a->mod[t],e->mod[t],sizeof a->mod[t]);
+    generator_reset(a,t);
+    e->audition=a;
+}
+
+// On acceptance carry the simulation and ringing notes across. Voice
+// serials and wave cache slots are private to their originating engine.
+void engine_choose(Engine *e, int t) {
+    Engine *a=e->audition;
+    if (!a || a->track!=t) {
+        if (track_enabled(&e->song,t) && e->loop_phrase==EMPTY) source_fade(e,t);
+        return;
+    }
+    e->audition=NULL;
+    if (e->loop_phrase!=EMPTY || (e->pending&(1<<t)) ||
+        a->generator[t].scene.type!=e->song.source[t].param[SOURCE_TYPE]) {
+        source_fade(e,t);
+        return;
+    }
+    e->generator[t]=a->generator[t];
+    for (int i=0; i<DESTS; i++) if (!bus_dest(i)) e->mod[t][i]=a->mod[t][i];
+    e->next_orbit=0;
+    memset(e->voice[t],0,sizeof e->voice[t]);
+    for (;;) {
+        int k=EMPTY;
+        for (int j=0; j<VOICES; j++) {
+            Voice *v=&a->voice[t][j];
+            if (v->stage && (k==EMPTY || v->serial<a->voice[t][k].serial)) k=j;
+        }
+        if (k==EMPTY) break;
+        reserve_voice(e,t);
+        Voice *v=&e->voice[t][k];
+        *v=a->voice[t][k];
+        v->serial=++e->serial;
+        v->cache=0;
+        a->voice[t][k].stage=IDLE;
+    }
+}
+
+// Follow the parent's row, tick and tempo exactly. Split only the
+// candidate at its own orbit deadlines, never the other tracks' DSP.
+static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
+    Engine *a=e->audition;
+    int t=a->track;
+    a->row=e->row;
+    a->chain_row=e->chain_row;
+    a->step=e->step;
+    a->tick=e->tick;
+    a->clock=e->clock;
+    a->bpm=e->bpm;
+    if (boundary) tick_tracks(a);
+    memset(out,0,n*sizeof *out);
+    while (n) {
+        generator_frame(a,boundary);
+        int count=span(a,n);
+        for (int k=0; k<VOICES; k++) {
+            Voice *v=&a->voice[t][k];
+            if (v->stage) voice_block(a,t,v,out,count);
+        }
+        boundary=false;
+        a->frame+=count;
+        a->tempo_clock+=count*a->bpm;
+        a->clock+=count*a->bpm;
+        n-=count;
+        out+=count;
+    }
+}
+
 void engine_render(Engine *e, float *out, size_t frames) {
     if (e->enabled!=e->song.enabled) engine_tracks(e);
     if (!frames) return;
@@ -680,8 +783,9 @@ void engine_render(Engine *e, float *out, size_t frames) {
     while (frames) {
         int n=CONTROL-e->bus.frames%CONTROL;
         if (frames<(unsigned)n) n=frames;
+        bool boundary=false;
         if (e->playing) {
-            bool boundary=e->clock>=PERIOD;
+            boundary=e->clock>=PERIOD;
             if (boundary) {
                 e->clock-=PERIOD;
                 tick(e);
@@ -698,6 +802,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 if (v->stage) voice_block(e,t,v,stem[t],n);
             }
         }
+        if (e->audition) audition_block(e,stem[e->audition->track],n,boundary);
         for (int j=0; j<e->live_count; j++) {
             LiveVoice *v=&e->live[j];
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);

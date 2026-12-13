@@ -233,6 +233,8 @@ typedef struct {
     float room[4][2309], damp[4], feedback[2], filter[2], high[2];
     float residual[2];
     int fade, echo_left, room_left;
+    int source_fade[TRACKS];
+    float previous[TRACKS][2];
     float mute[TRACKS], mix[4], held[2], last[2], seam[2], lp, hp;
     float lp_target, hp_target, param[BUS_FIELDS], send[TRACKS][2];
     bool cross_repeat;
@@ -267,7 +269,9 @@ typedef struct {
     float sample[WAVE_LENGTH];
     FilterState state[WAVE_LENGTH/CHECKPOINT];
 } NoteWave;
-typedef struct {
+typedef struct Engine {
+    struct Engine *audition;
+    const struct Engine *parent;
     Song song;
     NoteWave cache[WAVE_SLOTS];
     uint64_t stamp;
@@ -312,6 +316,8 @@ void engine_record(Engine *e, int track, int length, unsigned id);
 int song_insert(Song *s, const Recording *r, int row);
 void engine_init(Engine *e, const Song *song, const Bank *bank);
 void engine_tracks(Engine *e);
+void engine_browse(Engine *e, Engine *scratch, int track, int type);
+void engine_choose(Engine *e, int track);
 void engine_play(Engine *e, int row, int track, int loop_phrase);
 void engine_stop(Engine *e);
 void note_on(Engine *e, int track, int note, int instrument, int level);

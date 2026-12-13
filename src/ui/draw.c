@@ -205,11 +205,13 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
 }
 
 static void dot(SDL_Renderer *r, int x, int y, int radius, int c) {
-    color(r,c);
+    SDL_Rect lines[2*radius+1];
     for (int i=-radius; i<=radius; i++) {
         int dx=sqrt(radius*radius-i*i);
-        SDL_RenderDrawLine(r,x-dx,y+i,x+dx,y+i);
+        lines[i+radius]=(SDL_Rect){x-dx,y+i,2*dx+1,1};
     }
+    color(r,c);
+    SDL_RenderFillRects(r,lines,2*radius+1);
 }
 
 static void polygon(SDL_Renderer *r, const Scene *s, int cx, int cy, int size) {
@@ -235,13 +237,13 @@ static void polygon(SDL_Renderer *r, const Scene *s, int cx, int cy, int size) {
     }
 }
 
-static void orbits(const UI *u, SDL_Renderer *r, int t, int cx, int cy, int size) {
-    int n=u->count[t];
+static void orbits(const UI *u, SDL_Renderer *r, int t, int cx, int cy, int size, double angle) {
+    int n=u->picker ? 0 : u->count[t];
     bool preview=!n;
     if (preview) n=400;
-    double a=u->live.frame*0.15/RATE, c=cos(a), s=sin(a);
+    double c=cos(angle), s=sin(angle);
     SDL_RenderSetClipRect(r,&(SDL_Rect){cx-size,cy-size,2*size,2*size});
-    for (int b=0; b<=u->live.scene[t].twin; b++) {
+    for (int b=0; b<=(u->picker ? 0 : u->live.scene[t].twin); b++) {
         // Submit short gradient bands as polylines, keeping both strokes
         // and every orbit point without a draw call per segment.
         SDL_Point line[17], edge[17];
@@ -441,7 +443,7 @@ static void arms(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, in
         int tint=b ? 0xff8e9c : MINT;
         double angle=p[START_ANGLE]*6.283185307179586/360;
         DoubleBob z=s ? s->pair[b] : (DoubleBob){angle,0.75*angle,0,0};
-        int n=s ? (u->count[t]<384 ? u->count[t] : 384) : 0;
+        int n=s && !u->picker ? (u->count[t]<384 ? u->count[t] : 384) : 0;
         for (int i=0; i<n-1; i+=32) {
             SDL_Point line[33];
             int end=i+32<n ? i+32 : n-1;
@@ -521,7 +523,7 @@ static void pond(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, in
 
 static void birds(const UI *u, SDL_Renderer *r, int t, const Scene *s, int cx, int cy, bool full) {
     const int *p=u->song.source[t].param;
-    int w=full ? 370 : 194, h=full ? 360 : 112, x=cx-w/2+(full ? 20 : 0), y=cy-h/2;
+    int w=full ? 370 : 194, h=full ? 360 : u->picker ? 100 : 112, x=cx-w/2+(full ? 20 : 0), y=cy-h/2;
     for (int i=0; i<p[BANDS]; i++) {
         int row=y+h-(i+1)*h/p[BANDS];
         rect(r,x,row,w,h/p[BANDS]-1,s && s->glow[i]>0 ? 0x5b5144 : i%2 ? 0x21324a : 0x192c41);
@@ -656,7 +658,7 @@ static void source(const UI *u, SDL_Renderer *r) {
     else if (s->type!=type || (!s->sides && type==TUMBLER) || (type==BUTTERFLY && !u->count[u->track]))
         text(r,63,347,3,MUTED,"START TO PLAY");
     else if (type==TUMBLER) polygon(r,s,264,362,208);
-    else orbits(u,r,u->track,264,362,216);
+    else orbits(u,r,u->track,264,362,216,u->live.frame*0.15/RATE);
 
     if (u->recording) text(r,52,623,2,GOLD,"REC T%d   %d / %d STEPS",u->rec_track+1,u->live.recorded,u->length);
 
@@ -872,8 +874,8 @@ static void help(SDL_Renderer *r, bool second) {
         "A + START           LOOP SELECTED PHRASE",
         "SELECT + LEFT RIGHT PAGE SHORTCUTS",
         "SELECT + Y / B      SAVE / LOAD FILE SLOT",
-        "SONG SELECT + DOWN  MASTER FX",
-        "SONG SELECT + UP    SOURCE",
+        "PLAY X / SOURCE A   PICK A SOURCE",
+        "D-PAD CHOOSE  A PICK  B BACK  Y PREVIEW",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
         "PHRASE SELECT+UP    NEXT LANE / DOWN BACK",
         "HOLD MENU 1 SECOND  QUIT"
@@ -920,9 +922,9 @@ static const char *const simple_tabs[]={"PLAY","SOUND","SONG","RANDOMISE","REMOV
 static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE","PENDULUMS","DOUBLE","RAIN","SWARM","RINGS"};
 static const int accents[]={MINT,0x91bcff,GOLD,0xe0a6ff,0xff9985,0x71dafa,0xb5eb77,0xffa9d3};
 
-static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accent) {
-    int c=u->song.order[u->playing ? (u->live.position>>8)&255 : 0][t];
-    int p=c==EMPTY ? EMPTY : u->song.chain[c][u->playing ? (u->live.position>>4)&15 : 0];
+static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accent, int step) {
+    int c=u->song.order[u->playing && step>=0 ? (u->live.position>>8)&255 : 0][t];
+    int p=c==EMPTY ? EMPTY : u->song.chain[c][u->playing && step>=0 ? (u->live.position>>4)&15 : 0];
     for (int i=0; i<STEPS; i++) {
         int height=6;
         for (int k=0; p!=EMPTY && k<VOICES; k++) {
@@ -930,11 +932,166 @@ static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accen
             if ((unsigned)f[NOTE]<OFF) height+=8+f[LEVEL]/5;
         }
         if (height>94) height=94;
-        bool now=u->playing && i==(int)(u->live.position&15);
+        bool now=i==step;
         rect(r,x+i*9,y-height/2,6,height,now ? TEXT : height>6 ? accent : LINE);
         if (now) rect(r,x+i*9,y+54,6,5,TEXT);
     }
     if (p==EMPTY) text(r,x,y-36,3,MUTED,"NO NOTES");
+}
+
+static const char *const description[SOURCES+1]={
+    "Notes you write or record", "Wandering melodies that never repeat",
+    "Wild, jerky phrases", "Bouncy, playful hits", "Slow phasing patterns",
+    "Interlocking polyrhythms", "Precise world and techno beats",
+    "A groove that forms by itself", "Gentle ambient ripples",
+    "Flowing, organic movement", "Evolving cellular patterns",
+    "Keep the notes and sound for later"
+};
+
+// The picker uses the same small drawings as PLAY. A short illustrative
+// loop also works with the transport stopped or audition disabled.
+static void miniature(const UI *u, SDL_Renderer *r, int type, int x, int y, double time, bool active) {
+    int t=u->track;
+    const int *p=u->song.source[t].param;
+    Scene demo={0};
+    const Scene *s=&u->live.scene[t];
+    bool live=active && u->playing && u->prefs.preview && s->type==type && track_enabled(&u->song,t);
+    if (!live) s=active ? &demo : NULL;
+    switch (type) {
+    case PHRASE_SOURCE:
+        pattern(u,r,t,x-72,y,MINT,!active ? EMPTY : live ? (int)(u->live.position&15) : (int)(time*7)%16);
+        break;
+    case BUTTERFLY:
+        orbits(u,r,t,x,y,55,time*0.55);
+        break;
+    case DOUBLE_PENDULUM:
+        demo.pair[0]=(DoubleBob){1.8*sin(time*2.1+1),2.8*sin(time*3.5),0,0};
+        arms(u,r,t,s,x,y,false);
+        break;
+    case TUMBLER:
+        if (!s || !s->sides) {
+            demo.sides=p[N_SIDES];
+            demo.angle=time*0.7;
+            demo.count=p[N_BALLS];
+            for (int i=0; i<demo.count; i++) {
+                demo.x[i]=100*sin(time*2+i*2.4);
+                demo.y[i]=105*cos(time*4+i*1.6);
+            }
+            s=&demo;
+        }
+        polygon(r,s,x,y,54);
+        break;
+    case PENDULUMS:
+        for (int i=0; i<p[N_BOBS]; i++) demo.swing[i]=0.8*sin(time*3+i*0.56);
+        wave_row(r,p,s,x,y,false);
+        break;
+    case ORRERY:
+        for (int i=0; i<p[N_PLANETS]; i++) demo.phase[i]=i*0.19+time*(0.4+i*0.08);
+        planets(r,p,s,x,y,false);
+        break;
+    case RINGS:
+        for (int i=0; i<p[N_RINGS]; i++) demo.phase[i]=time*7/p[R_STEPS+i*RING_FIELDS];
+        loops(r,p,s,x,y,false);
+        break;
+    case FIREFLIES:
+        for (int i=0; i<p[N_FLIES]; i++) demo.glow[i]=fmax(0,sin(i*1.7+time*5));
+        swarm(r,p,s,x,y-3,false,time);
+        break;
+    case RAIN:
+        demo.count=4;
+        for (int i=0; i<4; i++) demo.wave[i]=(Ripple){0.4+i*0.43,0.35+0.3*(i%2),fmod(time*0.38+i*0.2,0.8)};
+        pond(u,r,t,s,x,y,false);
+        break;
+    case SWARM:
+        for (int i=0; i<p[N_BOIDS]; i++)
+            demo.flock[i]=(Boid){0.5+0.38*sin(time+i*2.4),0.5+0.37*cos(time+i*3.1),cos(time+i*2.4),-sin(time+i*3.1)};
+        birds(u,r,t,s,x,y,false);
+        break;
+    case LIFE:
+        if (s==&demo) {
+            life_seed(&u->song,t,0,demo.cells);
+            demo.column=(int)(time*7)%16;
+        }
+        garden(u,r,t,s,x,y,false);
+        break;
+    case EMPTY: {
+        SDL_Point arc[49];
+        for (int i=0; i<=48; i++) arc[i]=ellipse(x,y,32,1,i/48.);
+        color(r,0xff889b);
+        SDL_RenderDrawLines(r,arc,49);
+        rect(r,x-18,y-3,36,6,0xff889b);
+        break;
+    }
+    }
+}
+
+static void pick_tile(const UI *u, SDL_Renderer *r, int i, bool active) {
+    static const char *const group[]={"WRITE","CHAOS","PHYSICS","RHYTHM","TEXTURE",""};
+    static const int tint[]={MINT,0xff99c7,0x91bcff,GOLD,0xc5a4ff,0xff889b};
+    static const int category[]={0,1,1,2,2,3,3,3,4,4,4,5};
+    int type=pick_order[i], g=category[i], accent=tint[g];
+    if (type==EMPTY && !picker_remove(u)) return;
+    int x=22+i%4*248,y=82+i/4*179;
+    rect(r,x,y,236,169,active ? accent : LINE);
+    int edge=active ? 4 : 2;
+    rect(r,x+edge,y+edge,236-2*edge,169-2*edge,active ? 0x263951 : PANEL);
+    text(r,x+13,y+12,2,accent,"%s",group[g]);
+    miniature(u,r,type,x+118,y+81,active ? SDL_GetTicks()*0.001 : 0,active);
+    const char *name=type==EMPTY ? "REMOVE TRACK" : type==DOUBLE_PENDULUM ? "DOUBLE PENDULUM" : sources[type];
+    int scale=type==DOUBLE_PENDULUM ? 2 : 3;
+    if (active) rect(r,x+4,y+139,228,26,accent);
+    text(r,x+118-(3*strlen(name)-1)*scale,y+152-7*scale/2,scale,active ? BG : type==EMPTY ? accent : TEXT,"%s",name);
+}
+
+static void pick_background(const UI *u, SDL_Renderer *r) {
+    color(r,BG);
+    SDL_RenderClear(r);
+    for (int i=0; i<=SOURCES; i++) pick_tile(u,r,i,false);
+}
+
+// Build the fixed illustrations once before opening audio. Upload a
+// regular opaque texture so this also works without GPU render targets.
+static SDL_Texture *picker_grid;
+static SDL_Renderer *picker_owner;
+
+void ui_prepare_picker(SDL_Renderer *r) {
+    UI demo={.picker=true};
+    demo.song.source[0]=default_source;
+    demo.song.source[0].param[N_BALLS]=5;
+    demo.song.enabled=3;
+    for (int i=0; i<STEPS; i++) {
+        for (int k=0; k<VOICES; k++) demo.song.phrase[0][i][k]=empty_step;
+        if (i%3) demo.song.phrase[0][i][0]=(Step){{60,0,40+i*4}};
+    }
+    SDL_Surface *surface=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_RGB888);
+    if (!surface) return;
+    SDL_Renderer *canvas=SDL_CreateSoftwareRenderer(surface);
+    if (canvas) {
+        pick_background(&demo,canvas);
+        SDL_RenderPresent(canvas);
+        SDL_DestroyRenderer(canvas);
+        picker_grid=SDL_CreateTextureFromSurface(r,surface);
+        picker_owner=r;
+    }
+    SDL_FreeSurface(surface);
+}
+
+static void picker(const UI *u, SDL_Renderer *r) {
+    if (picker_owner!=r || !picker_grid || SDL_RenderCopy(r,picker_grid,NULL,NULL)) pick_background(u,r);
+    if (!picker_remove(u)) rect(r,766,440,236,169,BG);
+    pick_tile(u,r,u->pick,true);
+    int current=u->song.source[u->track].param[SOURCE_TYPE];
+    for (int i=0; i<SOURCES; i++) if (pick_order[i]==current) {
+        int x=22+i%4*248,y=82+i/4*179;
+        rect(r,x+177,y+7,49,21,TEXT);
+        text(r,x+185,y+11,2,BG,"NOW");
+    }
+    text(r,25,25,5,TEXT,"T%d SOURCE",u->track+1);
+    text(r,320,36,2,MUTED,"%s",u->simple ? "PLAY" : "ADVANCED");
+    int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
+    text(r,645,32,3,u->playing ? MINT : MUTED,"%s %d BPM",u->playing ? "PLAY" : "STOP",bpm);
+    const char *label=description[u->pick];
+    text(r,512-12*strlen(label),630,4,TEXT,"%s",label);
 }
 
 static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
@@ -983,7 +1140,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     text(r,x+16,y+61,3,TEXT,"%s",preset_name(a));
     int cx=x+118, cy=y+152;
     if (type>=ORRERY) tool_scene(u,r,t,cx,cy,false);
-    else if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62);
+    else if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62,u->live.frame*0.15/RATE);
     else if (type==TUMBLER) {
         Scene s=u->live.scene[t];
         if (!s.sides || s.type!=TUMBLER) {
@@ -991,7 +1148,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
             for (int i=0; i<s.count; i++) { s.x[i]=(i%4-1.5)*65; s.y[i]=80-i/4*60; }
         }
         polygon(r,&s,cx,cy,59);
-    } else pattern(u,r,t,cx-72,cy,accent);
+    } else pattern(u,r,t,cx-72,cy,accent,u->playing ? (int)(u->live.position&15) : EMPTY);
     if (uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm) {
         rect(r,x+30,cy-16,176,32,BG);
         text(r,x+39,cy-10,3,GOLD,"NO SAMPLE");
@@ -1190,6 +1347,14 @@ static void indicators(const UI *u, SDL_Renderer *r) {
         if (u->p95>0) text(r,903,62,2,MUTED,"P95 %.1fMS",fminf(u->p95,99.9f));
     }
     bool armed=u->notes || (!u->input_page && atomic_load(&u->queue->input.state));
+    if (u->picker) {
+        if (u->writer) {
+            rect(r,417,18,194,43,0xb42740);
+            unsigned sec=atomic_load(&j->elapsed)/RATE;
+            text(r,432,29,3,TEXT,"REC %02u:%02u",sec/60,sec%60);
+        } else if (armed) text(r,438,32,2,GOLD,"SAMPLE ARM");
+        return;
+    }
     if ((u->writer || armed) && !u->input_page && !u->simple && !u->keys) {
         // The recording banners replace the page tabs as a unit.
         rect(r,12,9,882,68,BG);
@@ -1292,7 +1457,19 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->held[MENU]) {
+    if (u->picker && !u->menu) {
+        hints(r,0,"D-PAD","CHOOSE","A","PICK","B","CANCEL","Y",u->prefs.preview ? "PREVIEW ON" : "PREVIEW OFF",NULL);
+        hints(r,1,"START",start,"MENU","CANCEL",NULL);
+        if (u->writer) {
+            unsigned drops=atomic_load(&u->queue->jam.drops);
+            if (drops) text(r,525,738,2,0xff889b,"REC   %u DROPS",drops);
+            else text(r,525,738,2,0xff889b,"REC   AUDITIONS GO TO JAM WAV");
+        } else if (!track_enabled(&u->song,u->track)) text(r,672,738,2,GOLD,"TRACK OFF");
+        else if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) text(r,435,738,2,GOLD,"%.47s",u->message);
+    } else if (u->picker) {
+        hints(r,0,"A","CONFIRM","B","CANCEL",NULL);
+        hints(r,1,"MENU","BACK TO SOURCES",NULL);
+    } else if (u->held[MENU] && !u->consumed[MENU]) {
         hints(r,0,"MENU","HOLD 1 SECOND TO QUIT","START","TOGGLE REC WAV",NULL);
         if (!u->job.pending) hints(r,1,"MENU",u->menu ? "RELEASE TO CLOSE" : "RELEASE FOR PAGES",NULL);
     } else if (u->job.pending) {
@@ -1367,6 +1544,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (source_type==RAIN) hints(r,0,"D-PAD","MOVE","A","PLACE / REMOVE","X / B","PARAMETERS",NULL);
         else hints(r,0,"D-PAD","MOVE","A","TOGGLE","B","CLEAR ALL","Y","RE-SEED","X","PARAMETERS",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
+    } else if (screen==SOURCE && !u->cursor[SOURCE]) {
+        hints(r,0,"A","PICK SOURCE","A + LEFT / RIGHT","CYCLE","D-PAD","ROW / TRACK","X",x_action,NULL);
+        hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"Y","HELP","MENU","PAGES",NULL);
     } else if (screen==SOURCE && u->cursor[SOURCE]==TRACK_ROW) {
         hints(r,0,"A + LEFT","TRACK OFF","A + RIGHT","TRACK ON","UP / DOWN","ROW",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
@@ -1382,6 +1562,14 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
 }
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
+    if (u->picker) {
+        picker(u,r);
+        if (u->menu) overlay(u,r);
+        indicators(u,r);
+        hint_bar(u,r);
+        SDL_RenderPresent(r);
+        return;
+    }
     color(r,BG);
     SDL_RenderClear(r);
     if (u->input_page) input_page(u,r);

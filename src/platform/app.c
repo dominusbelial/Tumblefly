@@ -125,6 +125,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
     if (!ren || SDL_RenderSetLogicalSize(ren,1024,768)) goto fail;
+    ui_prepare_picker(ren);
     if (joystick && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
     /* First run on a device (the shipped map is marked provisional) or --setup. */
     if (joy && !demo_seconds && (setup || input_provisional("buttons.cfg"))) {
@@ -182,7 +183,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             log_timing(a,&ui,now-logged);
             logged=now;
         }
-        if (ui.playing || ui.writer || ui.input_page || ui.keys || ui.job.pending) dirty=true;
+        if (ui.playing || ui.picker || ui.writer || ui.input_page || ui.keys || ui.job.pending) dirty=true;
         for (int i=0; i<ACTIONS; i++) if (ui.held[i]) dirty=true;
         for (int t=0; t<TRACKS; t++) if (ui.meter[t]>0.001f) dirty=true;
         if (now-drawn>=(dirty ? 33u : 250u)) {

@@ -220,7 +220,6 @@ void simple_add(UI *u) {
     u->track=t;
     u->add_tile=false;
     u->sound_row=u->cursor[SOURCE]=0;
-    ui_message(u,"X SOURCE  Y SOUND");
 }
 
 void ring_preset(int *p) {
