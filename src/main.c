@@ -82,7 +82,9 @@ int main(int argc, char **argv) {
     if (!base) { fprintf(stderr,"Cannot locate app directory\n"); return 1; }
     Bank bank={0};
     int status=1;
-    if (!offline && chdir(base)) { perror(base); goto done; }
+    const char *data=getenv("TUMBLEFLY_DATA");
+    if (!data || !*data) data=base;
+    if (!offline && chdir(data)) { perror(data); goto done; }
     const char *path=offline ? argv[2] : "songs/demo.tfly";
     if (!offline && !demo && (!access("songs/autosave.tfly",F_OK) || errno!=ENOENT))
         path="songs/autosave.tfly";
@@ -93,7 +95,7 @@ int main(int argc, char **argv) {
         goto done;
     }
     char dir[4096];
-    if (snprintf(dir,sizeof dir,"%ssamples",base)>=(int)sizeof dir || !bank_load(&bank,dir,&song))
+    if (snprintf(dir,sizeof dir,"%s/samples",offline ? data : ".")>=(int)sizeof dir || !bank_load(&bank,dir,&song))
         fprintf(stderr,"Could not read bank or persist sample slots\n");
     status=offline ? offline_render(argc,argv,&song,&bank) : run_app(&song,&bank,demo,joystick,setup);
 done:

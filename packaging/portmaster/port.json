@@ -1,0 +1,18 @@
+{
+    "version": 2,
+    "name": "tumblefly.zip",
+    "items": ["Tumblefly.sh", "tumblefly/"],
+    "items_opt": [],
+    "attr": {
+        "title": "Tumblefly",
+        "porter": ["dominusbelial"],
+        "desc": "Make music with eight tracks of synths, samples and animated note generators. Play live, edit patterns and record your performance to WAV.",
+        "inst": "Ready to run. Press Start to play and Menu for pages. Hold Menu to quit.",
+        "genres": ["other"],
+        "rtr": true,
+        "runtime": [],
+        "reqs": [],
+        "arch": ["aarch64"],
+        "min_glibc": "2.29"
+    }
+}

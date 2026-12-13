@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Convert the UI test's 32-bit SDL software surfaces to RGB PNGs."""
+from hashlib import sha256
 from pathlib import Path
 from struct import pack, unpack_from
 from zlib import compress, crc32
@@ -9,7 +10,23 @@ def chunk(name, data):
     return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
 
 
-for page in ("tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
+# Uncompressed RGB scanlines (filter 0), Bullseye software SDL at 4d4ce6e.
+normal = {
+    "play": "66fe2b2c91fb8c8276b5d4f7effb1c2b0cab9945be1e44928ee5bb2bd413692d",
+    "sound": "28ada535c1bf3cec5589a5f7e18740dc4b1f91d923622802720265c252e8386e",
+    "simple-song": "a45782a0d6fc3c7a9d7b76da6cca555877248f2dd94b83152eae6b9734795533",
+    "menu": "91ccb33224ca384c6ea0bc39159716316411e45923c0241d04a1ae4595777edf",
+    "scale-simple": "77a8b61c82b66751758b309b6aa078a2cfc4df815650e7700a05936d13f83335",
+    "sample-edit": "8f1a487a0141d2ae3e5c357d8042ae3d3638480c1cd6339a6249544115727730",
+    "midi-out": "d21faa4d22538abaf532265de73c4cfbb9cadfb602936ae3b98ac02adf5aeb30",
+    "meter": "e59ce4e38610346c5dec0c6952e117f9465be909d772f15a4000995a5229c33c",
+    "fx-delay": "e27084952390d20b57e982cfc47a75d95c5bfe70fe2d1bffe47c0166857946b0",
+    "chords": "b11f60cda3ca1d06445757efc42b40172e0b775992197aa62b346633cd417491",
+    "help": "89a0993232a6274b162a2fd28cb0a5e5d3cd65b8f1950ea1720f5e8dc2790b1b",
+    "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
+}
+
+pages = ("tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
              "midi-out", "midi-devices", "midi-channel", "midi-program", "midi-help", "midi-loop",
              "fx-mix", "fx-space", "fx-dynamics", "fx-delay", "fx-reverb", "fx-key", "fx-help",
              "arrange", "arrange-song", "arrange-empty", "arrange-pick", "arrange-scale", "arrange-live", "arrange-exit", "arrange-play",
@@ -24,8 +41,12 @@ for page in ("tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
              "sound-pendulums", "sound-double", "sound-rain", "sound-swarm", "sound-rings", "tools-play", "orrery", "fireflies", "life", "life-draw", "tools-mods",
              "sound-orrery", "sound-fireflies", "sound-life", "patch-sample", "patch-pluck", "patch-drum", "patch-wavetable", "patch-supersaw",
              "patch-organ", "patch-mallet", "patch-granular", "three", "remove", "muted", "off-song", "off-source", "eight", "eight-song", "eight-fx", "rec", "input", "no-input", "keys", "slices", "midi", "play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
-             "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-fx", "progress"):
-    path = Path("build", page + ".bmp")
+             "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-fx", "progress")
+paths = [Path("build", p + ".bmp") for p in pages]
+paths += [Path("build", "small-" + p + ".bmp") for p in pages]
+paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
+paths += list(Path("build").glob("layout-*.bmp"))
+for path in paths:
     bmp = path.read_bytes()
     offset, _, w, h, planes, bits = unpack_from("<IIIIHH", bmp, 10)
     assert (planes, bits) == (1, 32)
@@ -38,6 +59,13 @@ for page in ("tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
             rgb[c::3] = row[2-c::4]
         rows.append(0)
         rows.extend(rgb)
+    if path.stem in normal:
+        assert sha256(rows).hexdigest() == normal[path.stem], path
+    if path.stem.startswith("small-"):
+        assert (w, h) == (640, 480)
+        for y in range(421, h):
+            end = (y + 1) * (1 + 3*w)
+            assert rows[end-3:end] == b"\x08\x0e\x19", (path, y)
     header = pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     path.with_suffix(".png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
                                          + chunk(b"IDAT", compress(rows)) + chunk(b"IEND", b""))

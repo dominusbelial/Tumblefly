@@ -14,6 +14,8 @@ void settings_load(UI *u) {
     int delays=0;
     while (fgets(line,sizeof line,f)) {
         line[strcspn(line,"\r\n")]=0;
+        if (!strncmp(line,"ui_scale ",9))
+            for (int i=0; i<UI_SCALES; i++) if (!strcmp(line+9,scale_label[i])) p->ui_scale=i;
         if (!strcmp(line,"mode advanced")) u->simple=false;
         if (!strncmp(line,"device ",7) && strlen(line+7)<sizeof p->device) strcpy(p->device,line+7);
         char id[MIDI_ID], value[12];
@@ -53,6 +55,7 @@ void settings_save(UI *u) {
                           "input_mode %d\ninput_db %d\nmic_duck %d\n",u->simple ? "simple" : "advanced",
                           p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview,
                           p->mode,p->db,p->duck)>0;
+        if (fprintf(f,"ui_scale %s\n",scale_label[p->ui_scale])<0) ok=false;
         for (int i=0; i<MIDI_PORTS; i++) {
             MidiDelay *a=u->midi.delay+i;
             if (a->ms && fprintf(f,"midi_delay %s %d\n",a->id,a->ms)<0) ok=false;

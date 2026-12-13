@@ -100,6 +100,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     SDL_Window *win=NULL;
     SDL_Renderer *ren=NULL;
     SDL_Joystick *joy=NULL;
+    SDL_GameController *pad=NULL;
     SDL_AudioDeviceID device=0;
     int status=1;
     Audio *a=calloc(1,sizeof *a);
@@ -113,14 +114,16 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     atomic_init(&a->queue.write,0);
     atomic_init(&a->queue.ready,0);
     engine_init(&a->engine,song,bank);
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | (joystick ? SDL_INIT_JOYSTICK : 0))) goto fail;
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | (joystick ? SDL_INIT_GAMECONTROLLER : 0))) goto fail;
     Binding map[ACTIONS];
-    if (!input_load(map,"buttons.cfg")) {
-        fprintf(stderr,"Invalid or missing buttons.cfg\n");
-        goto done;
+    bool custom=input_load(map,"buttons.cfg") && !input_provisional("buttons.cfg");
+    if (!custom) {
+        SDL_Keycode keys[]={SDLK_UP,SDLK_DOWN,SDLK_LEFT,SDLK_RIGHT,SDLK_z,SDLK_x,SDLK_c,
+                            SDLK_h,SDLK_SPACE,SDLK_RETURN,SDLK_ESCAPE,SDLK_q,SDLK_e};
+        for (int i=0; i<ACTIONS; i++) map[i]=(Binding){.button=-1,.axis=-1,.key=keys[i]};
     }
 #ifdef BRICK
-    Uint32 flags=SDL_WINDOW_FULLSCREEN;
+    Uint32 flags=SDL_WINDOW_FULLSCREEN_DESKTOP;
 #else
     Uint32 flags=SDL_WINDOW_RESIZABLE;
 #endif
@@ -130,9 +133,11 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     if (!ren) ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
     if (!ren || SDL_RenderSetLogicalSize(ren,1024,768)) goto fail;
     ui_prepare_picker(ren);
-    if (joystick && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
+    if (joystick && !custom && !setup) pad=input_controller();
+    if (pad) printf("controller=%s\n",SDL_GameControllerName(pad));
+    if (joystick && !pad && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
     /* First run on a device (the shipped map is marked provisional) or --setup. */
-    if (joy && !demo_seconds && (setup || input_provisional("buttons.cfg"))) {
+    if (joy && !demo_seconds && (setup || !custom)) {
         if (!run_setup(ren,joy,map,"buttons.cfg")) { status=0; goto done; }
     }
     SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=256,
@@ -142,6 +147,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     a->frequency=SDL_GetPerformanceFrequency();
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
+    ui_layout(&ui,ren);
     a->engine.bank=&a->queue.bank;
     midi_exit_handlers();
     ui_devices(&ui);
@@ -162,13 +168,24 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     while (!ui.quit) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
-            input_event(&ui,map,&ev);
+            if (ev.type==SDL_WINDOWEVENT && ev.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)
+                ui_layout(&ui,ren);
+            if (pad) controller_event(&ui,map,pad,&ev);
+            else input_event(&ui,map,&ev);
             dirty=true;
         }
         if (ui.setup) {
             ui.setup=false;
             ui_cancel_input(&ui);
             for (int i=0; i<ACTIONS; i++) map[i].sources=0;
+            ui_canvas(ren,false);
+            if (pad) {
+                SDL_JoystickID id=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad));
+                for (int i=0; i<SDL_NumJoysticks(); i++)
+                    if (SDL_JoystickGetDeviceInstanceID(i)==id) joy=SDL_JoystickOpen(i);
+                SDL_GameControllerClose(pad);
+                pad=NULL;
+            }
             if (!SDL_WasInit(SDL_INIT_JOYSTICK)) SDL_InitSubSystem(SDL_INIT_JOYSTICK);
             if (!joy && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
             if (!joy) ui_message(&ui,"No gamepad connected");
@@ -218,6 +235,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
 fail:
     fprintf(stderr,"SDL error: %s\n",SDL_GetError());
 done:
+    if (pad) SDL_GameControllerClose(pad);
     if (joy) SDL_JoystickClose(joy);
     if (ren) SDL_DestroyRenderer(ren);
     if (win) SDL_DestroyWindow(win);

@@ -646,7 +646,24 @@ static void page(UI *u, int index) {
     transition(u);
 }
 
+static void select_tile(UI *u, int t) {
+    u->add_tile=t==EMPTY;
+    if (!u->add_tile) u->track=t;
+    u->cursor[SOURCE]=u->sound_row=0;
+}
+
 static void cycle(UI *u, int d) {
+    if (home(u) && small_ui(u)) {
+        int tiles[TRACKS], count=simple_tiles(&u->song,tiles);
+        if (count>4) {
+            int pos=tile_position(u,tiles,count);
+            // With two pages either shoulder swaps halves. Keep the same
+            // grid position when possible, including the final Add tile.
+            int next=pos<4 ? pos+4 : pos-4;
+            select_tile(u,tiles[bound(next,0,count-1)]);
+            return;
+        }
+    }
     int n=u->simple ? SIMPLE_PAGES : SCREENS;
     page(u,((u->simple ? u->page : u->screen)+n+d)%n);
 }
@@ -666,7 +683,10 @@ int menu_pages(const UI *u) {
 
 static void menu_action(UI *u, int action) {
     int pages=menu_pages(u), n=pages+MENU_ITEMS;
-    if (action==CLEAR || action==MENU) {
+    if (u->menu==PAGES && u->item==pages+MODE && action==AUDITION) {
+        u->prefs.ui_scale=(u->prefs.ui_scale+1)%UI_SCALES;
+        settings_save(u);
+    } else if (action==CLEAR || action==MENU) {
         u->menu=CLOSED;
         transition(u);
     } else if (action<=RIGHT) {
@@ -753,14 +773,13 @@ static void simple_direction(UI *u, int action) {
             u->filter=action<=DOWN ? 0 : bound(u->filter+15*d,-100,100);
             controls(u);
         } else {
-            int tiles[TRACKS], n=simple_tiles(&u->song,tiles), pos=0;
-            while (pos<n-1 && tiles[pos]!=(u->add_tile ? EMPTY : u->track)) pos++;
-            if (action==UP && pos<4) { open_arrange(u,true); return; }
-            int next=pos+(action<=DOWN ? 4 : 1)*d;
-            if (next<0 || next>=n || (action>=LEFT && next/4!=pos/4)) return;
-            u->add_tile=tiles[next]==EMPTY;
-            if (!u->add_tile) u->track=tiles[next];
-            u->cursor[SOURCE]=u->sound_row=0;
+            int tiles[TRACKS], n=simple_tiles(&u->song,tiles);
+            int pos=tile_position(u,tiles,n), cols=small_ui(u) ? 2 : 4;
+            if (action==UP && (cols==2 ? pos%4<2 : pos<4)) { open_arrange(u,true); return; }
+            int next=pos+(action<=DOWN ? cols : 1)*d;
+            if (next<0 || next>=n || (action>=LEFT && next/cols!=pos/cols) ||
+                (cols==2 && next/4!=pos/4)) return;
+            select_tile(u,tiles[next]);
         }
     } else if (action<=DOWN) {
         int *y=u->page==SOUND ? &u->sound_row : &u->song_row;

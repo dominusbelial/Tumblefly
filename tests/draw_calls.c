@@ -146,6 +146,37 @@ static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
     }
 }
 
+static void measure_small(UI *u, Engine *e) {
+    SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,640,480,32,SDL_PIXELFORMAT_ARGB8888);
+    assert(s);
+    SDL_Renderer *r=SDL_CreateSoftwareRenderer(s);
+    assert(r);
+    ui_layout(u,r);
+    assert(small_ui(u));
+    int saved=u->track;
+    for (int page=0; page<2; page++) {
+        u->track=page*4;
+        unsigned peak=0;
+        clock_t cpu=0;
+        for (int i=0; i<257; i++) {
+            float audio[512];
+            render_block(u->queue,e,audio,256);
+            ui_receive(u);
+            calls=0;
+            clock_t start=clock();
+            ui_draw(u,r,u->live.position);
+            cpu+=clock()-start;
+            if (calls>peak) peak=calls;
+        }
+        printf("SMALL Owner page %d peak %u calls, CPU %.1f us/frame\n",page+1,peak,1e6*cpu/CLOCKS_PER_SEC/257);
+        assert(peak<=842);
+    }
+    u->track=saved;
+    u->compact_output=false;
+    SDL_DestroyRenderer(r);
+    SDL_FreeSurface(s);
+}
+
 int main(void) {
     spelling();
     static UI u;
@@ -215,6 +246,7 @@ int main(void) {
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
         if (j==2) {
+            measure_small(&u,&e);
             measure_picker(&u,&e,r,false);
             measure_picker(&u,&e,r,true);
             measure_samples(&u,&e,r);

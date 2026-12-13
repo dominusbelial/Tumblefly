@@ -2,13 +2,13 @@
 
 ![Two Butterflies and a Swarm playing live on a TrimUI Brick Pro](docs/tumblefly-live.gif)
 
-**[Download v0.1.0 for TrimUI Brick](https://github.com/dominusbelial/Tumblefly/releases/latest)**: unzip, copy the `Tumblefly` folder to `/Apps/` on the SD card.
+**[Download Tumblefly](https://github.com/dominusbelial/Tumblefly/releases/latest)** · [Install on a handheld](#install)
 
 ![Tumblefly running on a TrimUI Brick Pro: eight tracks, each driven by a different tool, recording a jam](docs/play-brick-pro-8tools.png)
 
 *Eight tracks on a TrimUI Brick Pro, each driven by a different tool (Swarm, Butterfly, Fireflies, Rain, Tumbler, Life, Pendulums, Double Pendulum), recording a jam to WAV at 25% CPU.*
 
-Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
+Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desktop Linux.
 Each track can play phrases, a rotating polygon (**Tumbler**), a Lorenz
 attractor (**Butterfly**), orbiting planets (**Orrery**), coupled oscillators
 (**Fireflies**), a cellular sequencer (**Life**), a phasing wave (**Pendulums**),
@@ -24,6 +24,64 @@ With only lead voices left, the engine takes a voice from the busiest tracks,
 favoring older quiet notes and release tails. It protects each track’s newest note.
 Keys and MIDI share six additional live voices. Each LOOP track has its own
 player, so a busy arrangement cannot steal the recording’s voice.
+
+## Install
+
+Choose the ZIP for the firmware on your SD card. All three packages use
+the same 64-bit ARM executable and require Linux, glibc and SDL2. Support
+outside stock TrimUI is experimental. Back up the data folder before upgrading.
+
+### Stock TrimUI
+
+Extract **Tumblefly-TrimUI.zip** at the card root. Check for
+`Apps/Tumblefly/launch.sh`, then open **Apps → Tumblefly**. The app folder
+is also the data folder. Preserve your configured `buttons.cfg` when merging
+an update. The stock launcher manages the CPU floor and mic gain.
+
+### PortMaster
+
+For a 64-bit PortMaster system such as muOS or Knulli on the **RG40XX H**,
+install or update PortMaster first. Extract **tumblefly.zip** into the
+firmware's ports folder. Keep `Tumblefly.sh` alongside the lowercase
+`tumblefly/` directory. Refresh the ports list and start **Tumblefly**.
+The app uses SDL input directly. No keyboard emulation or additional game
+files are needed. The data folder is `tumblefly/data/`; the log is `tumblefly/log.txt`.
+
+### NextUI
+
+Extract **Tumblefly-NextUI.zip** at the card root, merging the Tools
+directory. The archive supplies `Tools/tg5040/Tumblefly.pak/`, the NextUI platform
+folder for the Brick, Brick Pro and Smart Pro. Open **Tools → Tumblefly**.
+Data goes to `$USERDATA_PATH/Tumblefly/` when NextUI provides it, otherwise to
+`data/` inside the pak.
+
+On PortMaster and NextUI the launcher copies missing factory songs and
+samples on startup. Both leave clock speed and mixer settings to the
+firmware. Each data folder holds `songs/`, `samples/`, `exports/`, local
+settings, any manual button map and `log.txt`. On desktop the data folder
+defaults to the executable directory.
+
+### First launch and display
+
+Press **Start** to play. Tap **Menu** for pages or hold it for one second
+to quit. A mapped controller uses Guide for Menu, with right stick click
+or the left trigger as fallbacks. If button setup opens, follow the
+prompts. See [Remap input](#remap-input) to correct a mapping.
+
+Highlight **Menu → Mode** and press **X** to cycle **AUTO → NORMAL → SMALL**.
+The hint bar shows the setting. Press **B** to return. The choice is saved
+as `ui_scale AUTO`, `ui_scale NORMAL` or `ui_scale SMALL` in `settings.cfg`.
+AUTO uses SMALL when the shorter side is below 600 pixels or when fitting
+the 4:3 canvas would shrink NORMAL below 75%. A 720×720 panel has room for
+720×540, so it gets SMALL like 640×480. A 1280×720 panel gets NORMAL with
+side bars. See [Porting](docs/PORTING.md) for the test procedure.
+
+**SMALL PLAY** fits four tiles per page in two rows. The D-pad moves within
+the page. Tap **L** or **R** to switch pages when the counter shows two
+pages. ADD TRACK takes a tile too. Use **Menu** to change tabs, or **Y** for
+SOUND. With one page, shoulder taps still switch tabs. Holding either
+shoulder still controls effects. All enabled tracks continue to play,
+record and export, including tracks on the other page.
 
 ## Build and play
 
@@ -65,18 +123,20 @@ make sanitize-ui
 ```
 
 Both use dummy SDL drivers. The second command also runs ASan and UBSan.
+After `./build.sh` and `make ui-test`, run `make packages` with Python 3,
+ShellCheck and binutils to assemble and test all three ZIPs in `build/`.
 
 ## Simple mode
 
 A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
-and any buttons you hold. Tap **L / R** (Q / E) to cycle PLAY, SOUND, SONG and SAMPLE.
+and any buttons you hold. On NORMAL, tap **L / R** (Q / E) to cycle PLAY, SOUND, SONG and SAMPLE.
 Tap **Menu** to choose a page or an action. Use the D-pad to move, A to choose,
 and B to close. **Mode** changes the interface while keeping the same song and
-transport. The app remembers this choice in `settings.cfg` beside the executable.
+transport. The app remembers this choice in `settings.cfg` in the data folder.
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
-| D-pad | Arrows | Move between visible tiles in the 4 × 2 grid. Up from the top opens [Scene](#arrange-a-song). |
+| D-pad | Arrows | Move between visible tiles. Up from the top opens [Scene](#arrange-a-song). |
 | A | Z | Toggle mute until the next stop, or activate ADD TRACK |
 | X | C | Open the source picker for this track |
 | Y | H | Open SOUND for this track |
@@ -114,10 +174,11 @@ Cancel fades back to it. Shared delay and room tails can linger. Every track
 keeps all its generator settings in the song, including inactive sources.
 
 **Add or restore a track.** PLAY shows enabled tracks in numerical order.
-On the startup song move right three times from T1 to **ADD TRACK** and
-press **A** for T4. The tile always brings back the lowest disabled number.
-After the first four tiles, move down from the first column to reach the
-second row. At eight tracks the add tile disappears. New slots start as
+On the startup song move right three times from T1 on NORMAL, or down
+and right on SMALL, to **ADD TRACK** and press **A** for T4. The tile
+always brings back the lowest disabled number.
+After the first four tiles, move down from the first column on NORMAL or
+tap R on SMALL. At eight tracks the add tile disappears. New slots start as
 empty Trackers. The source picker opens immediately. Cancelling leaves the
 new or restored track enabled with its starting source. On PLAY, use
 **Y** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
@@ -469,7 +530,7 @@ individual instruments vary. All rows repeat at 2/1 except Bohlen-Pierce.
   chord root. Off and Free ignore both. Stretch, Trim and Repitch keep
   their usual timing rules.
 
-**Import Scala.** Put a regular `.scl` file in `songs/` beside the app.
+**Import Scala.** Put a regular `.scl` file in the data folder under `songs/`.
 The picker lists the first 32 non-hidden names in byte order and skips
 symlinks. Press A on a file to read it. An invalid selection leaves the
 current tuning intact. The song embeds the intervals, so the file can
@@ -594,13 +655,13 @@ edited occurrence. A full six-lane pattern can skip notes, reported on completio
 
 ## SAMPLE
 
-Tap **L** from PLAY to reach SAMPLE. **Select + left/right** switches
+Open **Menu → Sample** in Simple or tap **L** from NORMAL PLAY. **Select + left/right** switches
 RECORD, LIBRARY, EDIT and USE. **Menu → Input** opens RECORD in either
 mode. **Menu → Sample** in Advanced opens LIBRARY. B backs out and a
 shoulder tap returns to the previous Advanced page.
 
 **RECORD.** Use up/down for rows and left/right for values. On Source, select **Built-in Mic** on the Brick Pro
-or a USB input by name. A scans again. **Use headphones before turning on
+or a USB input by name. With no input, A scans again and Resample remains available. **Use headphones before turning on
 Monitor.** The speaker feeds the mic and can cause feedback. Monitoring
 starts off and switches off on disconnect. Monitor Gain changes only what
 you hear and what reaches a jam recording.
@@ -1005,19 +1066,24 @@ Use **Select + right from FX** to reach Export. Choose Song, Bars, Seconds or Sc
 Set the bit depth, rate and stems option. On TIME use left/right for minutes, A +
 up/down for seconds and A + left/right for hundredths. Score also uses BPM MIN and
 BPM MAX. The page previews the plan. **Start** stops playback and renders to the
-next numbered WAV in `exports/` beside the executable. Let the worker finish before
+next numbered WAV in the data folder under `exports/`. Let the worker finish before
 quitting. Select + left returns to FX and Select + right goes back to Song.
 
 ### Remap input
 
-Edit `buttons.cfg` beside the executable and restart. Each non-comment line contains the action,
+The app checks SDL GameController mappings from firmware,
+`SDL_GAMECONTROLLERCONFIG` and an optional `gamecontrollerdb.txt` beside
+the binary. A saved manual map takes priority. Use **Menu → Button Setup**
+or `--setup` to make one. Remove the manual file to return to detection.
+
+Edit `buttons.cfg` in the data folder and restart. Each non-comment line contains the action,
 decimal joystick button (0–255) or axis direction (such as `a5+`), hat 0 direction (`up down left right`) and SDL key name. Use
 `-` to disable a binding. Include each action once. Older eleven-action maps work without the new
 `l` and `r` rows. Missing shoulders default to buttons 4 and 5 and Q and E
-when those bindings are free. The shipped button numbers are **provisional**.
-The Advanced grid sidebar shows the last button and hat. With a joystick
-connected, the provisional map opens guided setup. Use Menu → Button Setup
-or `--setup` to repeat it. The setup saves the map and keeps your keyboard keys.
+when those bindings are free. The stock button numbers are **provisional**.
+The Advanced grid sidebar shows the last button and hat. With an unmapped joystick
+and no manual map, the app opens guided setup. The setup saves the map and
+keeps your keyboard keys.
 
 ## Playback and offline export
 
@@ -1064,7 +1130,7 @@ resonant low-pass filters and stereo balance. The soft clipper or limiter bounds
 
 ### Samples
 
-Place WAV files in `samples/` beside the binary. Slots `00.wav` and `01.wav` are
+Place WAV files in the data folder under `samples/`. Slots `00.wav` and `01.wav` are
 reserved for factory sounds. User slots are `02.wav` through `3F.wav` in hex.
 Other WAV filenames are assigned free slots at startup. Keep `slots.cfg`
 with those files to preserve assignments and `names.cfg` to preserve labels.

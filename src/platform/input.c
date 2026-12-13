@@ -153,3 +153,75 @@ bool input_save(const Binding map[ACTIONS], const char *path) {
     if (!ok) remove(tmp);
     return ok;
 }
+
+// Keep the joystick wizard available for explicit remaps or incomplete mappings.
+// SDL already loads firmware and SDL_GAMECONTROLLERCONFIG mappings on init.
+static const SDL_GameControllerButton buttons[ACTIONS]={
+    SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+    SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
+    SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+    SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+    SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
+    SDL_CONTROLLER_BUTTON_GUIDE, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+    SDL_CONTROLLER_BUTTON_RIGHTSHOULDER
+};
+
+static bool bound(SDL_GameController *pad, SDL_GameControllerButton b) {
+    return SDL_GameControllerGetBindForButton(pad,b).bindType!=SDL_CONTROLLER_BINDTYPE_NONE;
+}
+
+SDL_GameController *input_controller(void) {
+    char path[4096];
+    char *base=SDL_GetBasePath();
+    if (base && snprintf(path,sizeof path,"%sgamecontrollerdb.txt",base)<(int)sizeof path)
+        SDL_GameControllerAddMappingsFromFile(path);
+    SDL_free(base);
+    for (int i=0; i<SDL_NumJoysticks(); i++) {
+        if (!SDL_IsGameController(i)) continue;
+        SDL_GameController *pad=SDL_GameControllerOpen(i);
+        if (!pad) continue;
+        bool usable=true;
+        for (int j=0; j<ACTIONS; j++)
+            if (j!=MENU && !bound(pad,buttons[j])) usable=false;
+        if (usable && (bound(pad,buttons[MENU]) || bound(pad,SDL_CONTROLLER_BUTTON_RIGHTSTICK) ||
+            SDL_GameControllerGetBindForAxis(pad,SDL_CONTROLLER_AXIS_TRIGGERLEFT).bindType!=SDL_CONTROLLER_BINDTYPE_NONE))
+            return pad;
+        SDL_GameControllerClose(pad);
+    }
+    return NULL;
+}
+
+void controller_event(UI *u, Binding map[ACTIONS], SDL_GameController *pad, const SDL_Event *ev) {
+    if (ev->type>=SDL_JOYAXISMOTION && ev->type<=SDL_JOYDEVICEREMOVED) return;
+    if (ev->type!=SDL_CONTROLLERBUTTONDOWN && ev->type!=SDL_CONTROLLERBUTTONUP &&
+        ev->type!=SDL_CONTROLLERAXISMOTION && ev->type!=SDL_CONTROLLERDEVICEREMOVED) {
+        input_event(u,map,ev);
+        return;
+    }
+    if (ev->cdevice.which!=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) return;
+    if (ev->type==SDL_CONTROLLERDEVICEREMOVED) {
+        for (int i=0; i<ACTIONS; i++) map[i].sources=0;
+        ui_cancel_input(u);
+        return;
+    }
+    int action=MENU;
+    bool down=ev->type==SDL_CONTROLLERBUTTONDOWN;
+    if (ev->type==SDL_CONTROLLERAXISMOTION) {
+        if (ev->caxis.axis==SDL_CONTROLLER_AXIS_LEFTX) {
+            int x=ev->caxis.value;
+            ui_sweep(u,abs(x)<4096 ? 0 : (x-(x<0 ? -4096 : 4096))*100/28671);
+            return;
+        }
+        if (ev->caxis.axis!=SDL_CONTROLLER_AXIS_TRIGGERLEFT || bound(pad,buttons[MENU]) ||
+            bound(pad,SDL_CONTROLLER_BUTTON_RIGHTSTICK)) return;
+        down=ev->caxis.value>AXIS_PRESS;
+    } else {
+        int b=ev->cbutton.button;
+        if (b==SDL_CONTROLLER_BUTTON_RIGHTSTICK && !bound(pad,buttons[MENU])) b=buttons[MENU];
+        for (action=0; action<ACTIONS && (int)buttons[action]!=b; action++) {}
+        if (action==ACTIONS) return;
+    }
+    if (down) map[action].sources|=2;
+    else map[action].sources&=~2u;
+    ui_action(u,action,map[action].sources!=0);
+}

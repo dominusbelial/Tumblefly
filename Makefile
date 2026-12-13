@@ -71,6 +71,8 @@ else
 	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	python3 tests/screens.py
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
+	./build/audio-test
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=write -o build/midi-device tests/midi_device.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/midi-device
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -o build/draw-calls tests/draw_calls.c src/platform/devices.c src/platform/midi_writer.c $(filter-out src/ui/draw.c,$(wildcard src/ui/*.c)) $(ENGINE) -lSDL2 -lm
@@ -80,4 +82,11 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+
+# Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
+.PHONY: packages
+packages:
+	shellcheck packaging/run.sh packaging/nextui/launch.sh packaging/portmaster/Tumblefly.sh
+	python3 tools/package.py
+	python3 tests/packages.py

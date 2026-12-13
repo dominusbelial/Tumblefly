@@ -6,6 +6,8 @@
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
 enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1024 };
+enum { UI_AUTO, UI_NORMAL, UI_SMALL, UI_SCALES };
+extern const char *const scale_label[UI_SCALES];
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
@@ -68,7 +70,7 @@ typedef struct {
 } SampleJob;
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
-    int mode, db, duck;
+    int mode, db, duck, ui_scale;
     char device[256];
 } Preferences;
 typedef struct {
@@ -131,7 +133,7 @@ typedef struct {
     Undo undo;
     bool input_page, keys, notes;
     int octave, armed_track;
-    bool simple, setup, effect[2], add_tile;
+    bool compact_output, letterbox, simple, setup, effect[2], add_tile;
     bool pick_tap;
     int picker, pick, chord, rhythm_track;
     TuningList tunings;
@@ -218,6 +220,12 @@ void ui_sweep(UI *u, int value);
 void ui_action(UI *u, int action, bool down);
 void ui_receive(UI *u);
 void ui_update(UI *u);
+static inline bool small_ui(const UI *u) {
+    return u->prefs.ui_scale==UI_SMALL || (u->prefs.ui_scale==UI_AUTO && u->compact_output);
+}
+void ui_layout(UI *u, SDL_Renderer *r);
+void ui_canvas(SDL_Renderer *r, bool small);
+int tile_position(const UI *u, const int *tiles, int n);
 void ui_prepare_picker(SDL_Renderer *r);
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned position);
 int patch_field(int type, int row);

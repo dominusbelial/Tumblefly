@@ -19,9 +19,15 @@ static void chord(UI *u, int mod, int action) {
     tap(u,action);
     ui_action(u,mod,false);
 }
+static void small_capture(UI *u, const char *file);
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
+    char path[128];
+    const char *name=strrchr(file,'/');
+    assert(name);
+    snprintf(path,sizeof path,"%.*s/small-%s",(int)(name-file),file,name+1);
+    small_capture(u,path);
 }
 // Drive the same blocking wizard as startup and the page menu. Inject
 // independent button edges while the virtual pad rests between prompts.
@@ -2226,6 +2232,149 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     puts("SAMPLE two bars, library order, preview, rename, copy, delete, all USE modes, song reload, Tumbler and 16 slice notes passed");
 }
 
+static SDL_Surface *small_surface;
+static SDL_Renderer *small_renderer;
+
+static void small_capture(UI *u, const char *file) {
+    int old=u->prefs.ui_scale;
+    u->prefs.ui_scale=UI_SMALL;
+    ui_draw(u,small_renderer,u->live.position);
+    u->prefs.ui_scale=old;
+    assert(!SDL_SaveBMP(small_surface,file));
+}
+
+static void layout_test(void) {
+    static Queue q;
+    static UI u;
+    static Engine e;
+    Song song;
+    Bank bank={0};
+    char err[80];
+    assert(song_load(&song,"tests/fixtures/owner-4tools.tfly",err,sizeof err));
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&bank);
+    tap(&u,START);
+    assert(play_blocks(&u,&e,1180)>0);
+    const int sizes[][3]={{640,480,1},{720,720,1},{1280,720,0},{1024,768,0},{1920,1080,0}};
+    for (unsigned i=0; i<SDL_arraysize(sizes); i++) {
+        int w=sizes[i][0], h=sizes[i][1];
+        SDL_Window *window=SDL_CreateWindow("Layout",0,0,w,h,SDL_WINDOW_HIDDEN);
+        assert(window);
+        SDL_Surface *s=SDL_GetWindowSurface(window);
+        assert(s && s->w==w && s->h==h && s->format->BytesPerPixel==4);
+        SDL_Renderer *r=SDL_CreateSoftwareRenderer(s);
+        assert(r);
+        u.prefs.ui_scale=UI_AUTO;
+        ui_layout(&u,r);
+        for (int k=0; k<UI_SCALES; k++) {
+            u.prefs.ui_scale=k;
+            assert(small_ui(&u)==(k ? k==UI_SMALL : sizes[i][2]));
+            ui_draw(&u,r,0);
+            int lw,lh;
+            SDL_RenderGetLogicalSize(r,&lw,&lh);
+            assert(lw==(small_ui(&u) ? 640 : 1024) && lh*4==lw*3);
+            // Check both bars, including pixels immediately outside the canvas.
+            int x=(w-h*4/3)/2, y=(h-w*3/4)/2;
+            for (int py=0; py<h; py++) for (int px=0; px<w; px++)
+                if (px<x || px>=w-x || py<y || py>=h-y)
+                    assert((((Uint32 *)s->pixels)[py*(s->pitch/4)+px]&0xffffff)==0x101622);
+            char name[80];
+            snprintf(name,sizeof name,"../layout-%dx%d-%s.bmp",w,h,scale_label[k]);
+            SDL_Surface *copy=SDL_ConvertSurfaceFormat(s,SDL_PIXELFORMAT_ARGB8888,0);
+            assert(copy && !SDL_SaveBMP(copy,name));
+            SDL_FreeSurface(copy);
+        }
+        SDL_DestroyRenderer(r);
+        SDL_DestroyWindow(window);
+    }
+    ui_layout(&u,small_renderer);
+    u.prefs.ui_scale=UI_AUTO;
+    small_capture(&u,"../small-play-1.bmp");
+    tap(&u,R);
+    assert(u.page==HOME && u.track==4 && u.playing);
+    small_capture(&u,"../small-play-2.bmp");
+    tap(&u,DOWN); tap(&u,RIGHT); tap(&u,EDIT);
+    assert(u.track==7 && u.mute==128);
+    tap(&u,L);
+    assert(u.track==3 && u.page==HOME && u.playing);
+    chord(&u,L,LEFT);
+    chord(&u,R,RIGHT);
+    assert(u.track==3 && !u.effect[0] && !u.effect[1]);
+    play_blocks(&u,&e,60);
+    assert(u.live.fx.mute==128 && !memcmp(&song,&u.song,sizeof song));
+    tap(&u,MENU);
+    u.item=menu_pages(&u)+MODE;
+    tap(&u,AUDITION);
+    assert(!small_ui(&u) && u.menu==PAGES);
+    tap(&u,AUDITION);
+    assert(small_ui(&u) && u.prefs.ui_scale==UI_SMALL);
+    small_capture(&u,"../small-ui-scale.bmp");
+    static UI check;
+    settings_load(&check);
+    assert(check.prefs.ui_scale==UI_SMALL);
+    tap(&u,AUDITION);
+    settings_load(&check);
+    assert(check.prefs.ui_scale==UI_AUTO);
+    tap(&u,CLEAR);
+    ui_message(&u,"Eight tracks playing");
+    small_capture(&u,"../small-message.bmp");
+    u.menu=CONFIRM_SAVE;
+    small_capture(&u,"../small-confirm.bmp");
+    u.menu=CLOSED;
+    tap(&u,START);
+    u.song.enabled=0x55;
+    u.track=6;
+    tap(&u,R);
+    assert(u.add_tile);
+    tap(&u,L);
+    assert(!u.add_tile && u.track==0);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    bank_free(&bank);
+    puts("AUTO, both overrides, centred bars, paging, held effects and hidden mute passed");
+}
+
+static void controller_test(void) {
+    assert(!SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER));
+    int index=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_UNKNOWN,2,16,0);
+    assert(index>=0);
+    char guid[64], config[512];
+    SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(index),guid,sizeof guid);
+    snprintf(config,sizeof config,"%s,Test pad,a:b3,b:b2,x:b1,y:b0,guide:b4,back:b5,start:b6,"
+             "leftshoulder:b7,rightshoulder:b8,dpup:b9,dpdown:b10,dpleft:b11,dpright:b12,leftx:a0,",guid);
+    // Read the database next to the executable even with a separate CWD.
+    FILE *db=fopen("build/gamecontrollerdb.txt","wx");
+    assert(db);
+    fprintf(db,"%splatform:Linux,\n",config);
+    assert(!fclose(db));
+    assert(!chdir("build/ui-fixture"));
+    SDL_GameController *pad=input_controller();
+    assert(!chdir("../.."));
+    assert(!remove("build/gamecontrollerdb.txt"));
+    assert(pad);
+    static UI u;
+    static Queue q;
+    u.queue=&q;
+    u.simple=true;
+    u.song.enabled=1;
+    Binding map[ACTIONS]={0};
+    SDL_Joystick *joy=SDL_GameControllerGetJoystick(pad);
+    for (int i=0; i<2; i++) {
+        assert(!SDL_JoystickSetVirtualButton(joy,3,!i));
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) controller_event(&u,map,pad,&ev);
+        assert(u.held[EDIT]==!i && !u.held[HELP] && u.mute==1);
+    }
+    SDL_GameControllerClose(pad);
+    assert(!SDL_JoystickDetachVirtual(index));
+    puts("Mapped virtual controller, SDL action and duplicate joystick filtering passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -2237,8 +2386,14 @@ int main(void) {
     char error[80];
     assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     ui_prepare_picker(r);
+    small_surface=SDL_CreateRGBSurfaceWithFormat(0,640,480,32,SDL_PIXELFORMAT_ARGB8888);
+    assert(small_surface);
+    small_renderer=SDL_CreateSoftwareRenderer(small_surface);
+    assert(small_renderer);
+    layout_test();
     shared_test();
     setup_test(r);
+    controller_test();
     simple_test(s,r,&song);
     track_test(s,r);
     picker_test(s,r);
@@ -2491,6 +2646,8 @@ int main(void) {
     puts("FX layer, move pass, tape installation, export thread and progress passed");
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(s);
+    SDL_DestroyRenderer(small_renderer);
+    SDL_FreeSurface(small_surface);
     SDL_Quit();
     puts("UI smoke passed");
 }

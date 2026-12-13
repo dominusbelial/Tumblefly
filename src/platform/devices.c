@@ -52,13 +52,39 @@ int capture_devices(char names[][256], int max) {
     return n;
 }
 
+// Consult the active ALSA configuration, including its includes and private
+// PCMs without enumeration hints. SDL's ALSA driver already loads this library.
+// Fail closed when another backend or an older libasound lacks the config API.
+static bool has_pcm(const char *name) {
+    void *lib=SDL_LoadObject("libasound.so.2");
+    if (!lib) return false;
+    typedef struct _snd_config Config;
+    int (*update)(Config **)=SDL_LoadFunction(lib,"snd_config_update_ref");
+    int (*search)(Config *, const char *, const char *, Config **)=SDL_LoadFunction(lib,"snd_config_search_definition");
+    int (*destroy)(Config *)=SDL_LoadFunction(lib,"snd_config_delete");
+    void (*unref)(Config *)=SDL_LoadFunction(lib,"snd_config_unref");
+    Config *root=NULL, *pcm=NULL;
+    bool found=false;
+    if (update && search && destroy && unref && update(&root)>=0) {
+        found=search(root,"pcm",name,&pcm)>=0;
+        if (found) destroy(pcm);
+        unref(root);
+    }
+    SDL_UnloadObject(lib);
+    return found;
+}
+
 SDL_AudioDeviceID open_default_audio(int capture, const SDL_AudioSpec *want, SDL_AudioSpec *have) {
     SDL_AudioDeviceID id=SDL_OpenAudioDevice(NULL,capture,want,have,0);
     const char *driver=SDL_GetCurrentAudioDriver();
     if (id || getenv("AUDIODEV") || !driver || strcmp(driver,"alsa")) return id;
     char error[256];
     snprintf(error,sizeof error,"%s",SDL_GetError());
-    setenv("AUDIODEV",capture ? "Capture" : "Playback",1);
+    const char *pcm=capture ? "Capture" : "Playback";
+    if (!has_pcm(pcm) || setenv("AUDIODEV",pcm,1)) {
+        SDL_SetError("%s",error);
+        return 0;
+    }
     id=SDL_OpenAudioDevice(NULL,capture,want,have,0);
     unsetenv("AUDIODEV");
     if (id) fprintf(stderr,"default %s unusable (%s): using %s\n",capture ? "capture" : "playback",
