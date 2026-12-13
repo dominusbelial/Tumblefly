@@ -34,7 +34,7 @@ export TUMBLEFLY_DATA="$GAMEDIR/data"
 mkdir -p "$TUMBLEFLY_DATA" || exit 1
 cd "$GAMEDIR" || exit 1
 # PortMaster convention: overwrite the log on each launch and mirror it to the console.
-> "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
+: > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 if [[ -n "${sdl_controllerconfig:-}" ]]; then
     export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 fi
