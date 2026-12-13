@@ -12,6 +12,7 @@
 // SDL enumeration order need not match ALSA card numbers. Match explicit
 // card identifiers and codec names only. USB Audio CODEC is a common USB name.
 bool capture_builtin(const char *name) {
+    if (!strcmp(name,CAPTURE_DEFAULT)) return true;
     static const char *const names[]={"sunxi","codec","hw:0","card 0","card=0","pcmC0D"};
     bool matched=false;
     for (const char *s=name; *s; s++) {
@@ -36,30 +37,16 @@ int capture_devices(char names[][256], int max) {
     int n=0;
     if (!SDL_WasInit(SDL_INIT_AUDIO)) return 0;
     int total=SDL_GetNumAudioDevices(1);
-    for (int i=0; i<total; i++) n=add_name(names,n,max,SDL_GetAudioDeviceName(i,1));
-    const char *driver=SDL_GetCurrentAudioDriver();
-    if (!driver || strcmp(driver,"alsa")) return n;
-    // USB cards first, so a connected instrument is preferred over the built-in mic.
-    for (int pass=0; pass<2; pass++) for (int card=0; card<8; card++) {
-        char path[96], id[64]={0};
-        snprintf(path,sizeof path,"/proc/asound/card%d/id",card);
-        FILE *f=fopen(path,"r");
-        if (!f) continue;
-        if (!fgets(id,sizeof id,f)) id[0]=0;
-        fclose(f);
-        id[strcspn(id,"\r\n")]=0;
-        snprintf(path,sizeof path,"/proc/asound/card%d/usbid",card);
-        bool is_usb=!access(path,F_OK);
-        if (is_usb!=(pass==0) || !id[0]) continue;
-        for (int dev=0; dev<4; dev++) {
-            snprintf(path,sizeof path,"/proc/asound/card%d/pcm%dc",card,dev);
-            if (access(path,F_OK)) continue;
-            char name[128];
-            snprintf(name,sizeof name,"plughw:CARD=%s,DEV=%d",id,dev);
-            n=add_name(names,n,max,name);
-        }
+    // USB devices first, so a connected instrument is preferred over the built-in mic.
+    for (int pass=0; pass<2; pass++) for (int i=0; i<total; i++) {
+        const char *name=SDL_GetAudioDeviceName(i,1);
+        if (name && capture_builtin(name)==(pass==0)) continue;
+        n=add_name(names,n,max,name);
     }
-    if (!n) n=add_name(names,n,max,"default");
+    // On the Brick, opening the listed codec by name fails ("Couldn't set hardware audio
+    // parameters") while the system default capture (an ALSA plug over the codec) works.
+    const char *driver=SDL_GetCurrentAudioDriver();
+    if (driver && !strcmp(driver,"alsa")) n=add_name(names,n,max,CAPTURE_DEFAULT);
     return n;
 }
 
