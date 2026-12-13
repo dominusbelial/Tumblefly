@@ -134,8 +134,8 @@ static void stop(UI *u) {
     send_command(u,(Command){.type=STOP});
     u->playing=u->looping=u->recording=false;
     u->preview_track=-1;
-    u->mute=u->solo=0;
-    atomic_store(&u->queue->controls,0);
+    // Mutes and solos stay set across stop/start; only performance holds are released.
+    atomic_store(&u->queue->controls,(u->mute<<MUTE_SHIFT)|(u->solo<<SOLO_SHIFT));
 }
 
 static void file_action(UI *u, bool save) {
@@ -155,6 +155,8 @@ static void file_action(UI *u, bool save) {
             else { song_init(&u->song); u->song.enabled=1; }
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
         stop(u);
+        u->mute=u->solo=0; // a different song starts with every track audible
+        atomic_store(&u->queue->controls,0);
         undo_free(&u->undo);
         u->keys=u->input_page=false;
         u->take_id++;
