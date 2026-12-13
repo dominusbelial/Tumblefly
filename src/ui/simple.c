@@ -231,6 +231,25 @@ void simple_randomise(UI *u) {
     for (int t=0; t<TRACKS; t++) {
         if (!track_enabled(s,t)) continue;
         int type=s->source[t].param[SOURCE_TYPE];
+        int *p=s->source[t].param, roll=s->seed/(t+1);
+        if (type==ORRERY) {
+            p[N_PLANETS]=2+roll%4;
+            p[RATIO_SET]=roll/4%5;
+            p[NOTE_SPREAD]=1+roll/20%3;
+            p[PICKUPS]=1+(p[RATIO_SET]>=FRACTIONS && roll%2);
+            p[SWING]=roll/17%21;
+        } else if (type==FIREFLIES) {
+            p[N_FLIES]=5+roll%12;
+            p[COUPLING]=roll/3%85;
+            p[FREQ_SPREAD]=35+roll/11%66;
+            p[FLASH_GRID]=roll%3;
+        } else if (type==LIFE) {
+            p[RULE]=(p[RULE]+1+roll%2)%3;
+            p[FILL]=16+roll/3%20;
+            p[GENERATION]=1+roll/7%3;
+            p[NOTE_CAP]=1+roll/19%3;
+            if (!p[DRAWN]) p[PATTERN]=roll/17%4;
+        }
         // Leave unplayed Tracker tiles and their assigned sounds untouched.
         int patch=main_sound(s,t);
         if (patch==EMPTY) continue;
@@ -246,14 +265,15 @@ void simple_randomise(UI *u) {
         if (!a) continue;
         int id=(s->seed/(t+1))%PRESETS, old=preset_id(a);
         while (id==old || preset[id].category>=CAT_DRUMS ||
-               (type==TUMBLER && preset[id].category<CAT_KEYS) ||
+               ((type==TUMBLER || type>=ORRERY) && preset[id].category<CAT_KEYS) ||
                (type==BUTTERFLY && preset[id].category>CAT_PAD)) id=(id+1)%PRESETS;
         *a=preset_sound(id);
     }
 }
 
 int sound_field(int type, int row) {
-    const int fields[][3]={{0},{N_BALLS,SPIN,GRAVITY},{CHAOS,SPEED,DENSITY}};
+    const int fields[][3]={{0},{N_BALLS,SPIN,GRAVITY},{CHAOS,SPEED,DENSITY},
+                          {N_PLANETS,RATIO_SET,NOTE_SPREAD},{N_FLIES,COUPLING,FREQ_SPREAD},{RULE,FILL,GENERATION}};
     return fields[type][row-EXTRA];
 }
 
@@ -310,7 +330,12 @@ bool simple_change(UI *u, int d) {
         *v=clamp(*v+d*5,0,100);
     } else {
         int field=sound_field(p[SOURCE_TYPE],y);
-        int jump=field==GRAVITY ? 50 : field==DENSITY ? 5 : 1;
+        int jump=field==GRAVITY ? 50 : (field==DENSITY || field==FILL || field==COUPLING || field==FREQ_SPREAD) ? 5 : 1;
+        if (field==FILL) {
+            p[DRAWN]=0;
+            if (p[PATTERN]!=MIRROR) p[PATTERN]=RANDOM_GRID;
+            p[ROLL]=(p[ROLL]+1)&65535;
+        }
         p[field]=clamp(p[field]+d*jump,source_min[field],source_max[field]);
     }
     return true;

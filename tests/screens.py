@@ -9,7 +9,8 @@ def chunk(name, data):
     return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
 
 
-for page in ("patch-sample", "patch-pluck", "patch-drum", "patch-wavetable", "patch-supersaw",
+for page in ("tools-play", "orrery", "fireflies", "life", "life-draw", "tools-mods",
+             "sound-orrery", "sound-fireflies", "sound-life", "patch-sample", "patch-pluck", "patch-drum", "patch-wavetable", "patch-supersaw",
              "patch-organ", "patch-mallet", "patch-granular", "three", "remove", "muted", "off-song", "off-source", "eight", "eight-song", "eight-fx", "rec", "input", "no-input", "keys", "slices", "midi", "play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
              "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-fx", "progress"):
     path = Path("build", page + ".bmp")

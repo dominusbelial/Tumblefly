@@ -130,10 +130,11 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==TOOLS_FILE) strcpy(path,"songs/tools.tfly");
     else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file>=SOUNDS_FILE) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=TOOLS_FILE) ui_message(u,"Choose slot 01-16");
         else ui_message(u,song_save(&u->song,path) ? "Saved" : "Save failed");
     } else {
         if (u->file==NEW_FILE) {
@@ -145,6 +146,7 @@ static void file_action(UI *u, bool save) {
         u->keys=u->input_page=false;
         u->take_id++;
         u->last_patch=EMPTY;
+        u->drawing=false;
         u->lane=u->cursor[SOURCE]=0;
         send_command(u,(Command){.type=SYNC});
         u->screen=SONG;
@@ -152,7 +154,7 @@ static void file_action(UI *u, bool save) {
         u->page=HOME;
         if (u->simple) select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<SOUNDS_FILE) u->save_slot=u->file;
+        if (u->file>0 && u->file<TOOLS_FILE) u->save_slot=u->file;
         u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
     }
@@ -191,13 +193,19 @@ int patch_field(int type, int row) {
     return row<WIDTH ? row : extra[type][row-WIDTH];
 }
 
+static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,SCATTER};
+
+int source_rows(int type) {
+    return type ? 8+first_field[type+1]-first_field[type] : 8;
+}
+
 int source_field(const UI *u, int y) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (y==TRACK_ROW) return EMPTY;
     if (y>TRACK_ROW) y--;
     if (y<3) return y;
     if (y<7) return EMPTY;
-    return (type==TUMBLER ? N_SIDES : CHAOS)+y-7;
+    return first_field[type]+y-7;
 }
 
 static void record(UI *u) {
@@ -293,7 +301,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int i=u->mod_column;
         if (y<MODS) {
             v=&u->song.mod[y][i]; min=route_min[i]; max=route_max[i]; def=0;
-            jump=i==AMOUNT ? 10 : i==FROM ? 6 : 2;
+            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=V5_INPUTS ? SIGNALS : 6) : 2;
         } else {
             v=&u->song.lfo[y-MODS][i]; min=lfo_min[i]; max=lfo_max[i]; def=default_lfo[i];
             jump=i==HZ100 ? 100 : 4;
@@ -345,6 +353,15 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     }
     *v=reset ? def : bound(*v+d*(coarse ? jump : 1),min,max);
 sync:
+    if (u->screen==SOURCE) {
+        int field=source_field(u,u->cursor[SOURCE]);
+        int *p=u->song.source[u->track].param;
+        if (field==PATTERN || field==FILL) {
+            p[DRAWN]=0;
+            if (field==FILL && (p[PATTERN]==GLIDER || p[PATTERN]==R_PENT)) p[PATTERN]=RANDOM_GRID;
+            p[ROLL]=(p[ROLL]+1)&65535;
+        }
+    }
     if (u->screen==PHRASE && u->column==NOTE && (unsigned)*v<OFF)
         u->song.enabled|=1<<u->track;
     if (u->screen==PHRASE && u->column==FX) {
@@ -361,6 +378,7 @@ static void direction(UI *u, int action) {
     int d=action==UP || action==RIGHT ? 1 : -1;
     bool vertical=action<=DOWN;
     if (u->held[NAV] && !u->consumed[NAV]) {
+        if (!vertical) u->drawing=false;
         if (vertical) {
             if (u->screen==PHRASE) u->lane=bound(u->lane+d,0,VOICES-1);
             else if (u->screen==SOURCE && action==DOWN && ui_room(u)) record(u);
@@ -390,12 +408,15 @@ static void direction(UI *u, int action) {
         }
         if (next==PATCH) { u->patch_source=u->screen==MATRIX; u->cursor[PATCH]=0; }
         u->screen=next;
+    } else if (u->screen==SOURCE && u->drawing) {
+        if (vertical) u->cell_y=(u->cell_y+d+LIFE_ROWS)%LIFE_ROWS;
+        else u->cell_x=(u->cell_x+d+STEPS)%STEPS;
     } else if (u->held[EDIT] && !u->consumed[EDIT]) { if (ui_room(u)) change(u,d,vertical,false); }
     else if (vertical) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
         int rows=u->screen==PATCH ? patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]) : 0;
         const int heights[]={ROWS+3,STEPS,STEPS,rows,MODS+LFOS,
-                             type==TUMBLER ? 16 : type==BUTTERFLY ? 15 : 8,BUS_ROWS,EXPORT_FIELDS};
+                             source_rows(type),BUS_ROWS,EXPORT_FIELDS};
         int *y=&u->cursor[u->screen];
         *y=(*y-d+heights[u->screen])%heights[u->screen];
         if (u->cursor[MATRIX]>=MODS && u->mod_column>=LFO_FIELDS) u->mod_column=LFO_FIELDS-1;
@@ -465,7 +486,7 @@ static void transition(UI *u) {
     release_preview(u);
     if (u->keys && u->menu==PAGES && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL))
         atomic_store(&u->queue->panic,1);
-    u->help=u->layer=false;
+    u->drawing=u->help=u->layer=false;
     u->filter=0;
     memcpy(u->consumed,u->held,sizeof u->held);
     u->effect[0]=u->effect[1]=false;
@@ -623,8 +644,36 @@ static void transport(UI *u) {
     controls(u);
 }
 
+static void scatter_flies(UI *u) {
+    int *v=&u->song.source[u->track].param[SCATTER];
+    *v=(*v+1)&65535;
+    send_command(u,(Command){.type=SYNC});
+    ui_message(u,"Scattered");
+}
+
+static void draw_action(UI *u, int action) {
+    Source *src=&u->song.source[u->track];
+    int *p=src->param;
+    const Scene *s=&u->live.scene[u->track];
+    if (!track_enabled(&u->song,u->track)) { ui_message(u,"Track off"); return; }
+    if (action==AUDITION) { u->drawing=!u->drawing; return; }
+    if (action==EDIT) {
+        // Base a live stroke on the visible generation. If another edit
+        // is in flight, keep working on the newer editor copy instead.
+        if (u->playing && s->type==LIFE && s->roll==p[ROLL]) memcpy(src->cells,s->cells,STEPS);
+        else life_seed(&u->song,u->track,0,src->cells);
+        src->cells[u->cell_x]^=1<<u->cell_y;
+    } else if (action==CLEAR) memset(src->cells,0,STEPS);
+    else if (action!=HELP) return;
+    p[DRAWN]=action!=HELP;
+    p[ROLL]=(p[ROLL]+1)&65535;
+    send_command(u,(Command){.type=SYNC});
+}
+
 static void simple_action(UI *u, int action) {
-    if (action==CLEAR && u->page!=HOME) page(u,HOME);
+    if (u->page==SOUND && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
+        scatter_flies(u);
+    else if (action==CLEAR && u->page!=HOME) page(u,HOME);
     else if (action==START) {
         if (u->page==SIMPLE_SONG && u->song_row==TARGET_TIME) ui_export(u);
         else transport(u);
@@ -642,7 +691,7 @@ static void simple_action(UI *u, int action) {
                 ui_message(u,"Finish recording first"); return;
             }
             int *type=&u->song.source[u->track].param[SOURCE_TYPE];
-            *type=(*type+1)%3;
+            *type=(*type+1)%SOURCES;
             u->cursor[SOURCE]=u->sound_row=0;
             send_command(u,(Command){.type=SYNC});
         }
@@ -760,7 +809,11 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (action==HELP) u->help=true;
+    } else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
+        scatter_flies(u);
+    else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LIFE &&
+             (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
+    else if (action==HELP) u->help=true;
     else if (action==CLEAR) change(u,0,false,true);
     else if (action==AUDITION) preview(u);
     else if (action==START) {

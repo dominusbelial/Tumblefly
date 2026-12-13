@@ -130,17 +130,13 @@ static inline void process_commands(Queue *q, Engine *e) {
         case SYNC: {
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
+            Source old[TRACKS];
+            for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
             e->song=q->snapshot[i];
             engine_tracks(e);
             if (e->playing && e->loop_phrase==EMPTY) for (int t=0; t<TRACKS; t++) {
                 if (!track_enabled(&e->song,t) || (e->pending&(1<<t))) continue;
-                if (e->generator[t].scene.type!=e->song.source[t].param[SOURCE_TYPE])
-                    generator_reset(e,t);
-                else if (reseed) {
-                    // Redrop balls and reroll density without cutting ringing voices.
-                    e->generator[t].rng=(0x9e3779b9u*(t+1))^e->song.seed;
-                    e->generator[t].scene.count=e->generator[t].pending=0;
-                }
+                generator_edit(e,t,&old[t],reseed);
             }
             break;
         }

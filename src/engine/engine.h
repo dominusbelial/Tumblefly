@@ -31,9 +31,17 @@ int sample_zone(const int *p, int note);
 enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, OFFSET, FIELDS };
 enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT,
        HIRAJOSHI, WHOLE, SCALES };
-enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY };
+enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, SOURCES };
+enum { PLANETS=8, FLIES=32, LIFE_ROWS=8 };
+enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
+enum { CONWAY, HIGHLIFE, SEEDS };
+enum { RANDOM_GRID, GLIDER, R_PENT, MIRROR };
 enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
-       SENSITIVITY, SPREAD, TIMING, CHAOS, SPEED, DIVISION, OCTAVES, DENSITY, BASS, TWIN, SETTINGS };
+       SENSITIVITY, SPREAD, TIMING, CHAOS, SPEED, DIVISION, OCTAVES, DENSITY, BASS, TWIN,
+       N_PLANETS, RATIO_SET, NOTE_SPREAD, PICKUPS, ECCENTRICITY, SWING,
+       N_FLIES, COUPLING, FREQ_SPREAD, FLASH_GRID,
+       RULE, FILL, GENERATION, NOTE_CAP, PATTERN, AUTO_SEED,
+       SCATTER, ROLL, DRAWN, SETTINGS };
 enum { FREE, SIXTEENTH, THIRTY_SECOND };
 enum { LFO_SINE, LFO_TRIANGLE, LFO_SAW, LFO_SQUARE, LFO_HOLD, SHAPES };
 enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
@@ -42,7 +50,10 @@ enum { MOD_CUTOFF, MOD_RES, MOD_GAIN, MOD_PAN, MOD_PITCH, MOD_INDEX, MOD_WIDTH,
        MOD_BRIGHT, MOD_DAMP, MOD_DRIVE, MOD_BODY, MOD_POSITION, MOD_DETUNE,
        MOD_SAW_MIX, MOD_ROTARY, MOD_HARDNESS, MOD_GRAIN_POS, MOD_DENSITY, DESTS };
 static inline bool bus_dest(int dest) { return dest>=MOD_TIME && dest<=MOD_FILTER; }
-enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, INPUTS=LFOS+TRACKS*6 };
+enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, V5_INPUTS=LFOS+TRACKS*6,
+       ALIGNMENT=2*PLANETS, ORDER_PARAM, MEAN_PHASE, POPULATION, BIRTHS, COLUMN_DENSITY,
+       SIGNALS, INPUTS=V5_INPUTS+TRACKS*SIGNALS };
+static inline int signal_base(int t) { return V5_INPUTS+t*SIGNALS; }
 enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
 enum { DELAY_TIME, FEEDBACK, TONE, DELAY_MIX, ROOM_DECAY, ROOM_MIX, FILTER, BUS_FIELDS };
 enum { LENGTH_MODE, BARS, CENTISECONDS, BIT_DEPTH, SAMPLE_RATE, STEMS, BPM_MIN, BPM_MAX, EXPORT_FIELDS };
@@ -54,7 +65,7 @@ typedef struct { int step; Performance fx; } Move;
 typedef struct { int count; Move move[MOVES]; } Automation;
 typedef struct { int field[FIELDS]; } Step;
 typedef struct { int param[PARAMS]; } Instrument;
-typedef struct { int param[SETTINGS]; } Source;
+typedef struct { int param[SETTINGS]; uint8_t cells[STEPS]; } Source;
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
@@ -97,9 +108,20 @@ typedef struct {
     int type, sides, count, twin;
     double angle, flash[SIDES], x[BALLS], y[BALLS];
     Lorenz orbit[2];
+    float glow[FLIES], phase[PLANETS], order;
+    uint8_t cells[STEPS], sounding;
+    int column, births, population, roll;
 } Scene;
 typedef struct {
+    uint64_t period, divisor, pulse, next;
+} Planet;
+typedef struct {
     Scene scene;
+    Planet planet[PLANETS];
+    double phase[FLIES], detune[FLIES];
+    uint64_t last_clock;
+    uint32_t flashes;
+    unsigned steps, generation;
     Ball ball[BALLS];
     uint32_t rng;
     int pending;
@@ -224,6 +246,7 @@ typedef struct {
     int bpm, row, chain_row, step, tick, loop_phrase, track;
     unsigned clock;
     uint64_t frame, serial, tempo_clock;
+    uint64_t next_orbit, next_free;
     bool playing;
 } Engine;
 
@@ -231,8 +254,12 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note);
 void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars);
 void notes_finish(Engine *e);
 int scale_note(const Song *s, int degree);
+int life_note(const Song *s, int row);
 int snap_note(const Song *s, int note);
 void lorenz_step(Lorenz *l, double rho, double h);
+void life_seed(const Song *song, int t, unsigned round, uint8_t cells[STEPS]);
+int life_evolve(uint8_t cells[STEPS], int rule);
+void generator_edit(Engine *e, int t, const Source *old, bool reseed);
 void generator_reset(Engine *e, int t);
 void generator_frame(Engine *e, bool boundary);
 void engine_record(Engine *e, int track, int length, unsigned id);
