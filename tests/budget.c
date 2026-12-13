@@ -90,6 +90,10 @@ static void owner(const Bank *bank) {
         assert(!pthread_create(&thread,NULL,writer,NULL));
         double start=now();
         for (int i=0; i<seconds*RATE/256; i++) {
+            // The app produces at 1x; pace at 2x so the writer is checked with
+            // margin, not against a shared CI disk at unbounded render speed.
+            while ((double)i*256/RATE>2*(now()-start))
+                nanosleep(&(struct timespec){.tv_nsec=1000000},NULL);
             if (preview && !(i%64)) engine_browse(&e,&candidate,1,(i/64)%SOURCES);
             engine_render(&e,out,256);
             jam_push(&jam,out,256);
@@ -100,8 +104,8 @@ static void owner(const Bank *bank) {
         assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
         remove(jam.path);
         assert(!chdir("../.."));
-        printf("Owner + REC, preview %s (0 drops) %ds in %.6fs = %.2fx realtime\n",
-               preview ? "T2" : "off",seconds,elapsed,seconds/elapsed);
+        printf("Owner + REC paced at 2x, preview %s (0 drops) %ds in %.6fs\n",
+               preview ? "T2" : "off",seconds,elapsed);
     }
 }
 
