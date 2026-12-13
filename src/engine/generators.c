@@ -4,10 +4,17 @@
 #include <string.h>
 
 #define TAU 6.283185307179586
-static const struct { int n, semitone[12]; } scales[SCALES]={
+// Song files store these indices. Append new scales after the existing ones.
+const Scale scales[SCALES]={
     {12,{0,1,2,3,4,5,6,7,8,9,10,11}}, {7,{0,2,4,5,7,9,11}}, {7,{0,2,3,5,7,8,10}},
     {7,{0,2,3,5,7,9,10}}, {7,{0,1,3,5,7,8,10}}, {7,{0,2,4,6,7,9,11}},
-    {5,{0,2,4,7,9}}, {5,{0,3,5,7,10}}, {5,{0,2,3,7,8}}, {6,{0,2,4,6,8,10}}
+    {5,{0,2,4,7,9}}, {5,{0,3,5,7,10}}, {5,{0,2,3,7,8}}, {6,{0,2,4,6,8,10}},
+    [MIXOLYDIAN]={7,{0,2,4,5,7,9,10}}, [LOCRIAN]={7,{0,1,3,5,6,8,10}},
+    [HARMONIC_MINOR]={7,{0,2,3,5,7,8,11}}, [MELODIC_MINOR]={7,{0,2,3,5,7,9,11}},
+    [BLUES]={6,{0,3,5,6,7,10}}, [IN_SEN]={5,{0,1,5,7,10}},
+    [IWATO]={5,{0,1,5,6,10}}, [PELOG]={5,{0,1,3,7,8}},
+    [PHRYGIAN_DOMINANT]={7,{0,1,4,5,7,8,10}}, [HUNGARIAN_MINOR]={7,{0,2,3,6,7,8,11}},
+    [DIM_HALF_WHOLE]={8,{0,1,3,4,6,7,9,10}}, [DIM_WHOLE_HALF]={8,{0,2,3,5,6,8,9,11}}
 };
 
 static double limit(double x, double lo, double hi) {
@@ -122,13 +129,18 @@ static void melody(Engine *e, int t) {
     }
 }
 
+// Resolve quantised collisions on the beat, using the scale then in effect.
+static void play_hit(Engine *e, int t, WallHit hit) {
+    int degree=hit.wall+scales[e->song.scale].n*hit.octave;
+    generate_note(e,t,(Step){{scale_note(&e->song,degree),hit.patch,hit.level,GATE,TICKS}},EMPTY);
+}
+
 static void hit(Engine *e, int t, int wall, int ball, double speed) {
     Generator *g=&e->generator[t];
     const int *p=e->song.source[t].param;
-    int degree=wall+scales[e->song.scale].n*(ball%p[SPREAD]);
     int level=100-p[SENSITIVITY]*(1-limit(speed/1100,0.12,1));
-    Step note={{scale_note(&e->song,degree),p[PATCH_ID],level,GATE,TICKS}};
-    if (p[TIMING]==FREE) generate_note(e,t,note,EMPTY);
+    WallHit note={wall,ball%p[SPREAD],p[PATCH_ID],level};
+    if (p[TIMING]==FREE) play_hit(e,t,note);
     else {
         // More than six simultaneous hits would immediately steal the oldest.
         if (g->pending==VOICES) {
@@ -281,7 +293,7 @@ void generator_frame(Engine *e, bool boundary) {
         else if (g->scene.type==TUMBLER) {
             int timing=e->song.source[t].param[TIMING];
             if (boundary && (!e->tick || (timing==THIRTY_SECOND && e->tick==TICKS/2))) {
-                for (int i=0; i<g->pending; i++) generate_note(e,t,g->hit[i],EMPTY);
+                for (int i=0; i<g->pending; i++) play_hit(e,t,g->hit[i]);
                 g->pending=0;
             }
             if (physics_due) physics(e,t);

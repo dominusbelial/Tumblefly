@@ -175,6 +175,32 @@ On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
 
+### Choose a scale
+
+Tap **A** on **SONG → Scale** in Simple or **Source → Song Scale** in
+Advanced. **Left/right** on the row cycles all 22 scales directly.
+In the picker, use **left/right** within a group and **up/down** between
+groups. Both wrap. **NOW** marks the current scale. The highlighted tile
+shows its notes in the song key and a short description below the grid.
+Press **A** to keep the change or **B / Menu** to cancel.
+
+| Group | Scales |
+| --- | --- |
+| Basic | Chromatic, Major, Minor (natural) |
+| Modes | Dorian, Phrygian, Lydian, Mixolydian, Locrian |
+| Minor colours | Harmonic Minor, Melodic Minor (ascending), Hungarian Minor, Phrygian Dominant |
+| Pentatonic + Blues | Major Pentatonic, Minor Pentatonic, Blues |
+| Japan + Gamelan | Hirajoshi, In-sen, Iwato, Pelog (12-tone equal temperament approximation) |
+| Symmetric | Whole Tone, Diminished half-whole (DIM H-W), Diminished whole-half (DIM W-H) |
+
+**Y** toggles the same **PREVIEW ON / OFF** setting as the source picker.
+With preview on, each generator and each scale-locked phrase follows the
+highlight on its next note. The song keeps its place and held notes ring
+out. Cancel or switch preview off to return to the original scale. With
+preview off, only **A** changes the scale. Browsing while stopped is
+silent. **Start** plays or stops the song. Opening the picker releases
+held performance effects. A jam WAV includes any previews you hear.
+
 ## Record a performance
 
 These menu actions work in Simple and Advanced. Up/down steps through the
@@ -364,9 +390,11 @@ Advanced song starts blank with T1 enabled.
 - From Song, use **Select + left** (Space + left) for Source. Repeat to reach Mods,
   then Patch for the generator instrument. Select + up jumps to Source from Song,
   Chain, Patch or Mods. Select + right from Source returns to Song.
-- On Source, left/right changes tracks. Up/down chooses a field. Tap **A**
+- On Source, left/right changes tracks except on Song Scale, where it cycles
+  scales. Up/down chooses a field. Tap **A**
   on the first row for the same source picker as PLAY. Hold **A + left/right**
-  to cycle types directly. On other rows hold A (Z) with the arrows to edit.
+  to cycle types directly. Tap **A** on Song Scale for the [scale picker](#choose-a-scale).
+  On other rows hold A (Z) with the arrows to edit.
   Song root, scale and seed apply to all tracks. Restart playback to
   repeat the seeded drops, density choices and sample-and-hold sequence.
 - Tumbler assigns each wall a scale degree. Timing can play hits immediately or on the
@@ -606,7 +634,7 @@ end
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
 | `lane` | phrase, position, additional lane 1–5, then the same note fields as `step` (lane 0) |
-| `key` | root MIDI 0–127, scale 0–9, seed 1–20000 |
+| `key` | root MIDI 0–127, scale 0–21, seed 1–20000 |
 | `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings, then the v6 settings below |
 | `cells` | track and 16 column masks, 0–255 each. Bit 0 plays the bottom note |
 | `motion` | track, five groups of generator settings, kick counter and eight stone positions as detailed below |
@@ -619,6 +647,13 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+Scale IDs 0–9 keep their original meanings. IDs 10–21 are Mixolydian,
+Locrian, Harmonic Minor, Melodic Minor, Blues, In-sen, Iwato, Pelog,
+Phrygian Dominant, Hungarian Minor, DIM H-W and DIM W-H, in that order.
+Older ten-scale builds reject the whole song if it uses any of these IDs.
+This build loads an otherwise valid song with a future scale ID as Chromatic.
+Saving that song writes ID 0. Negative scale IDs remain invalid.
 
 The loader accepts v1–v8, including earlier files with the legacy header. Files from v1–v3 and the earlier four-level v4
 used for recording open with tracks 5–8 empty. Eight-track v4 retains all

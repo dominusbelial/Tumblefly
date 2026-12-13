@@ -19,19 +19,52 @@ static void tap(UI *u, int action) {
     ui_action(u,action,false);
 }
 
-static void measure_picker(UI *u, Engine *e, SDL_Renderer *r) {
-    tap(u,AUDITION);
-    assert(u->picker);
+static void spelling(void) {
+    char notes[36];
+    scale_notes(notes,60,HARMONIC_MINOR);
+    assert(!strcmp(notes,"C D Eb F G Ab B"));
+    scale_notes(notes,67,MELODIC_MINOR);
+    assert(!strcmp(notes,"G A Bb C D E F#"));
+    for (int id=0; id<SCALES; id++) for (int root=0; root<128; root++) {
+        scale_notes(notes,root,id);
+        const char *p=notes;
+        static const char natural[]="C D EF G A B";
+        for (int j=0; j<scales[id].n; j++) {
+            if (j) assert(*p++==' ');
+            const char *letter=strchr(natural,*p++);
+            assert(letter && *letter && *letter!=' ');
+            int key=letter-natural;
+            if (*p=='#') { key++; p++; }
+            else if (*p=='b') { key--; p++; }
+            assert((key+12)%12==(root+scales[id].semitone[j])%12);
+        }
+        assert(!*p);
+    }
+    puts("Picker note spelling matches every root and scale");
+}
+
+static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
+    const char *label=scale ? "Scale" : "Source";
+    if (scale) {
+        tap(u,R); tap(u,R); tap(u,DOWN); tap(u,DOWN);
+        tap(u,EDIT);
+        assert(u->picker==SCALE_PICKER);
+        tap(u,START);
+    } else {
+        tap(u,AUDITION);
+        assert(u->picker==SOURCE_PICKER);
+    }
+    int tiles=scale ? SCALES : SOURCES+1;
     calls=0;
     clock_t start=clock();
     ui_draw(u,r,u->live.position);
-    printf("Picker first draw: %u calls, %.1f us\n",calls,1e6*(clock()-start)/CLOCKS_PER_SEC);
+    printf("%s picker first draw: %u calls, %.1f us\n",label,calls,1e6*(clock()-start)/CLOCKS_PER_SEC);
     for (int mode=0; mode<2; mode++) {
         if (mode) tap(u,START);
         clock_t total=0, worst=0;
         unsigned peak=0;
         unsigned seen=0;
-        for (int tile=0; tile<12; tile++) {
+        for (int tile=0; tile<tiles; tile++) {
             seen|=1u<<u->pick;
             clock_t cpu=0;
             for (int i=0; i<257; i++) {
@@ -46,14 +79,18 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r) {
             }
             total+=cpu;
             if (cpu>worst) worst=cpu;
-            tap(u,tile%4==3 ? DOWN : RIGHT);
+            if (scale) {
+                tap(u,RIGHT);
+                if (seen&(1u<<u->pick)) tap(u,DOWN);
+            } else tap(u,tile%4==3 ? DOWN : RIGHT);
         }
-        printf("Picker %s peak %u calls, mean %.1f us/frame, slowest tile %.1f us/frame\n",
-               u->playing ? "playing" : "stopped",peak,1e6*total/CLOCKS_PER_SEC/(12*257),
+        printf("%s picker %s peak %u calls, mean %.1f us/frame, slowest tile %.1f us/frame\n",
+               label,u->playing ? "playing" : "stopped",peak,1e6*total/CLOCKS_PER_SEC/(tiles*257),
                1e6*worst/CLOCKS_PER_SEC/257);
-        assert(seen==4095 && peak<=158);
+        assert(seen==(1u<<tiles)-1 && peak<=(scale ? 88u : 158u));
     }
     tap(u,CLEAR);
+    if (scale) tap(u,CLEAR);
 }
 
 static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
@@ -103,6 +140,7 @@ static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
 }
 
 int main(void) {
+    spelling();
     static UI u;
     static Queue q;
     static Engine e;
@@ -169,7 +207,11 @@ int main(void) {
         printf("%s playing peak over 257 frames: %u\n",label[j],peak);
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
-        if (j==2) { measure_picker(&u,&e,r); measure_samples(&u,&e,r); }
+        if (j==2) {
+            measure_picker(&u,&e,r,false);
+            measure_picker(&u,&e,r,true);
+            measure_samples(&u,&e,r);
+        }
     }
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(s);

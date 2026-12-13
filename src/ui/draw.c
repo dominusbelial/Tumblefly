@@ -626,8 +626,30 @@ static void source_value(char *buf, size_t size, int field, int value) {
     else snprintf(buf,size,"%d",value);
 }
 
-static const char *scales[]={"CHROMATIC","MAJOR","MINOR","DORIAN","PHRYGIAN","LYDIAN",
-                          "MAJ PENT","MIN PENT","HIRAJOSHI","WHOLE TONE"};
+static const struct { const char *name, *mood; } scale_info[SCALES]={
+    [CHROMATIC]={"CHROMATIC","Every colour, no resting place"},
+    [MAJOR]={"MAJOR","Bright and resolved"},
+    [MINOR]={"MINOR","Soft and wistful"},
+    [DORIAN]={"DORIAN","Cool with a hopeful lift"},
+    [PHRYGIAN]={"PHRYGIAN","Dark and close"},
+    [LYDIAN]={"LYDIAN","Airy and weightless"},
+    [MAJOR_PENT]={"MAJ PENT","Open and sunny"},
+    [MINOR_PENT]={"MIN PENT","Earthy and soulful"},
+    [HIRAJOSHI]={"HIRAJOSHI","Quiet and spacious"},
+    [WHOLE]={"WHOLE TONE","Dreamy and drifting"},
+    [MIXOLYDIAN]={"MIXOLYDIAN","Warm and laid back"},
+    [LOCRIAN]={"LOCRIAN","Uneasy and unresolved"},
+    [HARMONIC_MINOR]={"HARM MIN","Dramatic pull toward home"},
+    [MELODIC_MINOR]={"MELOD MIN","Smooth and bittersweet"},
+    [BLUES]={"BLUES","Gritty and expressive"},
+    [IN_SEN]={"IN-SEN","Sparse and meditative"},
+    [IWATO]={"IWATO","Hushed and mysterious"},
+    [PELOG]={"PELOG","Shimmering and resonant"},
+    [PHRYGIAN_DOMINANT]={"PHRYG DOM","Bold and fiery"},
+    [HUNGARIAN_MINOR]={"HUNG MIN","Restless and dramatic"},
+    [DIM_HALF_WHOLE]={"DIM H-W","Tense with a jazzy edge"},
+    [DIM_WHOLE_HALF]={"DIM W-H","Suspenseful and shifting"}
+};
 static void source(const UI *u, SDL_Renderer *r) {
     const char *labels[]={"SOURCE","INSTRUMENT","PHRASE LOCK","SIDES","SPIN RAD/S","GRAVITY",
         "BALLS","THRESHOLD","VELOCITY %","SPREAD OCT","TIMING","CHAOS","SPEED","NOTE RATE",
@@ -674,7 +696,7 @@ static void source(const UI *u, SDL_Renderer *r) {
         int v=field>=0 ? p[field] : 0;
         char buf[32];
         if (i==3) note_name(buf,sizeof buf,u->song.root);
-        else if (i==4) snprintf(buf,sizeof buf,"%s",scales[u->song.scale]);
+        else if (i==4) snprintf(buf,sizeof buf,"%s",scale_info[u->song.scale].name);
         else if (i==5 || i==6) snprintf(buf,sizeof buf,"%d",i==5 ? u->song.seed : u->length);
         else if (field==SOURCE_TYPE) snprintf(buf,sizeof buf,"%s",kind[v]);
         else if (field==PATCH_ID) snprintf(buf,sizeof buf,"%02X %s",v,type_name[u->song.instrument[v].param[TYPE]]);
@@ -875,7 +897,8 @@ static void help(SDL_Renderer *r, bool second) {
         "SELECT + LEFT RIGHT PAGE SHORTCUTS",
         "SELECT + Y / B      SAVE / LOAD FILE SLOT",
         "PLAY X / SOURCE A   PICK A SOURCE",
-        "D-PAD CHOOSE  A PICK  B BACK  Y PREVIEW",
+        "A ON SONG SCALE     PICK A SCALE",
+        "D-PAD MOVE  A PICK  B/MENU BACK  Y PREVIEW",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
         "PHRASE SELECT+UP    NEXT LANE / DOWN BACK",
         "HOLD MENU 1 SECOND  QUIT"
@@ -884,7 +907,9 @@ static void help(SDL_Renderer *r, bool second) {
     rect(r,64,65,896,602,MINT);
     rect(r,68,69,888,594,BG);
     text(r,112,104,4,MINT,"%s",second ? "PERFORMANCE" : "CONTROLS");
-    for (int i=0; i<16; i++) text(r,112,150+31*i,3,TEXT,"%s",second ? live[i] : lines[i]);
+    const char *const *page=second ? live : lines;
+    int count=second ? SDL_arraysize(live) : SDL_arraysize(lines);
+    for (int i=0; i<count; i++) text(r,112,150+29*i,3,TEXT,"%s",page[i]);
 }
 
 static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
@@ -1049,13 +1074,63 @@ static void pick_background(const UI *u, SDL_Renderer *r) {
     for (int i=0; i<=SOURCES; i++) pick_tile(u,r,i,false);
 }
 
+// Spell seven-note scales by letter, including raised fourths and leading
+// tones. Use common enharmonics for other collections and double accidentals.
+static void scale_notes(char out[36], int root, int id) {
+    static const char *const pitch[]={"C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"};
+    static const int natural[]={0,2,4,5,7,9,11};
+    const Scale *scale=&scales[id];
+    static const char letters[]="CDEFGAB";
+    int first=strchr(letters,pitch[root%12][0])-letters;
+    for (int i=0; i<scale->n; i++) {
+        int key=(root+scale->semitone[i])%12, letter=(first+i)%7;
+        int shift=(key-natural[letter]+18)%12-6;
+        if (i) *out++=' ';
+        if (scale->n==7 && abs(shift)<=1) {
+            *out++=letters[letter];
+            if (shift) *out++=shift>0 ? '#' : 'b';
+        } else {
+            const char *name=pitch[key];
+            while (*name) *out++=*name++;
+        }
+    }
+    *out=0;
+}
+
+enum { SCALE_TOP=82, GROUP_HEIGHT=76, GRID_HEIGHT=SCALE_GROUPS*GROUP_HEIGHT };
+static const int scale_tint[]={MINT,0x91bcff,0xff99c7,GOLD,0xc5a4ff,0x72dbed};
+
+static void scale_tiles(SDL_Renderer *r, int top, const UI *u, bool cached) {
+    static const char *const group[]={"BASIC","MODES","MINOR COLOURS","PENTATONIC + BLUES",
+                                      "JAPAN + GAMELAN","SYMMETRIC"};
+    for (int i=0; i<SCALE_GROUPS; i++) {
+        const ScaleGroup *g=scale_groups+i;
+        int y=top+GROUP_HEIGHT*i, tint=scale_tint[i];
+        if (!cached) text(r,22,y,2,tint,"%s",group[i]);
+        for (int j=0; j<g->count; j++) {
+            int id=g->id[j], x=22+990*j/g->count, w=990/g->count-10;
+            bool active=u && u->pick==id;
+            if (!cached || active) {
+                const char *name=scale_info[id].name;
+                rect(r,x,y+20,w,46,active ? tint : PANEL);
+                if (!active) rect(r,x,y+20,3,46,tint);
+                text(r,x+w/2-9*(int)strlen(name)+1,y+33,3,active ? BG : TEXT,"%s",name);
+            }
+            if (u && u->song.scale==id) {
+                rect(r,x+w-50,y-1,50,21,TEXT);
+                text(r,x+w-42,y+2,2,BG,"NOW");
+            }
+        }
+    }
+}
+
 // Build the fixed illustrations once before opening audio. Upload a
 // regular opaque texture so this also works without GPU render targets.
-static SDL_Texture *picker_grid;
+static SDL_Texture *picker_grid, *scale_grid;
 static SDL_Renderer *picker_owner;
 
 void ui_prepare_picker(SDL_Renderer *r) {
-    UI demo={.picker=true};
+    UI demo={.picker=SOURCE_PICKER};
     demo.song.source[0]=default_source;
     demo.song.source[0].param[N_BALLS]=5;
     demo.song.enabled=3;
@@ -1069,11 +1144,38 @@ void ui_prepare_picker(SDL_Renderer *r) {
     if (canvas) {
         pick_background(&demo,canvas);
         SDL_RenderPresent(canvas);
-        SDL_DestroyRenderer(canvas);
         picker_grid=SDL_CreateTextureFromSurface(r,surface);
+        color(canvas,BG);
+        SDL_RenderClear(canvas);
+        scale_tiles(canvas,0,NULL,false);
+        SDL_RenderPresent(canvas);
+        SDL_DestroyRenderer(canvas);
+        scale_grid=SDL_CreateTexture(r,SDL_PIXELFORMAT_RGB888,SDL_TEXTUREACCESS_STATIC,1024,GRID_HEIGHT);
+        if (scale_grid && SDL_UpdateTexture(scale_grid,NULL,surface->pixels,surface->pitch)) {
+            SDL_DestroyTexture(scale_grid);
+            scale_grid=NULL;
+        }
         picker_owner=r;
     }
     SDL_FreeSurface(surface);
+}
+
+static void scale_picker(const UI *u, SDL_Renderer *r) {
+    rect(r,0,0,1024,SCALE_TOP,BG);
+    rect(r,0,SCALE_TOP+GRID_HEIGHT,1024,678-SCALE_TOP-GRID_HEIGHT,BG);
+    SDL_Rect area={0,SCALE_TOP,1024,GRID_HEIGHT};
+    bool cached=picker_owner==r && scale_grid && !SDL_RenderCopy(r,scale_grid,NULL,&area);
+    if (!cached) rect(r,0,SCALE_TOP,1024,GRID_HEIGHT,BG);
+    scale_tiles(r,SCALE_TOP,u,cached);
+    text(r,25,25,5,TEXT,"SCALE");
+    text(r,205,36,2,MUTED,"%s",u->simple ? "SIMPLE" : "ADVANCED");
+    char notes[36];
+    scale_notes(notes,u->song.root,u->pick);
+    for (char *c=notes; *c; c++) if (*c=='b') *c='~';
+    int size=strlen(notes)>26 ? 5 : 6;
+    text(r,512-3*size*(int)strlen(notes),560,size,TEXT,"%s",notes);
+    const char *mood=scale_info[u->pick].mood;
+    text(r,512-12*(int)strlen(mood),625,4,MUTED,"%s",mood);
 }
 
 static void picker(const UI *u, SDL_Renderer *r) {
@@ -1088,8 +1190,6 @@ static void picker(const UI *u, SDL_Renderer *r) {
     }
     text(r,25,25,5,TEXT,"T%d SOURCE",u->track+1);
     text(r,320,36,2,MUTED,"%s",u->simple ? "PLAY" : "ADVANCED");
-    int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
-    text(r,645,32,3,u->playing ? MINT : MUTED,"%s %d BPM",u->playing ? "PLAY" : "STOP",bpm);
     const char *label=description[u->pick];
     text(r,512-12*strlen(label),630,4,TEXT,"%s",label);
 }
@@ -1249,7 +1349,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             switch (i) {
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
-            case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scales[s->scale]); break;
+            case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scale_info[s->scale].name); break;
             case CHOOSE:
                 if (!u->choice || u->choice>=MOTION_FILE) snprintf(buf,sizeof buf,"%s",file_label(u->choice,NULL,0));
                 else snprintf(buf,sizeof buf,"SLOT %02d",u->choice);
@@ -1690,7 +1790,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
             unsigned drops=atomic_load(&u->queue->jam.drops);
             if (drops) text(r,525,738,2,0xff889b,"REC   %u DROPS",drops);
             else text(r,525,738,2,0xff889b,"REC   AUDITIONS GO TO JAM WAV");
-        } else if (!track_enabled(&u->song,u->track)) text(r,672,738,2,GOLD,"TRACK OFF");
+        } else if (u->picker==SOURCE_PICKER && !track_enabled(&u->song,u->track)) text(r,672,738,2,GOLD,"TRACK OFF");
         else if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) text(r,435,738,2,GOLD,"%.47s",u->message);
     } else if (u->picker) {
         hints(r,0,"A","CONFIRM","B","CANCEL",NULL);
@@ -1756,8 +1856,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         else hints(r,1,"L/R","TAP PAGE","L","HOLD REPEAT","R","HOLD FILTER","B","TAPE STOP","SELECT","DELAY THROW",NULL);
     } else if (u->simple) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
-        if (u->page==SIMPLE_SONG && u->song_row>=CHOOSE) {
-            const char *edit=u->song_row==CHOOSE ? "CHOOSE" : u->song_row==SAVE_ROW ? "SAVE" : "TIME UNIT";
+        if (u->page==SIMPLE_SONG && u->song_row>=SCALE_ROW) {
+            const char *edit=u->song_row==SCALE_ROW ? "PICK SCALE" : u->song_row==CHOOSE ? "CHOOSE" : u->song_row==SAVE_ROW ? "SAVE" : "TIME UNIT";
             hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"A",edit,"B","PLAY PAGE",NULL);
         } else if (u->page==SOUND && (source_type==FIREFLIES || source_type==DOUBLE_PENDULUM || source_type==RINGS))
             hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"X",x_action,"B","PLAY PAGE",NULL);
@@ -1784,6 +1884,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     } else if (screen==SOURCE && !u->cursor[SOURCE]) {
         hints(r,0,"A","PICK SOURCE","A + LEFT / RIGHT","CYCLE","D-PAD","ROW / TRACK","X",x_action,NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"Y","HELP","MENU","PAGES",NULL);
+    } else if (screen==SOURCE && u->cursor[SOURCE]==SOURCE_SCALE_ROW) {
+        hints(r,0,"A","PICK SCALE","LEFT / RIGHT","CYCLE","UP / DOWN","ROW","B","RESET",NULL);
+        hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"Y","HELP","MENU","PAGES",NULL);
     } else if (screen==SOURCE && u->cursor[SOURCE]==TRACK_ROW) {
         hints(r,0,"A + LEFT","TRACK OFF","A + RIGHT","TRACK ON","UP / DOWN","ROW",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
@@ -1800,7 +1903,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->picker) {
-        picker(u,r);
+        if (u->picker==SCALE_PICKER) scale_picker(u,r);
+        else picker(u,r);
+        int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
+        text(r,645,32,3,u->playing ? MINT : MUTED,"%s %d BPM",u->playing ? "PLAY" : "STOP",bpm);
         if (u->menu) overlay(u,r);
         indicators(u,r);
         hint_bar(u,r);

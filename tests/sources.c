@@ -51,6 +51,49 @@ static void render(int frames, int block, float *dst) {
     }
 }
 
+static void all_scales(void) {
+    unsigned total=0;
+    for (int type=0; type<SOURCES; type++) for (int i=0; i<SCALES; i++) {
+        int *p=setup(type);
+        song.scale=i;
+        song.root=127;
+        song.instrument[7]=default_instrument;
+        p[LOCK]=1;
+        p[N_SIDES]=SIDES; p[N_BALLS]=4; p[SPREAD]=4; p[TIMING]=SIXTEENTH;
+        p[OCTAVES]=4; p[TWIN]=1; p[NOTE_SPREAD]=7; p[N_PLANETS]=PLANETS;
+        p[N_BOBS]=BOBS; p[INTERVAL]=4; p[DEGREE]=24;
+        song.order[0][0]=song.chain[0][0]=0;
+        for (int j=0; j<STEPS; j++) song.phrase[0][j][0]=(Step){{j*8,7,80,GATE,TICKS}};
+        start();
+        for (int frame=0; frame<30*RATE; frame+=256) {
+            events=0;
+            render(256,256,NULL);
+            for (int j=0; j<events; j++) {
+                int note=logbook[j].step.field[NOTE];
+                assert((unsigned)note<128 && snap_note(&song,note)==note);
+            }
+            if (type==PHRASE_SOURCE) {
+                int note=e.voice[0][0].note;
+                assert((unsigned)note<128 && note==snap_note(&song,song.phrase[0][e.step][0].field[NOTE]));
+            }
+        }
+        assert(e.serial && e.frame==30*RATE);
+        total+=e.serial;
+    }
+    printf("%d sources x %d scales x 30 seconds, %u triggers in range and in scale passed\n",SOURCES,SCALES,total);
+
+    // A collision queued before a preview must respect both the new
+    // intervals and the new number of degrees per octave at playback.
+    int *p=setup(TUMBLER);
+    p[TIMING]=SIXTEENTH;
+    start();
+    e.generator[0].hit[0]=(WallHit){2,1,7,90};
+    e.generator[0].pending=1;
+    e.song.scale=IWATO;
+    render(1,1,NULL);
+    assert(events==1 && logbook[0].step.field[NOTE]==song.root+12+5);
+}
+
 static void repeat(int type, int mode) {
     static float pcm[2*RATE*6], other[2*RATE*6];
     int *p=setup(type);
@@ -226,7 +269,7 @@ static void patterns(void) {
             prev=key;
         }
     }
-    puts("Life pitches strictly ascending at all 128 roots in all ten scales passed");
+    puts("Life pitches strictly ascending at all 128 roots in all scales passed");
     puts("Wrapped blinker and block, translated glider, HighLife, Seeds, symmetry, re-seed, periods, caps and pitch passed");
 }
 
@@ -550,6 +593,7 @@ static void format(void) {
 }
 
 int main(void) {
+    all_scales();
     for (int i=0; i<=GOLDEN; i++) repeat(ORRERY,i);
     for (int i=0; i<3; i++) {
         repeat(FIREFLIES,i);

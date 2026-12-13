@@ -377,6 +377,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     }
     }
     if (u->screen==SOURCE && !y && !reset && !coarse) *v=(*v+d+SOURCES)%SOURCES;
+    else if (v==&u->song.scale && !reset && !coarse) *v=(*v+d+SCALES)%SCALES;
     else *v=reset ? def : bound(*v+d*(coarse ? jump : 1),min,max);
 sync:
     if (u->screen==SOURCE) {
@@ -444,8 +445,10 @@ static void direction(UI *u, int action) {
     } else if (u->screen==SOURCE && u->drawing) {
         if (vertical) u->cell_y=(u->cell_y+d+LIFE_ROWS)%LIFE_ROWS;
         else u->cell_x=(u->cell_x+d+STEPS)%STEPS;
-    } else if (u->held[EDIT] && !u->consumed[EDIT]) { if (ui_room(u)) change(u,d,vertical,false); }
-    else if (vertical) {
+    } else if ((u->held[EDIT] && !u->consumed[EDIT]) ||
+               (!vertical && u->screen==SOURCE && u->cursor[SOURCE]==SOURCE_SCALE_ROW)) {
+        if (ui_room(u)) change(u,d,vertical,false);
+    } else if (vertical) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
         int rows=u->screen==PATCH ? patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]) : 0;
         const int heights[]={ROWS+3,STEPS,STEPS,rows,MODS+LFOS,
@@ -593,7 +596,7 @@ static void menu_action(UI *u, int action) {
         if (menu==LOAD_SLOT) u->menu=CONFIRM_LOAD;
         else if (menu==SAVE_SLOT) u->menu=CONFIRM_SAVE;
         else if (menu==CONFIRM_REMOVE) {
-            u->picker=false;
+            u->picker=NO_PICKER;
             page(u,u->simple ? HOME : SOURCE);
             set_track(u,false);
             u->sound_row=u->cursor[SOURCE]=0;
@@ -698,8 +701,41 @@ bool picker_remove(const UI *u) {
     return track_enabled(&u->song,u->track) && u->song.enabled!=(1<<u->track);
 }
 
+const ScaleGroup scale_groups[SCALE_GROUPS]={
+    {3,{CHROMATIC,MAJOR,MINOR}},
+    {5,{DORIAN,PHRYGIAN,LYDIAN,MIXOLYDIAN,LOCRIAN}},
+    {4,{HARMONIC_MINOR,MELODIC_MINOR,HUNGARIAN_MINOR,PHRYGIAN_DOMINANT}},
+    {3,{MAJOR_PENT,MINOR_PENT,BLUES}},
+    {4,{HIRAJOSHI,IN_SEN,IWATO,PELOG}},
+    {3,{WHOLE,DIM_HALF_WHOLE,DIM_WHOLE_HALF}}
+};
+
+static int move_scale(int scale, int action, int d) {
+    for (int i=0; i<SCALE_GROUPS; i++) {
+        const ScaleGroup *g=scale_groups+i;
+        for (int j=0; j<g->count; j++) if (g->id[j]==scale) {
+            if (action>=LEFT) return g->id[(j+d+g->count)%g->count];
+            // Choose the tile directly above/below the highlighted centre.
+            const ScaleGroup *next=&scale_groups[(i+d+SCALE_GROUPS)%SCALE_GROUPS];
+            return next->id[(2*j+1)*next->count/(2*g->count)];
+        }
+    }
+    return scale;
+}
+
+static void open_scales(UI *u) {
+    u->picker=SCALE_PICKER;
+    u->pick=u->song.scale;
+    u->message_until=0;
+    transition(u);
+}
+
 static void browse(UI *u) {
-    if (u->playing && track_enabled(&u->song,u->track))
+    if (!u->playing) return;
+    if (u->picker==SCALE_PICKER)
+        send_command(u,u->prefs.preview ? (Command){.type=PREVIEW_SCALE,.row=u->pick} :
+                                         (Command){.type=SET_SCALE,.row=u->song.scale});
+    else if (track_enabled(&u->song,u->track))
         send_command(u,(Command){.type=BROWSE,.track=u->track,.row=u->prefs.preview ? pick_order[u->pick] : EMPTY});
 }
 
@@ -709,7 +745,7 @@ static void open_picker(UI *u) {
         ui_message(u,"Finish recording first");
         return;
     }
-    u->picker=true;
+    u->picker=SOURCE_PICKER;
     u->message_until=0;
     u->pick=0;
     while (pick_order[u->pick]!=u->song.source[u->track].param[SOURCE_TYPE]) u->pick++;
@@ -721,7 +757,8 @@ static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
     if (action<=RIGHT) {
         int d=action==UP || action==LEFT ? -1 : 1;
-        do {
+        if (u->picker==SCALE_PICKER) u->pick=move_scale(u->pick,action,d);
+        else do {
             if (action<=DOWN) u->pick=(u->pick+12+4*d)%12;
             else u->pick=u->pick/4*4+(u->pick+4+d)%4;
         } while (pick_order[u->pick]==EMPTY && !picker_remove(u));
@@ -731,9 +768,19 @@ static void picker_action(UI *u, int action) {
         browse(u);
         settings_save(u);
     } else if (action==START) {
+        if (u->picker==SCALE_PICKER && u->playing && u->prefs.preview)
+            send_command(u,(Command){.type=SET_SCALE,.row=u->song.scale});
         transport(u);
         if (u->prefs.preview) browse(u);
     } else if (action==EDIT || action==CLEAR || action==MENU) {
+        if (u->picker==SCALE_PICKER) {
+            if (action==EDIT) u->song.scale=u->pick;
+            if (action==EDIT || (u->playing && u->prefs.preview))
+                send_command(u,(Command){.type=SET_SCALE,.row=u->song.scale});
+            u->picker=NO_PICKER;
+            transition(u);
+            return;
+        }
         int type=pick_order[u->pick];
         if (action==EDIT && type==EMPTY) {
             if (can_remove(u)) {
@@ -749,7 +796,7 @@ static void picker_action(UI *u, int action) {
             send_command(u,(Command){.type=SYNC});
         } else if (u->playing && u->prefs.preview && (type!=*current || u->looping))
             send_command(u,(Command){.type=BROWSE,.track=u->track,.row=EMPTY});
-        u->picker=false;
+        u->picker=NO_PICKER;
         transition(u);
     }
 }
@@ -837,6 +884,7 @@ static void simple_action(UI *u, int action) {
         if (action==HELP) { u->sound_row=PRESET; page(u,SOUND); }
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
+        if (u->song_row==SCALE_ROW) open_scales(u);
         if (u->song_row==TARGET_TIME) u->time_unit=(u->time_unit+1)%3;
         if (u->song_row==CHOOSE) u->menu=u->choice==NEW_FILE ? CONFIRM_NEW : CONFIRM_LOAD;
         if (u->song_row==SAVE_ROW) u->menu=CONFIRM_SAVE;
@@ -954,7 +1002,10 @@ void ui_action(UI *u, int action, bool down) {
         return;
     }
     if (!down) {
-        if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) open_picker(u);
+        if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
+            if (u->cursor[SOURCE]==SOURCE_SCALE_ROW) open_scales(u);
+            else open_picker(u);
+        }
         if (action==AUDITION) release_preview(u);
         if (home(u)) controls(u);
         return;
@@ -986,7 +1037,7 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && (u->song.source[u->track].param[SOURCE_TYPE]==LIFE ||
                                     u->song.source[u->track].param[SOURCE_TYPE]==RAIN) &&
              (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
-    else if (action==EDIT && u->screen==SOURCE && !u->cursor[SOURCE]) u->pick_tap=true;
+    else if (action==EDIT && u->screen==SOURCE && (!u->cursor[SOURCE] || u->cursor[SOURCE]==SOURCE_SCALE_ROW)) u->pick_tap=true;
     else if (action==HELP) u->help=true;
     else if (action==CLEAR) change(u,0,false,true);
     else if (action==AUDITION) preview(u);

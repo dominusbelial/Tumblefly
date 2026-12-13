@@ -30,7 +30,10 @@ int sample_zone(const int *p, int note);
 
 enum { NOTE, INSTRUMENT, LEVEL, FX, VALUE, OFFSET, FIELDS };
 enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT,
-       HIRAJOSHI, WHOLE, SCALES };
+       HIRAJOSHI, WHOLE, MIXOLYDIAN, LOCRIAN, HARMONIC_MINOR, MELODIC_MINOR, BLUES,
+       IN_SEN, IWATO, PELOG, PHRYGIAN_DOMINANT, HUNGARIAN_MINOR, DIM_HALF_WHOLE, DIM_WHOLE_HALF, SCALES };
+typedef struct { int n, semitone[12]; } Scale;
+extern const Scale scales[SCALES];
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
@@ -139,6 +142,7 @@ typedef struct {
 typedef struct {
     uint64_t period, divisor, pulse, next;
 } Planet;
+typedef struct { int wall, octave, patch, level; } WallHit;
 typedef struct {
     Scene scene;
     Planet planet[BOBS];
@@ -154,7 +158,7 @@ typedef struct {
     Ball ball[BALLS];
     uint32_t rng;
     int pending;
-    Step hit[VOICES];
+    WallHit hit[VOICES];
 } Generator;
 typedef struct { double phase; uint32_t rng; float held; } LfoState;
 typedef struct {

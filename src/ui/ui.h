@@ -8,7 +8,11 @@ enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, 
 enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1024 };
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
-enum { TRACK_ROW=1 };
+enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
+enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER };
+enum { SCALE_GROUPS=6 };
+typedef struct { int count, id[5]; } ScaleGroup;
+extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
@@ -93,8 +97,8 @@ typedef struct {
     bool input_page, keys, notes;
     int octave, armed_track;
     bool simple, setup, effect[2], add_tile;
-    bool picker, pick_tap;
-    int pick;
+    bool pick_tap;
+    int picker, pick;
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;

@@ -154,8 +154,8 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         s->pad_count[v[0]]=n-1;
         memcpy(s->pads[v[0]],v+1,(n-1)*sizeof(int));
     } else if (version>=2 && !strcmp(key,"key") && n==3 &&
-               (unsigned)v[0]<128 && (unsigned)v[1]<SCALES && v[2]>0 && v[2]<=20000) {
-        s->root=v[0]; s->scale=v[1]; s->seed=v[2];
+               (unsigned)v[0]<128 && v[1]>=0 && v[2]>0 && v[2]<=20000) {
+        s->root=v[0]; s->scale=v[1]<SCALES ? v[1] : CHROMATIC; s->seed=v[2];
     } else if (version>=2 && !strcmp(key,"source") && n==1+(version>=6 ? V6_SETTINGS : TWIN+1) &&
                (unsigned)v[0]<tracks && v[1]<=(version>=7 ? RINGS : version==6 ? LIFE : BUTTERFLY) &&
                valid(v+1,source_min,source_max,n-1)) {

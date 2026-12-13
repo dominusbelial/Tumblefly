@@ -118,7 +118,7 @@ static void notes(void) {
     assert(chain>=0 && row_bars(s,3)==2);
     for (int i=0; i<2; i++) assert(s->phrase[s->chain[chain][i]][0][0].field[NOTE]==60+i);
     assert(notes_undo(s,&undo));
-    puts("Keys in 10 scales, pedal-held note, bend, 1-bar finish, tick replay, both grids, copy/undo and capacity passed");
+    puts("Keys in all scales, pedal-held note, bend, 1-bar finish, tick replay, both grids, copy/undo and capacity passed");
 }
 
 static void format(void) {

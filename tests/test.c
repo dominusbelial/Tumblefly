@@ -356,7 +356,7 @@ static void migration(void) {
         "source 0 2 0 0 8 40 2500 12 70 100 1 1 46 10 2 1 0 1 1",
         "source 0 2 0 0 8 40 2500 12 70 100 0 1 45 10 2 1 0 1 1",
         "source 0 2 0 0 8 40 2500 12 70 100 1 1 45 10 2 1 0 1 1 2",
-        "key 60 10 1","key 128 1 1","key 0 0 0","order 256 1 1","chain 1 16 1",
+        "key 60 -1 1","key 128 1 1","key 0 0 0","order 256 1 1","chain 1 16 1",
         "mod 8 0 0 0 0","mod 0 26 0 0 100","mod 0 0 4 0 0","mod 0 0 1 11 90",
         "mod 0 0 0 0 -101","lfo 1 5 1 1","lfo 2 1 1 1","lfo 0 0 -1 0","lfo 0 0 1 65",
         "lane 0 0 6 60 0 0 0 0","lane 0 0 0 60 0 0 0 0","lane 0 0 5 60 0 0 7 256"};
@@ -381,18 +381,44 @@ static void scales_and_voices(void) {
     Engine e;
     start(&e,120,NONE,0);
     Song *s=&e.song;
-    s->root=61;
-    const int second[]={1,2,2,2,1,2,2,3,2,2};
-    const int n[]={12,7,7,7,7,7,5,5,5,6};
+    // One character per semitone (A=10, B=11), in on-disk order.
+    static const char *const expected[]={
+        "0123456789AB","024579B","023578A","023579A","013578A","024679B",
+        "02479","0357A","02378","02468A","024579A","013568A","023578B",
+        "023579B","03567A","0157A","0156A","01378","014578A","023678B",
+        "0134679A","0235689B"
+    };
+    _Static_assert(sizeof expected/sizeof *expected==SCALES,"Test each scale");
+    const char *path="build/scales.tfly";
+    char error[96];
+    static Song loaded;
     for (int i=0; i<SCALES; i++) {
         s->scale=i;
-        assert(scale_note(s,1)==61+second[i] && scale_note(s,n[i])==73);
-        for (int note=0; note<128; note++) {
-            int x=snap_note(s,note);
-            assert(x>=0 && x<128 && snap_note(s,x)==x);
-            assert(abs(x-note)<=3);
+        int n=strlen(expected[i]);
+        assert(scales[i].n==n);
+        for (s->root=0; s->root<128; s->root++) {
+            for (int j=0; j<128; j++) {
+                char c=expected[i][j%n];
+                int pitch=s->root+12*(j/n)+(c>='A' ? c-'A'+10 : c-'0');
+                while (pitch>127) pitch-=12;
+                assert(scale_note(s,j)==pitch && snap_note(s,pitch)==pitch);
+                int x=snap_note(s,j);
+                assert((unsigned)x<128 && snap_note(s,x)==x);
+                int offset=(x-s->root+132)%12;
+                assert(strchr(expected[i],"0123456789AB"[offset]));
+                assert(abs(x-j)<=3);
+            }
         }
+        s->root=61;
+        assert(song_save(s,path) && song_load(&loaded,path,error,sizeof error));
+        assert(!memcmp(s,&loaded,sizeof loaded));
     }
+    s->scale=SCALES;
+    assert(song_save(s,path) && song_load(&loaded,path,error,sizeof error));
+    s->scale=CHROMATIC;
+    assert(!memcmp(s,&loaded,sizeof loaded));
+    remove(path);
+    printf("%d scales, 128 roots, degree and snap checks, round trips and unknown scale fallback passed\n",SCALES);
     s->scale=MAJOR;
     s->source[0].param[LOCK]=1;
     s->phrase[0][0][0].field[NOTE]=62;
@@ -410,7 +436,7 @@ static void scales_and_voices(void) {
     assert(e.voice[0][3].note==91);
     note_on(&e,0,92,0,90);
     assert(e.voice[0][1].note==92);
-    puts("ten scales, opt-in phrase snapping, free and oldest voices passed");
+    puts("Opt-in phrase snapping, free and oldest voices passed");
 }
 
 static void polyphony(void) {

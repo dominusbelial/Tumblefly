@@ -663,6 +663,115 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Picker controls, wrapping, preview off PCM, REC, remove, Advanced and persistence passed");
 }
 
+static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e, ref;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=1;
+    song.root=60; song.scale=MAJOR; song.bpm=120;
+    song.source[0].param[LOCK]=1;
+    song.order[0][0]=song.chain[0][0]=0;
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{63,0,85,NONE,0}};
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    choose(&u,SIMPLE_SONG);
+    press(&u,DOWN); press(&u,DOWN);
+    assert(u.song_row==SCALE_ROW);
+    for (int i=1; i<=SCALES; i++) {
+        press(&u,RIGHT);
+        play_blocks(&u,&e,1);
+        assert(e.song.scale==(MAJOR+i)%SCALES && u.song.scale==e.song.scale);
+    }
+    u.effect[0]=u.effect[1]=true;
+    atomic_store(&q.controls,TAPE_STOP<<3);
+    press(&u,EDIT);
+    assert(u.picker==SCALE_PICKER && u.pick==MAJOR && !u.effect[0] && !u.effect[1] && !atomic_load(&q.controls));
+    press(&u,UP); assert(u.pick==DIM_HALF_WHOLE);
+    press(&u,DOWN); assert(u.pick==MAJOR);
+    press(&u,LEFT); press(&u,LEFT); assert(u.pick==MINOR);
+    press(&u,RIGHT); assert(u.pick==CHROMATIC);
+    press(&u,DOWN); press(&u,DOWN); assert(u.pick==HARMONIC_MINOR);
+    assert(!play_blocks(&u,&e,2) && !e.playing && !e.serial && e.song.scale==MAJOR);
+    press(&u,HELP); // Off, including after starting transport inside the picker.
+    press(&u,START);
+    engine_init(&ref,&song,&bank);
+    engine_play(&ref,0,0,EMPTY);
+    float a[512], b[512];
+    for (int i=0; i<20; i++) {
+        if (i==1 || i==2) press(&u,i==1 ? RIGHT : LEFT);
+        if (i==7) press(&u,HELP);
+        render_block(&q,&e,a,256);
+        engine_render(&ref,b,256);
+        ui_receive(&u);
+        assert(e.song.scale==(i<7 ? MAJOR : HARMONIC_MINOR) && u.song.scale==MAJOR);
+        assert(e.voice[0][0].note==62 && !memcmp(a,b,sizeof a));
+    }
+    assert(enqueue(&q,(Command){.type=SYNC},&u.song));
+    play_blocks(&u,&e,5);
+    assert(e.frame==6400 && e.song.scale==HARMONIC_MINOR && e.voice[0][0].note==63);
+    capture(&u,s,r,"../scale-simple.bmp");
+    press(&u,CLEAR); play_blocks(&u,&e,24);
+    assert(!u.picker && !q.preview_scale && e.frame==12544 && e.voice[0][0].note==62);
+    assert(!memcmp(&song,&u.song,sizeof song) && !memcmp(&song,&e.song,sizeof song));
+    press(&u,EDIT); press(&u,RIGHT); press(&u,START);
+    assert(!play_blocks(&u,&e,1) && !e.playing && e.song.scale==MAJOR && !q.preview_scale);
+    press(&u,START); play_blocks(&u,&e,1);
+    assert(e.song.scale==MINOR);
+    press(&u,HELP); play_blocks(&u,&e,1);
+    assert(e.song.scale==MAJOR && !u.prefs.preview);
+    press(&u,MENU); play_blocks(&u,&e,1);
+    assert(!u.picker && !u.menu && !u.quit && !memcmp(&song,&e.song,sizeof song));
+    press(&u,START); play_blocks(&u,&e,1);
+    ui_init(&u,&q,&bank,&song);
+    press(&u,AUDITION);
+    assert(u.picker==SOURCE_PICKER && !u.prefs.preview);
+    press(&u,HELP); press(&u,CLEAR);
+    choose(&u,SIMPLE_SONG);
+    press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+    press(&u,DOWN); press(&u,RIGHT);
+    assert(u.pick==MIXOLYDIAN && u.prefs.preview);
+    press(&u,EDIT); play_blocks(&u,&e,1);
+    assert(!u.picker && u.song.scale==MIXOLYDIAN && e.song.scale==MIXOLYDIAN && !e.playing);
+    capture(&u,s,r,"../scale-song.bmp");
+    press(&u,UP);
+    for (int i=0; i<7; i++) press(&u,RIGHT);
+    press(&u,DOWN); press(&u,EDIT); press(&u,DOWN); press(&u,LEFT);
+    assert(u.song.root==67 && u.pick==MELODIC_MINOR);
+    capture(&u,s,r,"../scale-root.bmp");
+    press(&u,CLEAR); play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    for (int i=0; i<SOURCE_SCALE_ROW; i++) press(&u,DOWN);
+    for (int i=1; i<=SCALES; i++) {
+        press(&u,LEFT); play_blocks(&u,&e,1);
+        assert(u.song.scale==(MIXOLYDIAN+SCALES-i)%SCALES && u.track==0 && u.song.scale==e.song.scale);
+    }
+    chord(&u,EDIT,RIGHT); assert(!u.picker && u.song.scale==LOCRIAN);
+    press(&u,START); press(&u,EDIT); press(&u,DOWN);
+    play_blocks(&u,&e,4);
+    assert(!u.simple && u.picker==SCALE_PICKER && e.song.scale==PHRYGIAN_DOMINANT);
+    capture(&u,s,r,"../scale-advanced.bmp");
+    press(&u,MENU); play_blocks(&u,&e,1);
+    assert(!u.picker && !u.menu && !u.quit && u.song.scale==LOCRIAN && e.song.scale==LOCRIAN);
+    press(&u,EDIT); press(&u,DOWN); press(&u,EDIT);
+    play_blocks(&u,&e,1);
+    assert(!u.picker && u.song.scale==PHRYGIAN_DOMINANT && e.song.scale==u.song.scale && !q.preview_scale);
+    press(&u,EDIT); press(&u,HELP); press(&u,RIGHT);
+    play_blocks(&u,&e,1);
+    assert(!u.prefs.preview && e.song.scale==PHRYGIAN_DOMINANT);
+    press(&u,EDIT); play_blocks(&u,&e,1);
+    assert(!u.picker && u.song.scale==HARMONIC_MINOR && e.song.scale==u.song.scale);
+    press(&u,START); play_blocks(&u,&e,1);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Scale cycling, wrap, FX release, shared preview, silent stop, continuous PCM, next note, cancel and commit passed");
+}
+
 static void settle(UI *u) {
     ui_receive(u);
     for (int i=0; i<3000 && u->sampler.work.thread; i++) {
@@ -1521,6 +1630,7 @@ int main(void) {
     simple_test(s,r,&song);
     track_test(s,r);
     picker_test(s,r);
+    scale_picker_test(s,r);
     recording_test(s,r);
     mic_test(s,r);
     sample_section(s,r);

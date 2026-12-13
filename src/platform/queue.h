@@ -6,7 +6,7 @@
 #include <stdatomic.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
+enum { SYNC, BROWSE, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
@@ -37,6 +37,7 @@ typedef struct {
     Snapshot live[CAPACITY];
     Recording result;
     Engine audition; // Private sequencer and voice pool for a single candidate.
+    bool preview_scale;
     uint64_t preview[TRACKS];
     Command cmd[CAPACITY];
     Song snapshot[CAPACITY];
@@ -139,12 +140,20 @@ static inline void process_commands(Queue *q, Engine *e) {
                           c.track,c.instrument,c.note);
             break;
         case BROWSE: engine_browse(e,&q->audition,c.track,c.row); break;
+        case PREVIEW_SCALE: case SET_SCALE:
+            // Leave sounding voices and the sequencer untouched.
+            q->preview_scale=c.type==PREVIEW_SCALE;
+            e->song.scale=c.row;
+            break;
         case SYNC: {
+            int scale=e->song.scale;
             bool reseed=e->song.seed!=q->snapshot[i].seed;
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
             Source old[TRACKS];
             for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
             e->song=q->snapshot[i];
+            // A recording may finish and publish an edit mid-audition.
+            if (q->preview_scale) e->song.scale=scale;
             engine_tracks(e);
             if (e->playing) for (int t=0; t<TRACKS; t++) {
                 if (old[t].param[SOURCE_TYPE]!=e->song.source[t].param[SOURCE_TYPE])
