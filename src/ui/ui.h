@@ -9,7 +9,10 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
-enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER };
+enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
+       ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE };
+enum { TIMELINE, PART_ROW, DURATION_ROW, EXIT_ROW, FADE_ROW, RAMP_ROW, LIFT_ROW, ROOT_ROW,
+       MODE_ROW, SOUNDS_ROW, END_ROW, ARRANGE_ROWS };
 enum { METER_ROW, GROUP_ROW, SWING_ROW, GRID_ROW, DOWNBEAT_ROW, BACKBEAT_ROW, OFFBEAT_ROW,
        CLICK_ROW, RATE_ROW, OVERRIDE_ROW, TIMING_ROW, VELOCITY_ROW, RHYTHM_ROWS };
 enum { SCALE_GROUPS=6 };
@@ -17,7 +20,7 @@ typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
-enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, RHYTHM_ROW, SONG_ROWS };
+enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, ARRANGE_ROW, RHYTHM_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
 static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? SETTINGS-L_LENGTH : type ? 3 : 0); }
 static inline int sound_rows(int type) { return 1+sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
@@ -108,6 +111,9 @@ typedef struct {
     bool simple, setup, effect[2], add_tile;
     bool pick_tap;
     int picker, pick, chord, rhythm_track;
+    int block, arrange_row;
+    bool in_scene;
+    SceneState base;
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;
@@ -178,6 +184,7 @@ bool simple_change(UI *u, int delta);
 void ui_message(UI *u, const char *msg);
 bool ui_room(UI *u);
 void ui_export(UI *u);
+void ui_restore_base(UI *u);
 void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);

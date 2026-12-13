@@ -65,6 +65,11 @@ static void sort_library(UI *u) {
     }
 }
 
+static bool in_use(const UI *u, int slot) {
+    return sample_reserved(&u->song,slot) ||
+           (u->in_scene && instrument_reserved(u->base.instrument,slot));
+}
+
 // Include muted and disabled tracks, shared patterns, legacy pads and zones.
 static void usage(UI *u) {
     const Song *s=&u->song;
@@ -124,7 +129,7 @@ void library_init(UI *u) {
 
 static int vacant(UI *u) {
     for (int i=2; i<SAMPLES; i++) {
-        if (u->bank->slot[i].pcm || sample_reserved(&u->song,i)) continue;
+        if (u->bank->slot[i].pcm || in_use(u,i)) continue;
         char path[280];
         path_for(u->bank,i,path);
         if (access(path,F_OK) && errno==ENOENT) return i;
@@ -378,7 +383,7 @@ void sample_finish(UI *u) {
 static void remove_sample(UI *u) {
     Sampler *a=&u->sampler;
     int slot=a->slot;
-    if (slot<2 || sample_reserved(&u->song,slot)) { ui_message(u,"In use by current song"); return; }
+    if (slot<2 || in_use(u,slot)) { ui_message(u,"In use by current song"); return; }
     if (a->retired || !ui_room(u)) { ui_message(u,"Audio busy - try again"); return; }
     char path[280];
     path_for(u->bank,slot,path);
@@ -439,7 +444,7 @@ static void browse(UI *u, int action, int d) {
             a->dialog=RENAME;
             a->key=0;
             strcpy(a->draft,a->entry[a->slot].name);
-        } else if (sample_reserved(&u->song,a->slot)) ui_message(u,"In use by current song");
+        } else if (in_use(u,a->slot)) ui_message(u,"In use by current song");
         else a->dialog=DELETE_SAMPLE;
     }
 }

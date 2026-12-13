@@ -76,7 +76,7 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
-| D-pad | Arrows | Move between visible tiles in the 4 × 2 grid |
+| D-pad | Arrows | Move between visible tiles in the 4 × 2 grid. Up from the top opens [Scene](#arrange-a-song). |
 | A | Z | Toggle mute until the next stop, or activate ADD TRACK |
 | X | C | Open the source picker for this track |
 | Y | H | Open SOUND for this track |
@@ -179,12 +179,74 @@ and a three-ring bass line. Save
 your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
-slot and export time. The last row opens [Rhythm](#set-the-rhythm). Press A on a song or save slot and confirm with A.
+slot and export time. The Arrange row opens the [scene timeline](#arrange-a-song). The last row opens [Rhythm](#set-the-rhythm). Press A on a song or save slot and confirm with A.
 New creates four bars of bass, bells, drums and chords at your tempo, key
 and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
+
+### Arrange a song
+
+Try a chorus lift on the demo. Press **A** on **SONG → Arrange**,
+then **X** to capture A. Press **Y** to repeat it and **X** to capture B.
+Move down to **Lift** and press right twice. **Start** plays A, A, then
+B two semitones higher. Set **End** to Loop to repeat the order.
+In Advanced, open the same editor with **Select + A** on Song.
+
+| Arrange | Action |
+| --- | --- |
+| Left/right on the timeline or L/R anywhere in the editor | Select a block. The strip shows eight blocks at a time. |
+| Up/down, then left/right | Choose a setting and edit it. The two columns read down the left side first. |
+| A on Scene, Exit or Scale | Pick a letter, transition or scale. Move with the D-pad, A to accept, B to cancel. |
+| X | Capture a new scene and append it to the order. Up to 16 scenes and 48 blocks. |
+| Select + X | Replace the selected letter's snapshot with the current mix. This resets Lift because the current key already includes it. |
+| Y | Insert another occurrence of this letter after the cursor. All occurrences share one scene. |
+| Select + Y while stopped | Remove the selected block. Removing a letter's last block frees that scene and closes the gap in the lettering. Removing the final block clears the arrangement. |
+| A on the timeline | While stopped, recall the complete snapshot for editing. During play, cue this block for the next bar. |
+| Start, B / Menu | Start or stop playback, or leave the editor. Save the song to keep the arrangement. |
+
+**Live cues.** On PLAY, press **up from a top-row tile** to open Scene.
+The next block is highlighted. Pick a block and press **A** to jump on the
+next downbeat. A new cue replaces a pending one. The order continues
+from the selected block. **X** captures the live mix here too. Transient
+mute and solo changes last until the next scene. Stop returns to the
+pre-play settings. To keep a live change, capture or update before stopping.
+
+**What a scene remembers.** Each capture stores enabled tracks, audible
+mutes (including solo exclusions), levels, delay and room sends, BPM,
+key, scale, chord progression and track harmony. It includes the whole
+Rhythm page, including meter, grouping, swing grid, accents, click, speed,
+swing overrides and humanize. **Sounds → Previous** uses the preceding
+sources and instruments, starting with the song's own settings. Switch to
+**Captured** to recall the saved sources, seed, instrument bank, pads and
+slice maps. This includes all LOOP choices, even inactive ones. Sample
+audio stays in the bank. Patterns, modulation routes, master FX controls
+and performance automation are shared across scenes.
+
+**Timing.** Length is 1–64 bars or Hold. Hold repeats until you cue a block.
+Each entrance starts the tracker, generator clocks, clips and progression
+from the top. Phrase loop mode still auditions a single phrase. Scene tempo
+takes priority over Tracker tempo commands. **BPM Ramp** moves from the
+previous tempo to the captured BPM over 1–16 incoming bars, limited to
+the scene length. Zero changes tempo immediately. **Key** and **Scale**
+set the new tonal centre. **Lift** adds −12 to +12 semitones to the key
+and pitched Tracker notes. Drum instruments and slice triggers keep their
+note numbers. Generators follow the new scale on their next attack.
+
+| Exit | What happens |
+| --- | --- |
+| Cut | Change at the bar line with a short smoothing ramp. |
+| Fade | Keep the outgoing tracks playing and crossfade into the next block over 1–16 bars in its meter, capped at its length. Both sets of tracks use the shared effects bus. |
+| Fill | Apply the performance tape stop over the final quarter note of the last bar. A late manual cue can shorten the brake. |
+
+**Export Song** replaces Export Time in Simple when an arrangement is present.
+Press **Start** there, choose Song on Advanced Export, or use `--whole`.
+The WAV contains one pass in order, even with Loop enabled. A Hold contributes
+one bar offline. Four seconds of release and effects follow the last bar,
+with a final 200 ms fade to silence. Dry stems cover the union of enabled
+tracks in the order. Bars and Seconds repeat the arrangement to fill the
+requested length. Score retains its fixed tempo and timed ending.
 
 ### Set the rhythm
 
@@ -357,7 +419,7 @@ Presets are Pop (I–V–vi–IV), Minor Start (vi–IV–I–V), Turnaround (ii
 Minor Loop (i–♭VI–♭III–♭VII), 12-Bar Blues, Minor Cadence (i–iv–v),
 Andalusian (i–♭VII–♭VI–V) and I Only. The loop follows musical bars through
 tempo changes and repeats independently of the order. Starting on an
-Advanced song row uses that row's bar position. Whole Song export still
+Advanced song row uses that row's bar position. Without scenes, Whole Song export
 covers one order cycle. Use Bars to export a longer chord loop.
 
 In either picker **Y** toggles the same **Preview** preference as the scale
@@ -775,7 +837,8 @@ The old positional seconds argument still works. Bit depth (16/24), rate (48000/
 and score tempo limits default to the song settings. Each stereo RIFF file must fit
 the 32-bit chunk size and the duration limit of 21600 seconds.
 
-Whole and bar lengths follow phrase tempo commands. Bars and seconds loop the order
+With scenes, see [Arrange a song](#arrange-a-song) for order, tempo and tail rules.
+Without scenes, whole and bar lengths follow phrase tempo commands. Bars and seconds loop the order
 as needed. Score locks an integer tempo within the chosen range, favoring the song
 tempo and space for about 1.5 seconds of decay. At the last bar it releases the
 voices, lets effects ring and fades to zero over at most 200 ms. Very short targets
@@ -813,7 +876,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored except for the harmony, rhythm and loop tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the harmony, rhythm, loop and arrangement tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -851,7 +914,17 @@ end
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-Five optional comment records extend v7 and v8. Older readers skip them.
+An arrangement adds these optional comment records before `end`. Readers
+that predate scenes skip them and play the base song. Saving with those
+readers drops the arrangement. An unarranged song writes none of them.
+
+| Record | Fields in order |
+| --- | --- |
+| `#tf-scene` | Starts the next letter A–P. Length 0 Hold or 1–64 bars, exit 0 Cut / 1 Fade / 2 Fill, fade 1–16, ramp 0–16, lift −12 to 12, sounds 0 Previous / 1 Captured, mute and enabled masks 0–255. |
+| `#tf-s` | One setting for the current scene, using the normal name and field order. Each scene needs `mix` and `key`. Other settings use song defaults when omitted. Allowed names are `#tf-rhythm`, `#tf-feel`, `#tf-chord`, `#tf-harmony`, `pads`, `send`, `source`, `#tf-loop`, `cells`, `motion`, `rings`, `inst` and `slices`. Scene-local slices work in either version. |
+| `#tf-order` | Ends the final scene. First number 0 Stop / 1 Loop, followed by 1–48 zero-based scene indices. For example `#tf-order 1 0 0 1 0 2` loops A A B A C. |
+
+Five further optional comment records extend v7 and v8. Older readers skip them.
 Saving from an older build discards these settings. The example gives
 T1 a triad following one bar of I and two bars of vi.
 

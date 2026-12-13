@@ -72,6 +72,16 @@ void performance_tick(Engine *e) {
             t->end=e->tempo_clock-e->clock+(uint64_t)t->bars*bar_units(&e->song);
         }
         Performance p=step_move(e);
+        if (e->arranged) {
+            const Arrangement *a=&e->song.arrangement;
+            const SongScene *c=&a->scene[a->order[e->slot]];
+            p.mute^=e->scene_mute;
+            int bars=c->bars ? c->bars : e->offline;
+            // Brake for the final quarter note of the outgoing bar.
+            if (c->transition==SCENE_FILL && e->bar_step>=bar_steps(&e->song)-4 &&
+                (e->queued!=EMPTY || (bars && e->tempo_clock/bar_units(&e->song)+1>=(unsigned)bars)))
+                p.flags|=TAPE_STOP;
+        }
         if ((p.flags&TAPE_STOP) && !(b->active.flags&TAPE_STOP)) b->age=b->lag=0;
         b->active=p;
     }
@@ -235,20 +245,45 @@ static void master(Engine *e, float *echo, float *verb, float *out) {
 // frame for stem export and the track-removal fade.
 void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     Bus *b=&e->bus;
-    if (!(b->frames%CONTROL)) controls(e);
+    if (!(b->frames%CONTROL) || e->refresh_sends) {
+        controls(e);
+        e->refresh_sends=false;
+    }
+    if (e->fade_units && e->tempo_clock>=e->fade_units) {
+        e->fade_units=0;
+        for (int t=0; t<TRACKS; t++)
+            if (!track_enabled(&e->song,t)) memset(e->stem[t],0,sizeof e->stem[t]);
+    }
+    Engine *o=e->fade_units ? e->outgoing : NULL;
+    float old[TRACKS][CONTROL][2], gain[CONTROL];
+    if (o) {
+        outgoing_block(o,old,n);
+        double scale=1.0/e->fade_units;
+        for (int i=0; i<n; i++) gain[i]=(e->tempo_clock+i*e->bpm)*scale;
+    }
     b->frames+=n;
     float echo[CONTROL][2], verb[CONTROL][2];
     memset(out,0,2*n*sizeof(float));
     memset(echo,0,n*sizeof *echo);
     memset(verb,0,n*sizeof *verb);
     for (int t=0; t<TRACKS; t++) {
-        if (!track_enabled(&e->song,t)) continue;
+        bool enabled=track_enabled(&e->song,t);
+        bool previous=o && track_enabled(&o->song,t);
+        if (!enabled && !previous && !b->source_fade[t]) continue;
         int bit=1<<t;
         bool muted=((b->active.mute|e->pending)&bit) || (b->active.solo && !(b->active.solo&bit));
         float (*a)[2]=stem ? stem[t] : &e->stem[t];
+        if (!enabled) memset(a,0,n*sizeof *a);
         if (muted || b->mute[t]) for (int i=0; i<n; i++) {
             b->mute[t]=ramp(b->mute[t],muted);
             for (int c=0; c<2; c++) a[i][c]*=1-b->mute[t];
+        }
+        if (o) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
+            float x=a[i][c]*gain[i];
+            float y=previous ? old[t][i][c]*(1-o->bus.mute[t])*(1-gain[i]) : 0;
+            echo[i][c]+=x*b->send[t][0]+y*o->bus.send[t][0];
+            verb[i][c]+=x*b->send[t][1]+y*o->bus.send[t][1];
+            a[i][c]=x+y;
         }
         // Crossfade the last audible stereo value into the new source.
         // A second change mid-fade starts from the actual blended stem.
@@ -263,7 +298,7 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             out[2*i+c]+=x;
         }
         e->peak[t]=peak;
-        if (b->send[t][0] || b->send[t][1])
+        if (!o && (b->send[t][0] || b->send[t][1]))
             for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
                 echo[i][c]+=a[i][c]*b->send[t][0];
                 verb[i][c]+=a[i][c]*b->send[t][1];

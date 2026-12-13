@@ -141,6 +141,41 @@ static void stretch_budget(void) {
            elapsed,20/elapsed,1e9*elapsed/frames,1e9*elapsed/(frames*TRACKS));
 }
 
+// Alternate keys while both transports run for the entire incoming bar.
+// Include the transition copy in the largest observed render block.
+static void arrangement_budget(const Bank *bank) {
+    static Engine outgoing;
+    Song s;
+    char error[96];
+    assert(song_load(&s,"tests/fixtures/owner-4tools.tfly",error,sizeof error));
+    for (int i=0; i<2; i++) {
+        assert(scene_add(&s,0)==i);
+        SongScene *c=&s.arrangement.scene[i];
+        c->bars=1;
+        c->transpose=i*2;
+    }
+    s.arrangement.loop=1;
+    for (int mode=SCENE_CUT; mode<=SCENE_FADE; mode++) {
+        for (int i=0; i<2; i++) s.arrangement.scene[i].transition=mode;
+        engine_init(&e,&s,bank);
+        engine_init(&outgoing,&s,bank);
+        e.outgoing=&outgoing;
+        engine_play(&e,0,0,EMPTY);
+        float out[512];
+        double start=now(), peak=0;
+        for (int i=0; i<20*RATE/256; i++) {
+            double at=now();
+            engine_render(&e,out,256);
+            double elapsed=now()-at;
+            if (elapsed>peak) peak=elapsed;
+            for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
+        }
+        assert(e.revision>5 && e.playing);
+        printf("Owner arrangement %s 20s = %.2fx realtime, max %.3f ms/block\n",
+               mode==SCENE_CUT ? "CUT" : "FADE",20/(now()-start),peak*1000);
+    }
+}
+
 int main(void) {
     Song s;
     Bank bank={0};
@@ -267,5 +302,7 @@ int main(void) {
         assert(e.serial && (!pass || full>3000));
     }
     stretch_budget();
+    assert(!chdir("../.."));
+    arrangement_budget(&bank);
     bank_free(&bank);
 }

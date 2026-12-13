@@ -112,6 +112,27 @@ typedef struct { int param[PARAMS]; SliceMap slices; } Instrument;
 typedef struct { int param[SETTINGS]; uint8_t cells[STEPS], stone[STONES]; } Source;
 void pond_layout(Source *src);
 bool euclidean_hit(int step, int n, int k, int rotation);
+enum { SCENES=16, ORDER_SLOTS=48, SCENE_BARS=64, TRANSITION_BARS=16, TAIL_SECONDS=4 };
+enum { SCENE_CUT, SCENE_FADE, SCENE_FILL, TRANSITIONS };
+typedef struct {
+    int bpm, volume[TRACKS], root, scale, seed, enabled;
+    int send[TRACKS][2];
+    Rhythm rhythm;
+    Feel feel[TRACKS];
+    Progression progression;
+    Harmony harmony[TRACKS];
+    Source source[TRACKS];
+    Instrument instrument[INSTRUMENTS];
+    int pads[TRACKS][PADS], pad_count[TRACKS];
+} SceneState;
+typedef struct {
+    int bars, transition, fade, ramp, transpose, sounds, mute;
+    SceneState state;
+} SongScene;
+typedef struct {
+    int count, length, loop, order[ORDER_SLOTS];
+    SongScene scene[SCENES];
+} Arrangement;
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
@@ -126,7 +147,12 @@ typedef struct {
     int order[ROWS][TRACKS], chain[CHAINS][STEPS];
     Step phrase[PHRASES][STEPS][VOICES];
     Instrument instrument[INSTRUMENTS];
+    Arrangement arrangement;
 } Song;
+void scene_capture(SceneState *state, const Song *s);
+void scene_restore(Song *s, const SceneState *state, bool sounds, int transpose);
+int scene_add(Song *s, int mute);
+int export_tracks(const Song *s);
 static inline int bar_steps(const Song *s) {
     const Meter *m=&meters[s->rhythm.meter];
     return m->beats*m->unit;
@@ -142,6 +168,7 @@ uint64_t track_deadline(const Song *s, int t, uint64_t local);
 int phrase_index(const Song *s, int t, int row, int pos);
 void advance_order(const Song *s, int *row, int *pos);
 
+bool instrument_reserved(const Instrument *bank, int slot);
 bool sample_reserved(const Song *s, int slot);
 
 extern const char *const type_name[TYPES];
@@ -391,6 +418,14 @@ typedef struct Engine {
     int click_left, click_pitch;
     bool metronome;
     bool playing;
+    // The callback and export worker each provide private crossfade storage.
+    struct Engine *outgoing;
+    SceneState original;
+    unsigned revision;
+    int slot, queued, scene_mute, transpose, from_bpm, ramp_ticks;
+    uint64_t fade_units;
+    bool arranged, offline, finished, refresh_sends;
+
 } Engine;
 
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note);
@@ -429,6 +464,12 @@ void engine_browse(Engine *e, Engine *scratch, int track, int type);
 void engine_choose(Engine *e, int track);
 void engine_play(Engine *e, int row, int track, int loop_phrase);
 void engine_stop(Engine *e);
+void scene_queue(Engine *e, int slot);
+void arrangement_start(Engine *e);
+void arrangement_tick(Engine *e);
+uint64_t arrangement_frames(const Song *s, int *bars, bool whole);
+void restart_tracks(Engine *e);
+void outgoing_block(Engine *e, float stem[][CONTROL][2], int n);
 void note_on(Engine *e, int track, int note, int instrument, int level);
 void note_off(Engine *e, int track);
 void generate_note(Engine *e, int t, Step note, int stream);
@@ -444,7 +485,7 @@ void engine_tail(Engine *e);
 typedef struct {
     int bpm, bars, rate, bits;
     unsigned frames, music; // Output frames and 48 kHz source frames before score release
-    bool stems, score;
+    bool stems, score, arranged;
 } Plan;
 bool export_plan(const Song *s, double seconds, Plan *plan);
 bool export_wav(Engine *e, const char *path, const Plan *plan, void (*progress)(void *,int), void *data);
