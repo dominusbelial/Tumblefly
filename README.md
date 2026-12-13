@@ -1,5 +1,9 @@
 # Tumblefly
 
+![Two Butterflies and a Swarm playing live on a TrimUI Brick Pro](docs/tumblefly-live.gif)
+
+**[Download v0.1.0 for TrimUI Brick](https://github.com/dominusbelial/Tumblefly/releases/latest)**: unzip, copy the `Tumblefly` folder to `/Apps/` on the SD card.
+
 ![Tumblefly running on a TrimUI Brick Pro: eight tracks, each driven by a different tool, recording a jam](docs/play-brick-pro-8tools.png)
 
 *Eight tracks on a TrimUI Brick Pro, each driven by a different tool (Swarm, Butterfly, Fireflies, Rain, Tumbler, Life, Pendulums, Double Pendulum), recording a jam to WAV at 25% CPU.*
