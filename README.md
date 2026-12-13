@@ -1,8 +1,8 @@
 # Tumblefly
 
-![Tumblefly running on a TrimUI Brick Pro: two Butterflies and a Tumbler playing](docs/play-brick-pro.png)
+![Tumblefly running on a TrimUI Brick Pro: three Butterflies and a Tumbler playing while recording](docs/play-brick-pro.png)
 
-*The startup song on a TrimUI Brick Pro, before the ADD TRACK tile was introduced.*
+*The PLAY page on a TrimUI Brick Pro: three Butterflies and a Tumbler, recording a jam to WAV, with room to add more tracks.*
 
 Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
 Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
