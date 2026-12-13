@@ -22,12 +22,42 @@ static void rect(SDL_Renderer *r, int x, int y, int w, int h, int c) {
     color(r,c);
     SDL_RenderFillRect(r,&(SDL_Rect){x,y,w,h});
 }
+// Glyphs come from one small white texture, tinted per call: one quad per character instead of
+// one rectangle per lit pixel. The rectangle path stays as a fallback.
+static SDL_Texture *font_atlas(SDL_Renderer *r) {
+    static SDL_Renderer *owner;
+    static SDL_Texture *atlas;
+    if (owner==r) return atlas;
+    owner=r;
+    atlas=NULL;
+    SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,128*6,7,32,SDL_PIXELFORMAT_ARGB8888);
+    if (!s) return NULL;
+    Uint32 *px=s->pixels;
+    for (int ch=0; ch<128; ch++) for (int row=0; row<7; row++) for (int col=0; col<6; col++)
+        px[row*(s->pitch/4)+ch*6+col]=col<5 && (glyph[ch][row] & (16>>col)) ? 0xffffffffu : 0;
+    atlas=SDL_CreateTextureFromSurface(r,s);
+    SDL_FreeSurface(s);
+    if (atlas) SDL_SetTextureBlendMode(atlas,SDL_BLENDMODE_BLEND);
+    return atlas;
+}
+
 static void text(SDL_Renderer *r, int x, int y, int scale, int c, const char *fmt, ...) {
     va_list ap;
     va_start(ap,fmt);
     char buf[96];
     vsnprintf(buf,sizeof buf,fmt,ap);
     va_end(ap);
+    SDL_Texture *atlas=font_atlas(r);
+    if (atlas) {
+        SDL_SetTextureColorMod(atlas,(c>>16)&255,(c>>8)&255,c&255);
+        for (int i=0; buf[i] && x+scale*5<1024; i++,x+=6*scale) {
+            int ch=toupper((unsigned char)buf[i]);
+            if (ch>=128) ch='?';
+            if (ch==' ') continue;
+            SDL_RenderCopy(r,atlas,&(SDL_Rect){ch*6,0,5,7},&(SDL_Rect){x,y,5*scale,7*scale});
+        }
+        return;
+    }
     color(r,c);
     SDL_Rect pixels[512];
     int n=0;
@@ -464,6 +494,21 @@ static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accen
     if (p==EMPTY) text(r,x,y-36,3,MUTED,"NO NOTES");
 }
 
+// A Tracker track with no notes anywhere in the song plays nothing: draw it as an idle tile.
+static bool track_has_notes(const Song *s, int t) {
+    for (int row=0; row<ROWS; row++) {
+        int c=s->order[row][t];
+        if (c==EMPTY) continue;
+        for (int i=0; i<STEPS; i++) {
+            int p=s->chain[c][i];
+            if (p==EMPTY) continue;
+            for (int k=0; k<STEPS*VOICES; k++)
+                if ((unsigned)s->phrase[p][k/VOICES][k%VOICES].field[NOTE]<OFF) return true;
+        }
+    }
+    return false;
+}
+
 static void tile(const UI *u, SDL_Renderer *r, int t) {
     int x=22+248*(t%4), y=92+274*(t/4), accent=accents[t];
     bool selected=t==u->track;
@@ -471,6 +516,18 @@ static void tile(const UI *u, SDL_Renderer *r, int t) {
     const int *p=u->song.source[t].param;
     int type=p[SOURCE_TYPE], bit=1<<t;
     bool mute=(live.mute&bit) || (live.solo && !(live.solo&bit));
+    if (type==PHRASE_SOURCE && !track_has_notes(&u->song,t)) {
+        // Idle: no animation, no meter, nothing that changes from frame to frame.
+        rect(r,x,y,236,258,selected ? accent : LINE);
+        rect(r,x+4,y+4,228,250,selected ? 0x1a2740 : BG);
+        rect(r,x+13,y+13,45,35,LINE);
+        text(r,x+19,y+20,3,MUTED,"T%d",t+1);
+        text(r,x+65,y+20,3,MUTED,"EMPTY");
+        text(r,x+16,y+110,2,MUTED,"X  CHOOSE SOURCE");
+        text(r,x+16,y+140,2,MUTED,"OR RECORD NOTES");
+        text(r,x+16,y+222,3,MUTED,"OFF");
+        return;
+    }
     rect(r,x,y,236,258,selected ? accent : LINE);
     rect(r,x+4,y+4,228,250,selected ? 0x203149 : PANEL);
     rect(r,x+13,y+13,45,35,accent);
@@ -479,7 +536,8 @@ static void tile(const UI *u, SDL_Renderer *r, int t) {
     const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
     text(r,x+16,y+61,3,mute ? MUTED : TEXT,"%s",preset_name(a));
     int cx=x+118, cy=y+152;
-    if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62);
+    if (mute && type!=PHRASE_SOURCE) text(r,cx-54,cy-10,3,MUTED,"MUTED");
+    else if (type==BUTTERFLY) orbits(u,r,t,cx,cy,62);
     else if (type==TUMBLER) {
         Scene s=u->live.scene[t];
         if (!s.sides || s.type!=TUMBLER) {

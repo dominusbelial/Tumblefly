@@ -83,7 +83,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
            SDL_GetCurrentVideoDriver(),SDL_GetCurrentAudioDriver(),have.freq,have.channels,
            have.samples,demo_seconds);
     fflush(stdout);
-    Uint32 start=SDL_GetTicks();
+    Uint32 start=SDL_GetTicks(), drawn=0;
     SDL_PauseAudioDevice(device,0);
     while (!ui.quit) {
         SDL_Event ev;
@@ -98,7 +98,12 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             else if (!run_setup(ren,joy,map,"buttons.cfg")) ui.quit=true;
         }
         ui_update(&ui);
-        ui_draw(&ui,ren,ui.live.position);
+        // 30 frames a second is smooth for the animations and halves the drawing work.
+        Uint32 now=SDL_GetTicks();
+        if (now-drawn>=33) {
+            drawn=now;
+            ui_draw(&ui,ren,ui.live.position);
+        }
         if (demo_seconds && SDL_GetTicks()-start>=(Uint32)demo_seconds*1000) break;
         SDL_Delay(8);
     }
