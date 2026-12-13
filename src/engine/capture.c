@@ -44,6 +44,9 @@ Sample capture_finish(Capture *c) {
         mode=detect(peak[0]>=ACTIVE,peak[1]>=ACTIVE);
     }
     int channels=mode==INPUT_STEREO ? 2 : 1;
+    // Keep every take saveable: a WAV may not exceed WAV_LIMIT (about 43 s stereo, 87 s mono).
+    int most=(WAV_LIMIT-44)/(2*channels);
+    if (c->frames>most) c->frames=most;
     float g=capture_multiplier(c);
     if (channels==1 || g!=1) for (int i=0; i<c->frames*channels; i++) {
         float v=c->pcm[channels==2 ? i : 2*i+(mode==INPUT_RIGHT)]*g;

@@ -240,6 +240,21 @@ static void microphone(void) {
             assert(s.pcm[j]==(int16_t)(in[k]*32767));
         }
     }
+    {   // Long takes stay saveable: stereo is cut to the WAV limit, mono keeps everything.
+        Capture big={0};
+        int16_t *buf=calloc(2u*RATE*MAX_SECONDS,sizeof *buf);
+        assert(buf && MAX_SECONDS*RATE<=(WAV_LIMIT-44)/2);
+        capture_config(&big,INPUT_STEREO,0,false);
+        capture_arm(&big,buf,MAX_SECONDS,0,0,120);
+        big.frames=MAX_SECONDS*RATE;
+        Sample st=capture_finish(&big);
+        assert(st.channels==2 && st.frames==(WAV_LIMIT-44)/4);
+        capture_config(&big,INPUT_LEFT,0,false);
+        big.frames=MAX_SECONDS*RATE;
+        Sample mo=capture_finish(&big);
+        assert(mo.channels==1 && mo.frames==MAX_SECONDS*RATE);
+        free(buf);
+    }
     Capture c={0};
     static float in[2*RATE];
     in[0]=0.5f; in[2*RATE-1]=-0.25f;

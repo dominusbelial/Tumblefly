@@ -4,7 +4,7 @@
 #include "engine.h"
 #include <stdatomic.h>
 
-enum { BLOCK=256, BLOCKS=512, MONITOR_FRAMES=4096, MAX_SECONDS=30 };
+enum { BLOCK=256, BLOCKS=512, MONITOR_FRAMES=4096, MAX_SECONDS=87 }; // mono 16-bit at 48 kHz fits the 8 MiB WAV limit; stereo takes are cut to fit
 typedef struct { unsigned count; float pcm[2*BLOCK]; } Block;
 typedef struct {
     atomic_uint enabled, copying, head, tail, drops, failed;
