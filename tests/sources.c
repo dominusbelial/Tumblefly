@@ -21,6 +21,19 @@ void __wrap_generate_note(Engine *engine, int track, Step note, int stream) {
     streams[events]=stream;
     logbook[events++]=(Event){engine->frame,note};
     __real_generate_note(engine,track,note,stream);
+    if (engine->song.harmony[track].follow==FOLLOW_CHORD) {
+        // Check the pitch actually assigned, even on a simultaneous
+        // collision whose lane will be taken again in the same frame.
+        const Chord *c=current_chord(engine);
+        assert(c && c->quality==MIN);
+        int key=engine->song.root+c->degree;
+        int k=0;
+        while (k<VOICES && engine->voice[track][k].serial!=engine->serial) k++;
+        assert(k<VOICES);
+        int pitch=engine->voice[track][k].note;
+        int interval=(pitch-key+144)%12;
+        assert((unsigned)pitch<128 && (interval==0 || interval==3 || interval==7));
+    }
 }
 
 static int *setup(int type) {
@@ -49,6 +62,23 @@ static void render(int frames, int block, float *dst) {
         if (dst) dst+=2*n;
         frames-=n;
     }
+}
+
+static void all_chords(void) {
+    int notes=0;
+    for (int type=TUMBLER; type<SOURCES; type++) {
+        int *p=setup(type);
+        p[N_BALLS]=4;
+        p[TWIN]=1;
+        song.root=127;
+        song.progression=progressions[5]; // i, iv, v
+        song.harmony[0].follow=FOLLOW_CHORD;
+        start();
+        render(RATE*7,317,NULL);
+        assert(events && events==(int)e.serial && !e.chord);
+        notes+=events;
+    }
+    printf("CHORD on all ten generators, %d rendered attacks over a minor progression passed\n",notes);
 }
 
 static void all_scales(void) {
@@ -594,6 +624,7 @@ static void format(void) {
 
 int main(void) {
     all_scales();
+    all_chords();
     for (int i=0; i<=GOLDEN; i++) repeat(ORRERY,i);
     for (int i=0; i<3; i++) {
         repeat(FIREFLIES,i);

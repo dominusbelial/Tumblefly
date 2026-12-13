@@ -227,6 +227,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,HELP);
     press(&u,UP);
     assert(u.sound_row==CATEGORY);
+    for (int j=0; j<HARMONY_ROWS; j++) press(&u,UP);
     press(&u,UP);
     press(&u,RIGHT);
     assert(u.song.source[0].param[DENSITY]==57);
@@ -636,7 +637,9 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
-    press(&u,HELP); press(&u,UP); press(&u,UP); press(&u,RIGHT); press(&u,CLEAR);
+    press(&u,HELP);
+    for (int j=0; j<HARMONY_ROWS+2; j++) press(&u,UP);
+    press(&u,RIGHT); press(&u,CLEAR);
     assert(u.song.source[0].param[GRAVITY]==p[GRAVITY]+50);
     choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
     chord(&u,EDIT,RIGHT);
@@ -770,6 +773,122 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     remove("settings.cfg");
     assert(!chdir("../.."));
     puts("Scale cycling, wrap, FX release, shared preview, silent stop, continuous PCM, next note, cancel and commit passed");
+}
+
+static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e, ref;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=1;
+    song.root=60;
+    song.scale=MAJOR;
+    song.order[0][0]=song.chain[0][0]=0;
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{65,0,85,NONE,0}};
+    engine_init(&e,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    press(&u,HELP);
+    for (int i=PRESET; i<sound_controls(PHRASE_SOURCE); i++) press(&u,DOWN);
+    press(&u,RIGHT);
+    press(&u,DOWN); press(&u,RIGHT);
+    press(&u,DOWN); press(&u,LEFT);
+    press(&u,DOWN); press(&u,LEFT);
+    Harmony *h=&u.song.harmony[0];
+    assert(h->follow==FOLLOW_CHORD && h->harmony==THIRD && h->role==ROLE_DRONE && h->octave==1);
+    capture(&u,s,r,"../harmony-sound.bmp");
+    press(&u,UP); press(&u,RIGHT);
+    press(&u,UP); press(&u,LEFT);
+    press(&u,R);
+    for (int i=0; i<CHORDS_ROW; i++) press(&u,DOWN);
+    press(&u,EDIT);
+    assert(u.picker==CHORD_EDITOR && !u.song.progression.count);
+    capture(&u,s,r,"../chords-off.bmp");
+    press(&u,EDIT); press(&u,LEFT); press(&u,UP);
+    assert(u.picker==CHORD_PICKER && u.pick==12*QUALITIES-1);
+    assert(!play_blocks(&u,&e,1) && !e.preview.count);
+    press(&u,CLEAR);
+    assert(!u.song.progression.count);
+    press(&u,UP); press(&u,EDIT);
+    assert(u.picker==PROGRESSION_PICKER);
+    press(&u,DOWN); press(&u,UP);
+    capture(&u,s,r,"../chord-presets.bmp");
+    press(&u,EDIT);
+    assert(u.picker==CHORD_EDITOR && !memcmp(&u.song.progression,progressions,sizeof(Progression)));
+    press(&u,RIGHT); press(&u,HELP);
+    assert(u.chord==2 && u.song.progression.count==5 && u.song.progression.chord[2].degree==7);
+    press(&u,L);
+    assert(u.song.progression.chord[2].bars==4);
+    press(&u,R); press(&u,R);
+    assert(u.song.progression.chord[2].bars==2);
+    chord(&u,NAV,HELP);
+    assert(!memcmp(&u.song.progression,progressions,sizeof(Progression)));
+    press(&u,EDIT);
+    assert(u.pick==12*MIN+9);
+    press(&u,HELP); press(&u,START);
+    engine_init(&ref,&u.song,&bank);
+    engine_play(&ref,0,0,EMPTY);
+    for (int i=0; i<20; i++) {
+        if (!i) press(&u,RIGHT);
+        if (i==4) press(&u,LEFT);
+        if (i==6) press(&u,HELP);
+        float a[512], b[512];
+        render_block(&q,&e,a,256);
+        engine_render(&ref,b,256);
+        ui_receive(&u);
+        assert(e.voice[0][0].note==64 && !memcmp(a,b,sizeof a));
+        assert(e.preview.count==(i>=6));
+    }
+    // Audition Am with a note that falls on E in both chords, then
+    // audition Bb minor, whose nearest tone to F is F itself.
+    capture(&u,s,r,"../chord-pick.bmp");
+    press(&u,RIGHT);
+    assert(enqueue(&q,(Command){.type=SYNC},&u.song));
+    play_blocks(&u,&e,5);
+    assert(e.frame==6400 && e.voice[0][0].note==65 && e.preview.count==1);
+    assert(!memcmp(&e.song,&u.song,sizeof song));
+    press(&u,MENU); play_blocks(&u,&e,24);
+    assert(u.picker==CHORD_EDITOR && !e.preview.count && e.voice[0][0].note==64);
+    capture(&u,s,r,"../chords.bmp");
+    press(&u,EDIT); press(&u,RIGHT); press(&u,START);
+    play_blocks(&u,&e,1);
+    assert(!e.playing && !e.preview.count);
+    press(&u,START); play_blocks(&u,&e,1);
+    assert(e.voice[0][0].note==65 && e.preview.count);
+    press(&u,EDIT); play_blocks(&u,&e,1);
+    assert(!e.preview.count && e.song.progression.chord[2].degree==10);
+    press(&u,AUDITION); press(&u,RIGHT); play_blocks(&u,&e,1);
+    assert(e.preview.count==4 && current_chord(&e)->degree==9);
+    press(&u,CLEAR);
+    for (int i=4; i<=CHORDS; i++) { press(&u,HELP); play_blocks(&u,&e,1); }
+    assert(u.song.progression.count==CHORDS);
+    for (int i=0; i<CHORDS; i++) { chord(&u,NAV,HELP); play_blocks(&u,&e,1); }
+    assert(!e.song.progression.count && !u.chord);
+    press(&u,AUDITION); press(&u,EDIT); press(&u,CLEAR);
+    u.message_until=0;
+    capture(&u,s,r,"../chords-song.bmp");
+    press(&u,CLEAR); play_blocks(&u,&e,376);
+    assert(u.page==HOME && u.live.chord==1);
+    capture(&u,s,r,"../chords-play.bmp");
+    press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    press(&u,UP); press(&u,EDIT);
+    assert(u.picker==CHORD_EDITOR);
+    press(&u,CLEAR);
+    for (int i=0; i<HARMONY_ROWS; i++) press(&u,UP);
+    chord(&u,EDIT,RIGHT);
+    assert(h->follow==FOLLOW_BOTH);
+    capture(&u,s,r,"../harmony-source.bmp");
+    press(&u,CLEAR);
+    assert(h->follow==FOLLOW_SCALE);
+    play_blocks(&u,&e,1);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Chord editor, presets, track controls, preview PCM and transport, full and empty loops passed");
 }
 
 static void settle(UI *u) {
@@ -1631,6 +1750,7 @@ int main(void) {
     track_test(s,r);
     picker_test(s,r);
     scale_picker_test(s,r);
+    chords_test(s,r);
     recording_test(s,r);
     mic_test(s,r);
     sample_section(s,r);
@@ -1675,7 +1795,7 @@ int main(void) {
     capture(&u,s,r,"build/butterfly.bmp");
     tap(&u,RIGHT);
     capture(&u,s,r,"build/tumbler.bmp");
-    tap(&u,UP);
+    for (int i=0; i<HARMONY_ROWS+2; i++) tap(&u,UP);
     chord(&u,EDIT,LEFT);
     assert(u.song.source[1].param[TIMING]==SIXTEENTH);
     chord(&u,NAV,LEFT);

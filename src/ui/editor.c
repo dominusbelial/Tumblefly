@@ -218,7 +218,7 @@ int source_rows(int type) {
 
 int source_field(const UI *u, int y) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
-    if (y==TRACK_ROW) return EMPTY;
+    if (y==TRACK_ROW || y>=source_rows(type)) return EMPTY;
     if (y>TRACK_ROW) y--;
     if (y<3) return y;
     if (y<7) return EMPTY;
@@ -297,6 +297,13 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         break;
     case SOURCE: {
         if (y==TRACK_ROW) { set_track(u,reset || d>0); return; }
+        int extra=y-source_rows(u->song.source[u->track].param[SOURCE_TYPE]);
+        if (extra>=0) {
+            if (extra>=HARMONY_ROWS) return;
+            harmony_change(&u->song.harmony[u->track],extra,d,reset);
+            send_command(u,(Command){.type=SYNC});
+            return;
+        }
         int field=source_field(u,y);
         if (y>TRACK_ROW) y--;
         if (field>=0) {
@@ -452,7 +459,7 @@ static void direction(UI *u, int action) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
         int rows=u->screen==PATCH ? patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]) : 0;
         const int heights[]={ROWS+3,STEPS,STEPS,rows,MODS+LFOS,
-                             source_rows(type),BUS_ROWS,EXPORT_FIELDS};
+                             source_rows(type)+HARMONY_ROWS+1,BUS_ROWS,EXPORT_FIELDS};
         int *y=&u->cursor[u->screen];
         *y=(*y-d+heights[u->screen])%heights[u->screen];
         if (u->cursor[MATRIX]>=MODS && u->mod_column>=LFO_FIELDS) u->mod_column=LFO_FIELDS-1;
@@ -673,7 +680,7 @@ static void simple_direction(UI *u, int action) {
         }
     } else if (action<=DOWN) {
         int *y=u->page==SOUND ? &u->sound_row : &u->song_row;
-        int n=u->page==SOUND ? EXTRA+(type ? 3 : 0) : SONG_ROWS;
+        int n=u->page==SOUND ? sound_controls(type)+HARMONY_ROWS : SONG_ROWS;
         *y=(*y+n+d)%n;
     } else if (ui_room(u) && simple_change(u,d)) send_command(u,(Command){.type=SYNC});
 }
@@ -732,7 +739,10 @@ static void open_scales(UI *u) {
 
 static void browse(UI *u) {
     if (!u->playing) return;
-    if (u->picker==SCALE_PICKER)
+    if (u->picker==CHORD_PICKER || u->picker==PROGRESSION_PICKER)
+        send_command(u,(Command){.type=PREVIEW_CHORD,.row=u->prefs.preview ? u->pick : EMPTY,
+                                .phrase=u->picker==PROGRESSION_PICKER});
+    else if (u->picker==SCALE_PICKER)
         send_command(u,u->prefs.preview ? (Command){.type=PREVIEW_SCALE,.row=u->pick} :
                                          (Command){.type=SET_SCALE,.row=u->song.scale});
     else if (track_enabled(&u->song,u->track))
@@ -753,8 +763,94 @@ static void open_picker(UI *u) {
     if (u->looping && u->prefs.preview) browse(u);
 }
 
+static void open_chords(UI *u) {
+    u->picker=CHORD_EDITOR;
+    u->chord=0;
+    u->message_until=0;
+    transition(u);
+}
+
+static void chord_action(UI *u, int action) {
+    Progression *p=&u->song.progression;
+    int i=u->chord, n=p->count;
+    int d=action==UP || action==LEFT ? -1 : 1;
+    if (action==START) {
+        transport(u);
+        if (u->picker!=CHORD_EDITOR && u->prefs.preview) browse(u);
+        return;
+    }
+    if (u->picker!=CHORD_EDITOR) {
+        bool preset=u->picker==PROGRESSION_PICKER;
+        if (action<=RIGHT) {
+            if (preset) u->pick=(u->pick+PROGRESSIONS+(action<=DOWN ? 2*d : d))%PROGRESSIONS;
+            else if (action<=DOWN) u->pick=(u->pick+12*(d+QUALITIES))%(12*QUALITIES);
+            else u->pick=u->pick/12*12+(u->pick+12+d)%12;
+            if (u->prefs.preview) browse(u);
+        } else if (action==HELP) {
+            u->prefs.preview=!u->prefs.preview;
+            browse(u);
+            settings_save(u);
+        } else if (action==EDIT || action==CLEAR || action==MENU) {
+            if (action==EDIT) {
+                if (preset) { *p=progressions[u->pick]; u->chord=0; }
+                else {
+                    if (!n) *p=progressions[PROGRESSIONS-1];
+                    p->chord[i].degree=u->pick%12;
+                    p->chord[i].quality=u->pick/12;
+                }
+                send_command(u,(Command){.type=SYNC});
+            }
+            if (u->playing && u->prefs.preview)
+                send_command(u,(Command){.type=PREVIEW_CHORD,.row=EMPTY});
+            u->picker=CHORD_EDITOR;
+            transition(u);
+        }
+        return;
+    }
+    if (action==CLEAR || action==MENU) {
+        u->picker=NO_PICKER;
+        transition(u);
+    } else if (action<=RIGHT) {
+        if (action==UP) u->chord=i<4 ? EMPTY : i-4;
+        else if (action==DOWN) u->chord=i<0 ? 0 : i+4<n ? i+4 : EMPTY;
+        else u->chord=n ? (i<0 ? 0 : (i+n+d)%n) : 0;
+    } else if (action==EDIT || action==AUDITION) {
+        if (i<0 || action==AUDITION) {
+            u->picker=PROGRESSION_PICKER;
+            u->pick=0;
+            for (int j=0; j<PROGRESSIONS; j++)
+                if (!memcmp(p,&progressions[j],sizeof *p)) u->pick=j;
+        } else {
+            u->picker=CHORD_PICKER;
+            u->pick=n ? p->chord[i].quality*12+p->chord[i].degree : 0;
+        }
+        transition(u);
+        if (u->prefs.preview) browse(u);
+    } else if (i>=0 && (action==HELP || ((action==L || action==R) && n))) {
+        if (action==HELP && u->held[NAV]) {
+            if (!n) return;
+            memmove(p->chord+i,p->chord+i+1,(n-i-1)*sizeof(Chord));
+            p->chord[--p->count]=(Chord){0};
+            if (i && i==n-1) u->chord--;
+        } else if (action==HELP) {
+            if (n==CHORDS) { ui_message(u,"16 chord limit"); return; }
+            if (!n) *p=progressions[PROGRESSIONS-1];
+            else {
+                memmove(p->chord+i+1,p->chord+i,(n-i)*sizeof(Chord));
+                p->count++;
+                u->chord++;
+            }
+        } else {
+            int bars=p->chord[i].bars;
+            p->chord[i].bars=action==L ? (bars==1 ? 4 : bars/2) : (bars==4 ? 1 : bars*2);
+        }
+        send_command(u,(Command){.type=SYNC});
+    }
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=CHORD_EDITOR) { chord_action(u,action); return; }
     if (action<=RIGHT) {
         int d=action==UP || action==LEFT ? -1 : 1;
         if (u->picker==SCALE_PICKER) u->pick=move_scale(u->pick,action,d);
@@ -885,6 +981,7 @@ static void simple_action(UI *u, int action) {
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
         if (u->song_row==SCALE_ROW) open_scales(u);
+        if (u->song_row==CHORDS_ROW) open_chords(u);
         if (u->song_row==TARGET_TIME) u->time_unit=(u->time_unit+1)%3;
         if (u->song_row==CHOOSE) u->menu=u->choice==NEW_FILE ? CONFIRM_NEW : CONFIRM_LOAD;
         if (u->song_row==SAVE_ROW) u->menu=CONFIRM_SAVE;
@@ -1037,6 +1134,9 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && (u->song.source[u->track].param[SOURCE_TYPE]==LIFE ||
                                     u->song.source[u->track].param[SOURCE_TYPE]==RAIN) &&
              (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
+    else if (action==EDIT && u->screen==SOURCE &&
+             u->cursor[SOURCE]==source_rows(u->song.source[u->track].param[SOURCE_TYPE])+HARMONY_ROWS)
+        open_chords(u);
     else if (action==EDIT && u->screen==SOURCE && (!u->cursor[SOURCE] || u->cursor[SOURCE]==SOURCE_SCALE_ROW)) u->pick_tap=true;
     else if (action==HELP) u->help=true;
     else if (action==CLEAR) change(u,0,false,true);

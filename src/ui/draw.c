@@ -650,6 +650,125 @@ static const struct { const char *name, *mood; } scale_info[SCALES]={
     [DIM_HALF_WHOLE]={"DIM H-W","Tense with a jazzy edge"},
     [DIM_WHOLE_HALF]={"DIM W-H","Suspenseful and shifting"}
 };
+static const char *const harmony_label[]={"FOLLOW","HARMONY","ROLE","ROLE OCTAVE","CHORDS"};
+static const char *const role_name[]={"OFF","ROOT","BASS","DRONE"};
+
+static void harmony_value(const UI *u, int row, char buf[32]) {
+    const char *follow[]={"SCALE","CHORD","CHORD+SCALE"};
+    const char *mode[]={"OFF","+3RD","+5TH","TRIAD","OCTAVE","POWER"};
+    const Harmony *h=&u->song.harmony[u->track];
+    if (row==OCTAVE_ROW) snprintf(buf,32,"%d",h->octave);
+    else if (row==HARMONY_ROWS && u->song.progression.count)
+        snprintf(buf,32,"%d CHORD%s",u->song.progression.count,u->song.progression.count==1 ? "" : "S");
+    else snprintf(buf,32,"%s",row==FOLLOW_ROW ? follow[h->follow] :
+                  row==HARMONY_ROW ? mode[h->harmony] : row==ROLE_ROW ? role_name[h->role] : "OFF");
+}
+
+static const char *const chord_pitch[]={"C","C#","D","E~","E","F","F#","G","A~","A","B~","B"};
+static const char *const degree_name[]={"I","~II","II","~III","III","IV","~V","V","~VI","VI","~VII","VII"};
+
+// The bitmap font normally folds case. Reserve four glyphs for chord notation.
+static void chord_label(char buf[32], int root, Chord c, bool numeral) {
+    const char *suffix[]={"","m","*","7","MAJ7","m7","SUS2","SUS4"};
+    const char *roman[]={"","","*","7","MAJ7","7","SUS2","SUS4"};
+    snprintf(buf,32,"%s%s",numeral ? degree_name[c.degree] : chord_pitch[(root+c.degree)%12],
+             numeral ? roman[c.quality] : suffix[c.quality]);
+    if (numeral && (c.quality==MIN || c.quality==MIN7 || c.quality==DIMINISHED))
+        for (char *p=buf; *p; p++) {
+            if (*p=='I') *p='|';
+            if (*p=='V') *p='^';
+        }
+    for (char *p=buf; *p; p++) if (*p=='m') *p='@';
+}
+
+static void chord_pair(SDL_Renderer *r, int x, int y, int width, int root, Chord c, bool focus) {
+    char a[32], b[32];
+    chord_label(a,root,c,true);
+    chord_label(b,root,c,false);
+    int scale=18*(int)(strlen(a)+strlen(b)+1)>width ? 2 : 3;
+    text(r,x,y,scale,focus ? BG : TEXT,"%s",a);
+    text(r,x+width-6*scale*(int)strlen(b),y,scale,focus ? BG : MINT,"%s",b);
+}
+
+static void chord_editor(const UI *u, SDL_Renderer *r) {
+    const Progression *p=&u->song.progression;
+    int bars=0;
+    for (int i=0; i<p->count; i++) bars+=p->chord[i].bars;
+    text(r,25,25,5,TEXT,"CHORDS");
+    rect(r,24,91,235,53,u->chord<0 ? MINT : LINE);
+    text(r,55,107,3,u->chord<0 ? BG : MINT,"X  PRESETS");
+    if (bars) text(r,304,107,3,MUTED,"%d / 16     %d BAR LOOP",p->count,bars);
+    else text(r,304,107,3,MUTED,"OFF   /   A TO ADD A CHORD");
+    text(r,842,107,3,GOLD,"KEY %s",chord_pitch[u->song.root%12]);
+    for (int i=0; i<CHORDS; i++) {
+        int x=24+246*(i%4), y=165+109*(i/4);
+        bool focus=u->chord==i, now=u->playing && i==u->live.chord && i<p->count;
+        rect(r,x,y,236,99,focus ? MINT : i<p->count ? PANEL : 0x151f30);
+        text(r,x+15,y+15,2,focus ? BG : DIM,"%02d",i+1);
+        if (now) {
+            rect(r,x+51,y+8,57,27,GOLD);
+            text(r,x+62,y+15,2,BG,"NOW");
+        }
+        if (i<p->count) {
+            int len=p->chord[i].bars;
+            text(r,x+144,y+15,2,focus ? BG : MUTED,"%d BAR%s",len,len==1 ? "" : "S");
+            chord_pair(r,x+15,y+54,206,u->song.root,p->chord[i],focus);
+        } else if (!i) text(r,x+15,y+54,3,focus ? BG : TEXT,"+ ADD");
+    }
+    if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) text(r,28,626,3,GOLD,"%.52s",u->message);
+    else text(r,28,626,3,MUTED,"SET %s / FOLLOW TO CHORD TO HEAR THE CHANGES",u->simple ? "SOUND" : "SOURCE");
+}
+
+static void chord_picker(const UI *u, SDL_Renderer *r) {
+    const char *quality[]={"MAJOR","MINOR","DIMINISHED","DOMINANT 7","MAJOR 7","MINOR 7","SUS 2","SUS 4"};
+    int degree=u->pick%12, q=u->pick/12, root=u->song.root;
+    text(r,25,25,5,TEXT,"CHORD %02d",u->chord+1);
+    text(r,27,99,2,MUTED,"LEFT / RIGHT   DEGREE IN %s",chord_pitch[root%12]);
+    for (int i=0; i<12; i++) {
+        int x=26+81*i;
+        rect(r,x,131,76,88,i==degree ? MINT : PANEL);
+        text(r,x+38-6*(int)strlen(degree_name[i]),147,2,i==degree ? BG : MUTED,"%s",degree_name[i]);
+        const char *name=chord_pitch[(root+i)%12];
+        text(r,x+38-9*(int)strlen(name),180,3,i==degree ? BG : TEXT,"%s",name);
+    }
+    text(r,27,246,2,MUTED,"UP / DOWN   QUALITY");
+    const Progression *p=&u->song.progression;
+    for (int j=0; j<QUALITIES; j++) {
+        int x=26+492*(j/4), y=276+72*(j%4);
+        bool active=j==q;
+        rect(r,x,y,478,64,active ? MINT : PANEL);
+        text(r,x+16,y+24,2,active ? BG : MUTED,"%s",quality[j]);
+        if (p->count && p->chord[u->chord].degree==degree && p->chord[u->chord].quality==j)
+            text(r,x+156,y+24,2,active ? BG : GOLD,"NOW");
+        chord_pair(r,x+215,y+21,246,root,(Chord){degree,j,1},active);
+    }
+    const Scale *s=&chord_tones[q];
+    for (int i=0; i<s->n; i++)
+        text(r,491-68*(s->n-1)+136*i,597,6,GOLD,"%s",chord_pitch[(root+degree+s->semitone[i])%12]);
+}
+
+static void progression_picker(const UI *u, SDL_Renderer *r) {
+    const char *title[]={"POP","MINOR START","TURNAROUND","MINOR LOOP","12-BAR BLUES","MINOR CADENCE","ANDALUSIAN","I ONLY"};
+    text(r,25,25,5,TEXT,"PRESETS");
+    for (int j=0; j<PROGRESSIONS; j++) {
+        int x=26+492*(j%2), y=94+139*(j/2);
+        const Progression *p=&progressions[j];
+        bool active=u->pick==j;
+        rect(r,x,y,478,128,active ? MINT : PANEL);
+        text(r,x+18,y+16,2,active ? BG : GOLD,"%s",title[j]);
+        if (!memcmp(p,&u->song.progression,sizeof *p))
+            text(r,x+414,y+16,2,active ? BG : GOLD,"NOW");
+        for (int line=0; line<2; line++) {
+            int scale=p->count>4 ? 2 : 3, spacing=p->count>4 ? 63 : 110;
+            for (int i=0; i<p->count; i++) {
+                char buf[32];
+                chord_label(buf,u->song.root,p->chord[i],!line);
+                text(r,x+18+i*spacing,y+47+40*line,scale,active ? BG : line ? MINT : TEXT,"%s",buf);
+            }
+        }
+    }
+}
+
 static void source(const UI *u, SDL_Renderer *r) {
     const char *labels[]={"SOURCE","INSTRUMENT","PHRASE LOCK","SIDES","SPIN RAD/S","GRAVITY",
         "BALLS","THRESHOLD","VELOCITY %","SPREAD OCT","TIMING","CHAOS","SPEED","NOTE RATE",
@@ -675,7 +794,8 @@ static void source(const UI *u, SDL_Renderer *r) {
         text(r,63,315,3,MUTED,"TRACK OFF");
         text(r,63,360,2,TEXT,"TRACK ROW   A + RIGHT TO ENABLE");
     } else if (!type) {
-        text(r,63,315,3,TEXT,"PLAYS SONG LINKS");
+        int role=u->song.harmony[u->track].role;
+        text(r,63,315,3,TEXT,"%s",role ? role_name[role] : "PLAYS SONG LINKS");
     } else if (type>=ORRERY) tool_scene(u,r,u->track,264,362,true);
     else if (s->type!=type || (!s->sides && type==TUMBLER) || (type==BUTTERFLY && !u->count[u->track]))
         text(r,63,347,3,MUTED,"START TO PLAY");
@@ -684,9 +804,19 @@ static void source(const UI *u, SDL_Renderer *r) {
 
     if (u->recording) text(r,52,623,2,GOLD,"REC T%d   %d / %d STEPS",u->rec_track+1,u->live.recorded,u->length);
 
-    for (int row=0; row<height; row++) {
-        int y=100+(height>16 ? 33 : 35)*row, field=source_field(u,row);
+    int total=height+HARMONY_ROWS+1;
+    int top=u->cursor[SOURCE]>16 ? u->cursor[SOURCE]-16 : 0;
+    if (total>17) rect(r,1008,98+top*555/total,5,17*555/total,MINT);
+    for (int row=top; row<total && row<top+17; row++) {
+        int y=100+(total>16 ? 33 : 35)*(row-top), field=source_field(u,row);
         bool active=!u->drawing && row==u->cursor[SOURCE];
+        if (row>=height) {
+            char value[32];
+            harmony_value(u,row-height,value);
+            text(r,538,y+3,2,active ? MINT : MUTED,"%s",harmony_label[row-height]);
+            cell(r,763,y,235,active,value);
+            continue;
+        }
         if (row==TRACK_ROW) {
             text(r,538,y+3,2,active ? MINT : MUTED,"TRACK ON/OFF");
             cell(r,763,y,235,active,track_enabled(&u->song,u->track) ? "ON" : "OFF");
@@ -897,7 +1027,9 @@ static void help(SDL_Renderer *r, bool second) {
         "SELECT + LEFT RIGHT PAGE SHORTCUTS",
         "SELECT + Y / B      SAVE / LOAD FILE SLOT",
         "PLAY X / SOURCE A   PICK A SOURCE",
-        "A ON SONG SCALE     PICK A SCALE",
+        "A ON SCALE / CHORDS OPEN PICKER / EDITOR",
+        "SOUND / SOURCE      FOLLOW HARMONY ROLE",
+        "CHORDS L/R LENGTH   Y ADD   SELECT+Y CUT",
         "D-PAD MOVE  A PICK  B/MENU BACK  Y PREVIEW",
         "SOURCE SELECT+DOWN  RECORD NEXT N STEPS",
         "PHRASE SELECT+UP    NEXT LANE / DOWN BACK",
@@ -909,7 +1041,7 @@ static void help(SDL_Renderer *r, bool second) {
     text(r,112,104,4,MINT,"%s",second ? "PERFORMANCE" : "CONTROLS");
     const char *const *page=second ? live : lines;
     int count=second ? SDL_arraysize(live) : SDL_arraysize(lines);
-    for (int i=0; i<count; i++) text(r,112,150+29*i,3,TEXT,"%s",page[i]);
+    for (int i=0; i<count; i++) text(r,112,150+27*i,3,TEXT,"%s",page[i]);
 }
 
 static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
@@ -1230,7 +1362,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         text(r,x+60,y+142,4,0xbfc5cf,"MUTED");
         return;
     }
-    if (type==PHRASE_SOURCE && !track_has_notes(&u->song,t)) {
+    if (type==PHRASE_SOURCE && !u->song.harmony[t].role && !track_has_notes(&u->song,t)) {
         // Idle: no animation, no meter, nothing that changes from frame to frame.
         rect(r,x,y,236,258,selected ? accent : LINE);
         rect(r,x+4,y+4,228,250,selected ? 0x1a2740 : BG);
@@ -1265,8 +1397,9 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         rect(r,x+30,cy-16,176,32,BG);
         text(r,x+39,cy-10,3,GOLD,"NO SAMPLE");
     }
-    const char *state=live.solo&bit ? "SOLO" : "ON";
-    text(r,x+16,y+222,3,TEXT,"%s",state);
+    int role=u->song.harmony[t].role;
+    const char *state=live.solo&bit ? "SOLO" : role ? role_name[role] : "ON";
+    text(r,x+16,y+222,strlen(state)>4 ? 2 : 3,TEXT,"%s",state);
     int bars=(int)(sqrtf(u->meter[t])*28);
     SDL_Rect bar[16];
     for (int i=0; i<16; i++) bar[i]=(SDL_Rect){x+96+8*i,y+223,6,18};
@@ -1285,7 +1418,8 @@ static void simple_row(SDL_Renderer *r, int i, bool focus, const char *name, con
     int y=155+i*56;
     rect(r,26,y,972,49,focus ? MINT : PANEL);
     text(r,54,y+13,4,focus ? BG : TEXT,"%s",name);
-    if (focus) {
+    if (focus && !strcmp(name,"CHORDS")) text(r,947,y+13,4,BG,">");
+    else if (focus) {
         text(r,561,y+13,4,BG,"<");
         text(r,947,y+13,4,BG,">");
     }
@@ -1303,7 +1437,13 @@ static void simple_header(const UI *u, SDL_Renderer *r) {
         if (i==page) rect(r,x,64,18*strlen(simple_tabs[i]),4,MINT);
     }
     dot(r,641,42,8,u->playing ? MINT : MUTED);
-    text(r,660,32,3,TEXT,"%s %d BPM",u->playing ? "PLAY" : "STOP",u->song.bpm);
+    if (page==HOME && u->song.progression.count) {
+        int i=u->playing && (unsigned)u->live.chord<(unsigned)u->song.progression.count ? u->live.chord : 0;
+        char name[32];
+        chord_label(name,u->song.root,u->song.progression.chord[i],false);
+        text(r,661,32,3,GOLD,"%s",name);
+        text(r,798,36,2,TEXT,"%d BPM",u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm);
+    } else text(r,660,32,3,TEXT,"%s %d BPM",u->playing ? "PLAY" : "STOP",u->song.bpm);
 }
 
 static void simple_page(const UI *u, SDL_Renderer *r) {
@@ -1325,7 +1465,15 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         const Instrument *a=&s->instrument[simple_patch(s,u->track)];
         text(r,36,103,4,accents[u->track],"TRACK %d   /   %s",u->track+1,sources[type]);
         text(r,968-18*(int)strlen(type_name[a->param[TYPE]]),109,3,MUTED,"%s",type_name[a->param[TYPE]]);
-        for (int i=0; i<EXTRA+(type ? 3 : 0); i++) {
+        int base=sound_controls(type), rows=base+HARMONY_ROWS;
+        int top=u->sound_row>=9 ? rows-9 : 0;
+        rect(r,1007,155+top*496/rows,5,9*496/rows,MINT);
+        for (int i=top; i<top+9; i++) {
+            if (i>=base) {
+                harmony_value(u,i-base,buf);
+                simple_row(r,i-top,u->sound_row==i,harmony_label[i-base],buf);
+                continue;
+            }
             if (i==CATEGORY) snprintf(buf,sizeof buf,"%s",category_name[preset_category(a)]);
             else if (i==PRESET) snprintf(buf,sizeof buf,"%s",sound_label(u,a));
             else if (i==TONE_ROW) snprintf(buf,sizeof buf,"%d HZ",a->param[CUTOFF]);
@@ -1338,10 +1486,10 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                     snprintf(buf,sizeof buf,"%d IN %d",p[field],p[R_STEPS+ring_offset(p)]);
                 else source_value(buf,sizeof buf,field,p[field]);
             }
-            simple_row(r,i,u->sound_row==i,label[i+(i>=EXTRA ? 3*(type-1) : 0)],buf);
+            simple_row(r,i-top,u->sound_row==i,label[i+(i>=EXTRA ? 3*(type-1) : 0)],buf);
         }
     } else {
-        const char *label[]={"TEMPO","KEY","SCALE","CHOOSE SONG","SAVE SONG","EXPORT TIME"};
+        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG","EXPORT TIME"};
         const char *units[]={"SECONDS","HUNDREDTHS","MINUTES"};
         text(r,36,103,4,MINT,"SONG SETTINGS");
         for (int i=0; i<SONG_ROWS; i++) {
@@ -1350,6 +1498,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
             case SCALE_ROW: snprintf(buf,sizeof buf,"%s",scale_info[s->scale].name); break;
+            case CHORDS_ROW: harmony_value(u,HARMONY_ROWS,buf); break;
             case CHOOSE:
                 if (!u->choice || u->choice>=MOTION_FILE) snprintf(buf,sizeof buf,"%s",file_label(u->choice,NULL,0));
                 else snprintf(buf,sizeof buf,"SLOT %02d",u->choice);
@@ -1783,7 +1932,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker && !u->menu) {
+    if (u->picker==CHORD_EDITOR) {
+        hints(r,0,"D-PAD","MOVE","A","PICK","L/R","BARS","Y","INSERT","SELECT + Y","DELETE",NULL);
+        hints(r,1,"X","PRESETS","START",start,"B / MENU","BACK",NULL);
+    } else if (u->picker && !u->menu) {
         hints(r,0,"D-PAD","CHOOSE","A","PICK","B","CANCEL","Y",u->prefs.preview ? "PREVIEW ON" : "PREVIEW OFF",NULL);
         hints(r,1,"START",start,"MENU","CANCEL",NULL);
         if (u->writer) {
@@ -1856,7 +2008,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         else hints(r,1,"L/R","TAP PAGE","L","HOLD REPEAT","R","HOLD FILTER","B","TAPE STOP","SELECT","DELAY THROW",NULL);
     } else if (u->simple) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
-        if (u->page==SIMPLE_SONG && u->song_row>=SCALE_ROW) {
+        if (u->page==SIMPLE_SONG && u->song_row==CHORDS_ROW)
+            hints(r,0,"UP / DOWN","ROW","A","EDIT CHORDS","B","PLAY PAGE",NULL);
+        else if (u->page==SIMPLE_SONG && u->song_row>=SCALE_ROW) {
             const char *edit=u->song_row==SCALE_ROW ? "PICK SCALE" : u->song_row==CHOOSE ? "CHOOSE" : u->song_row==SAVE_ROW ? "SAVE" : "TIME UNIT";
             hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"A",edit,"B","PLAY PAGE",NULL);
         } else if (u->page==SOUND && (source_type==FIREFLIES || source_type==DOUBLE_PENDULUM || source_type==RINGS))
@@ -1887,6 +2041,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     } else if (screen==SOURCE && u->cursor[SOURCE]==SOURCE_SCALE_ROW) {
         hints(r,0,"A","PICK SCALE","LEFT / RIGHT","CYCLE","UP / DOWN","ROW","B","RESET",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"Y","HELP","MENU","PAGES",NULL);
+    } else if (screen==SOURCE && u->cursor[SOURCE]==source_rows(source_type)+HARMONY_ROWS) {
+        hints(r,0,"A","EDIT CHORDS","D-PAD","ROW / TRACK","Y","HELP",NULL);
+        hints(r,1,"L/R","PAGE","START",start,"MENU","PAGES",NULL);
     } else if (screen==SOURCE && u->cursor[SOURCE]==TRACK_ROW) {
         hints(r,0,"A + LEFT","TRACK OFF","A + RIGHT","TRACK ON","UP / DOWN","ROW",NULL);
         hints(r,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
@@ -1903,7 +2060,13 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->picker) {
-        if (u->picker==SCALE_PICKER) scale_picker(u,r);
+        if (u->picker>=CHORD_EDITOR) {
+            color(r,BG);
+            SDL_RenderClear(r);
+            if (u->picker==CHORD_EDITOR) chord_editor(u,r);
+            else if (u->picker==CHORD_PICKER) chord_picker(u,r);
+            else progression_picker(u,r);
+        } else if (u->picker==SCALE_PICKER) scale_picker(u,r);
         else picker(u,r);
         int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
         text(r,645,32,3,u->playing ? MINT : MUTED,"%s %d BPM",u->playing ? "PLAY" : "STOP",bpm);

@@ -106,6 +106,7 @@ void song_init(Song *s) {
     memcpy(s->output,default_output,sizeof s->output);
     s->root=50;
     s->seed=1;
+    for (int t=0; t<TRACKS; t++) s->harmony[t].octave=2;
     for (int t=0; t<TRACKS; t++) s->source[t]=default_source;
     for (int i=0; i<LFOS; i++) memcpy(s->lfo[i],default_lfo,sizeof default_lfo);
     for (int t=0; t<TRACKS; t++) s->volume[t] = 80;
@@ -130,6 +131,13 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
             if (v[i+1]<0 || v[i+1]>100) return false;
             s->volume[i] = v[i+1];
         }
+    } else if (!strcmp(key,"#tf-chord") && n==3 && s->progression.count<CHORDS &&
+               (unsigned)v[0]<12 && (unsigned)v[1]<QUALITIES && (v[2]==1 || v[2]==2 || v[2]==4)) {
+        s->progression.chord[s->progression.count++]=(Chord){v[0],v[1],v[2]};
+    } else if (!strcmp(key,"#tf-harmony") && n==5 && (unsigned)v[0]<tracks &&
+               (unsigned)v[1]<FOLLOWS && (unsigned)v[2]<HARMONIES && (unsigned)v[3]<ROLES &&
+               (unsigned)v[4]<=5) {
+        s->harmony[v[0]]=(Harmony){v[1],v[2],v[3],v[4]};
     } else if (!strcmp(key,"order") && n==3 &&
                (unsigned)v[0]<(version==1 ? 16u : ROWS) && (unsigned)v[1]<tracks && (unsigned)v[2]<CHAINS) {
         s->order[v[0]][v[1]] = v[2];
@@ -239,7 +247,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *key=strtok(buf," \t\r");
-        if (!key || *key=='#') continue;
+        if (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony"))))) continue;
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
@@ -304,6 +312,15 @@ bool song_save(const Song *s, const char *path) {
     fprintf(f,"TUMBLEFLY %d\nmix %d",version,s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
     fprintf(f,"\nkey %d %d %d\n",s->root,s->scale,s->seed);
+    for (int i=0; i<s->progression.count; i++) {
+        Chord c=s->progression.chord[i];
+        fprintf(f,"#tf-chord %d %d %d\n",c.degree,c.quality,c.bars);
+    }
+    for (int t=0; t<TRACKS; t++) {
+        Harmony h=s->harmony[t];
+        if (h.follow || h.harmony || h.role || h.octave!=2)
+            fprintf(f,"#tf-harmony %d %d %d %d %d\n",t,h.follow,h.harmony,h.role,h.octave);
+    }
     fprintf(f,"enabled %d\nbus",s->enabled);
     for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
     fprintf(f,"\nexport");

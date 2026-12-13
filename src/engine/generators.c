@@ -40,10 +40,14 @@ int scale_note(const Song *s, int degree) {
 }
 
 int snap_note(const Song *s, int note) {
-    int best=s->root, distance=128;
+    return snap_pitch(&scales[s->scale],s->root,note);
+}
+
+int snap_pitch(const Scale *scale, int tonic, int note) {
+    int best=tonic, distance=128;
     note=limit(note,0,127);
-    for (int i=0; i<scales[s->scale].n; i++) {
-        int root=s->root+scales[s->scale].semitone[i];
+    for (int i=0; i<scale->n; i++) {
+        int root=tonic+scale->semitone[i];
         int below=note-(note-root+144)%12;
         for (int key=below; key<=below+12; key+=12) {
             int d=key>note ? key-note : note-key;

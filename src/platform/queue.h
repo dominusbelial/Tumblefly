@@ -6,7 +6,7 @@
 #include <stdatomic.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
@@ -15,7 +15,7 @@ typedef struct {
     uint64_t frame;
     Scene scene[TRACKS];
     float input[INPUTS], peak[TRACKS], cpu;
-    int recorded, captured;
+    int recorded, captured, chord;
     Performance fx;
 } Snapshot;
 typedef struct {
@@ -75,6 +75,7 @@ static inline void publish(Queue *q, Engine *e) {
     Snapshot *s=&q->live[i];
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
+    s->chord=e->chord;
     s->cpu=q->cpu;
     s->fx=e->bus.active;
     s->captured=e->tape.frames;
@@ -140,6 +141,12 @@ static inline void process_commands(Queue *q, Engine *e) {
                           c.track,c.instrument,c.note);
             break;
         case BROWSE: engine_browse(e,&q->audition,c.track,c.row); break;
+        case PREVIEW_CHORD:
+            if (c.row==EMPTY) e->preview.count=0;
+            else if (c.phrase) e->preview=progressions[c.row];
+            else e->preview=(Progression){1,{{c.row%12,c.row/12,1}}};
+            update_chord(e);
+            break;
         case PREVIEW_SCALE: case SET_SCALE:
             // Leave sounding voices and the sequencer untouched.
             q->preview_scale=c.type==PREVIEW_SCALE;
@@ -154,6 +161,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             e->song=q->snapshot[i];
             // A recording may finish and publish an edit mid-audition.
             if (q->preview_scale) e->song.scale=scale;
+            update_chord(e);
             engine_tracks(e);
             if (e->playing) for (int t=0; t<TRACKS; t++) {
                 if (old[t].param[SOURCE_TYPE]!=e->song.source[t].param[SOURCE_TYPE])

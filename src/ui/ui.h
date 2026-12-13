@@ -9,13 +9,16 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
-enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER };
+enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER };
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
-enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
+enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
+enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
+static inline int sound_controls(int type) { return EXTRA+(type ? 3 : 0); }
+void harmony_change(Harmony *h, int row, int d, bool reset);
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
@@ -98,7 +101,7 @@ typedef struct {
     int octave, armed_track;
     bool simple, setup, effect[2], add_tile;
     bool pick_tap;
-    int picker, pick;
+    int picker, pick, chord;
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;

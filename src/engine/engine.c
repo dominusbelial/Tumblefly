@@ -127,9 +127,23 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     v->cache=wave_slot(e,v);
 }
 
+static void release(Voice *v);
+
+static void end_layers(Engine *e, int t, Voice *lead, bool cut) {
+    if (!lead->layered) return;
+    for (int i=0; i<VOICES; i++) {
+        Voice *v=&e->voice[t][i];
+        if (v->owner!=lead-e->voice[t]+1) continue;
+        if (cut) v->stage=IDLE;
+        else release(v);
+    }
+    lead->layered=false;
+}
+
 // Keep lane identity for Tracker effects and generator recording. Only a
 // previously idle lane can increase polyphony. Live input has its own pool.
-static void reserve_voice(Engine *e, int track) {
+static bool reserve_voice(Engine *e, int track, bool extra) {
+    Voice *layer=NULL;
     _Static_assert(VOICE_BUDGET>=3*TRACKS,"Need spare lanes to protect newest notes");
     int total=0, count[TRACKS]={0}, largest=0;
     uint64_t newest[TRACKS]={0};
@@ -137,10 +151,13 @@ static void reserve_voice(Engine *e, int track) {
         Voice *v=&e->voice[t][k];
         if (!v->stage) continue;
         total++;
+        if (v->owner && (!layer || v->serial<layer->serial)) layer=v;
         count[t]++;
         newest[t]=v->serial>newest[t] ? v->serial : newest[t];
     }
-    if (total<VOICE_BUDGET) return;
+    if (total<VOICE_BUDGET) return true;
+    if (layer) { layer->stage=IDLE; return true; }
+    if (extra) return false;
     // Include the requested lane when balancing shares. A busy generator
     // then steals from itself when all tracks have the same number.
     count[track]++;
@@ -161,34 +178,57 @@ static void reserve_voice(Engine *e, int track) {
     }
     // With at least three lanes per track the largest always has a donor.
     *pick=(Voice){0};
+    return true;
 }
 
 static void trigger(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
-    if (!v->stage) reserve_voice(e,t);
+    end_layers(e,t,v,false);
+    if (!v->stage) reserve_voice(e,t,false);
     start_voice(e,t,v,note,inst,level,stream);
 }
 
-static Voice *allocate(Engine *e, int t) {
+static Voice *allocate(Engine *e, int t, bool extra) {
     Voice *pick=e->voice[t];
     for (int k=0; k<VOICES; k++) {
-        Voice *v=&e->voice[t][k];
+        Voice *v=&e->voice[t][extra ? VOICES-1-k : k];
         if (!v->stage) return v;
-        if (v->serial<pick->serial) pick=v;
+        if (v->owner && !pick->owner) pick=v;
+        else if (!!v->owner==!!pick->owner && v->serial<pick->serial) pick=v;
     }
-    return pick;
+    return extra && !pick->owner ? NULL : pick;
+}
+
+// Extras borrow spare lanes from the top down. The original lane keeps
+// its identity for gates, note-offs, generator takes and Tracker effects.
+static void layer_note(Engine *e, int t, Voice *lead) {
+    if (!e->song.harmony[t].harmony) return;
+    int pitch[2], n=harmony_notes(e,t,lead->note,pitch);
+    for (int i=0; i<n; i++) {
+        Voice *v=allocate(e,t,true);
+        if (!v || (v->stage && v->serial>lead->serial) ||
+            (!v->stage && !reserve_voice(e,t,true))) break;
+        start_voice(e,t,v,pitch[i],lead->instrument,lead->level*3/4,lead->stream);
+        v->owner=lead-e->voice[t]+1;
+        lead->layered=true;
+    }
 }
 
 void note_on(Engine *e, int t, int note, int inst, int level) {
     if (!track_enabled(&e->song,t)) return;
-    trigger(e,t,allocate(e,t),note,inst,level,EMPTY);
+    trigger(e,t,allocate(e,t,false),note,inst,level,EMPTY);
 }
 
 void generate_note(Engine *e, int t, Step note, int stream) {
     if (!track_enabled(&e->song,t)) return;
+    const Harmony *h=&e->song.harmony[t];
+    if (h->role==ROLE_ROOT || h->role==ROLE_DRONE ||
+        (h->role==ROLE_BASS && e->frame==e->generator[t].bass_frame)) return;
+    if (h->follow || h->role) note.field[NOTE]=follow_note(e,t,note.field[NOTE]);
     const int *f=note.field;
-    Voice *v=allocate(e,t);
+    Voice *v=allocate(e,t,false);
     trigger(e,t,v,f[NOTE],f[INSTRUMENT],f[LEVEL],stream);
     v->gate=f[VALUE];
+    layer_note(e,t,v);
     Recording *r=&e->recording;
     if (t!=r->track || r->count>=r->length) return;
     // Keep a ringing bass or bell on its voice lane across step boundaries.
@@ -268,6 +308,8 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
 
 void engine_stop(Engine *e) {
     e->audition=NULL;
+    e->preview.count=0;
+    e->chord=EMPTY;
     notes_finish(e);
     memset(e->live,0,sizeof e->live);
     e->live_count=0;
@@ -298,6 +340,7 @@ void engine_init(Engine *e, const Song *song, const Bank *bank) {
     for (int i=0; i<SINE_SIZE; i++) e->sine[i]=sin(TAU*i/SINE_SIZE);
     sound_tables(e);
     e->song=*song;
+    e->chord=EMPTY;
     e->enabled=song->enabled;
     e->bank=bank;
     e->bpm=song->bpm;
@@ -352,6 +395,7 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
+    update_chord(e);
     e->next_orbit=e->next_free=UINT64_MAX;
     e->bpm=e->song.bpm;
     e->row=row;
@@ -402,19 +446,30 @@ static void next_phrase(Engine *e) {
 
 static void start_step(Engine *e, int t, int k, Voice *v) {
     int phrase=phrase_at(e,t,e->chain_row);
-    if (phrase==EMPTY && !e->tick && e->step==0) release(v);
+    if (phrase==EMPTY && !e->tick && e->step==0) {
+        end_layers(e,t,v,false);
+        release(v);
+    }
     const int *f=phrase==EMPTY ? empty_step.field : e->song.phrase[phrase][e->step][k].field;
+    if (v->owner && ((unsigned)f[NOTE]>=OFF || f[OFFSET]!=e->tick)) {
+        if (!e->tick && f[FX]==TEMPO && !e->tempo_lock) e->bpm=f[VALUE];
+        return;
+    }
     if (!e->tick && v->arp) { v->arp=0; tune(e,t,v); }
     if (!e->tick) v->effect=NONE;
     if ((unsigned)f[NOTE]<OFF && f[OFFSET]!=e->tick) return;
     if (e->tick && (unsigned)f[NOTE]>=OFF) return;
-    if (f[NOTE]==OFF) release(v);
+    if (f[NOTE]==OFF) { end_layers(e,t,v,false); release(v); }
     else if (f[NOTE]!=EMPTY) {
         bool lock=e->song.source[t].param[LOCK] && !e->song.instrument[f[INSTRUMENT]].slices.count;
         for (int i=0; i<e->song.pad_count[t]; i++)
             if (f[INSTRUMENT]==e->song.pads[t][i]) lock=false;
-        int note=lock ? snap_note(&e->song,f[NOTE]) : f[NOTE];
+        const Harmony *h=&e->song.harmony[t];
+        int note=f[NOTE];
+        if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
+        if (h->follow || h->role) note=follow_note(e,t,note);
         trigger(e,t,v,note,f[INSTRUMENT],f[LEVEL],EMPTY);
+        layer_note(e,t,v);
     }
     v->effect=f[FX];
     v->value=f[VALUE];
@@ -422,36 +477,81 @@ static void start_step(Engine *e, int t, int k, Voice *v) {
     if (v->effect==GATE) v->gate=v->value;
 }
 
+// ROOT and BASS take their attack from the chord boundary, independent
+// of the source rhythm. A drone keeps its original pair until stopped.
+static bool role_tick(Engine *e, int t) {
+    const Harmony *h=&e->song.harmony[t];
+    Generator *g=&e->generator[t];
+    const Chord *c=current_chord(e);
+    int root=12*(h->octave+1)+(e->song.root+(c ? c->degree : 0))%12;
+    int inst=e->song.source[t].param[PATCH_ID];
+    int anchor=h->role==ROLE_DRONE ? 12*(h->octave+1)+e->song.root%12 : root;
+    int quality=c && h->role!=ROLE_DRONE ? c->quality : EMPTY;
+    if (h->role!=g->role || anchor!=g->role_root || quality!=g->role_quality || inst!=g->role_patch) {
+        g->role=h->role;
+        g->role_root=anchor;
+        g->role_quality=quality;
+        g->role_patch=inst;
+        note_off(e,t);
+        if (!h->role) return false;
+        Voice *v=allocate(e,t,false);
+        trigger(e,t,v,root,inst,85,EMPTY);
+        if (h->role==ROLE_BASS) {
+            v->gate=4*TICKS;
+            g->bass_frame=e->frame;
+        }
+        if (h->role==ROLE_DRONE) note_on(e,t,root+7,inst,65);
+        return true;
+    }
+    return h->role==ROLE_ROOT || h->role==ROLE_DRONE;
+}
+
 static void tick_tracks(Engine *e) {
     int ready=e->enabled & ~e->pending;
-    for (int t=0; t<TRACKS; t++) if (ready&(1<<t)) for (int k=0; k<VOICES; k++) {
-        Voice *v=&e->voice[t][k];
-        if (v->gate && !--v->gate) release(v);
-        if (e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE])
-            start_step(e,t,k,v);
-        if (!v->stage) continue;
-        int x=v->value & 255, delta=x>=128 ? x-256 : x;
-        if (v->effect==CUT && e->tick==x) { v->stage=IDLE; v->env=0; }
-        if (!e->tick) continue;
-        switch (v->effect) {
-        case ARP:
-            v->arp=e->tick%3==1 ? x>>4 : e->tick%3==2 ? x&15 : 0;
-            if (e->song.source[t].param[LOCK])
-                v->arp=snap_note(&e->song,v->note+v->arp)-v->note;
-            tune(e,t,v);
-            break;
-        case PITCH:
-            v->pitch=clamp(v->pitch+delta,-4800,4800);
-            tune(e,t,v);
-            break;
-        case VOLUME: v->level=clamp(v->level+delta,0,100); break;
-        case RETRIG:
-            if (x && e->tick%x==0) {
-                trigger(e,t,v,v->note,v->instrument,v->level,EMPTY);
-                v->effect=RETRIG;
-                v->value=x;
+    for (int t=0; t<TRACKS; t++) if (ready&(1<<t)) {
+        bool tracker=e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE];
+        if ((e->song.harmony[t].role || e->generator[t].role) &&
+            (e->loop_phrase==EMPTY || t==e->track) && role_tick(e,t)) {
+            // Tempo is a transport command, even when a role replaces notes.
+            int p=tracker ? phrase_at(e,t,e->chain_row) : EMPTY;
+            if (p!=EMPTY && !e->tick && !e->tempo_lock) for (int k=0; k<VOICES; k++) {
+                const int *f=e->song.phrase[p][e->step][k].field;
+                if (f[FX]==TEMPO) e->bpm=f[VALUE];
             }
-            break;
+            continue;
+        }
+        for (int k=0; k<VOICES; k++) {
+            Voice *v=&e->voice[t][k];
+            if (v->gate && !--v->gate) { end_layers(e,t,v,false); release(v); }
+            if (tracker) start_step(e,t,k,v);
+            if (!v->stage) continue;
+            int x=v->value & 255, delta=x>=128 ? x-256 : x;
+            if (v->effect==CUT && e->tick==x) { end_layers(e,t,v,true); v->stage=IDLE; v->env=0; }
+            if (!e->tick) continue;
+            switch (v->effect) {
+            case ARP:
+                v->arp=e->tick%3==1 ? x>>4 : e->tick%3==2 ? x&15 : 0;
+                if (e->song.harmony[t].follow && current_chord(e))
+                    v->arp=follow_note(e,t,v->note+v->arp)-v->note;
+                else if (e->song.source[t].param[LOCK])
+                    v->arp=snap_note(&e->song,v->note+v->arp)-v->note;
+                tune(e,t,v);
+                break;
+            case PITCH:
+                v->pitch=clamp(v->pitch+delta,-4800,4800);
+                tune(e,t,v);
+                break;
+            case VOLUME: v->level=clamp(v->level+delta,0,100); break;
+            case RETRIG:
+                if (x && e->tick%x==0) {
+                    int note=e->song.harmony[t].follow ? follow_note(e,t,v->note) : v->note;
+                    trigger(e,t,v,note,v->instrument,v->level,EMPTY);
+                    layer_note(e,t,v);
+                    v->effect=RETRIG;
+                    v->value=x;
+                }
+                break;
+            }
         }
     }
 }
@@ -465,6 +565,7 @@ static void tick(Engine *e) {
             e->pending=0;
         }
     }
+    if (!e->tick && !e->step) update_chord(e);
     tick_tracks(e);
 }
 
@@ -703,6 +804,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->tempo_lock=true;
     a->frame=e->frame;
     a->tempo_clock=e->tempo_clock;
+    a->chord=e->chord;
     a->next_free=a->next_orbit=UINT64_MAX;
     memcpy(a->mod[t],e->mod[t],sizeof a->mod[t]);
     generator_reset(a,t);
@@ -734,7 +836,10 @@ void engine_choose(Engine *e, int t) {
             if (v->stage && (k==EMPTY || v->serial<a->voice[t][k].serial)) k=j;
         }
         if (k==EMPTY) break;
-        reserve_voice(e,t);
+        if (!reserve_voice(e,t,a->voice[t][k].owner!=0)) {
+            a->voice[t][k].stage=IDLE;
+            continue;
+        }
         Voice *v=&e->voice[t][k];
         *v=a->voice[t][k];
         v->serial=++e->serial;
@@ -754,6 +859,7 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
     a->tick=e->tick;
     a->clock=e->clock;
     a->bpm=e->bpm;
+    a->chord=e->chord;
     if (boundary) tick_tracks(a);
     memset(out,0,n*sizeof *out);
     while (n) {

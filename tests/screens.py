@@ -11,7 +11,8 @@ def chunk(name, data):
 
 for page in ("sample-record", "sample-edit", "sample-library", "sample-use", "sample-rename", "sample-delete",
              "mic-listen", "mic-level", "mic-warning", "mic-clip",
-             "scale-song", "scale-simple", "scale-advanced", "scale-root",
+             "chords-song", "chords-off", "chords", "chord-presets", "chord-pick", "chords-play",
+             "harmony-sound", "harmony-source", "scale-song", "scale-simple", "scale-advanced", "scale-root",
              "picker", "picker-add", "picker-advanced", "picker-off", "picker-remove",
              "motion-play", "pendulums", "double", "rain", "rain-edit", "swarm", "rings", "rings-edit", "motion-mods",
              "sound-pendulums", "sound-double", "sound-rain", "sound-swarm", "sound-rings", "tools-play", "orrery", "fireflies", "life", "life-draw", "tools-mods",

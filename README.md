@@ -15,7 +15,8 @@ plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 are shared, so editing a repeated phrase changes every occurrence.
 
 Each track has six lanes. The sequencer shares 32 sounding voices across the eight
-tracks. When all 32 are busy, the engine takes a voice from the busiest tracks,
+tracks. When all 32 are busy, harmony parts give way first.
+With only lead voices left, the engine takes a voice from the busiest tracks,
 favoring older quiet notes and release tails. It protects each track’s newest note.
 Keys and MIDI share six additional live voices.
 
@@ -167,7 +168,7 @@ over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Save
 your current edits to a numbered slot first if you want to keep them.
 
-**SONG** uses the same directions for tempo, key, scale, song choice, save
+**SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
 slot and export time. Press A on a song or save slot and confirm with A.
 New creates four bars of bass, bells, drums and chords at your tempo, key
 and scale on tracks 1–4. Tracks 5–8 start disabled.
@@ -200,6 +201,80 @@ out. Cancel or switch preview off to return to the original scale. With
 preview off, only **A** changes the scale. Browsing while stopped is
 silent. **Start** plays or stops the song. Opening the picker releases
 held performance effects. A jam WAV includes any previews you hear.
+
+### Make a chord progression
+
+**Try it on the demo.** On PLAY, select a Butterfly, press **Y** for SOUND,
+scroll down to **Follow** and press right for **Chord**. Tap **R** for SONG,
+open **Chords** with **A**, then press **X** and choose **Pop** with **A**.
+Press **Start**. The gold **NOW** marker follows the loop. Press **B** twice
+to see the current chord beside the play light on PLAY. Tracks start on
+**Scale**, so you can leave drums or a melody alone.
+
+A song starts with **Chords off**. Each slot shows a Roman numeral, its
+name in the current key and a length of 1, 2 or 4 bars. In C, **vi** is Am,
+**♭VII** is B♭ and **iv** is Fm. Degrees use major-scale numbering in all
+scales. Changing Key transposes the whole progression. Chord quality stays
+as chosen, including borrowed chords.
+
+| In the editor | Action |
+| --- | --- |
+| D-pad | Select a chord. Up from the first row selects Presets. |
+| A | Pick a chord or create the first one. Left/right selects the degree and up/down selects major, minor, diminished, dominant 7, major 7, minor 7, sus2 or sus4. |
+| L / R | Shorten or lengthen the slot, wrapping at 1 and 4 bars. |
+| Y | Insert a copy after the cursor, up to 16 slots. On an empty grid add I. |
+| Select + Y | Delete the slot. Deleting the last chord turns the progression off. |
+| X | Browse presets. A replaces the progression with an editable copy. |
+| B / Menu | Cancel a picker or leave the editor with confirmed changes. |
+| Start | Play or stop. |
+
+Presets are Pop (I–V–vi–IV), Minor Start (vi–IV–I–V), Turnaround (ii–V–I),
+Minor Loop (i–♭VI–♭III–♭VII), 12-Bar Blues, Minor Cadence (i–iv–v),
+Andalusian (i–♭VII–♭VI–V) and I Only. The loop follows musical bars through
+tempo changes and repeats independently of the order. Starting on an
+Advanced song row uses that row's bar position. Whole Song export still
+covers one order cycle. Use Bars to export a longer chord loop.
+
+In either picker **Y** toggles the same **Preview** preference as the scale
+and source pickers. During playback, hear the highlighted chord on following
+tracks, or the highlighted preset at the current bar. Held melody notes
+keep ringing. **A** commits, **B / Menu** restores the original loop.
+Preview off keeps the saved harmony until A. Stopped browsing is silent.
+A jam WAV includes the audition.
+
+#### Track settings
+
+Scroll to the bottom of **SOUND** and use left/right. In Advanced the
+same controls are at the bottom of **Source**. Hold A and use left/right,
+or press B to reset. A on **Chords** opens the song editor there too.
+
+| Follow | New notes |
+| --- | --- |
+| Scale | Generators use the song scale. Tracker plays literal notes unless Phrase Lock is on. |
+| Chord | Snap each trigger to the nearest chord tone, taking the lower note on ties. |
+| Chord+Scale | Use chord tones on the first sixteenth of each beat and scale tones for passing notes. |
+
+With Chords off, all three use Scale behavior. Following changes playback
+only. Typed notes stay intact. Generator takes capture the lead pitch heard
+at each trigger. Harmony is added at playback. Keys and MIDI keep their
+separate live voices.
+
+**Harmony** adds a third, fifth, triad (both), octave or power voicing
+(fifth and octave). Off keeps the lead alone. Thirds and fifths count two
+and four steps in the scale. Chromatic uses four and seven semitones.
+For a followed chord tone the next two chord tones above it give the
+inversion. At the MIDI ceiling, high notes wrap down an octave.
+Extra parts play at three quarters of the lead level and share the six
+track lanes and 32 sequencer voices. The oldest harmony parts give way
+first. When only leads remain, extra parts are skipped.
+
+**Role** starts off. **Root** replaces source notes with the current root
+and retriggers on chord changes. **Bass** plays the root for a beat at
+each change and lets later source notes play in the selected octave.
+**Drone** sustains the initial root and perfect fifth across chord changes.
+These attacks use the Source instrument. Choose a sustaining patch for
+held parts. Without a progression the song key supplies the root.
+**Role Octave** runs from 0 to 5 and starts at 2 (C2 is MIDI 36).
 
 ## Record a performance
 
@@ -610,7 +685,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the two harmony tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -647,6 +722,24 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+Two optional comment records extend v7 and v8. Older readers skip them.
+Saving from an older build discards these settings. The example gives
+T1 a triad following one bar of I and two bars of vi.
+
+```text
+#tf-chord 0 0 1
+#tf-chord 9 1 2
+#tf-harmony 0 1 3 0 2
+```
+
+- `#tf-chord` gives the degree as semitones above the tonic (0–11),
+  quality (0–7 in picker order) and bars (1, 2 or 4). Up to 16 lines
+  play in file order. Omit all for off.
+- `#tf-harmony` gives track (0–7), follow (0 Scale, 1 Chord, 2 Chord+Scale),
+  harmony (0 Off, 1 Third, 2 Fifth, 3 Triad, 4 Octave, 5 Power),
+  role (0 Off, 1 Root, 2 Bass, 3 Drone) and octave (0–5).
+  Omitted tracks use `0 0 0 2`.
 
 Scale IDs 0–9 keep their original meanings. IDs 10–21 are Mixolydian,
 Locrian, Harmonic Minor, Melodic Minor, Blues, In-sen, Iwato, Pelog,

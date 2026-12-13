@@ -21,7 +21,7 @@ static bool trigger(const Step *step) {
 // otherwise the first sounding instrument. Leave the rest of the kit alone.
 static int main_sound(const Song *s, int t) {
     int id=s->source[t].param[PATCH_ID], first=EMPTY;
-    if (s->source[t].param[SOURCE_TYPE]) return id;
+    if (s->source[t].param[SOURCE_TYPE] || s->harmony[t].role==ROLE_ROOT || s->harmony[t].role==ROLE_DRONE) return id;
     bool seen[CHAINS]={0};
     for (int i=0; i<ROWS; i++) {
         int c=s->order[i][t];
@@ -312,6 +312,13 @@ static int clamp(int value, int lo, int hi) {
     return value<lo ? lo : value>hi ? hi : value;
 }
 
+void harmony_change(Harmony *h, int row, int d, bool reset) {
+    if ((unsigned)row>=HARMONY_ROWS) return;
+    int *v[]={&h->follow,&h->harmony,&h->role,&h->octave};
+    const int count[]={FOLLOWS,HARMONIES,ROLES,6};
+    *v[row]=reset ? (row==OCTAVE_ROW ? 2 : 0) : (*v[row]+count[row]+d)%count[row];
+}
+
 bool simple_change(UI *u, int d) {
     Song *s=&u->song;
     int t=u->track, y=u->sound_row, *p=s->source[t].param;
@@ -320,6 +327,7 @@ bool simple_change(UI *u, int d) {
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
+        case CHORDS_ROW: return false;
         case CHOOSE: u->choice=(u->choice+d+NEW_FILE+1)%(NEW_FILE+1); return false;
         case SAVE_ROW: u->save_slot=1+(u->save_slot-1+d+16)%16; return false;
         case TARGET_TIME: {
@@ -329,6 +337,8 @@ bool simple_change(UI *u, int d) {
             break;
         }
         }
+    } else if (y>=sound_controls(p[SOURCE_TYPE])) {
+        harmony_change(&s->harmony[t],y-sound_controls(p[SOURCE_TYPE]),d,false);
     } else if (y<=PRESET || y==TONE_ROW) {
         Instrument *a=simple_editable(u,t,false);
         if (!a) return false;

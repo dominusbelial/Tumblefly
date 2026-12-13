@@ -34,6 +34,18 @@ enum { CHROMATIC, MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MAJOR_PENT, MINOR_PENT
        IN_SEN, IWATO, PELOG, PHRYGIAN_DOMINANT, HUNGARIAN_MINOR, DIM_HALF_WHOLE, DIM_WHOLE_HALF, SCALES };
 typedef struct { int n, semitone[12]; } Scale;
 extern const Scale scales[SCALES];
+enum { CHORDS=16, PROGRESSIONS=8 };
+enum { MAJ, MIN, DIMINISHED, DOM7, MAJ7, MIN7, SUS2, SUS4, QUALITIES };
+enum { FOLLOW_SCALE, FOLLOW_CHORD, FOLLOW_BOTH, FOLLOWS };
+enum { HARM_OFF, THIRD, FIFTH, TRIAD, OCTAVE, POWER, HARMONIES };
+enum { ROLE_OFF, ROLE_ROOT, ROLE_BASS, ROLE_DRONE, ROLES };
+typedef struct { int degree, quality, bars; } Chord; // Chromatic offset from tonic
+typedef struct { int count; Chord chord[CHORDS]; } Progression;
+typedef struct { int follow, harmony, role, octave; } Harmony;
+extern const Progression progressions[PROGRESSIONS];
+extern const Scale chord_tones[QUALITIES];
+int chord_index(const Progression *p, uint64_t bar);
+int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
@@ -86,6 +98,8 @@ bool euclidean_hit(int step, int n, int k, int rotation);
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     int bus[BUS_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
+    Progression progression;
+    Harmony harmony[TRACKS];
     Automation automation;
     Source source[TRACKS];
     int mod[MODS][ROUTE_FIELDS], lfo[LFOS][LFO_FIELDS];
@@ -157,6 +171,8 @@ typedef struct {
     unsigned steps, generation;
     Ball ball[BALLS];
     uint32_t rng;
+    int role, role_root, role_quality, role_patch;
+    uint64_t bass_frame;
     int pending;
     WallHit hit[VOICES];
 } Generator;
@@ -223,7 +239,8 @@ typedef struct {
     uint64_t serial;
     float color, color_step;
     int cache, cursor;
-    bool steady;
+    bool steady, layered;
+    uint8_t owner; // One-based lead lane for harmony voices
     union {
         StringVoice string;
         Modes modes;
@@ -279,6 +296,8 @@ typedef struct Engine {
     struct Engine *audition;
     const struct Engine *parent;
     Song song;
+    Progression preview;
+    int chord;
     NoteWave cache[WAVE_SLOTS];
     uint64_t stamp;
     double sine[SINE_SIZE];
@@ -309,6 +328,10 @@ typedef struct Engine {
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note);
 void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars);
 void notes_finish(Engine *e);
+void update_chord(Engine *e);
+const Chord *current_chord(const Engine *e);
+int follow_note(const Engine *e, int t, int note);
+int harmony_notes(const Engine *e, int t, int note, int extra[2]);
 int scale_note(const Song *s, int degree);
 int life_note(const Song *s, int row);
 int snap_note(const Song *s, int note);
