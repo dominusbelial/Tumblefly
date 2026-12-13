@@ -14,6 +14,7 @@ static double now(void) {
     return t.tv_sec+t.tv_nsec*1e-9;
 }
 
+static Engine e;
 static Jam jam;
 static Capture input;
 
@@ -31,7 +32,6 @@ static void *writer(void *arg) {
 // the no-voice run to exclude bus and transport overhead. Retrigger drum
 // transients and other voices at the same 64 ms interval.
 static double measure(const Bank *bank, int type) {
-    static Engine e;
     Song s;
     song_init(&s);
     int *p=s.instrument[0].param;
@@ -56,6 +56,31 @@ static double measure(const Bank *bank, int type) {
     return now()-start;
 }
 
+static void owner(const Bank *bank) {
+    Song s;
+    char error[96];
+    assert(song_load(&s,"tests/fixtures/owner-4tools.tfly",error,sizeof error));
+    engine_init(&e,&s,bank);
+    engine_play(&e,0,0,EMPTY);
+    float out[512];
+    const int seconds=20;
+    for (int stopped=0; stopped<=1; stopped++) {
+        if (stopped) {
+            engine_stop(&e);
+            engine_render(&e,out,256);
+            for (int j=0; j<512; j++) assert(out[j]==0);
+        }
+        double start=now();
+        for (int i=0; i<seconds*RATE/256; i++) engine_render(&e,out,256);
+        double elapsed=now()-start;
+        printf("%s %ds in %.6fs = %.2fx realtime, %llu notes\n",
+               stopped ? "stopped" : "owner 4 tools",seconds,elapsed,seconds/elapsed,
+               stopped ? 0ULL : (unsigned long long)e.serial);
+        assert(e.serial);
+        for (int j=0; j<512; j++) assert(isfinite(out[j]) && (!stopped || !out[j]));
+    }
+}
+
 int main(void) {
     Song s;
     Bank bank={0};
@@ -63,6 +88,7 @@ int main(void) {
     assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    owner(&bank);
     double idle=measure(&bank,EMPTY), worst=0;
     int heavy=PLUCK;
     for (int i=0; i<TYPES; i++) {
@@ -131,7 +157,6 @@ int main(void) {
                 m[TARGET]=i%tracks; m[DEST]=i; m[AMOUNT]=40;
             }
         }
-        Engine e;
         engine_init(&e,&s,&bank);
         engine_play(&e,0,0,EMPTY);
         float out[512];

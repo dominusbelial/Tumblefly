@@ -5,11 +5,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// Single producer, single consumer. More than two windows of 256-frame
+// callbacks fit, so even a slow draw need not interrupt measurements.
+enum { TIMINGS=4096 };
+typedef struct { Uint64 ticks; bool late; } Timing;
 typedef struct {
     Queue queue;
     Engine engine;
     Uint64 frames, frequency, worst;
     unsigned overruns;
+    atomic_uint written, read, skipped;
+    Timing timing[TIMINGS];
     float peak;
 } Audio;
 
@@ -25,7 +31,47 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     Uint64 elapsed=SDL_GetPerformanceCounter()-start;
     callback_load(&a->queue,(double)elapsed/a->frequency,count);
     if (elapsed>a->worst) a->worst=elapsed;
-    if (elapsed*RATE>a->frequency*count) a->overruns++;
+    bool late=elapsed*RATE>a->frequency*count;
+    if (late) a->overruns++;
+    unsigned i=atomic_load_explicit(&a->written,memory_order_relaxed);
+    if (i-atomic_load_explicit(&a->read,memory_order_acquire)<TIMINGS) {
+        a->timing[i%TIMINGS]=(Timing){elapsed,late};
+        atomic_store_explicit(&a->written,i+1,memory_order_release);
+    } else atomic_fetch_add(&a->skipped,1);
+}
+
+// Nearest rank by binary search over tick values. Only the UI scans
+// the completed samples, converts to milliseconds and writes the log.
+static Uint64 percentile(const Audio *a, unsigned at, unsigned n, unsigned pct, Uint64 high) {
+    Uint64 low=0;
+    while (low<high) {
+        Uint64 mid=low+(high-low)/2;
+        unsigned count=0;
+        for (unsigned i=0; i<n; i++) count+=a->timing[(at+i)%TIMINGS].ticks<=mid;
+        if (count*100>=pct*n) high=mid;
+        else low=mid+1;
+    }
+    return low;
+}
+
+static void log_timing(Audio *a, UI *u, Uint32 ms) {
+    unsigned i=atomic_load_explicit(&a->read,memory_order_relaxed);
+    unsigned n=atomic_load_explicit(&a->written,memory_order_acquire)-i;
+    if (!n) return;
+    Uint64 max=0;
+    unsigned late=0;
+    for (unsigned j=0; j<n; j++) {
+        Timing t=a->timing[(i+j)%TIMINGS];
+        if (t.ticks>max) max=t.ticks;
+        late+=t.late;
+    }
+    double unit=1000.0/a->frequency;
+    double p50=unit*percentile(a,i,n,50,max), p95=unit*percentile(a,i,n,95,max);
+    atomic_store_explicit(&a->read,i+n,memory_order_release);
+    u->p95=p95;
+    printf("callback window=%ums n=%u p50=%.3fms p95=%.3fms max=%.3fms overruns=%u skipped=%u\n",
+           ms,n,p50,p95,unit*max,late,atomic_exchange(&a->skipped,0));
+    fflush(stdout);
 }
 
 int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool setup) {
@@ -36,6 +82,9 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     int status=1;
     Audio *a=calloc(1,sizeof *a);
     if (!a) return 1;
+    atomic_init(&a->written,0);
+    atomic_init(&a->read,0);
+    atomic_init(&a->skipped,0);
     atomic_init(&a->queue.head,0);
     atomic_init(&a->queue.tail,0);
     atomic_init(&a->queue.read,0);
@@ -83,7 +132,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
            SDL_GetCurrentVideoDriver(),SDL_GetCurrentAudioDriver(),have.freq,have.channels,
            have.samples,demo_seconds);
     fflush(stdout);
-    Uint32 start=SDL_GetTicks(), drawn=0;
+    Uint32 start=SDL_GetTicks(), drawn=0, logged=start;
     bool dirty=true;
     SDL_PauseAudioDevice(device,0);
     while (!ui.quit) {
@@ -105,6 +154,10 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         // Keep the 30 fps cap while playing or interacting. Idle screens
         // only need occasional CPU, MIDI and notification updates.
         Uint32 now=SDL_GetTicks();
+        if (now-logged>=10000) {
+            log_timing(a,&ui,now-logged);
+            logged=now;
+        }
         if (ui.playing || ui.writer || ui.input_page || ui.keys || ui.job.pending) dirty=true;
         for (int i=0; i<ACTIONS; i++) if (ui.held[i]) dirty=true;
         for (int t=0; t<TRACKS; t++) if (ui.meter[t]>0.001f) dirty=true;
@@ -117,6 +170,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         SDL_Delay(8);
     }
     SDL_CloseAudioDevice(device);
+    log_timing(a,&ui,SDL_GetTicks()-logged);
     if (a->engine.writing || ui.notes) {
         engine_stop(&a->engine);
         publish(&a->queue,&a->engine);

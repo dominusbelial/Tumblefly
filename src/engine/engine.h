@@ -216,6 +216,8 @@ typedef struct {
     uint32_t noise;
     uint64_t serial;
     float color, color_step;
+    int cache, cursor;
+    bool steady;
     union {
         StringVoice string;
         Modes modes;
@@ -230,7 +232,7 @@ typedef struct {
     float delay[MAX_BEAT+1][2], history[MAX_BEAT+2][2], loop[MAX_BEAT][2];
     float room[4][2309], damp[4], feedback[2], filter[2], high[2];
     float residual[2];
-    int fade;
+    int fade, echo_left, room_left;
     float mute[TRACKS], mix[4], held[2], last[2], seam[2], lp, hp;
     float lp_target, hp_target, param[BUS_FIELDS], send[TRACKS][2];
     bool cross_repeat;
@@ -250,8 +252,25 @@ typedef struct {
     int track, channel, key, held;
     Played *played;
 } LiveVoice;
+// Repeated, unmodulated notes can share their filtered mono waveform.
+// Keep short checkpoints so a bend or a live edit can resume ordinary DSP.
+enum { WAVE_SLOTS=24, WAVE_LENGTH=20480, CHECKPOINT=8 };
+typedef struct {
+    double phase;
+    float low, band;
+} FilterState;
+typedef struct {
+    double increment;
+    float filter[3], color;
+    int type, ratio, length;
+    uint64_t used;
+    float sample[WAVE_LENGTH];
+    FilterState state[WAVE_LENGTH/CHECKPOINT];
+} NoteWave;
 typedef struct {
     Song song;
+    NoteWave cache[WAVE_SLOTS];
+    uint64_t stamp;
     double sine[SINE_SIZE];
     float table[MIPS][WAVES][TABLE+1];
     Bus bus;
@@ -303,6 +322,7 @@ void engine_render(Engine *e, float *out, size_t frames);
 int row_bars(const Song *s, int row);
 int song_bars(const Song *s);
 void performance_tick(Engine *e);
+void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n);
 void bus_frame(Engine *e, float *out);
 void tape_arm(Engine *e, int16_t *pcm, int bars);
 void engine_tail(Engine *e);

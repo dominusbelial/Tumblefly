@@ -314,6 +314,99 @@ static void render_sizes(void) {
     puts("Eight generators at maximum FM ratio/depth, 1 vs 256 frames bit-identical passed");
 }
 
+// Compare the cached path with ordinary synthesis under re-use, eviction,
+// controller changes and release, including partial checkpoint intervals.
+static void reuse(void) {
+    song_init(&song);
+    song.instrument[0].param[TYPE]=FM;
+    song.instrument[1].param[TYPE]=WAVETABLE;
+    song.instrument[2].param[TYPE]=SINE;
+    engine_init(&e,&song,NULL);
+    engine_init(&ref,&song,NULL);
+    engine_play(&e,0,0,EMPTY);
+    engine_play(&ref,0,0,EMPTY);
+    for (int i=0; i<340; i++) {
+        if (i<4 || (i>=80 && i<120)) {
+            int note=i<4 ? 60 : i;
+            for (int t=0; t<3; t++) {
+                note_on(&e,t,note,t,50+i%50);
+                note_on(&ref,t,note,t,50+i%50);
+            }
+        }
+        if (i==10 || i==11 || i==18) {
+            MidiEvent m={i==18 ? MIDI_BEND : MIDI_ON,0,60,i==18 ? 4096 : 85};
+            live_event(&e,m,3,0,60);
+            live_event(&ref,m,3,0,60);
+        }
+        if (i==19) {
+            e.song.mod[0][DEST]=MOD_CUTOFF;
+            e.song.mod[0][AMOUNT]=100;
+            e.song.mod[1][TARGET]=1;
+            e.song.mod[1][DEST]=MOD_POSITION;
+            e.song.mod[1][AMOUNT]=70;
+            ref.song=e.song;
+        }
+        if (i==300) for (int t=0; t<3; t++) { note_off(&e,t); note_off(&ref,t); }
+        for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++) ref.voice[t][k].cache=0;
+        for (int k=0; k<ref.live_count; k++) ref.live[k].voice.cache=0;
+        engine_render(&e,audio,317);
+        engine_render(&ref,dry,317);
+        assert(!memcmp(audio,dry,634*sizeof(float)));
+    }
+    puts("Wave reuse vs uncached, edits, bend, eviction, long notes and tails passed");
+}
+
+static void idle(void) {
+    song_init(&song);
+    song.send[0][0]=song.send[0][1]=80;
+    song.bus[FEEDBACK]=0;
+    song.instrument[0].param[RELEASE]=20;
+    engine_init(&e,&song,NULL);
+    engine_render(&e,audio,256);
+    assert(!e.bus.frames);
+    note_on(&e,0,60,0,80);
+    engine_render(&e,audio,256);
+    assert(e.bus.echo_left && e.bus.room_left);
+    note_off(&e,0);
+    engine_render(&e,audio,RATE);
+    assert(fabsf(audio[36000])+fabsf(audio[36001])>0.0001f);
+    for (int i=0; i<12; i++) engine_render(&e,audio,RATE);
+    unsigned before=e.bus.frames;
+    memset(audio,1,sizeof audio);
+    engine_render(&e,audio,RATE);
+    assert(before==e.bus.frames);
+    for (int i=0; i<2*RATE; i++) assert(!audio[i]);
+    live_event(&e,(MidiEvent){MIDI_ON,0,61,96},0,0,61);
+    engine_render(&e,audio,256);
+    assert(audio[500]);
+    engine_stop(&e);
+    engine_render(&e,audio,256);
+    assert(!e.bus.frames && !audio[500]);
+    puts("Stopped silence, preview delay/room tails, MIDI wake and stop passed");
+}
+
+static void owner(void) {
+    Bank bank={0};
+    char error[96];
+    assert(song_load(&song,"tests/fixtures/owner-4tools.tfly",error,sizeof error));
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    engine_init(&e,&song,&bank);
+    engine_init(&ref,&song,&bank);
+    engine_play(&e,0,0,EMPTY);
+    engine_play(&ref,0,0,EMPTY);
+    uint32_t hash=2166136261u;
+    for (int i=0; i<20*RATE/256; i++) {
+        engine_render(&e,audio,256);
+        engine_render(&ref,dry,107);
+        engine_render(&ref,dry+214,149);
+        assert(!memcmp(audio,dry,512*sizeof(float)));
+        for (int j=0; j<512; j++) hash=(hash^(uint16_t)(int16_t)(audio[j]*32767))*16777619u;
+    }
+    printf("Owner 20s PCM %08x, 256 vs 107+149 frames identical\n",hash);
+    assert(hash==0x8f244947u || hash==0xf3e693f8u); // Host and Bullseye libm baselines.
+    bank_free(&bank);
+}
+
 static void format(void) {
     const char *path="build/version.tfly";
     FILE *f=fopen(path,"w");
@@ -349,5 +442,8 @@ int main(void) {
     capture();
     exports();
     render_sizes();
+    reuse();
+    idle();
+    owner();
     format();
 }
