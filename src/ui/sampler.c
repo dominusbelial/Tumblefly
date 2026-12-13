@@ -41,8 +41,13 @@ void ui_scan(UI *u, int delta) {
     a->devices=capture_devices(list,16);
     if (a->devices<=0) { sampler_disconnect(u); return; }
     int index=0, total=a->devices;
+    bool found=false;
     for (int i=0; i<total; i++)
-        if (!strcmp(list[i],delta ? a->name : u->prefs.device)) index=i;
+        if (!strcmp(list[i],delta ? a->name : u->prefs.device)) { index=i; found=true; }
+    // Entering SAMPLE rescans. Keep a running fallback while the remembered
+    // device is absent: reopening probes the codec mid-song and drops playback.
+    if (!delta && !found && a->device && SDL_GetAudioDeviceStatus(a->device)!=SDL_AUDIO_STOPPED)
+        return;
     SDL_AudioSpec want={.freq=RATE,.channels=2,.samples=BLOCK,.format=AUDIO_F32SYS,
                         .userdata=&u->queue->input,.callback=capture_callback};
     for (int i=0; i<(delta ? 1 : total); i++) {
