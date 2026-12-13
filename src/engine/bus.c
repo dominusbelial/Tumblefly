@@ -316,7 +316,10 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
         int bit=1<<t;
         bool muted=((b->active.mute|e->pending)&bit) || (b->active.solo && !(b->active.solo&bit));
         float (*a)[2]=stem ? stem[t] : &e->stem[t];
-        if (!enabled) memset(a,0,n*sizeof *a);
+        if (!enabled || (e->song.midi[t].mode==OUT_MIDI && e->song.source[t].param[SOURCE_TYPE]!=LOOP))
+            memset(a,0,n*sizeof *a);
+        if (previous && o->song.midi[t].mode==OUT_MIDI && o->song.source[t].param[SOURCE_TYPE]!=LOOP)
+            memset(old[t],0,n*sizeof old[t][0]);
         if (muted || b->mute[t]) for (int i=0; i<n; i++) {
             b->mute[t]=ramp(b->mute[t],muted);
             for (int c=0; c<2; c++) a[i][c]*=1-b->mute[t];

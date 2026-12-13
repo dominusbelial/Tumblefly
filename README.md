@@ -607,6 +607,62 @@ gold arrow follows playback.
 | Load a slot, Demo, Sounds, Tools, Motion or New | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
 
+### Play an external instrument
+
+1. Connect the instrument by USB. In Advanced **Song**, select a track and
+   hold **Select** while tapping **X** to open **MIDI OUT**.
+2. Move **up/down** to Device, press **A**, choose the port and press **A**
+   again. The owner's Roland FP-60X appears as **PIANO.0** with **MIDIC1D0**
+   on the Brick. The number after the dot identifies the raw MIDI device
+   on that card. The list updates every second. **X** rescans from MIDI OUT.
+3. Choose **Both** on Output to hear the track and piano together. Try
+   channel 1 and GM program 1, or leave the program on Keep to use the
+   current sound. Press **Start** to play or stop. Switch to **MIDI** for
+   the external sound alone. **Internal** is the default.
+4. Use **L/R** for another track, **Y** for help and **B / Menu** to go back.
+   Use **left/right** to change a value. **A** opens a device, channel or
+   program list. In lists use **up/down** to move, **left/right** to jump,
+   **A** to confirm or **B / Menu** to cancel.
+
+Routes apply throughout the song, including scenes and Simple playback.
+Give each track its own channel (1–16) on a device. If two enabled tracks
+share a channel, the lower track number owns it. The other displays
+**Channel in use**. **LOOP** tracks always play audio and have no MIDI notes.
+A MIDI-only track is silent here even when its device is missing. Only
+the internal mix reaches effects, REC, tape, WAV exports and stems.
+Offline export never opens a MIDI device.
+
+- **GM Program** uses General MIDI numbers 1–128 and names for selected
+  sounds. The wire uses 0–127. Keep skips program changes. Sound selection
+  depends on the receiver's bank and MIDI settings. Track volume follows
+  Song level on CC7. CC10 follows the instrument's Pan setting, so the
+  latest patch wins on a multi-instrument track.
+- **Delay** adjusts each device from −5 to +100 ms around a 5 ms scheduling
+  lead. Increase it if the external notes sound early. **A** resets it to
+  zero. This setting lives in `settings.cfg` and is shared across songs.
+- **Clock Out** sends Start, 24 ticks per quarter note and Stop once per
+  routed device. It follows tempo changes independently of swing. It
+  defaults off and is stored in the song.
+- **MIDI Thru** starts off each session. Leave it off when using the same
+  piano for input and output. Turning it on forwards incoming notes,
+  velocity and sustain (CC64) through the selected or armed track. Avoid
+  routing the receiving device's output back into the input. Gamepad Keys
+  work with Thru off. External pitches are integer 12-TET notes. Pitch
+  bends, microtuning and continuous slides stay internal.
+- **Stop** releases held notes, lifts sustain and sends All Notes Off on
+  the channels in use. Scene changes cut over to the incoming notes even
+  during an internal audio fade. After a disconnect, check the device name
+  and channel before restarting. If a cable is pulled with a key down,
+  the receiver may need its own panic or reset.
+
+The reader opens the first readable raw MIDI node with `O_RDONLY`. The
+writer opens each selected node separately with `O_WRONLY`. Both use
+`O_NONBLOCK`. Tumblefly matches the card identifier from
+`/proc/asound/cards` and the device number, falling back to the node
+name when card information is unavailable. The duplex test uses a raw
+pseudo-terminal. Physical duplex operation on the FP-60X still needs a
+Brick test.
+
 ### Edit an instrument
 
 From Song, choose **Menu → Patch** for the assigned instrument. From Phrase,
@@ -925,7 +981,7 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored except for the FX, harmony, rhythm, loop and arrangement tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
+starting with `#` are ignored except for the MIDI, FX, harmony, rhythm, loop and arrangement tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
@@ -962,6 +1018,15 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+[MIDI output](#play-an-external-instrument) uses optional v7/v8 comments.
+Each track can have one `#tf-midi` followed by the card and port token
+(or `-` for none), track 0–7, mode 0 Internal / 1 MIDI / 2 Both, channel
+1–16 and program 0 Keep / 1–128 GM. A single `#tf-clock 1` enables clock
+output. For example, `#tf-midi Piano.0 0 2 1 1` routes T1 to Both on
+channel 1 with GM grand piano. Default routes and disabled clock require
+no records. Older builds ignore these comments, play the tracks internally
+and discard routing on resave.
 
 A single optional `#tf-fx` comment in v7 or v8 stores [master effects](#master-effects).
 Saves omit the line when all 18 fields match the defaults. An older
@@ -1156,7 +1221,8 @@ commands the highest track number wins.
 
 The C11 engine in `src/engine/` owns the audio clock and voice state. SDL2 code in
 `src/platform/` consumes independent lock-free queues from the editor
-in `src/ui/` and the raw MIDI reader. Only the audio thread mutates the running engine. Samples are immutable during
+in `src/ui/` and the raw MIDI reader. A dedicated writer consumes timestamped
+outgoing MIDI from a third queue. Only the audio thread mutates the running engine. Samples are immutable during
 playback. The callback performs no file access, heap allocation or locking in application code.
 
 Tumblefly is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE). The original 5×7 glyphs

@@ -1039,6 +1039,114 @@ static const char *const division_name[]={"1/8","1/8 DOT","1/4","1/16","1/16 T",
 static const char *const verb_name[]={"ROOM","HALL"};
 static const char *const key_name[]={"OFF","T1","T2","T3","T4","T5","T6","T7","T8","PULSE"};
 
+static void gm_program(char *buf, size_t size, int pc) {
+    static const char *const gm[129]={
+        "KEEP", "GRAND PIANO", "BRIGHT PIANO", "ELEC GRAND", "HONKY TONK", "E.PIANO 1",
+        "E.PIANO 2", "HARPSICHORD", "CLAVINET", "CELESTA", "GLOCKENSPIEL",
+        "MUSIC BOX", "VIBRAPHONE", "MARIMBA", "XYLOPHONE", [17]="DRAWBAR ORGAN",
+        [20]="CHURCH ORGAN", [25]="NYLON GUITAR", [33]="ACOUSTIC BASS", [41]="VIOLIN",
+        [43]="CELLO", [47]="HARP", [49]="STRINGS 1", [50]="STRINGS 2", [53]="CHOIR AAHS",
+        [57]="TRUMPET", [66]="ALTO SAX", [74]="FLUTE", [90]="WARM PAD"
+    };
+    if (pc) snprintf(buf,size,"%03d %s",pc,gm[pc] ? gm[pc] : "");
+    else snprintf(buf,size,"%s",gm[0]);
+}
+
+static void midi_page(const UI *u, SDL_Renderer *r) {
+    color(r,BG);
+    SDL_RenderClear(r);
+    int t=u->track, row=u->midi_row;
+    const MidiRoute *a=u->song.midi+t;
+    bool loop=u->song.source[t].param[SOURCE_TYPE]==LOOP;
+    if (u->picker==MIDI_HELP) {
+        static const char *const lines[]={
+            "SONG SELECT + X     OPEN MIDI OUT",
+            "L / R               CHOOSE TRACK",
+            "DEVICE              SELECT THE USB PORT",
+            "BOTH                LOCAL AND EXTERNAL",
+            "MIDI                EXTERNAL ONLY",
+            "CHANNEL             ONE PER TRACK",
+            "GM PROGRAM          KEEP OR SEND 1-128",
+            "CC7 / CC10          VOLUME / PATCH PAN",
+            "DELAY               PER DEVICE IN MS",
+            "CLOCK               24 TICKS PER BEAT",
+            "MIDI THRU           FORWARD INPUT + PEDAL",
+            "LEAVE THRU OFF TO PREVENT FEEDBACK",
+            "LOOP PLAYS AUDIO ONLY",
+            "ROUTING APPLIES TO THE WHOLE SONG",
+            "START STOPS NOTES AND RELEASES PEDALS"
+        };
+        text(r,36,26,5,TEXT,"MIDI HELP");
+        rect(r,44,102,936,538,PANEL);
+        for (unsigned i=0; i<SDL_arraysize(lines); i++)
+            text(r,84,131+33*i,3,i>=11 ? GOLD : TEXT,"%s",lines[i]);
+        return;
+    }
+    if (u->picker!=MIDI_EDITOR) {
+        bool port=u->picker==PORT_PICKER, channel=u->picker==CHANNEL_PICKER;
+        text(r,36,26,5,TEXT,"%s",port ? "DEVICE" : channel ? "CHANNEL" : "GM PROGRAM");
+        text(r,48,99,3,MUTED,"%s",port ? u->ports.count ? "ALSA CARD.PORT       RAW MIDI NODE" : "NO PORT FOUND / SCANNING" :
+             channel ? "USE A SEPARATE CHANNEL FOR EACH TRACK" : "GENERAL MIDI / DEVICE SOUNDS MAY DIFFER");
+        int n=port ? 1+u->ports.count : channel ? 16 : 129;
+        int first=u->pick>4 ? u->pick-4 : 0;
+        if (first+10>n) first=n>10 ? n-10 : 0;
+        for (int i=first; i<n && i<first+10; i++) {
+            int y=150+51*(i-first), ink=i==u->pick ? BG : TEXT;
+            rect(r,42,y,940,45,u->pick==i ? MINT : PANEL);
+            bool current;
+            if (port) {
+                const MidiPort *p=i ? u->ports.port+i-1 : NULL;
+                text(r,67,y+12,3,ink,"%.21s",p ? p->id : "NONE");
+                if (p) text(r,479,y+12,3,ink,"%.20s",p->node);
+                current=p ? !strcmp(a->device,p->id) : !a->device[0];
+            } else if (channel) {
+                text(r,67,y+12,3,ink,"CHANNEL %02d",i+1);
+                current=i+1==a->channel;
+            } else {
+                char name[32];
+                gm_program(name,sizeof name,i);
+                text(r,67,y+12,3,ink,"%s",name);
+                current=i==a->program;
+            }
+            if (current) text(r,879,y+12,3,i==u->pick ? BG : GOLD,"NOW");
+        }
+        return;
+    }
+    static const char *const labels[]={"OUTPUT","DEVICE","CHANNEL","GM PROGRAM","DELAY","CLOCK OUT","MIDI THRU"};
+    static const char *const mode[]={"INTERNAL","MIDI","BOTH"};
+    static const char *const hint[]={"CHOOSE INTERNAL, MIDI OR BOTH","SELECT THE CARD AND PORT FOR THIS TRACK",
+        "USE ONE CHANNEL PER TRACK ON EACH DEVICE","GENERAL MIDI / KEEP LEAVES THE SOUND ALONE",
+        "POSITIVE DELAYS MIDI / NEGATIVE SENDS EARLIER","START, STOP AND 24 CLOCKS PER QUARTER NOTE",
+        "FORWARDS KEYS AND PEDAL / WATCH FOR FEEDBACK"};
+    text(r,36,26,5,TEXT,"MIDI OUT");
+    text(r,45,101,4,MINT,"TRACK %d",t+1);
+    const MidiPort *port=NULL;
+    for (int i=0; i<u->ports.count; i++)
+        if (!strcmp(u->ports.port[i].id,a->device)) port=u->ports.port+i;
+    const char *status=loop ? "LOOP / AUDIO ONLY" : !track_enabled(&u->song,t) ? "TRACK OFF" :
+        midi_conflict(&u->song,t) ? "CHANNEL IN USE" : !*a->device ? "CHOOSE DEVICE" : !port ? "OFFLINE" :
+        port->failed ? "OPEN ERROR" : port->open ? "CONNECTED" : "AVAILABLE";
+    text(r,310,107,3,GOLD,"%s",status);
+    if (port) text(r,704,111,2,MUTED,"%.22s",port->node);
+    for (int i=0; i<MIDI_ROWS; i++) {
+        int y=160+59*i+(i>=MIDI_DELAY_ROW ? 22 : 0), ink=row==i ? BG : TEXT;
+        char v[48];
+        if (loop && i<=MIDI_PROGRAM_ROW) strcpy(v,"-");
+        else if (i==MIDI_MODE_ROW) strcpy(v,mode[a->mode]);
+        else if (i==MIDI_DEVICE_ROW) strcpy(v,*a->device ? a->device : "NONE");
+        else if (i==MIDI_CHANNEL_ROW) snprintf(v,sizeof v,"%02d",a->channel);
+        else if (i==MIDI_PROGRAM_ROW) gm_program(v,sizeof v,a->program);
+        else if (i==MIDI_DELAY_ROW) snprintf(v,sizeof v,"%+d MS",midi_delay(u));
+        else strcpy(v,(i==MIDI_CLOCK_ROW ? u->song.midi_clock : (int)atomic_load(&u->queue->output.thru)) ? "ON" : "OFF");
+        rect(r,40,y,944,52,i==row ? MINT : PANEL);
+        text(r,63,y+16,3,ink,"%s",labels[i]);
+        text(r,389,y+16,3,ink,"%.31s",v);
+        if (i>=MIDI_DELAY_ROW) text(r,810,y+19,2,i==row ? BG : MUTED,"%s",
+            i==MIDI_DELAY_ROW ? "DEVICE" : i==MIDI_CLOCK_ROW ? "SONG" : "SESSION");
+    }
+    text(r,46,624,3,MUTED,"%s",loop && row<=MIDI_PROGRAM_ROW ? "LOOP TRACKS HAVE NO MIDI NOTES" : hint[row]);
+}
+
 static void fx_picker(const UI *u, SDL_Renderer *r) {
     int row=u->cursor[BUS], current=fx_choice(&u->song,row);
     bool time=row==DELAY_TIME, verb=row==FX_BASE+REVERB;
@@ -1244,7 +1352,7 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus) {
         "A + LEFT RIGHT      EDIT BY ONE",
         "A + UP DOWN         LARGE CHANGE",
         "B                   CLEAR / RESET / OFF",
-        "X                   HOLD TO PREVIEW",
+        "X PREVIEW   SONG SELECT+X MIDI OUT",
         "START               PLAY FROM ROW / STOP",
         "A + START           LOOP SELECTED PHRASE",
         "SELECT + LEFT RIGHT PAGE SHORTCUTS",
@@ -2238,7 +2346,16 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker==FX_PICKER) {
+    if (u->picker==MIDI_EDITOR) {
+        hints(r,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",u->midi_row==MIDI_DELAY_ROW ? "ZERO" :
+            u->midi_row>=MIDI_CLOCK_ROW || !u->midi_row ? "SWITCH" : "PICK","L/R","TRACK",NULL);
+        hints(r,1,"START",start,"X","RESCAN","Y","HELP","B / MENU","BACK",NULL);
+    } else if (u->picker==MIDI_HELP) {
+        hints(r,0,"Y / B","BACK","START",start,NULL);
+    } else if (u->picker>=PORT_PICKER && u->picker<=PROGRAM_PICKER) {
+        hints(r,0,"UP / DOWN","MOVE","LEFT / RIGHT","JUMP","A","PICK","B / MENU","CANCEL",NULL);
+        hints(r,1,"START",start,NULL);
+    } else if (u->picker==FX_PICKER) {
         hints(r,0,"D-PAD","CHOOSE","A","PICK","B / MENU","CANCEL",NULL);
         hints(r,1,"START",start,NULL);
     } else if (u->picker>=ARRANGE_EDITOR && !u->song.arrangement.length) {
@@ -2372,7 +2489,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         else if (u->screen==PHRASE) hints(r,0,"LEFT / RIGHT","PAGE","UP / DOWN","LANE",NULL);
         else if (u->screen==SOURCE && source_type==LOOP) hints(r,0,"LEFT","MODS","RIGHT","SONG",NULL);
         else if (u->screen==SOURCE) hints(r,0,"LEFT","MODS","RIGHT","SONG","DOWN","RECORD GENERATOR",NULL);
-        else if (u->screen==SONG) hints(r,0,"LEFT","SOURCE","RIGHT","CHAIN","UP","SOURCE","DOWN","FX","A","ARRANGE",NULL);
+        else if (u->screen==SONG) hints(r,0,"LEFT","SOURCE","RIGHT","CHAIN","UP","SOURCE","DOWN","FX","A","ARRANGE","X","MIDI",NULL);
         else hints(r,0,"LEFT / RIGHT","PAGE","UP","SOURCE",NULL);
         hints(r,1,"Y","SAVE","B","LOAD","START","HOLD TO QUIT","MENU","PAGES",NULL);
     } else if ((screen==CHAIN && selected_chain(u)==EMPTY) ||
@@ -2611,7 +2728,8 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->picker) {
-        if (u->picker==FX_PICKER) fx_picker(u,r);
+        if (u->picker>=MIDI_EDITOR && u->picker<=MIDI_HELP) midi_page(u,r);
+        else if (u->picker==FX_PICKER) fx_picker(u,r);
         else if (u->picker==KEY_SCALE_PICKER) scale_picker(u,r);
         else if (u->picker>=ARRANGE_EDITOR) arrange_page(u,r);
         else if (u->picker>=RHYTHM_EDITOR) rhythm_page(u,r);

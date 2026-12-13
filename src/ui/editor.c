@@ -1183,8 +1183,76 @@ static void arrange_action(UI *u, int action) {
     send_command(u,(Command){.type=SET_ORDER});
 }
 
+static void midi_action(UI *u, int action) {
+    int row=u->midi_row, d=action==LEFT || action==UP ? -1 : 1;
+    MidiRoute *a=u->song.midi+u->track;
+    bool back=action==MENU || action==CLEAR;
+    if (action==START) { transport(u); return; }
+    if (u->picker==MIDI_HELP) {
+        if (back || action==HELP) { u->picker=MIDI_EDITOR; transition(u); }
+        return;
+    }
+    if (u->picker!=MIDI_EDITOR) {
+        int n=u->picker==PORT_PICKER ? 1+u->ports.count : u->picker==CHANNEL_PICKER ? 16 : 129;
+        if (action<=RIGHT) {
+            int jump=action<=DOWN ? 1 : n>=10 ? 8 : 1;
+            u->pick=(u->pick+n+d*jump)%n;
+        } else if (action==EDIT || back) {
+            if (!back) {
+                if (u->picker==PORT_PICKER) {
+                    memset(a->device,0,sizeof a->device);
+                    if (u->pick) strcpy(a->device,u->ports.port[u->pick-1].id);
+                } else if (u->picker==CHANNEL_PICKER) a->channel=u->pick+1;
+                else a->program=u->pick;
+                send_command(u,(Command){.type=SYNC});
+            }
+            u->picker=MIDI_EDITOR;
+            transition(u);
+        }
+        return;
+    }
+    if (back || action==HELP) {
+        u->picker=back ? NO_PICKER : MIDI_HELP;
+        transition(u);
+    } else if (action==L || action==R) {
+        u->track=(u->track+TRACKS+(action==L ? -1 : 1))%TRACKS;
+        u->cursor[SOURCE]=0;
+        ui_route(u);
+    } else if (action==UP || action==DOWN) u->midi_row=(row+MIDI_ROWS+d)%MIDI_ROWS;
+    else if (action==AUDITION) atomic_store(&u->midi.rescan,1);
+    else if (action==EDIT || action==LEFT || action==RIGHT) {
+        if (row<=MIDI_PROGRAM_ROW && u->song.source[u->track].param[SOURCE_TYPE]==LOOP) return;
+        if (row==MIDI_DEVICE_ROW || (action==EDIT && (row==MIDI_CHANNEL_ROW || row==MIDI_PROGRAM_ROW))) {
+            if (row==MIDI_DEVICE_ROW) {
+                u->picker=PORT_PICKER;
+                u->pick=0;
+                for (int i=0; i<u->ports.count; i++)
+                    if (!strcmp(a->device,u->ports.port[i].id)) u->pick=i+1;
+                atomic_store(&u->midi.rescan,1);
+            } else {
+                u->picker=row==MIDI_PROGRAM_ROW ? PROGRAM_PICKER : CHANNEL_PICKER;
+                u->pick=row==MIDI_PROGRAM_ROW ? a->program : a->channel-1;
+            }
+            transition(u);
+            return;
+        }
+        if (row==MIDI_DELAY_ROW) { midi_adjust(u,action==EDIT ? -midi_delay(u) : d); return; }
+        if (row==MIDI_THRU_ROW) {
+            atomic_uint *thru=&u->queue->output.thru;
+            atomic_store(thru,action==EDIT ? !atomic_load(thru) : d>0);
+            return;
+        }
+        if (row==MIDI_MODE_ROW) a->mode=(a->mode+3+d)%3;
+        if (row==MIDI_CHANNEL_ROW) a->channel=bound(a->channel+d,1,16);
+        if (row==MIDI_PROGRAM_ROW) a->program=bound(a->program+d,0,128);
+        if (row==MIDI_CLOCK_ROW) u->song.midi_clock=action==EDIT ? !u->song.midi_clock : d>0;
+        send_command(u,(Command){.type=SYNC});
+    }
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=MIDI_EDITOR && u->picker<=MIDI_HELP) { midi_action(u,action); return; }
     if (u->picker==FX_PICKER) {
         int row=u->cursor[BUS];
         int count=row==DELAY_TIME ? 3+D_MS : fx_max[row-FX_BASE]+1;
@@ -1501,7 +1569,11 @@ void ui_action(UI *u, int action, bool down) {
     else if (!ui_room(u)) return;
     else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
-        if (action==EDIT && u->screen==SONG) open_arrange(u,false);
+        if (action==AUDITION && u->screen==SONG) {
+            u->picker=MIDI_EDITOR;
+            atomic_store(&u->midi.rescan,1);
+            transition(u);
+        } else if (action==EDIT && u->screen==SONG) open_arrange(u,false);
         else if (action==HELP || action==CLEAR) file_action(u,action==HELP);
         else if (action==AUDITION && u->screen==BUS && u->last_patch>=0 && track_enabled(&u->song,u->track)) {
             u->preview_track=u->track;

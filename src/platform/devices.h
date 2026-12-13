@@ -4,13 +4,25 @@
 #include "queue.h"
 #include <SDL2/SDL.h>
 
+enum { MIDI_LEAD=5, MIDI_MAX_DELAY=100 };
+typedef struct { char id[MIDI_ID]; int ms; } MidiDelay;
+typedef struct { char id[MIDI_ID], node[48]; bool open, failed; } MidiPort;
+typedef struct { int count; MidiPort port[MIDI_PORTS]; } MidiList;
 typedef struct {
-    SDL_Thread *thread;
+    SDL_Thread *thread, *writer;
+    MidiList list;
+    MidiDelay delay[MIDI_PORTS];
+    atomic_int rescan;
     SDL_mutex *lock;
     Queue *queue;
     atomic_int channel, stop;
     char name[48];
 } MidiDevice;
+int midi_writer(void *data);
+void midi_exit_handlers(void);
+static inline uint64_t midi_ns(uint64_t ticks, uint64_t hz) {
+    return ticks/hz*1000000000+ticks%hz*1000000000/hz;
+}
 bool midi_start(MidiDevice *d, Queue *q, int channel);
 void midi_stop(MidiDevice *d);
 bool capture_builtin(const char *name);

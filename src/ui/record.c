@@ -11,10 +11,21 @@ void settings_load(UI *u) {
     FILE *f=fopen("settings.cfg","r");
     if (!f) return;
     char line[320];
+    int delays=0;
     while (fgets(line,sizeof line,f)) {
         line[strcspn(line,"\r\n")]=0;
         if (!strcmp(line,"mode advanced")) u->simple=false;
         if (!strncmp(line,"device ",7) && strlen(line+7)<sizeof p->device) strcpy(p->device,line+7);
+        char id[MIDI_ID], value[12];
+        if (delays<MIDI_PORTS && sscanf(line,"midi_delay %31[a-zA-Z0-9_.-] %11s",id,value)==2) {
+            char *end;
+            long ms=strtol(value,&end,10);
+            if (!*end && ms>=-MIDI_LEAD && ms<=MIDI_MAX_DELAY) {
+                MidiDelay *delay=u->midi.delay+delays++;
+                strcpy(delay->id,id);
+                delay->ms=ms;
+            }
+        }
         struct { const char *key; int *value, lo, hi; } fields[]={
             {"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
             {"input_mode",&p->mode,INPUT_AUTO,INPUT_STEREO},{"input_db",&p->db,MIN_DB,MAX_DB},
@@ -42,10 +53,41 @@ void settings_save(UI *u) {
                           "input_mode %d\ninput_db %d\nmic_duck %d\n",u->simple ? "simple" : "advanced",
                           p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview,
                           p->mode,p->db,p->duck)>0;
+        for (int i=0; i<MIDI_PORTS; i++) {
+            MidiDelay *a=u->midi.delay+i;
+            if (a->ms && fprintf(f,"midi_delay %s %d\n",a->id,a->ms)<0) ok=false;
+        }
         if (!fclose(f) && ok && !rename("settings.cfg.tmp","settings.cfg")) return;
         remove("settings.cfg.tmp");
     }
     ui_message(u,"Cannot save settings");
+}
+
+int midi_delay(const UI *u) {
+    const char *id=u->song.midi[u->track].device;
+    for (int i=0; i<MIDI_PORTS; i++)
+        if (!strcmp(id,u->midi.delay[i].id)) return u->midi.delay[i].ms;
+    return 0;
+}
+
+void midi_adjust(UI *u, int delta) {
+    const char *id=u->song.midi[u->track].device;
+    if (!*id) return;
+    MidiDevice *d=&u->midi;
+    int slot=EMPTY;
+    for (int i=0; i<MIDI_PORTS; i++) {
+        if (!strcmp(id,d->delay[i].id)) { slot=i; break; }
+        if (!d->delay[i].ms) slot=i;
+    }
+    if (slot==EMPTY) return;
+    int value=midi_delay(u)+delta;
+    if (value< -MIDI_LEAD || value>MIDI_MAX_DELAY) return;
+    if (d->lock) SDL_LockMutex(d->lock);
+    strcpy(d->delay[slot].id,id);
+    d->delay[slot].ms=value;
+    if (d->lock) SDL_UnlockMutex(d->lock);
+    atomic_store(&d->rescan,1);
+    settings_save(u);
 }
 
 static int write_jam(void *data) {
@@ -129,7 +171,7 @@ void ui_undo(UI *u) {
 }
 
 void ui_devices(UI *u) {
-    if (!midi_start(&u->midi,u->queue,u->prefs.channel)) ui_message(u,"Cannot start MIDI reader");
+    if (!midi_start(&u->midi,u->queue,u->prefs.channel)) ui_message(u,"Cannot start MIDI threads");
     ui_scan(u,0);
 }
 
@@ -139,6 +181,14 @@ void ui_record_jobs(UI *u) {
     if (u->midi.lock) {
         SDL_LockMutex(u->midi.lock);
         strcpy(u->midi_name,u->midi.name);
+        if (u->picker==PORT_PICKER && u->pick) {
+            // Keep the highlighted instrument stable across a hot-plug.
+            const char *id=u->ports.port[u->pick-1].id;
+            u->pick=0;
+            for (int i=0; i<u->midi.list.count; i++)
+                if (!strcmp(id,u->midi.list.port[i].id)) u->pick=i+1;
+        }
+        u->ports=u->midi.list;
         SDL_UnlockMutex(u->midi.lock);
     }
     if (atomic_load(&q->notes_ready) && (u->quit || ui_room(u))) {

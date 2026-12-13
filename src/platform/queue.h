@@ -2,6 +2,7 @@
 #ifndef TUMBLEFLY_QUEUE_H
 #define TUMBLEFLY_QUEUE_H
 #include "../engine/audio_io.h"
+#include "../engine/midi_out.h"
 #include "../engine/sound.h"
 #include "../engine/tools.h"
 #include <stdatomic.h>
@@ -32,6 +33,7 @@ typedef struct {
     // A second SPSC lane keeps the device reader independent of UI traffic.
     atomic_uint midi_head, midi_tail, destination, last_note, panic;
     MidiEvent midi[MIDI_RING];
+    MidiOut output;
     NoteTake take;
     atomic_uint notes_ready;
     Tape tape;

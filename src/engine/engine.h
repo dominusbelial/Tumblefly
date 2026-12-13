@@ -141,8 +141,15 @@ typedef struct {
     int count, length, loop, order[ORDER_SLOTS];
     SongScene scene[SCENES];
 } Arrangement;
+enum { OUT_INTERNAL, OUT_MIDI, OUT_BOTH, MIDI_ID=32 };
+typedef struct {
+    int mode, channel, program; // Channel and GM program are one-based. Program 0 leaves the device alone.
+    char device[MIDI_ID];
+} MidiRoute;
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
+    MidiRoute midi[TRACKS];
+    int midi_clock;
     int bus[BUS_FIELDS], fx[FX_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
     Rhythm rhythm;
     Feel feel[TRACKS];
@@ -408,6 +415,7 @@ typedef struct {
     int count;
 } NoteQueue;
 typedef struct Engine {
+    struct MidiOut *midi; // Live transport only. Never copied to previews, fades or export.
     struct Engine *audition;
     const struct Engine *parent;
     Song song;
