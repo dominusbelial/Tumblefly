@@ -457,7 +457,7 @@ static void upper_tracks(void) {
     Song *s=&e.song;
     s->source[7].param[SOURCE_TYPE]=BUTTERFLY;
     s->source[7].param[TWIN]=1;
-    s->mod[7][FROM]=INPUTS-1;
+    s->mod[7][FROM]=V5_INPUTS-1;
     s->mod[7][TARGET]=7;
     s->mod[7][DEST]=MOD_PAN;
     s->mod[7][AMOUNT]=100;

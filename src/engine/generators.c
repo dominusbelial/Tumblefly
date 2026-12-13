@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine.h"
+#include "tools.h"
 #include <math.h>
 #include <string.h>
 
@@ -14,9 +14,20 @@ static double limit(double x, double lo, double hi) {
     return x<lo ? lo : x>hi ? hi : x;
 }
 
-int scale_note(const Song *s, int degree) {
+static int scale_pitch(const Song *s, int degree) {
     int n=scales[s->scale].n;
-    int note=s->root+12*(degree/n)+scales[s->scale].semitone[degree%n];
+    return s->root+12*(degree/n)+scales[s->scale].semitone[degree%n];
+}
+
+int life_note(const Song *s, int row) {
+    // Transpose the whole grid together so row order survives high roots.
+    int top=scale_pitch(s,LIFE_ROWS-1), note=scale_pitch(s,row);
+    while (top>127) { top-=12; note-=12; }
+    return note;
+}
+
+int scale_note(const Song *s, int degree) {
+    int note=scale_pitch(s,degree);
     while (note>127) note-=12;
     return note;
 }
@@ -39,10 +50,7 @@ int snap_note(const Song *s, int note) {
 }
 
 static double random01(uint32_t *seed) {
-    uint32_t x=*seed;
-    x^=x<<13; x^=x>>17; x^=x<<5;
-    *seed=x;
-    return (x&0xffffff)/16777216.0;
+    return (random_word(seed)&0xffffff)/16777216.0;
 }
 
 void generator_reset(Engine *e, int t) {
@@ -50,6 +58,7 @@ void generator_reset(Engine *e, int t) {
     *g=(Generator){.rng=(0x9e3779b9u*(t+1))^e->song.seed};
     g->scene.type=e->loop_phrase==EMPTY ? e->song.source[t].param[SOURCE_TYPE] : PHRASE_SOURCE;
     g->scene.orbit[0]=(Lorenz){1,1,20};
+    tools_reset(e,t);
     memset(e->voice[t],0,sizeof e->voice[t]);
 }
 
@@ -223,8 +232,11 @@ static void control(Engine *e) {
     memset(e->input,0,sizeof e->input);
     for (int i=0; i<LFOS; i++) lfo(e,i);
     // Feedback to an orbit uses the previous control interval on all tracks.
-    for (int t=0; t<TRACKS; t++)
-        if (track_enabled(&e->song,t) && e->generator[t].scene.type==BUTTERFLY) butterfly(e,t);
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
+        int type=e->generator[t].scene.type;
+        if (type==BUTTERFLY) butterfly(e,t);
+        else if (type>=ORRERY) tools_control(e,t);
+    }
     float sum[TRACKS][DESTS]={0};
     for (int i=0; i<MODS; i++) {
         const int *m=e->song.mod[i];
@@ -242,13 +254,15 @@ static void control(Engine *e) {
 }
 
 void generator_frame(Engine *e, bool boundary) {
+    if (e->tempo_clock>=e->next_orbit || e->frame>=e->next_free) orrery_hits(e);
     if (!(e->frame%CONTROL)) control(e);
     bool physics_due=(e->frame%PHYSICS)==PHYSICS-1;
     if (!boundary && !physics_due) return;
     for (int t=0; t<TRACKS; t++) {
         if (!track_enabled(&e->song,t)) continue;
         Generator *g=&e->generator[t];
-        if (g->scene.type==TUMBLER) {
+        if (g->scene.type>=FIREFLIES && boundary && !e->tick) tools_step(e,t);
+        else if (g->scene.type==TUMBLER) {
             int timing=e->song.source[t].param[TIMING];
             if (boundary && (!e->tick || (timing==THIRTY_SECOND && e->tick==TICKS/2))) {
                 for (int i=0; i<g->pending; i++) generate_note(e,t,g->hit[i],EMPTY);

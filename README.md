@@ -5,8 +5,9 @@
 *The PLAY page on a TrimUI Brick Pro: three Butterflies and a Tumbler, recording a jam to WAV, with room to add more tracks.*
 
 Tumblefly is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
-Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
-attractor (**Butterfly**) for each track. The startup song, made on the device,
+Each track can play phrases, a rotating polygon (**Tumbler**), a Lorenz
+attractor (**Butterfly**), orbiting planets (**Orrery**), coupled oscillators
+(**Fireflies**) or a cellular sequencer (**Life**). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -46,7 +47,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, both songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, three songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs and autosave
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -66,7 +67,7 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 | --- | --- | --- |
 | D-pad | Arrows | Move between visible tiles in the 4 × 2 grid |
 | A | Z | Toggle mute until the next stop, or activate ADD TRACK |
-| X | C | Cycle Tracker, Tumbler and Butterfly |
+| X | C | Cycle Tracker, Tumbler, Butterfly, Orrery, Fireflies and Life |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
@@ -93,7 +94,8 @@ appears grey with no animation or meter.
 
 Randomise skips disabled tracks and empty Tracker tiles. It changes melodic
 presets and varies the room send slightly on Sample, Granular, Drum and Noise Tracker tracks
-to preserve percussion.
+to preserve percussion. On Orrery, Fireflies and Life it also varies the rhythm
+controls. Drawn Life grids stay in the song.
 
 The CPU meter on PLAY and Advanced shows the smoothed percentage of
 each audio buffer spent in the output callback. Gold starts at 75% and
@@ -110,12 +112,16 @@ Pad, Keys, Pluck, Mallet, Drums or FX. Changing category loads its first
 sound. Left/right on Preset cycles within that group. The engine appears at
 the top right. Recordings appears when your sample bank has takes in slots
 02–3F. There are 52 built-in presets. Adjust volume, tone, space and echo. Tumbler adds balls,
-spin and gravity. Butterfly adds chaos, speed and density. Preset and tone
-affect the main instrument on a Tracker track, leaving other kit voices alone.
+spin and gravity. Butterfly adds chaos, speed and density. Orrery adds planets,
+ratio set and spread. Fireflies adds count, coupling and spread. Press **X**
+on Fireflies SOUND to scatter their phases. Life adds rule, density and
+generation rate. Changing density starts a fresh random or mirrored grid.
+Preset and tone affect the main instrument on a Tracker track, leaving other kit voices alone.
 Changes to an instrument take effect on the next note. B returns to PLAY.
 
-To hear all seven new engines in one piece, choose **Menu → Load Song**.
-From Demo, press left once for **Sounds**, then A twice and Start. Save
+Choose **Menu → Load Song** to try either showcase.
+From Demo, press left once for **Sounds** or twice for **Tools**, then A twice
+and Start. Tools plays Orrery, Fireflies and Life over a Butterfly bass. Save
 your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, song choice, save
@@ -197,7 +203,7 @@ gold arrow follows playback.
 | Play from the selected song row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
 | Save to the selected file slot | Select + Y | Space + H |
-| Load a slot, Demo, Sounds or New | Select + B | Space + X |
+| Load a slot, Demo, Sounds, Tools or New | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
 
 ### Edit an instrument
@@ -268,6 +274,36 @@ Advanced song starts blank with T1 enabled.
   other populated lanes. Set Phrase Lock on Source for in-key playback without
   rewriting the stored notes.
 
+### Explore the new sources
+
+Each source plays the assigned instrument in the song key. **Phrase Lock**
+applies to Tracker playback. A generator can trigger more notes at once than
+the six lanes can hold. Recording retains the last note per lane in each bin.
+
+- **Orrery** plays when a planet crosses the gold line. With three planets
+  and 3:4:5, the planets make three, four and five turns per bar. More planets
+  continue the sequence. The 2:3 and 4:5:6:7 sets start at two and four turns.
+  Fractions uses periods of 1, 3/4, 2/3, 5/8, 1/2, 3/8, 1/3 and 1/4 bar.
+  Golden drifts independently of tempo. Spread sets the scale steps between
+  adjacent planets. Pickups adds evenly spaced lines, Swing delays alternate
+  crossings and Eccentricity flattens the orbits. Read the pitches below the sun.
+- **Fireflies** flash about once per bar. Spread varies their natural rates.
+  Increase Coupling to pull them into sync. The gold bar shows how tightly
+  grouped their phases are. Press **X** on SOURCE or SOUND to scatter them.
+  Quantise plays each flash immediately or on the next sixteenth or eighth.
+- **Life** scans one column per sixteenth. The bottom row plays the root.
+  At high roots the whole grid drops by octaves to fit the MIDI range.
+  The lowest live notes get priority up to Max Notes. The grid wraps in both
+  directions. Choose Conway, HighLife or Seeds, and advance every step or
+  every one, two or four bars. Auto Re-seed starts a new pattern after
+  extinction or a fixed point. A blinker keeps oscillating.
+- **Draw in Life** by pressing **X** on SOURCE. The D-pad moves the pink
+  cursor. **A** toggles a cell, **B** clears the board, **Y** starts the
+  selected seed again and **X** returns to the controls. A cleared board
+  stays blank until you draw or re-seed. During playback a stroke takes the
+  visible generation as its starting point. The saved song starts from the
+  last edit or seed. Evolution alone leaves that starting grid intact.
+
 ### Write a pattern
 
 1. On **Song**, go up three rows from row 00 to FILE. Choose NEW with A and the D-pad,
@@ -283,7 +319,7 @@ Advanced song starts blank with T1 enabled.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS and NEW are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS and NEW are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -400,11 +436,11 @@ silent and marked MISSING on sample instruments.
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `TUMBLEFLY 5` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `TUMBLEFLY 6` (files starting `BRICKSYNTH` from earlier builds still load), require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-TUMBLEFLY 5
+TUMBLEFLY 6
 mix 120 80 80 80 80 80 80 80 80
 key 50 3 1
 enabled 1
@@ -418,32 +454,52 @@ end
 | Record | Fields in order |
 | --- | --- |
 | `mix` | BPM 40–300, eight track levels 0–100 |
-| `enabled` | optional v4–v5 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
+| `enabled` | optional v4–v6 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
 | `order` | song row 0–255, track 0–7, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
 | `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
 | `lane` | phrase, position, additional lane 1–5, then the same note fields as `step` (lane 0) |
 | `key` | root MIDI 0–127, scale 0–9, seed 1–20000 |
-| `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings |
+| `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings, then the v6 settings below |
+| `cells` | track and 16 column masks, 0–255 each. Bit 0 plays the bottom note |
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
-| `mod` | slot 0–7, source 0–49, target track 0–7, destination, signed amount |
+| `mod` | slot 0–7, source 0–225, target track 0–7, destination, signed amount |
 | `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot, then the v5 fields below |
 | `bus` | delay division, feedback, tone, delay output, room decay, room output, signed filter |
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-The loader accepts v1–v4. Files from v1–v3 and the earlier four-level v4
+The loader accepts v1–v5. Files from v1–v3 and the earlier four-level v4
 used for recording open with tracks 5–8 empty. Eight-track v4 retains all
-tracks. Older builds cannot open v5 saves. Keep copies before upgrading. Without an `enabled` record, a track
-starts enabled if it uses Tumbler or Butterfly or has a linked note in
+tracks. Older builds cannot open v6 saves. Keep copies before upgrading. Without an `enabled` record, a track
+starts enabled if it uses a generator or has a linked note in
 any lane. An entirely empty legacy song opens on ADD TRACK in Simple.
 New saves and autosaves include eight levels and an explicit mask, so even
 empty enabled tracks and disabled tracks with music survive a reload.
 Bit 0 of each mix mask controls track 1 and bit 7 controls track 8. Mod sources 0 and 1 select LFOs. Each track then
 has six consecutive sources for X, Y, Z and its twin’s X, Y, Z.
 
-In v4 and v5, append a tick offset (0–5) to every step and lane. It delays a note
+Version 6 keeps modulation inputs 0–49 unchanged. For each zero-based
+track `t`, add the following offsets to `50 + 22*t`. Offsets 0–15 alternate
+sine and cosine for planets 1–8. Offset 16 gives alignment, 17 sync, 18
+mean phase, 19 population, 20 births and 21 current column density.
+Planet signals are bipolar. The rest run from 0 to 1, with population
+and births divided by 128 and column count divided by 8.
+
+Source types 0–5 are Tracker, Tumbler, Butterfly, Orrery, Fireflies and
+Life. Version 6 appends the groups below to each `source`, including
+inactive settings. Older files acquire the defaults. The `cells` record
+defaults to an empty grid.
+
+| Group | Fields in order | Defaults |
+| --- | --- | --- |
+| Orrery | planets 1–8, ratio set 0–4 (3:4:5, 2:3, 4:5:6:7, Fractions, Golden), spread 1–7, pickups 1–4, eccentricity 0–80, swing 0–50 | `3 0 2 1 0 0` |
+| Fireflies | count 4–32, coupling and spread 0–100, quantise 0 free / 1 sixteenth / 2 eighth | `12 34 70 1` |
+| Life | rule 0 Conway / 1 HighLife / 2 Seeds, density 1–100, generation 0 step / 1 bar / 2 two bars / 3 four bars, cap 1–6, seed 0 random / 1 glider / 2 R-pentomino / 3 mirror, auto re-seed 0/1 | `0 28 1 3 0 1` |
+| Actions | scatter counter 0–65535, grid revision 0–65535, start from drawn cells 0/1 | `0 0 0` |
+
+In v4–v6, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
 displays the offset in TICK. v1–v3 default to zero offset and no pads.
@@ -458,7 +514,7 @@ Gain, sustain and resonance run 0–100. Pan runs −100 (left) to 100 (right). 
 are 0–5000 ms, cutoff 30–20000 Hz, pulse width 1–99%, FM ratio 1–16, FM index 0–100
 in tenths, and sample slot 0–63.
 
-In v5, append **all** the following groups to each `inst` in order, including
+In v5 and v6, append **all** the following groups to each `inst` in order, including
 controls for inactive engines. The full record has an instrument number and
 58 parameters. Omitted instruments and older songs acquire these defaults.
 Unless marked otherwise each new control runs from 0 to 100.
@@ -488,9 +544,9 @@ mallet hardness, grain position and grain density. IDs 0–19 are unchanged.
 | 4 | RTR | Restart on multiples of the interval 1–5 within this step |
 | 5 | CUT | Silence immediately at tick 0–5 |
 | 6 | BPM | Set tempo at tick 0, decimal 40–300 |
-| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4 and v5), 0 disables the gate |
+| 7 | GAT | Release after 1–255 ticks (up to 65535 in v4–v6), 0 disables the gate |
 
-Except for v4 and v5 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
+Except for v4–v6 gates, non-tempo values occupy one byte (0–255). Signed slides use two's complement, so
 `FC` on screen is 252 in the file and subtracts four per tick. For simultaneous tempo
 commands the highest track number wins.
 
@@ -506,5 +562,6 @@ in [font.h](src/ui/font.h) are also dedicated to the public domain under CC0 1.0
 Prism Drift, the mono kick and stereo snare were created for Tumblefly and ship under the
 project license. Run `python3 tools/demo.py` from the root to regenerate them using the Python
 standard library. The original Sounds showcase is generated by
-[`tools/sounds.c`](tools/sounds.c). Running `make test` also writes
+[`tools/sounds.c`](tools/sounds.c). [`tools/tools.c`](tools/tools.c) builds the Tools showcase.
+Running `make test` also writes
 a four-second audition of every preset to `build/presets/`. SDL2 is dynamically linked. No external fonts are needed.

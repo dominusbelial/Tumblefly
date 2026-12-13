@@ -16,6 +16,8 @@ test:
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
 	./build/tests
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=generate_note -o build/sourcetest tests/sources.c $(ENGINE) -lm
+	./build/sourcetest
 	mkdir -p build/presets
 	$(CC) $(CFLAGS) $(WARN) -o build/soundtest tests/sounds.c $(ENGINE) -lm
 	./build/soundtest
@@ -36,7 +38,7 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	python3 tests/screens.py
@@ -47,4 +49,4 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/soundtest build/performance build/budget build/record build/ui-test build/draw-calls
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/sourcetest build/soundtest build/performance build/budget build/record build/ui-test build/draw-calls

@@ -189,7 +189,11 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,AUDITION);
     play_blocks(&u,&e,28);
     assert(!e.bus.active.mute && u.song.source[1].param[SOURCE_TYPE]==BUTTERFLY);
-    press(&u,AUDITION); press(&u,AUDITION);
+    for (int i=BUTTERFLY; i<SOURCES+TUMBLER; i++) {
+        press(&u,AUDITION);
+        assert(u.song.source[1].param[SOURCE_TYPE]==(i+1)%SOURCES);
+        play_blocks(&u,&e,1);
+    }
     press(&u,HELP);
     assert(u.page==SOUND);
     capture(&u,surface,renderer,"../sound.bmp");
@@ -313,7 +317,8 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(e.generator[7].scene.type==BUTTERFLY);
     press(&u,CLEAR);
     choose(&u,MATRIX);
-    for (int i=0; i<9; i++) chord(&u,EDIT,UP);
+    for (int i=0; i<8; i++) chord(&u,EDIT,UP);
+    chord(&u,EDIT,RIGHT);
     press(&u,RIGHT);
     play_blocks(&u,&e,1);
     for (int i=0; i<4; i++) chord(&u,EDIT,UP);
@@ -775,6 +780,135 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     puts("Sounds menu, all preset rows, PATCH controls, zones and new MODS passed");
 }
 
+static void lit_swarm(UI *u, Engine *e) {
+    for (int i=0; i<600; i++) {
+        for (int j=0; j<FLIES; j++) if (u->live.scene[1].glow[j]>0.8f) return;
+        play_blocks(u,e,1);
+    }
+    assert(0);
+}
+
+static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,menu_pages(&u)+LOAD_SONG);
+    press(&u,LEFT); press(&u,LEFT);
+    assert(u.choice==TOOLS_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==TOOLS_FILE && song_bars(&u.song)==12 && u.song.enabled==15);
+    press(&u,START);
+    assert(play_blocks(&u,&e,1060)>0.01f);
+    u.message_until=0;
+    lit_swarm(&u,&e);
+    capture(&u,s,r,"../tools-play.bmp");
+    const char *sound[]={"../sound-orrery.bmp","../sound-fireflies.bmp","../sound-life.bmp"};
+    for (int i=0; i<3; i++) {
+        if (i) press(&u,RIGHT);
+        int type=ORRERY+i, *p=u.song.source[i].param;
+        assert(u.track==i && p[SOURCE_TYPE]==type && u.live.scene[i].type==type);
+        press(&u,HELP);
+        for (int j=PRESET; j<EXTRA; j++) press(&u,DOWN);
+        capture(&u,s,r,sound[i]);
+        for (int j=EXTRA; j<EXTRA+3; j++) {
+            int f=sound_field(type,j), value=p[f];
+            press(&u,RIGHT);
+            assert(p[f]>value);
+            press(&u,LEFT);
+            assert(p[f]==value);
+            press(&u,DOWN);
+        }
+        if (type==FIREFLIES) {
+            double phase=e.generator[i].phase[0];
+            press(&u,AUDITION);
+            play_blocks(&u,&e,1);
+            assert(p[SCATTER]==1 && fabs(phase-e.generator[i].phase[0])>0.01);
+        }
+        press(&u,CLEAR);
+        play_blocks(&u,&e,1);
+        u.message_until=0;
+    }
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,SOURCE);
+    press(&u,LEFT); press(&u,LEFT);
+    const char *full[]={"../orrery.bmp","../fireflies.bmp","../life.bmp"};
+    for (int i=0; i<3; i++) {
+        if (i) press(&u,RIGHT);
+        int type=ORRERY+i, *p=u.song.source[i].param;
+        assert(u.track==i && p[SOURCE_TYPE]==type);
+        play_blocks(&u,&e,30);
+        if (type==FIREFLIES) lit_swarm(&u,&e);
+        if (type==LIFE) for (int k=0; k<500 && (!u.live.scene[i].sounding || u.live.scene[i].glow[0]<0.5f); k++)
+            play_blocks(&u,&e,1);
+        capture(&u,s,r,full[i]);
+        for (int j=1; j<source_rows(type); j++) {
+            press(&u,DOWN);
+            if (j<8) continue;
+            int f=source_field(&u,j), value=p[f];
+            int d=value==source_max[f] ? LEFT : RIGHT;
+            chord(&u,EDIT,d);
+            assert(p[f]!=value);
+            chord(&u,EDIT,d==LEFT ? RIGHT : LEFT);
+            assert(p[f]==value);
+            play_blocks(&u,&e,1);
+        }
+    }
+    press(&u,AUDITION);
+    assert(u.drawing);
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    assert(!u.live.scene[2].population);
+    press(&u,HELP);
+    play_blocks(&u,&e,1);
+    assert(u.live.scene[2].population && !u.help);
+    for (int i=0; i<6; i++) press(&u,RIGHT);
+    for (int i=0; i<4; i++) press(&u,UP);
+    uint8_t expected[STEPS];
+    memcpy(expected,u.live.scene[2].cells,STEPS);
+    expected[6]^=16;
+    expected[7]^=16;
+    press(&u,EDIT);
+    press(&u,RIGHT);
+    press(&u,EDIT);
+    play_blocks(&u,&e,1);
+    assert(u.cell_y==4 && u.cell_x==7 && u.song.source[2].param[DRAWN]);
+    assert(!memcmp(expected,u.live.scene[2].cells,STEPS));
+    assert(!memcmp(u.song.source[2].cells,u.live.scene[2].cells,STEPS));
+    capture(&u,s,r,"../life-draw.bmp");
+    press(&u,AUDITION);
+    assert(!u.drawing);
+    chord(&u,NAV,LEFT);
+    capture(&u,s,r,"../tools-mods.bmp");
+    assert(u.screen==MATRIX);
+    chord(&u,EDIT,UP);
+    assert(u.song.mod[0][FROM]==signal_base(1));
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    chord(&u,NAV,RIGHT);
+    press(&u,AUDITION);
+    assert(u.drawing && !u.playing);
+    press(&u,CLEAR);
+    press(&u,EDIT); press(&u,LEFT); press(&u,EDIT);
+    assert(u.song.source[2].cells[6]==16 && u.song.source[2].cells[7]==16);
+    play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE);
+    song=u.song;
+    choose(&u,RANDOMISE);
+    for (int i=0; i<3; i++)
+        assert(memcmp(&song.source[i],&u.song.source[i],sizeof(Source)));
+    assert(!memcmp(song.source[2].cells,u.song.source[2].cells,STEPS));
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Tools menu, cycle, SOUND, advanced controls, scatter, Life drawing, Mods and Randomise passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -791,6 +925,7 @@ int main(void) {
     track_test(s,r);
     recording_test(s,r);
     sound_pack(s,r);
+    tools_song(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

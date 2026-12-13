@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "tools.h"
+#include <math.h>
+#include <string.h>
+
+#define TAU 6.283185307179586
+enum { BAR_UNITS=STEPS*TICKS*TICK_UNITS };
+
+static void play(Engine *e, int t, int note, int velocity) {
+    int patch=e->song.source[t].param[PATCH_ID];
+    generate_note(e,t,(Step){{note,patch,velocity,GATE,TICKS}},EMPTY);
+}
+
+// Compute every crossing from the origin, rounding up only once. Swing
+// delays odd crossings without moving the next even one.
+static uint64_t crossing(const Planet *a, int swing) {
+    uint64_t n=100*a->pulse+((a->pulse&1) ? swing : 0);
+    return (n*a->period+100*a->divisor-1)/(100*a->divisor);
+}
+
+static void orbit_init(Engine *e, int t) {
+    const int *p=e->song.source[t].param;
+    int set=p[RATIO_SET];
+    bool free_rate=set==GOLDEN;
+    uint64_t now=free_rate ? e->frame : e->tempo_clock;
+    // Reactivation happens inside tick(). Include a pickup on that tick
+    // even if its ideal instant fell between two samples.
+    if (!free_rate && (e->pending&(1<<t))) now-=e->clock;
+    for (int i=0; i<p[N_PLANETS]; i++) {
+        Planet *a=&e->generator[t].planet[i];
+        static const int numerator[]={1,3,2,5,1,3,1,1}, denominator[]={1,4,3,8,2,8,3,4};
+        static const int base[]={3,2,4};
+        if (free_rate) {
+            a->period=llround(2*RATE/(1+0.61803398875*i));
+            a->divisor=1;
+        } else if (set==FRACTIONS) {
+            a->period=BAR_UNITS*numerator[i];
+            a->divisor=denominator[i];
+        } else {
+            a->period=BAR_UNITS;
+            a->divisor=base[set]+i;
+        }
+        a->divisor*=p[PICKUPS];
+        // Seek to the current pair on live edits instead of replaying old hits.
+        a->pulse=(now*a->divisor/a->period) & ~UINT64_C(1);
+        while ((a->next=crossing(a,p[SWING]))<now) a->pulse++;
+    }
+    e->next_orbit=0;
+}
+
+// The hot path only compares two deadlines, even for eight Orreries.
+void orrery_hits(Engine *e) {
+    e->next_orbit=e->next_free=UINT64_MAX;
+    for (int t=0; t<TRACKS; t++) {
+        Generator *g=&e->generator[t];
+        if (g->scene.type!=ORRERY) continue;
+        const int *p=e->song.source[t].param;
+        bool free_rate=p[RATIO_SET]==GOLDEN;
+        uint64_t now=free_rate ? e->frame : e->tempo_clock;
+        uint64_t *deadline=free_rate ? &e->next_free : &e->next_orbit;
+        for (int i=0; i<p[N_PLANETS]; i++) {
+            Planet *a=&g->planet[i];
+            if (now>=a->next) {
+                int pickup=a->pulse%p[PICKUPS];
+                play(e,t,scale_note(&e->song,i*p[NOTE_SPREAD]),92-i*5-(pickup ? 10 : 0));
+                g->scene.flash[pickup]=1;
+                a->pulse++;
+                a->next=crossing(a,p[SWING]);
+            }
+            if (a->next<*deadline) *deadline=a->next;
+        }
+    }
+}
+
+static void orrery(Engine *e, int t, float *out) {
+    Generator *g=&e->generator[t];
+    const int *p=e->song.source[t].param;
+    uint64_t now=p[RATIO_SET]==GOLDEN ? e->frame : e->tempo_clock;
+    double x=0,y=0;
+    for (int i=0; i<p[N_PLANETS]; i++) {
+        Planet *a=&g->planet[i];
+        double span=(double)a->period/a->divisor*(1+(a->pulse&1 ? 1 : -1)*p[SWING]*0.01);
+        double phase=(a->pulse%p[PICKUPS]-(a->next-now)/span)/p[PICKUPS];
+        g->scene.phase[i]=phase;
+        y+=out[2*i]=sin(TAU*phase);
+        x+=out[2*i+1]=cos(TAU*phase);
+    }
+    out[ALIGNMENT]=fmin(1,sqrt(x*x+y*y)/p[N_PLANETS]);
+    for (int i=0; i<4; i++) g->scene.flash[i]=fmax(0,g->scene.flash[i]-6.0*CONTROL/RATE);
+}
+
+static uint32_t stream(const Song *song, int t, unsigned roll) {
+    uint32_t seed=(0x9e3779b9u*(t+1))^song->seed^(roll*0x85ebca6bu);
+    if (!seed) seed=1;
+    random_word(&seed);
+    return seed;
+}
+
+static void scatter(Engine *e, int t) {
+    Generator *g=&e->generator[t];
+    uint32_t seed=stream(&e->song,t,e->song.source[t].param[SCATTER]);
+    uint32_t frequency=stream(&e->song,t,65536);
+    for (int i=0; i<FLIES; i++) {
+        g->phase[i]=random_word(&seed)/4294967296.0;
+        g->detune[i]=random_word(&frequency)/4294967296.0-0.5;
+        g->scene.glow[i]=0;
+    }
+    g->flashes=0;
+    g->last_clock=e->tempo_clock;
+}
+
+static void flash(Engine *e, int t) {
+    Generator *g=&e->generator[t];
+    int n=e->song.source[t].param[N_FLIES];
+    for (int i=0; i<n; i++) if (g->flashes&(1u<<i)) {
+        g->scene.glow[i]=1;
+        play(e,t,scale_note(&e->song,5+(i*7)%12),48+5*(i%6));
+    }
+    g->flashes=0;
+}
+
+// Mean-field Kuramoto in cycles per bar. All flies see the same previous
+// complex mean. A small positive floor prevents reverse crossings.
+static void fireflies(Engine *e, int t, float *out) {
+    const int *p=e->song.source[t].param;
+    Generator *g=&e->generator[t];
+    int n=p[N_FLIES];
+    double dt=(e->tempo_clock-g->last_clock)/(double)BAR_UNITS;
+    g->last_clock=e->tempo_clock;
+    double x=0,y=0,c[FLIES],s[FLIES];
+    for (int i=0; i<n; i++) {
+        double a=g->phase[i]*SINE_SIZE;
+        int j=(int)a;
+        double f=a-j;
+        const double *table=e->sine;
+        y+=s[i]=table[j]*(1-f)+table[(j+1)%SINE_SIZE]*f;
+        j=(j+SINE_SIZE/4)%SINE_SIZE;
+        x+=c[i]=table[j]*(1-f)+table[(j+1)%SINE_SIZE]*f;
+    }
+    x/=n; y/=n;
+    out[ORDER_PARAM]=g->scene.order=sqrt(x*x+y*y);
+    double mean=atan2(y,x)/TAU;
+    out[MEAN_PHASE]=mean<0 ? mean+1 : mean;
+    for (int i=0; i<n; i++) {
+        double speed=1+0.01*p[FREQ_SPREAD]*g->detune[i]+0.02*p[COUPLING]*(y*c[i]-x*s[i]);
+        g->phase[i]+=dt*(speed<0.05 ? 0.05 : speed);
+        g->scene.glow[i]*=0.988f;
+        if (g->scene.glow[i]<0.005f) g->scene.glow[i]=0;
+        if (g->phase[i]>=1) {
+            g->phase[i]-=1;
+            g->flashes|=1u<<i;
+        }
+    }
+    if (!p[FLASH_GRID] && g->flashes) flash(e,t);
+}
+
+static int count(uint8_t bits) {
+    int n=0;
+    while (bits) { bits&=bits-1; n++; }
+    return n;
+}
+
+void life_seed(const Song *song, int t, unsigned round, uint8_t cells[STEPS]) {
+    const Source *src=&song->source[t];
+    const int *p=src->param;
+    if (!round && p[DRAWN]) {
+        if (cells!=src->cells) memcpy(cells,src->cells,STEPS);
+        return;
+    }
+    memset(cells,0,STEPS);
+    if (p[PATTERN]==GLIDER) {
+        cells[6]=4; cells[7]=20; cells[8]=12;
+    } else if (p[PATTERN]==R_PENT) {
+        cells[6]=8; cells[7]=28; cells[8]=16;
+    } else {
+        uint32_t seed=stream(song,t,p[ROLL]+round);
+        bool mirror=p[PATTERN]==MIRROR;
+        for (int i=0; i<(mirror ? STEPS/2 : STEPS); i++) {
+            for (int j=0; j<LIFE_ROWS; j++)
+                if ((int)(random_word(&seed)%100)<p[FILL]) cells[i]|=1<<j;
+            if (mirror) cells[STEPS-1-i]=cells[i];
+        }
+    }
+}
+
+int life_evolve(uint8_t cells[STEPS], int rule) {
+    uint8_t next[STEPS]={0};
+    int births=0;
+    for (int i=0; i<STEPS; i++) {
+        int left=(i+STEPS-1)%STEPS, right=(i+1)%STEPS;
+        for (int j=0; j<LIFE_ROWS; j++) {
+            int bit=1<<j, adjacent=(1<<((j+1)%LIFE_ROWS))|(1<<((j+LIFE_ROWS-1)%LIFE_ROWS));
+            int n=count(cells[left]&(adjacent|bit))+count(cells[right]&(adjacent|bit))+count(cells[i]&adjacent);
+            bool live=cells[i]&bit;
+            bool born=rule==SEEDS ? n==2 : n==3 || (rule==HIGHLIFE && n==6);
+            if (live ? rule!=SEEDS && (n==2 || n==3) : born) {
+                next[i]|=bit;
+                if (!live) births++;
+            }
+        }
+    }
+    memcpy(cells,next,STEPS);
+    return births;
+}
+
+static void census(Scene *s) {
+    s->population=0;
+    for (int i=0; i<STEPS; i++) s->population+=count(s->cells[i]);
+}
+
+static void life_step(Engine *e, int t) {
+    Generator *g=&e->generator[t];
+    Scene *s=&g->scene;
+    const int *p=e->song.source[t].param;
+    int period=p[GENERATION] ? STEPS<<(p[GENERATION]-1) : 1;
+    if (g->steps && !(g->steps%period)) {
+        int before=s->population;
+        s->births=life_evolve(s->cells,p[RULE]);
+        census(s);
+        // No births and no loss implies an exact fixed point. Preserve
+        // an intentionally cleared canvas until the first cell is drawn.
+        bool frozen=!s->births && before==s->population;
+        if (p[AUTO_SEED] && (before || !p[DRAWN] || g->generation) && (!s->population || frozen)) {
+            life_seed(&e->song,t,++g->generation,s->cells);
+            census(s);
+        }
+    }
+    g->steps++;
+    s->column=e->step;
+    s->sounding=0;
+    int remaining=p[NOTE_CAP];
+    for (int j=0; j<LIFE_ROWS && remaining; j++) if (s->cells[s->column]&(1<<j)) {
+        play(e,t,life_note(&e->song,j),88-j*4);
+        s->sounding|=1<<j;
+        remaining--;
+    }
+    s->glow[0]=1;
+}
+
+void tools_step(Engine *e, int t) {
+    const int *p=e->song.source[t].param;
+    if (p[SOURCE_TYPE]==LIFE) life_step(e,t);
+    else if (e->generator[t].flashes && (p[FLASH_GRID]!=2 || !(e->step&1))) flash(e,t);
+}
+
+void tools_control(Engine *e, int t) {
+    Scene *s=&e->generator[t].scene;
+    float *out=e->input+signal_base(t);
+    if (s->type==ORRERY) orrery(e,t,out);
+    else if (s->type==FIREFLIES) fireflies(e,t,out);
+    else {
+        out[POPULATION]=s->population/(float)(STEPS*LIFE_ROWS);
+        out[BIRTHS]=s->births/(float)(STEPS*LIFE_ROWS);
+        out[COLUMN_DENSITY]=count(s->cells[s->column])/(float)LIFE_ROWS;
+        if (s->glow[0]>0) s->glow[0]-=10.f*CONTROL/RATE;
+    }
+}
+
+void tools_reset(Engine *e, int t) {
+    Generator *g=&e->generator[t];
+    Scene *s=&g->scene;
+    if (s->type==ORRERY) orbit_init(e,t);
+    else if (s->type==FIREFLIES) scatter(e,t);
+    else if (s->type==LIFE) {
+        s->roll=e->song.source[t].param[ROLL];
+        g->steps=g->generation=s->births=s->sounding=0;
+        life_seed(&e->song,t,0,s->cells);
+        census(s);
+    }
+}
+
+void generator_edit(Engine *e, int t, const Source *old, bool reseed) {
+    Generator *g=&e->generator[t];
+    const Source *src=&e->song.source[t];
+    const int *p=src->param, *q=old->param;
+    int type=p[SOURCE_TYPE];
+    if (g->scene.type!=type) generator_reset(e,t);
+    else if (type==ORRERY) {
+        if (p[N_PLANETS]!=q[N_PLANETS] || p[RATIO_SET]!=q[RATIO_SET] ||
+            p[PICKUPS]!=q[PICKUPS] || p[SWING]!=q[SWING]) orbit_init(e,t);
+    } else if (type==FIREFLIES) {
+        if (reseed || p[SCATTER]!=q[SCATTER] || p[N_FLIES]!=q[N_FLIES]) scatter(e,t);
+    } else if (type==LIFE) {
+        if (reseed || p[ROLL]!=q[ROLL] || p[DRAWN]!=q[DRAWN] || p[PATTERN]!=q[PATTERN] ||
+            p[FILL]!=q[FILL] || memcmp(src->cells,old->cells,STEPS)) tools_reset(e,t);
+    } else if (reseed) {
+        g->rng=(0x9e3779b9u*(t+1))^e->song.seed;
+        g->scene.count=g->pending=0;
+    }
+}

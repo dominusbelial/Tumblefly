@@ -283,6 +283,7 @@ void engine_tracks(Engine *e) {
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
         memset(e->input+LFOS+6*t,0,6*sizeof(float));
+        memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
         // Preserve the shared bus destinations on track zero.
         memset(e->mod[t],0,MOD_TIME*sizeof(float));
         memset(e->mod[t]+MOD_BRIGHT,0,(DESTS-MOD_BRIGHT)*sizeof(float));
@@ -302,6 +303,7 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
+    e->next_orbit=e->next_free=UINT64_MAX;
     e->bpm=e->song.bpm;
     e->row=row;
     e->chain_row=0;

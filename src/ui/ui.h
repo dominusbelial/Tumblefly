@@ -9,7 +9,7 @@ enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1
 enum { HOME, SOUND, SIMPLE_SONG, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1 };
-enum { SOUNDS_FILE=17, NEW_FILE };
+enum { TOOLS_FILE=17, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, SONG_ROWS };
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
@@ -62,7 +62,8 @@ typedef struct {
     int screen, cursor[SCREENS], track, column, file;
     int lane, mod_column, length, rec_row, rec_track;
     unsigned take_id;
-    bool recording, patch_source;
+    bool recording, patch_source, drawing;
+    int cell_x, cell_y;
     Snapshot live;
     Lorenz trail[TRACKS][2][TRAIL];
     int head[TRACKS], count[TRACKS];
@@ -112,6 +113,7 @@ void ui_update(UI *u);
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned position);
 int patch_field(int type, int row);
 int patch_rows(int type);
+int source_rows(int type);
 int source_field(const UI *u, int y);
 int selected_chain(const UI *u);
 int selected_phrase(const UI *u);

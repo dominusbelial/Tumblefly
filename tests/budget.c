@@ -70,7 +70,7 @@ int main(void) {
         printf("%-10s %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (i>=PLUCK && sec>worst) { worst=sec; heavy=i; }
     }
-    for (int pass=0; pass<6; pass++) {
+    for (int pass=0; pass<7; pass++) {
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
         // Pass 4 leaves five expensive generators in the song but switches them off.
         s.enabled=(1<<tracks)-1;
@@ -87,6 +87,14 @@ int main(void) {
                 p[GRAVITY]=2500; p[SPIN]=36;
                 p[TWIN]=p[BASS]=1; p[SPEED]=30; p[CHAOS]=40;
                 p[DIVISION]=2; p[DENSITY]=100; p[PATCH_ID]=1;
+                if (pass==6) {
+                    p[SOURCE_TYPE]=ORRERY+t%3;
+                    p[N_PLANETS]=PLANETS; p[PICKUPS]=4; p[RATIO_SET]=FOUR_TO_SEVEN;
+                    p[N_FLIES]=FLIES; p[COUPLING]=100; p[FREQ_SPREAD]=100; p[FLASH_GRID]=FREE;
+                    p[NOTE_CAP]=VOICES; p[GENERATION]=0; p[FILL]=100;
+                    p[DRAWN]=1;
+                    for (int i=0; i<STEPS; i++) s.source[t].cells[i]=255;
+                }
             }
             if (pass==5) {
                 s.instrument[1]=default_instrument;
@@ -100,6 +108,7 @@ int main(void) {
             for (int i=0; i<MODS; i++) {
                 int *m=s.mod[i];
                 m[FROM]=i<2 ? i : LFOS+3*tracks+i;
+                if (pass==6) m[FROM]=signal_base(i)+(i%3==0 ? ALIGNMENT : i%3==1 ? ORDER_PARAM : POPULATION);
                 m[TARGET]=i%tracks; m[DEST]=i; m[AMOUNT]=40;
             }
         }
@@ -144,7 +153,8 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
-        if (pass==5) printf("%s 32 voices + ",type_name[heavy]);
+        if (pass==6) printf("New sources + ");
+        if (pass>=5) printf("%s 32 voices + ",type_name[heavy]);
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
                pass==4 ? "3-track worst + REC + monitor (0 drops)" :
                pass>=3 ? "8-track worst + REC + monitor (0 drops)" :
