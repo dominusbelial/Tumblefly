@@ -224,13 +224,31 @@ static void exports(void) {
         snprintf(path,sizeof path,"build/mix-T%d.wav",t+1);
         assert(sample_load(&stem.slot[t],path) && stem.slot[t].frames==master.frames);
     }
+    engine_init(&ref,s,NULL);
+    engine_play(&ref,0,0,EMPTY);
     int max=0;
-    for (int j=0; j<2*master.frames; j++) {
-        int d=master.pcm[j];
-        for (int t=0; t<TRACKS; t++) d-=stem.slot[t].pcm[j];
-        if (abs(d)>max) max=abs(d);
+    bool heard[TRACKS]={0};
+    for (int i=0; i<master.frames; i++) {
+        float out[2];
+        engine_render(&ref,out,1);
+        for (int c=0; c<2; c++) {
+            int j=2*i+c, d=master.pcm[j];
+            float sum=0;
+            assert(master.pcm[j]==(int)(out[c]*32767));
+            for (int t=0; t<TRACKS; t++) {
+                int pcm=stem.slot[t].pcm[j];
+                assert(pcm==(int)(ref.stem[t][c]*32767));
+                heard[t]|=pcm!=0;
+                sum+=ref.stem[t][c];
+                d-=pcm;
+            }
+            assert(fabsf(sum-out[c])<1e-6f);
+            if (abs(d)>max) max=abs(d);
+        }
     }
-    assert(max<=4);
+    for (int t=0; t<TRACKS; t++) assert(heard[t]);
+    // Each independently truncated dry channel contributes less than one LSB.
+    assert(max<=TRACKS);
     bank_free(&stem);
     free(master.pcm);
     master=(Sample){0};
@@ -251,10 +269,38 @@ static void exports(void) {
     assert(export_plan(s,3.45678,&plan) && plan.frames==152444 && plan.music>0 && plan.bars>0);
     assert(export_wav(&e,"build/score.wav",&plan,NULL,NULL));
     check("build/score.wav",152444,44100,24,true);
-    check("build/score-T4.wav",152444,44100,24,true);
+    check("build/score-T8.wav",152444,44100,24,true);
     assert(!e.playing && e.bpm==plan.bpm);
     assert(!export_plan(s,21600,&plan));
     printf("whole order, variable tempo bars, seconds, dry sum %d LSB, score length/fade 24/44100 passed\n",max);
+}
+
+static void render_sizes(void) {
+    play(240);
+    for (int t=0; t<TRACKS; t++) {
+        int *p=song.source[t].param;
+        p[SOURCE_TYPE]=t%2 ? BUTTERFLY : TUMBLER;
+        p[TWIN]=p[BASS]=1;
+        p[N_BALLS]=12;
+        p[THRESHOLD]=0;
+        p[GRAVITY]=2500;
+        p[SPEED]=30;
+    }
+    song.instrument[0].param[TYPE]=FM;
+    song.instrument[0].param[RATIO]=16;
+    song.instrument[0].param[INDEX]=100;
+    song.instrument[0].param[RELEASE]=3000;
+    engine_init(&e,&song,NULL);
+    engine_init(&ref,&song,NULL);
+    engine_play(&e,0,0,EMPTY);
+    engine_play(&ref,0,0,EMPTY);
+    for (int block=0; block<384; block++) {
+        engine_render(&e,audio,256);
+        for (int i=0; i<256; i++) engine_render(&ref,dry+2*i,1);
+        assert(!memcmp(audio,dry,512*sizeof(float)));
+    }
+    assert(e.serial>VOICE_BUDGET && e.serial==ref.serial);
+    puts("Eight generators at maximum FM ratio/depth, 1 vs 256 frames bit-identical passed");
 }
 
 static void format(void) {
@@ -265,6 +311,8 @@ static void format(void) {
     fputs("BRICKSYNTH 2\nmix 120 80 80 80 80\nkey 50 3 99\nlane 0 1 2 60 2 70 7 9\nend\n",f);
     fclose(f);
     assert(song_load(&song,path,error,sizeof error) && song.phrase[0][1][2].field[NOTE]==60);
+    for (int t=4; t<TRACKS; t++)
+        assert(song.order[0][t]==EMPTY && !song.source[t].param[SOURCE_TYPE]);
     assert(!song.send[0][0] && !song.automation.count && !song.bus[FILTER]);
     const char *bad[]={"bus 1 50 120 0 0 0 0","bus 1 0","send 4 90 80","send 1 -1 0",
         "move 65536 0 0 0 0 0","move 2 5 0 0 0 0","move 1 1 8 0 0 0","move 0 0 0 0 16 0",
@@ -288,5 +336,6 @@ int main(void) {
     stage();
     capture();
     exports();
+    render_sizes();
     format();
 }

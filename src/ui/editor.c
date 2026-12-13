@@ -323,7 +323,7 @@ static bool home(const UI *u) {
 }
 
 static void controls(UI *u) {
-    unsigned bits=(u->mute<<14)|(u->solo<<18);
+    unsigned bits=(u->mute<<MUTE_SHIFT)|(u->solo<<SOLO_SHIFT);
     int flags=0, sweep=0;
     if (u->layer) {
         if (u->held[LEFT]) bits|=1;
@@ -487,8 +487,10 @@ static void simple_direction(UI *u, int action) {
             u->filter=action<=DOWN ? 0 : bound(u->filter+15*d,-100,100);
             controls(u);
         } else {
-            int bit=action<=DOWN ? 2 : 1;
-            u->track=(u->track&~bit)|(d>0 ? bit : 0);
+            int col=u->track%4, row=u->track/4;
+            if (action<=DOWN) row=action==DOWN;
+            else col=bound(col+d,0,3);
+            u->track=4*row+col;
             u->cursor[SOURCE]=u->sound_row=0;
         }
     } else if (action<=DOWN) {

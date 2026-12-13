@@ -1,10 +1,15 @@
 # BrickSynth
 
-BrickSynth is a four-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
-Each track has six voices. Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
+BrickSynth is an eight-track synthesizer and tracker for the TrimUI Brick Pro and desktop Linux.
+Choose phrases, a rotating polygon (**Tumbler**) or a Lorenz
 attractor (**Butterfly**) for each track. The eight-bar demo **Prism Drift** puts a twin
 Butterfly over Tumbler bells, drums and chord phrases in D Dorian. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
+
+Each track has six lanes. The sequencer shares 32 sounding voices across the eight
+tracks. When all 32 are busy, the engine takes a voice from the busiest tracks,
+favoring older quiet notes and release tails. It protects each track’s newest note.
+Keys and MIDI share six additional live voices.
 
 ## Build and play
 
@@ -54,7 +59,7 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
-| D-pad | Arrows | Select one of four tracks |
+| D-pad | Arrows | Move one tile in the 4 × 2 grid |
 | A | Z | Toggle mute until the next stop |
 | X | C | Cycle Tracker, Tumbler and Butterfly |
 | Y | H | Open SOUND for this track |
@@ -63,7 +68,19 @@ transport. The app remembers this choice in `settings.cfg` beside the executable
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
 | Hold B | X | Tape stop |
 | Hold Select | Space | Delay throw |
-| Menu → Randomise | Esc, arrows, Z | Reroll the seed and melodic sounds in the same key |
+| Menu → Randomise | Esc, arrows, Z | Reroll the seed and vary all populated tracks in the same key |
+
+**Add a second Butterfly.** From track 1, press **Down** for track 5,
+then **X** twice to change Tracker to Butterfly. Press **Y** and use
+left/right to choose a preset. Press **B** to return to PLAY. You can
+use the same source on any number of tracks. Randomise skips empty
+Tracker tiles. It changes melodic presets and varies the room send
+slightly on sample and noise Tracker tracks to preserve percussion.
+
+The CPU meter on PLAY and Advanced shows the smoothed percentage of
+each audio buffer spent in the output callback. Gold starts at 75% and
+red at 100%. Short spikes can still cause overruns. Check the exit log
+for the count and longest callback.
 
 A shoulder hold takes 200 ms on PLAY. A direction with the shoulder down
 engages the effect immediately. Hold through a sixteenth boundary, longer
@@ -78,7 +95,8 @@ Changes to an instrument take effect on the next note. B returns to PLAY.
 **SONG** uses the same directions for tempo, key, scale, song choice, save
 slot and export time. Press A on a song or save slot and confirm with A.
 New creates four bars of bass, bells, drums and chords at your tempo, key
-and scale. On Export Time, A cycles seconds, hundredths and minutes. Start
+and scale on tracks 1–4. Tracks 5–8 start as empty Tracker tracks.
+On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
 
@@ -286,7 +304,7 @@ voices, lets effects ring and fades to zero over at most 200 ms. Very short targ
 that cannot fit a bar and release use a partial bar. Time and score targets round to
 the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
 
-`--stems` adds `-T1.wav` through `-T4.wav` to the master basename. The five files
+`--stems` adds `-T1.wav` through `-T8.wav` to the master basename. The nine files
 share one render pass, clock, sample rate, length and any final fade. Tracks include
 patch processing, level, pan, mute and solo. They are tapped before sends, master
 filter, performance processing and limiting. For a clean sum keep levels below the
@@ -313,38 +331,44 @@ silent and marked MISSING on sample instruments.
 A `.bsong` is a text file with one record per line. All file numbers are **decimal**.
 Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
-starting with `#` are ignored. Saves use `BRICKSYNTH 3` or `BRICKSYNTH 4`, require `mix` and `key` records and finish with
+starting with `#` are ignored. Saves use `BRICKSYNTH 4`, require `mix` and `key` records and finish with
 `end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
 
 ```text
-BRICKSYNTH 3
-mix 120 80 80 80 80
+BRICKSYNTH 4
+mix 120 80 80 80 80 80 80 80 80
 key 50 3 1
 order 0 0 0
 chain 0 0 0
-step 0 0 60 0 90 0 0
-step 0 4 128 0 100 0 0
+step 0 0 60 0 90 0 0 0
+step 0 4 128 0 100 0 0 0
 end
 ```
 
 | Record | Fields in order |
 | --- | --- |
-| `mix` | BPM 40–300, four track levels 0–100 |
-| `order` | song row 0–255, track 0–3, chain 0–127 |
+| `mix` | BPM 40–300, eight track levels 0–100 |
+| `order` | song row 0–255, track 0–7, chain 0–127 |
 | `chain` | chain 0–127, position 0–15, phrase 0–127 |
-| `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value |
+| `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
 | `lane` | phrase, position, additional lane 1–5, then the same note fields as `step` (lane 0) |
 | `key` | root MIDI 0–127, scale 0–9, seed 1–20000 |
 | `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings |
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
-| `mod` | slot, source, target track, destination, signed amount |
+| `mod` | slot 0–7, source 0–49, target track 0–7, destination, signed amount |
 | `inst` | instrument 0–63, type, gain, pan, attack, decay, sustain, release, cutoff, resonance, pulse width, FM ratio, FM index, sample slot |
 | `bus` | delay division, feedback, tone, delay output, room decay, room output, signed filter |
 | `send` | track, delay send, room send |
-| `move` | order step, repeat division, effect flags, sweep, mute mask, solo mask |
+| `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
-Saves stay at v3 unless they need a pad map, delayed note or gate above 255.
+The loader accepts v1–v3 and the earlier four-level v4 used for recording.
+They open with tracks 5–8 empty.
+Keep older files if you plan to use an earlier build, since all new saves
+and autosaves contain eight levels. Bit 0 of each mix mask controls track 1,
+bit 7 controls track 8. Mod sources 0 and 1 select LFOs. Each track then
+has six consecutive sources for X, Y, Z and its twin’s X, Y, Z.
+
 In v4, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor

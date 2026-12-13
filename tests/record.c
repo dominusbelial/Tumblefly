@@ -124,19 +124,55 @@ static void format(void) {
     Song original;
     char error[96];
     song_init(&original);
-    original.pad_count[1]=2;
-    original.pads[1][1]=63;
+    FILE *legacy=fopen("take.bsong","w");
+    assert(legacy);
+    fputs("BRICKSYNTH 4\nmix 120 80 80 80 80\nkey 50 0 1\npads 3 63\n"
+          "step 0 0 60 1 50 7 320 4\nend\n",legacy);
+    fclose(legacy);
+    assert(song_load(&song,"take.bsong",error,sizeof error));
+    assert(song.pads[3][0]==63 && song.phrase[0][0][0].field[OFFSET]==4 && song.order[0][7]==EMPTY);
+    FILE *wide=fopen("take.bsong","w");
+    assert(wide);
+    fputs("BRICKSYNTH 4\norder 0 7 1\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\nend\n",wide);
+    fclose(wide);
+    assert(song_load(&song,"take.bsong",error,sizeof error) && song.order[0][7]==1);
+    original.volume[7]=47;
+    original.send[7][1]=96;
+    original.source[6].param[SOURCE_TYPE]=BUTTERFLY;
+    original.source[6].param[TWIN]=1;
+    original.order[255][7]=127;
+    original.chain[127][0]=2;
+    original.mod[7][FROM]=49;
+    original.mod[7][TARGET]=7;
+    original.mod[7][AMOUNT]=100;
+    original.automation.count=1;
+    original.automation.move[0].fx=(Performance){.mute=255,.solo=128};
+    original.pad_count[7]=2;
+    original.pads[7][1]=63;
     original.phrase[2][3][4]=(Step){{60,1,50,GATE,65535,5}};
     assert(song_save(&original,"take.bsong") && song_load(&song,"take.bsong",error,sizeof error));
     assert(!memcmp(&original,&song,sizeof song));
-    const char *bad[]={"pads 4 0","pads 1 64","pads 0 0 1 2 3 4 5 6 7 8","step 0 0 60 0 80 7 1 6",
+    const char *bad[]={"pads 8 0","order 255 8 127","send 8 10 10","mod 7 50 0 0 10",
+        "mod 7 49 8 0 10","move 1 0 0 0 256 0","move 1 0 0 0 0 256",
+        "mix 120 0 0 0 0","source 8 0 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0",
+        "pads 1 64","pads 0 0 1 2 3 4 5 6 7 8","step 0 0 60 0 80 7 1 6",
         "step 0 0 60 0 80 7 65536 0","step 0 0 60 0 80 6 301 0","step 0 0 60 0 80 7 1"};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         FILE *f=fopen("take.bsong","w");
         assert(f);
-        fprintf(f,"BRICKSYNTH 4\nmix 120 0 0 0 0\nkey 60 0 1\n%s\nend\n",bad[i]);
+        fprintf(f,"BRICKSYNTH 4\nmix 120 0 0 0 0 0 0 0 0\nkey 60 0 1\n%s\nend\n",bad[i]);
         fclose(f);
         assert(!song_load(&song,"take.bsong",error,sizeof error) && strstr(error,"line 4"));
+        assert(!memcmp(&original,&song,sizeof song));
+    }
+    const char *bad_mix[]={"0 0 0 0 0 0 0","0 0 0 0 0 0 0 101","0 0 0 0\norder 0 4 0",
+                           "0 0 0 0\npads 4 0","0 0 0 0\nmove 0 0 0 0 0 16"};
+    for (unsigned i=0; i<sizeof bad_mix/sizeof *bad_mix; i++) {
+        FILE *f=fopen("take.bsong","w");
+        assert(f);
+        fprintf(f,"BRICKSYNTH 4\nmix 120 %s\nkey 60 0 1\nend\n",bad_mix[i]);
+        fclose(f);
+        assert(!song_load(&song,"take.bsong",error,sizeof error) && strstr(error,"line"));
         assert(!memcmp(&original,&song,sizeof song));
     }
     remove("take.bsong");

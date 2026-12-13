@@ -209,13 +209,17 @@ static void mixer(void) {
         }
     }
     bank_free(&bank);
-    puts("all seven sources, filter extremes, four-track clipping and mute passed");
+    puts("all seven sources, filter extremes, eight-track clipping and mute passed");
 }
 
 static void songs(void) {
     Song a,b;
     char error[128];
     assert(song_load(&a,"app/songs/demo.bsong",error,sizeof error));
+    for (int t=4; t<TRACKS; t++) {
+        assert(!a.source[t].param[SOURCE_TYPE] && !a.send[t][0] && !a.send[t][1]);
+        for (int i=0; i<ROWS; i++) assert(a.order[i][t]==EMPTY);
+    }
     a.chain[127][15]=127;
     a.phrase[127][15][0]=(Step){{OFF,63,0,TEMPO,300}};
     a.instrument[63].param[PAN]=-100;
@@ -280,22 +284,23 @@ static void queue_test(void) {
     atomic_init(&q->read,0);
     atomic_init(&q->write,0);
     atomic_init(&q->ready,0);
-    e.song.source[0].param[SOURCE_TYPE]=TUMBLER;
+    e.song.source[7].param[SOURCE_TYPE]=TUMBLER;
     engine_play(&e,255,0,EMPTY);
     for (int n=0; n<CAPACITY; n++) {
         advance(&e,512);
         publish(q,&e);
     }
     assert(atomic_load(&q->write)==CAPACITY-1 && q->live[0].frame==512);
-    assert(((q->live[0].position>>8)&255)==255 && q->live[0].scene[0].count==1);
-    engine_record(&e,0,16,42);
+    assert(((q->live[0].position>>8)&255)==255 && q->live[0].scene[7].count==1);
+    engine_record(&e,7,16,42);
     advance(&e,RATE*3);
     publish(q,&e);
     assert(atomic_load(&q->ready) && q->result.id==42 && q->result.count==16);
     int notes=0;
     for (int i=0; i<16; i++) for (int k=0; k<VOICES; k++)
         if (q->result.step[i][k].field[NOTE]!=EMPTY) notes++;
-    assert(notes>0);
+    assert(notes>0 && q->result.track==7);
+    assert(song_insert(&s,&q->result,0)==0 && s.order[0][7]>=0);
     atomic_store(&q->read,CAPACITY-1);
     publish(q,&e);
     assert(!atomic_load(&q->write) && q->live[CAPACITY-1].frame==e.frame);
@@ -334,7 +339,9 @@ static void migration(void) {
     assert(a.order[15][3]==7 && a.order[16][3]==EMPTY && a.order[255][3]==EMPTY);
     assert(a.chain[7][15]==5 && a.phrase[5][2][0].field[NOTE]==64);
     assert(!a.source[3].param[SOURCE_TYPE] && !a.scale && !a.mod[0][AMOUNT]);
-    a.order[255][0]=127;
+    for (int t=4; t<TRACKS; t++)
+        assert(a.order[15][t]==EMPTY && !a.source[t].param[SOURCE_TYPE]);
+    a.order[255][7]=127;
     a.mod[7][AMOUNT]=-100;
     a.mod[7][FROM]=INPUTS-1;
     a.mod[7][DEST]=MOD_SPEED;
@@ -365,7 +372,7 @@ static void migration(void) {
     assert(e.row==255);
     advance(&e,96000);
     assert(!e.row);
-    puts("v1 migration, v3 boundary round-trip, malformed v2 and 256-row traversal passed");
+    puts("v1 migration, v4 boundary round-trip, malformed v2 and 256-row traversal passed");
 }
 
 static void scales_and_voices(void) {
@@ -402,6 +409,66 @@ static void scales_and_voices(void) {
     note_on(&e,0,92,0,90);
     assert(e.voice[0][1].note==92);
     puts("ten scales, opt-in phrase snapping, free and oldest voices passed");
+}
+
+static void polyphony(void) {
+    Engine e;
+    start(&e,120,NONE,0);
+    engine_stop(&e);
+    // Fill the pool from six tracks, then ask the other two for their share.
+    for (int i=0; i<VOICE_BUDGET; i++) note_on(&e,i/VOICES,48+i,0,90);
+    advance(&e,512);
+    e.voice[0][1].level=e.voice[0][2].level=1;
+    e.voice[0][5].level=e.voice[1][5].level=0;
+    note_on(&e,7,90,0,90);
+    assert(!e.voice[0][1].stage && e.voice[0][0].stage && e.voice[0][2].stage);
+    assert(e.voice[0][5].stage && e.voice[7][0].note==90);
+    note_on(&e,6,91,0,90);
+    assert(e.voice[1][5].stage && !e.voice[1][0].stage);
+    for (int t=5; t<TRACKS; t++) for (int i=0; i<12; i++) note_on(&e,t,60+i,0,90);
+    for (int t=0; t<TRACKS; t++) {
+        int active=0, latest=0;
+        for (int k=0; k<VOICES; k++) {
+            Voice *v=&e.voice[t][k];
+            active+=v->stage!=IDLE;
+            latest+=v->stage && v->note==(t<5 ? 48+t*VOICES+5 : 71);
+        }
+        assert(active==VOICE_BUDGET/TRACKS && latest==1);
+    }
+    // A simultaneous Tracker chord on every lane must obey the same cap.
+    for (int t=0; t<TRACKS; t++) e.song.order[0][t]=0;
+    for (int k=0; k<VOICES; k++) e.song.phrase[0][0][k]=(Step){{60+k,0,90,NONE,0}};
+    engine_play(&e,0,0,EMPTY);
+    advance(&e,1);
+    assert(e.serial==TRACKS*VOICES);
+    for (int t=0; t<TRACKS; t++) {
+        int active=0;
+        for (int k=0; k<VOICES; k++) active+=e.voice[t][k].stage!=IDLE;
+        assert(active==VOICE_BUDGET/TRACKS && e.voice[t][VOICES-1].stage);
+    }
+    puts("Global voice cap, quiet/old priority, newest protection and eight-way sharing passed");
+}
+
+static void upper_tracks(void) {
+    Engine e;
+    start(&e,120,NONE,0);
+    Song *s=&e.song;
+    s->source[7].param[SOURCE_TYPE]=BUTTERFLY;
+    s->source[7].param[TWIN]=1;
+    s->mod[7][FROM]=INPUTS-1;
+    s->mod[7][TARGET]=7;
+    s->mod[7][DEST]=MOD_PAN;
+    s->mod[7][AMOUNT]=100;
+    s->send[7][1]=75;
+    engine_play(&e,0,0,EMPTY);
+    e.bus.live=(Performance){.mute=0x7f,.solo=0x80};
+    advance(&e,512);
+    assert(e.input[49] && e.mod[7][MOD_PAN] && e.bus.send[7][1]==0.75f);
+    assert(!e.stem[0][0] && e.stem[7][0]);
+    e.bus.live=(Performance){.mute=0x80,.solo=0x81};
+    advance(&e,6000);
+    assert(e.stem[0][0] && !e.stem[7][0]);
+    puts("T8 twin mod source and target, sends and high-bit mute/solo ramps passed");
 }
 
 static uint32_t tumbler(int seed, int timing) {
@@ -602,6 +669,8 @@ int main(void) {
     golden();
     migration();
     scales_and_voices();
+    polyphony();
+    upper_tracks();
     for (int timing=FREE; timing<=THIRTY_SECOND; timing++) {
         uint32_t hash=tumbler(333,timing);
         assert(hash==tumbler(333,timing) && hash!=tumbler(334,timing));

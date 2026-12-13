@@ -50,7 +50,7 @@ static bool trigger(const Step *step) {
 
 // For multi-instrument tracks prefer the assigned generator patch when used,
 // otherwise the first sounding instrument. Leave the rest of the kit alone.
-int simple_patch(const Song *s, int t) {
+static int main_sound(const Song *s, int t) {
     int id=s->source[t].param[PATCH_ID], first=EMPTY;
     if (s->source[t].param[SOURCE_TYPE]) return id;
     bool seen[CHAINS]={0};
@@ -69,7 +69,12 @@ int simple_patch(const Song *s, int t) {
             }
         }
     }
-    return first==EMPTY ? id : first;
+    return first;
+}
+
+int simple_patch(const Song *s, int t) {
+    int id=main_sound(s,t);
+    return id==EMPTY ? s->source[t].param[PATCH_ID] : id;
 }
 
 // Reserve copies of shared patterns and chains before changing any links.
@@ -178,7 +183,7 @@ void simple_new(Song *s) {
     s->seed=1+SDL_GetPerformanceCounter()%20000;
     const int voices[]={RUBBER,BELL,KICK,PAD,SNARE,HAT};
     for (int i=0; i<6; i++) s->instrument[i]=preset[voices[i]].sound;
-    for (int t=0; t<TRACKS; t++) {
+    for (int t=0; t<4; t++) {
         int *p=s->source[t].param;
         p[PATCH_ID]=t; p[LOCK]=t!=2;
         s->send[t][0]=t==1 ? 32 : t==3 ? 14 : 0;
@@ -187,6 +192,8 @@ void simple_new(Song *s) {
         s->order[0][t]=t;
         for (int bar=0; bar<4; bar++) s->chain[t][bar]=4*t+bar;
     }
+    // Keep empty keyboards independent of the six starter instruments.
+    for (int t=4; t<TRACKS; t++) s->source[t].param[PATCH_ID]=6+t-4;
     int *bass=s->source[0].param, *bells=s->source[1].param;
     bass[SOURCE_TYPE]=BUTTERFLY; bass[SPEED]=12; bass[OCTAVES]=1;
     bass[DIVISION]=1; bass[DENSITY]=52;
@@ -219,9 +226,17 @@ void simple_randomise(UI *u) {
     ui_message(u,"New sounds and rhythm");
     for (int t=0; t<TRACKS; t++) {
         int type=s->source[t].param[SOURCE_TYPE];
-        // Keep percussion intact. Tracker notes and their tuning stay put.
-        int patch=simple_patch(s,t), wave=s->instrument[patch].param[TYPE];
-        if (!type && (wave==SAMPLE || wave==NOISE)) continue;
+        // Leave unplayed Tracker tiles and their assigned sounds untouched.
+        int patch=main_sound(s,t);
+        if (patch==EMPTY) continue;
+        int wave=s->instrument[patch].param[TYPE];
+        if (!type && (wave==SAMPLE || wave==NOISE)) {
+            // Vary the room send slightly without replacing a kit or recording.
+            int *room=&s->send[t][1], step=1+s->seed/(t+1)%5;
+            bool increase=*room<step || (*room+step<=100 && (s->seed&(1<<t)));
+            *room+=increase ? step : -step;
+            continue;
+        }
         Instrument *a=simple_editable(u,t,false);
         if (!a) continue;
         int lo=type==BUTTERFLY ? REED : type==TUMBLER ? BELL : LEAD;

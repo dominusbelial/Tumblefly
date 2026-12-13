@@ -34,16 +34,17 @@ int main(void) {
     assert(song_load(&s,"app/songs/demo.bsong",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
-    for (int pass=0; pass<3; pass++) {
+    for (int pass=0; pass<4; pass++) {
+        int tracks=pass==3 ? TRACKS : 4;
         if (pass) {
             s.bpm=240;
             s.automation.count=0;
             s.bus[ROOM_DECAY]=100;
             s.bus[FEEDBACK]=95;
-            for (int i=0; i<TRACKS; i++) s.send[i][0]=s.send[i][1]=100;
-            for (int t=0; t<TRACKS; t++) {
+            for (int i=0; i<tracks; i++) s.send[i][0]=s.send[i][1]=100;
+            for (int t=0; t<tracks; t++) {
                 int *p=s.source[t].param;
-                p[SOURCE_TYPE]=t<2 ? TUMBLER : BUTTERFLY;
+                p[SOURCE_TYPE]=t<tracks/2 ? TUMBLER : BUTTERFLY;
                 p[N_SIDES]=8; p[N_BALLS]=12; p[THRESHOLD]=0; p[TIMING]=FREE;
                 p[GRAVITY]=2500; p[SPIN]=36;
                 p[TWIN]=p[BASS]=1; p[SPEED]=30; p[CHAOS]=40;
@@ -52,8 +53,8 @@ int main(void) {
             s.instrument[1].param[RELEASE]=3000;
             for (int i=0; i<MODS; i++) {
                 int *m=s.mod[i];
-                m[FROM]=i<2 ? i : LFOS+12+i;
-                m[TARGET]=i%TRACKS; m[DEST]=i; m[AMOUNT]=40;
+                m[FROM]=i<2 ? i : LFOS+3*tracks+i;
+                m[TARGET]=i%tracks; m[DEST]=i; m[AMOUNT]=40;
             }
         }
         Engine e;
@@ -65,8 +66,9 @@ int main(void) {
         pthread_t thread;
         float src[512];
         for (int i=0; i<512; i++) src[i]=0.15f*sinf(0.025f*i);
-        if (pass==2) {
-            assert(!chdir("build/record-fixture") && jam_begin(&jam));
+        if (pass>=2) {
+            if (pass==2) assert(!chdir("build/record-fixture"));
+            assert(jam_begin(&jam));
             atomic_store(&input.gain,80);
             assert(!pthread_create(&thread,NULL,writer,NULL));
         }
@@ -77,25 +79,27 @@ int main(void) {
                 e.bus.live=(Performance){4,CRUSH|THROW|((i%94)<80 ? TAPE_STOP : 0),i%200-100,0,0};
             }
             engine_render(&e,out,256);
-            if (pass==2) {
+            if (pass>=2) {
                 capture_feed(&input,src,256);
                 monitor_mix(&input,out,256);
                 jam_push(&jam,out,256);
             }
             int count=0;
-            for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
+            for (int t=0; t<tracks; t++) for (int k=0; k<VOICES; k++)
                 if (e.voice[t][k].stage) count++;
-            if (count==TRACKS*VOICES) full++;
+            assert(count<=VOICE_BUDGET);
+            if (count==(pass==3 ? VOICE_BUDGET : 4*VOICES)) full++;
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
         double elapsed=now()-start;
-        if (pass==2) {
+        if (pass>=2) {
             atomic_store(&jam.enabled,0);
             assert(!pthread_join(thread,NULL));
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
+               pass==3 ? "8-track worst + REC + monitor (0 drops)" :
                pass==2 ? "worst + REC + monitor (0 drops)" : pass ? "worst" : "demo",seconds,elapsed,seconds/elapsed,full,(unsigned long long)e.serial);
         assert(e.serial && (!pass || full>3000));
     }

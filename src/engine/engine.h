@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include "midi.h"
 
-enum { RATE=48000, TRACKS=4, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
-       INSTRUMENTS=64, SAMPLES=64, PADS=8, TICKS=6, EMPTY=-1, OFF=128, VOICES=6,
+enum { RATE=48000, TRACKS=8, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
+       INSTRUMENTS=64, SAMPLES=64, PADS=8, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
 enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, TYPES };
 enum { NONE, ARP, PITCH, VOLUME, RETRIG, CUT, TEMPO, GATE, EFFECTS };
@@ -140,6 +140,7 @@ typedef struct {
 } LiveVoice;
 typedef struct {
     Song song;
+    double sine[SINE_SIZE];
     Bus bus;
     Tape tape;
     Automation pass;

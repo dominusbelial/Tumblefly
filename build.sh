@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 export BUILDX_CONFIG="$PWD/build/buildx"
 case "${1:-brick}" in
-    brick) image=bricksynth-toolchain; dest=build/BrickSynth; cc=aarch64-linux-gnu-gcc; flags=-DBRICK ;;
+    brick) image=bricksynth-toolchain; dest=build/BrickSynth; cc=aarch64-linux-gnu-gcc; flags="-DBRICK -mcpu=cortex-a53" ;;
     desktop) image=bricksynth-desktop; dest=build/desktop; cc=gcc; flags= ;;
     *) echo "Usage: ./build.sh [brick|desktop]" >&2; exit 2 ;;
 esac

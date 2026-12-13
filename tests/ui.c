@@ -228,10 +228,85 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.song.seed!=saved.seed && u.song.root==saved.root && u.song.scale==saved.scale);
     assert(memcmp(&saved.instrument[0],&u.song.instrument[0],sizeof(Instrument)));
     assert(memcmp(&saved.instrument[1],&u.song.instrument[1],sizeof(Instrument)));
+    assert(!memcmp(&saved.instrument[2],&u.song.instrument[2],sizeof(Instrument)));
+    assert(saved.send[2][1]!=u.song.send[2][1]);
     play_blocks(&u,&e,1);
     assert(e.song.seed==u.song.seed);
+    for (int t=4; t<TRACKS; t++) {
+        assert(!u.song.source[t].param[SOURCE_TYPE] && u.song.order[0][t]==EMPTY);
+        int id=simple_patch(&u.song,t);
+        assert(id==simple_patch(&saved,t) && !memcmp(&saved.instrument[id],&u.song.instrument[id],sizeof(Instrument)));
+    }
+    for (int t=0; t<4; t++) {
+        assert(u.track==t);
+        press(&u,DOWN); assert(u.track==t+4);
+        press(&u,UP); assert(u.track==t);
+        press(&u,RIGHT);
+    }
+    press(&u,DOWN); assert(u.track==7);
+    press(&u,RIGHT); assert(u.track==7);
+    press(&u,EDIT);
+    press(&u,LEFT); press(&u,LEFT); press(&u,LEFT);
+    assert(u.track==4);
+    press(&u,AUDITION); press(&u,AUDITION);
+    press(&u,RIGHT); press(&u,AUDITION);
+    press(&u,HELP); press(&u,RIGHT); press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    saved=u.song;
+    choose(&u,SIMPLE_PAGES);
+    for (int t=4; t<=5; t++) {
+        int id=simple_patch(&u.song,t);
+        assert(memcmp(&saved.instrument[id],&u.song.instrument[id],sizeof(Instrument)));
+    }
+    play_blocks(&u,&e,725);
+    assert(u.live.scene[4].type==BUTTERFLY && u.count[4] && u.live.scene[5].count==1);
+    assert(u.live.fx.mute==128);
+    // Simulated callback timings exercise the same smoother as SDL.
+    callback_load(&q,0.50*256/RATE,256);
+    assert(q.cpu==1.5625f);
+    for (int i=0; i<170; i++) callback_load(&q,0.48*256/RATE,256);
+    play_blocks(&u,&e,1);
+    assert(u.live.cpu>47 && u.live.cpu<48);
+    u.message_until=0;
+    capture(&u,surface,renderer,"../eight.bmp");
+    press(&u,RIGHT); press(&u,RIGHT);
     saved=u.song;
     choose(&u,menu_pages(&u)+MODE);
+    assert(u.screen==SONG && u.track==7);
+    for (int i=0; i<170; i++) callback_load(&q,0.84*256/RATE,256);
+    play_blocks(&u,&e,1);
+    assert(u.live.cpu>83 && u.live.cpu<84);
+    capture(&u,surface,renderer,"../eight-song.bmp");
+    choose(&u,BUS);
+    chord(&u,AUDITION,NAV);
+    play_blocks(&u,&e,28);
+    assert(u.live.fx.solo==128 && u.live.fx.mute==128);
+    chord(&u,AUDITION,START);
+    play_blocks(&u,&e,28);
+    assert(u.live.fx.solo==128 && !u.live.fx.mute);
+    capture(&u,surface,renderer,"../eight-fx.bmp");
+    chord(&u,AUDITION,NAV);
+    // Exercise upper limits through the regular Advanced edit controls.
+    for (int i=0; i<SEND_DELAY; i++) press(&u,DOWN);
+    chord(&u,EDIT,RIGHT);
+    assert(u.song.send[7][0]==1);
+    press(&u,CLEAR);
+    choose(&u,SOURCE);
+    chord(&u,EDIT,UP);
+    play_blocks(&u,&e,1);
+    assert(e.generator[7].scene.type==BUTTERFLY);
+    press(&u,CLEAR);
+    choose(&u,MATRIX);
+    for (int i=0; i<9; i++) chord(&u,EDIT,UP);
+    press(&u,RIGHT);
+    play_blocks(&u,&e,1);
+    for (int i=0; i<4; i++) chord(&u,EDIT,UP);
+    play_blocks(&u,&e,1);
+    assert(e.song.mod[0][FROM]==49 && e.song.mod[0][TARGET]==7);
+    press(&u,CLEAR); press(&u,LEFT); press(&u,CLEAR);
+    choose(&u,SONG);
+    for (int t=7; t>0; t--) press(&u,LEFT);
+    puts("Eight tiles, T5/T6 generators, T8 mute/solo, randomise and callback load passed");
     assert(!u.simple && u.playing && !memcmp(&saved,&u.song,sizeof saved));
     press(&u,MENU);
     capture(&u,surface,renderer,"../advanced-menu.bmp");
@@ -365,6 +440,9 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     play_blocks(&u,&e,1);
     // Restore the blank synth track for live note and FIFO tests.
     u.song=song;
+    press(&u,DOWN);
+    for (int i=0; i<3; i++) press(&u,RIGHT);
+    assert(u.track==7);
     assert(enqueue(&q,(Command){.type=SYNC},&song));
     ui_receive(&u);
     choose(&u,menu_pages(&u)+KEYS_MODE);
@@ -375,13 +453,13 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     press(&u,NAV);
     assert(u.notes);
     button(&u,EDIT,true);
-    assert(play_blocks(&u,&e,30)>0.01f && e.live[0].voice.note==67);
+    assert(play_blocks(&u,&e,30)>0.01f && e.live[0].track==7 && e.live[0].voice.note==67);
     u.message_until=0;
     capture(&u,surface,renderer,"../keys.bmp");
     button(&u,EDIT,false);
     press(&u,NAV);
     play_blocks(&u,&e,1);
-    assert(!u.notes && u.song.phrase[0][0][0].field[NOTE]==67);
+    assert(!u.notes && u.song.order[0][7]==0 && u.song.phrase[0][0][0].field[NOTE]==67);
     choose(&u,menu_pages(&u)+UNDO_TAKE);
     assert(!memcmp(&u.song,&song,sizeof song));
     play_blocks(&u,&e,1);
@@ -405,6 +483,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(write(fd,chord,sizeof chord)==sizeof chord);
     for (int i=0; i<500 && atomic_load(&q.midi_head)<2; i++) SDL_Delay(2);
     assert(play_blocks(&u,&e,30)>0.01f && e.serial==2 && atomic_load(&q.last_note)==68);
+    assert(e.live[0].track==7 && e.live[1].track==7 && u.armed_track==7);
     assert(!strcmp(u.midi_name,fifo));
     u.message_until=0;
     capture(&u,surface,renderer,"../midi.bmp");
@@ -415,7 +494,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(!u.midi_name[0] && e.live[0].voice.stage==TAIL);
     press(&u,START);
     play_blocks(&u,&e,1);
-    assert(!u.notes && u.song.phrase[0][0][0].field[NOTE]==64 && u.song.phrase[0][0][1].field[NOTE]==67);
+    assert(!u.notes && u.song.order[0][7]==0 && u.song.order[0][0]==EMPTY && u.song.phrase[0][0][0].field[NOTE]==64 && u.song.phrase[0][0][1].field[NOTE]==67);
     assert(!mkfifo(fifo,0600));
     for (int i=0; i<400 && !u.midi_name[0]; i++) { SDL_Delay(10); ui_receive(&u); }
     assert(!strcmp(u.midi_name,fifo));
