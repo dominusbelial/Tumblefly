@@ -17,6 +17,8 @@ test:
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
 	./build/tests
+	$(CC) $(CFLAGS) $(WARN) -o build/midi-out tests/midi_out.c $(ENGINE) -lm
+	./build/midi-out
 	$(CC) $(CFLAGS) $(WARN) -o build/harmony tests/harmony.c $(ENGINE) -lm
 	./build/harmony
 	$(CC) $(CFLAGS) $(WARN) -o build/tuning tests/tuning.c $(ENGINE) -lm
@@ -66,14 +68,16 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly build/ui-fixture/songs/
-	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/ui/*.c $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	python3 tests/screens.py
-	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -o build/draw-calls tests/draw_calls.c src/platform/devices.c $(filter-out src/ui/draw.c,$(wildcard src/ui/*.c)) $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=write -o build/midi-device tests/midi_device.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
+	./build/midi-device
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -o build/draw-calls tests/draw_calls.c src/platform/devices.c src/platform/midi_writer.c $(filter-out src/ui/draw.c,$(wildcard src/ui/*.c)) $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/draw-calls
 endif
 
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls

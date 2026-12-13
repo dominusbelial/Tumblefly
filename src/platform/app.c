@@ -43,6 +43,10 @@ static void callback(void *userdata, Uint8 *stream, int len) {
     int count=len/(2*(int)sizeof(float));
     Engine *e=&a->engine;
     float *samples=(float *)stream;
+    // Reuse the callback timing sample. No clock reads in the sequencer.
+    e->midi=&a->queue.output;
+    e->midi->start_ns=midi_ns(start,a->frequency);
+    e->midi->offset=0;
     render_block(&a->queue,e,samples,count);
     for (int i=0; i<2*count; i++) if (samples[i]>a->peak) a->peak=samples[i];
     a->frames+=count;
@@ -139,6 +143,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
     a->engine.bank=&a->queue.bank;
+    midi_exit_handlers();
     ui_devices(&ui);
     if (demo_seconds) {
         if (getenv("TUMBLEFLY_DEMO_REC")) ui_jam(&ui);
@@ -196,8 +201,8 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     }
     SDL_CloseAudioDevice(device);
     log_timing(a,&ui,SDL_GetTicks()-logged);
-    if (a->engine.writing || ui.notes) {
-        engine_stop(&a->engine);
+    engine_stop(&a->engine);
+    if (a->engine.pass_ready || ui.notes) {
         publish(&a->queue,&a->engine);
     }
     ui_finish(&ui);

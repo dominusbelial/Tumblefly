@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sound.h"
+#include "midi_out.h"
 #include "tools.h"
 #include <math.h>
 #include <string.h>
@@ -325,6 +326,10 @@ static void live_release(Engine *e, LiveVoice *v) {
 
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
     int ch=event.channel;
+    if (e->midi) {
+        midi_out_sync(e);
+        if (event.type!=MIDI_ON) midi_out_live(e,event,track,note,0);
+    }
     if (event.type==MIDI_RESET) {
         if (ch!=PAD_CHANNEL) {
             memset(e->pedal,0,sizeof e->pedal);
@@ -362,6 +367,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
     *pick=(LiveVoice){.track=track,.channel=ch,.key=event.key,.held=1};
     int level=(event.value*100+63)/127;
     start_voice(e,track,&pick->voice,note,inst,level,EMPTY);
+    if (e->midi) midi_out_live(e,event,track,note,pick-e->live);
     if (ch!=PAD_CHANNEL && e->bend[ch]) {
         pick->voice.pitch=e->bend[ch];
         tune(e,track,&pick->voice);
@@ -376,6 +382,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
 }
 
 void engine_stop(Engine *e) {
+    if (e->midi) midi_out_stop(e);
     if (e->arranged) {
         scene_restore(&e->song,&e->original,true,0);
         e->bpm=e->song.bpm;
@@ -472,6 +479,7 @@ void engine_tracks(Engine *e) {
             if (e->live[i].track==t) e->live[i]=(LiveVoice){0};
     }
     e->enabled=mask;
+    if (e->midi) midi_out_sync(e);
 }
 
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
@@ -489,6 +497,7 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
+    if (e->midi) memset(e->midi->released,0,sizeof e->midi->released);
     update_chord(e);
     e->next_orbit=e->next_free=e->next_track=e->next_note=UINT64_MAX;
     e->independent=e->edges=e->bar_step=0;
@@ -904,6 +913,7 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
 }
 
 void engine_tail(Engine *e) {
+    if (e->midi) midi_out_stop(e);
     if (e->arranged) {
         if (!e->tempo_lock && e->tempo_clock/TICK_UNITS>=(unsigned)e->ramp_ticks)
             e->bpm=e->song.bpm;
@@ -1120,7 +1130,9 @@ void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
 void engine_render(Engine *e, float *out, size_t frames) {
     if (e->enabled!=e->song.enabled) engine_tracks(e);
     if (!frames) return;
+    if (e->midi) midi_out_sync(e);
     if (!e->playing && quiet(e)) {
+        if (e->midi && e->midi->active) midi_out_span(e,false);
         memset(out,0,2*frames*sizeof *out);
         return;
     }
@@ -1142,6 +1154,11 @@ void engine_render(Engine *e, float *out, size_t frames) {
             if (e->frame>=e->next_note) pending_notes(e);
             generator_frame(e,boundary);
             if (n>1) n=span(e,n);
+        }
+        if (e->midi) {
+            if (boundary && !e->tick) midi_out_sync(e);
+            if (e->midi->active || e->midi->clocks) midi_out_span(e,boundary);
+            e->midi->offset+=n;
         }
         for (int t=0; t<TRACKS; t++) {
             if (!track_enabled(&e->song,t)) continue;

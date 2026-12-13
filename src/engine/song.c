@@ -114,6 +114,7 @@ int song_bars(const Song *s) {
 void song_init(Song *s) {
     memset(s,0,sizeof *s);
     s->bpm=120;
+    for (int t=0; t<TRACKS; t++) s->midi[t].channel=t+1;
     s->enabled=TRACK_MASK;
     memcpy(s->fx,default_fx,sizeof s->fx);
     memcpy(s->bus,default_bus,sizeof s->bus);
@@ -264,6 +265,8 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
     unsigned tuned=0;
+    unsigned routes=0;
+    bool clock=false;
     bool fx=false, scene_mix=false, scene_key=false, order=false;
     uint64_t patches=0;
     int line=0, version=0;
@@ -284,8 +287,14 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning")))))) continue;
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
+        char *device=NULL;
+        if (!detail && !strcmp(key,"#tf-midi")) {
+            device=strtok(NULL," \t\r");
+            if (!device || strlen(device)>=MIDI_ID ||
+                device[strspn(device,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")]) goto bad;
+        }
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
             char *tail;
@@ -355,6 +364,17 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 if (n!=3) goto bad;
                 *t=tuning_builtin(v[1],v[2]);
             }
+        } else if (device) {
+            if (n!=4 || (unsigned)v[0]>=TRACKS || (routes&(1u<<v[0])) || (unsigned)v[1]>OUT_BOTH ||
+                v[2]<1 || v[2]>16 || (unsigned)v[3]>128) goto bad;
+            routes|=1u<<v[0];
+            MidiRoute *r=&tmp->midi[v[0]];
+            r->mode=v[1]; r->channel=v[2]; r->program=v[3];
+            if (strcmp(device,"-")) strcpy(r->device,device);
+        } else if (!strcmp(key,"#tf-clock")) {
+            if (clock || n!=1 || (unsigned)v[0]>1) goto bad;
+            clock=true;
+            tmp->midi_clock=v[0];
         } else if (!strcmp(key,"#tf-fx")) {
             if (fx || n!=FX_FIELDS || !valid(v,fx_min,fx_max,n)) goto bad;
             fx=true;
@@ -427,6 +447,12 @@ static void write_settings(FILE *f, const Song *s, const char *prefix) {
             fprintf(f,"%s#tf-harmony %d %d %d %d %d\n",prefix,t,h.follow,h.harmony,h.role,h.octave);
     }
     if (!*prefix) {
+        for (int t=0; t<TRACKS; t++) {
+            const MidiRoute *m=s->midi+t;
+            if (m->mode || m->device[0] || m->channel!=t+1 || m->program)
+                fprintf(f,"#tf-midi %s %d %d %d %d\n",m->device[0] ? m->device : "-",t,m->mode,m->channel,m->program);
+        }
+        if (s->midi_clock) fprintf(f,"#tf-clock 1\n");
         fprintf(f,"enabled %d\nbus",s->enabled);
         for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
         if (memcmp(s->fx,default_fx,sizeof s->fx)) {

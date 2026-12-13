@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <glob.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -139,12 +140,17 @@ bool midi_start(MidiDevice *d, Queue *q, int channel) {
     atomic_store(&d->channel,channel);
     atomic_store(&d->stop,0);
     d->lock=SDL_CreateMutex();
-    if (d->lock) d->thread=SDL_CreateThread(reader,"rawmidi",d);
-    return d->thread!=NULL;
+    if (!d->lock) return false;
+    signal(SIGPIPE,SIG_IGN);
+    d->thread=SDL_CreateThread(reader,"rawmidi",d);
+    d->writer=SDL_CreateThread(midi_writer,"midi-out",d);
+    return d->thread && d->writer;
 }
 
 void midi_stop(MidiDevice *d) {
     atomic_store(&d->stop,1);
+    if (d->writer) SDL_WaitThread(d->writer,NULL);
+    d->writer=NULL;
     if (d->thread) SDL_WaitThread(d->thread,NULL);
     if (d->lock) SDL_DestroyMutex(d->lock);
     d->thread=NULL;

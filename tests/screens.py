@@ -10,6 +10,7 @@ def chunk(name, data):
 
 
 for page in ("tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
+             "midi-out", "midi-devices", "midi-channel", "midi-program", "midi-help", "midi-loop",
              "fx-mix", "fx-space", "fx-dynamics", "fx-delay", "fx-reverb", "fx-key", "fx-help",
              "arrange", "arrange-song", "arrange-empty", "arrange-pick", "arrange-scale", "arrange-live", "arrange-exit", "arrange-play",
              "rhythm-song", "rhythm", "meter", "rhythm-loop", "rhythm-sound", "rhythm-source", "rhythm-phrase",
