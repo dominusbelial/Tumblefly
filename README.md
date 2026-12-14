@@ -96,7 +96,7 @@ build/desktop/tumblefly
 ```
 
 Press **Start** (Enter) to play. Tap **Menu** (Esc) for pages, songs, export,
-button setup and the Simple/Advanced switch. Hold Menu for one second to quit.
+button and stick setup and the Simple/Advanced switch. Hold Menu for one second to quit.
 The x86-64 build uses the host SDL2 runtime. Use `--joystick` to enable joystick input on desktop.
 The handheld build enables it by default.
 
@@ -131,7 +131,9 @@ ShellCheck and binutils to assemble and test all three ZIPs in `build/`.
 A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
 and any buttons you hold. On NORMAL, tap **L / R** (Q / E) to cycle PLAY, SOUND, SONG and SAMPLE.
 Tap **Menu** to choose a page or an action. Use the D-pad to move, A to choose,
-and B to close. **Mode** changes the interface while keeping the same song and
+and B to close. With the page menu open, **Y** shows two help screens.
+Use left/right to switch between **Play and Song** and **Sample and Setup**.
+B or Y returns to the same menu row. **Mode** changes the interface while keeping the same song and
 transport. The app remembers this choice in `settings.cfg` in the data folder.
 
 | PLAY | Desktop | Action |
@@ -242,7 +244,11 @@ and a three-ring bass line. Save
 your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
-slot and export time. The Arrange row opens the [scene timeline](#arrange-a-song). The last row opens [Rhythm](#set-the-rhythm). Press A on a song or save slot and confirm with A.
+slot and export time. **A** opens [Arrange](#arrange-a-song), [Rhythm](#set-the-rhythm)
+or [MIDI OUT](#play-an-external-instrument) on the corresponding row.
+From Tempo, press up once for MIDI OUT. The export instructions use that
+line while Export Time or Export Song is selected. Press A on a song or
+save slot and confirm with A.
 New creates four bars of bass, bells, drums and chords at your tempo, key
 and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
@@ -313,7 +319,7 @@ requested length. Score retains its fixed tempo and timed ending.
 
 ### Set the rhythm
 
-Press **A** on the last row of **SONG**, **SOUND** or Advanced **Source**.
+Press **A** on **SONG → Rhythm** or the last row of **SOUND** or Advanced **Source**.
 SONG opens on Meter. SOUND and Source open on the selected track’s Speed.
 Use **up/down** for rows, **left/right** for values and **L/R** to switch
 tracks inside the editor. **X** resets one value. **Start** plays or stops.
@@ -700,8 +706,8 @@ FX pass stay intact. Save the song to keep the recording.
   pad lanes together. Use Moves for a single track.
 
 **Connect sticks.** SDL GameController mappings work automatically.
-For a manual map, highlight **Menu → Button Setup** and press **X**
-with both sticks centred. Follow the right and up prompts for each
+For a manual map, open **Menu → Button Setup**, highlight **Sticks**
+and press **A** with both sticks centred. Follow the right and up prompts for each
 stick, returning to centre each time. Click L3 then R3, or press A to
 skip a click. B cancels. Existing button bindings take priority. If SDL
 uses R3 for Menu, latch the right pad with Menu + R, then A.
@@ -756,7 +762,11 @@ mode. **Menu → Sample** in Advanced opens LIBRARY. B backs out and a
 shoulder tap returns to the previous Advanced page.
 
 **RECORD.** Use up/down for rows and left/right for values. On Source, select **Built-in Mic** on the Brick Pro
-or a USB input by name. With no input, A scans again and Resample remains available. **Use headphones before turning on
+or a USB input by name. **REMEMBERED** means the active input matches
+the saved device. A gold line such as **PIANO (USB) - NOT CONNECTED,
+USING BUILT-IN MIC** identifies the temporary fallback. The saved choice
+survives a missing device. Press **A** on Source to rescan after reconnecting
+it, or use **left/right** to switch. With no input, Resample remains available. **Use headphones before turning on
 Monitor.** The speaker feeds the mic and can cause feedback. Monitoring
 starts off and switches off on disconnect. Monitor Gain changes only what
 you hear and what reaches a jam recording.
@@ -861,8 +871,9 @@ gold arrow follows playback.
 
 ### Play an external instrument
 
-1. Connect the instrument by USB. In Advanced **Song**, select a track and
-   hold **Select** while tapping **X** to open **MIDI OUT**.
+1. Connect the instrument by USB. In Simple, choose a track on PLAY, open
+   **Song → MIDI OUT** and press **A**. In Advanced **Song**, select a track
+   and press **Select + X**. Both routes open the same editor.
 2. Move **up/down** to Device, press **A**, choose the port and press **A**
    again. The owner's Roland FP-60X appears as **PIANO.0** with **MIDIC1D0**
    on the Brick. The number after the dot identifies the raw MIDI device
@@ -1168,8 +1179,27 @@ quitting. Select + left returns to FX and Select + right goes back to Song.
 
 The app checks SDL GameController mappings from firmware,
 `SDL_GAMECONTROLLERCONFIG` and an optional `gamecontrollerdb.txt` beside
-the binary. A saved manual map takes priority. Use **Menu → Button Setup**
-or `--setup` to make one. Remove the manual file to return to detection.
+the binary. A saved manual map takes priority. In either mode,
+**Menu → Button Setup** opens a choice. **Sticks** learns
+[stick directions and clicks](#sticks-and-the-same-with-buttons).
+**Back** or **B** returns to the menu.
+
+1. Choose **Buttons** to redo the whole map. Use the **current** A to
+   start or B to cancel. The `--setup` flag starts the prompts directly.
+2. Press and release each requested control. If it is already assigned,
+   try a different one. For optional X, Y, L or R, wait for the skip
+   hint and press the newly assigned A. During a remap, hold **the old
+   Menu or B for two seconds** on any prompt to keep the previous map.
+3. Check each assignment on the review screen. Tap and release **the
+   new A to save** or **the new B to start over**. To keep the old map,
+   wait 15 seconds or hold any control for three seconds, including A.
+
+The app copies the previous file to `buttons.cfg.bak` before replacing
+`buttons.cfg`. A missing or unreadable map uses the valid backup on
+startup. A readable but unwanted map needs manual recovery. Keep a copy,
+then move it aside to use the backup. Move **both** files aside to return
+to automatic detection. Remapping buttons preserves keyboard bindings
+and the [stick mapping](#sticks-and-the-same-with-buttons).
 
 Edit `buttons.cfg` in the data folder and restart. Each non-comment line contains the action,
 decimal joystick button (0–255) or axis direction (such as `a5+`), hat 0 direction (`up down left right`) and SDL key name. Use
@@ -1177,8 +1207,10 @@ decimal joystick button (0–255) or axis direction (such as `a5+`), hat 0 direc
 `l` and `r` rows. Missing shoulders default to buttons 4 and 5 and Q and E
 when those bindings are free. The stock button numbers are **provisional**.
 The Advanced grid sidebar shows the last button and hat. With an unmapped joystick
-and no manual map, the app opens guided setup. The setup saves the map and
-keeps your keyboard keys.
+and no manual map, the app opens guided setup. On a first run without
+either file it saves after the last prompt. A shipped provisional file
+still opens setup automatically on an unmapped pad and gets a review.
+Cancelling at startup without a working manual map exits safely.
 
 ## Playback and offline export
 

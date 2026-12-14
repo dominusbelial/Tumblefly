@@ -138,7 +138,10 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     if (joystick && !pad && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
     /* First run on a device (the shipped map is marked provisional) or --setup. */
     if (joy && !demo_seconds && (setup || !custom)) {
-        if (!run_setup(ren,joy,map,"buttons.cfg")) { status=0; goto done; }
+        // A provisional file can still supply the old cancel controls.
+        if (!custom) input_load(map,"buttons.cfg");
+        int result=run_setup(ren,joy,NULL,map,"buttons.cfg");
+        if (result==SETUP_QUIT || (result==SETUP_CANCEL && !custom)) { status=0; goto done; }
     }
     SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=256,
                         .callback=callback,.userdata=a}, have;
@@ -184,14 +187,22 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
                 SDL_JoystickID id=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad));
                 for (int i=0; i<SDL_NumJoysticks(); i++)
                     if (SDL_JoystickGetDeviceInstanceID(i)==id) joy=SDL_JoystickOpen(i);
-                SDL_GameControllerClose(pad);
-                pad=NULL;
             }
             if (!SDL_WasInit(SDL_INIT_JOYSTICK)) SDL_InitSubSystem(SDL_INIT_JOYSTICK);
-            if (!joy && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
+            if (!pad && !joy && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
             if (!joy) ui_message(&ui,"No gamepad connected");
-            else if (!run_setup(ren,joy,map,"buttons.cfg")) ui.quit=true;
-            else input_sticks(&ui,map,joy,NULL,"buttons.cfg");
+            else {
+                int result=run_setup(ren,joy,pad,map,"buttons.cfg");
+                if (result==SETUP_QUIT) ui.quit=true;
+                else if (result==SETUP_APPLY) {
+                    if (pad) SDL_GameControllerClose(pad);
+                    pad=NULL;
+                } else {
+                    if (pad) { SDL_JoystickClose(joy); joy=NULL; }
+                    ui_message(&ui,"Kept previous buttons");
+                }
+                input_sticks(&ui,map,joy,pad,"buttons.cfg");
+            }
         }
         ui_update(&ui);
         // Keep the 30 fps cap while playing or interacting. Idle screens

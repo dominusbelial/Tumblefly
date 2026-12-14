@@ -29,36 +29,142 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     snprintf(path,sizeof path,"%.*s/small-%s",(int)(name-file),file,name+1);
     small_capture(u,path);
 }
-// Drive the same blocking wizard as startup and the page menu. Inject
-// independent button edges while the virtual pad rests between prompts.
-static Uint32 setup_button(Uint32 interval, void *data) {
-    (void)interval;
-    int *next=data;
-    SDL_Event ev={.jbutton={.type=SDL_JOYBUTTONDOWN,.button=*next}};
-    if (*next==ACTIONS) ev.type=SDL_QUIT; // Fail a stalled test instead of hanging.
-    SDL_PushEvent(&ev);
-    return ++*next>ACTIONS ? 0 : *next==ACTIONS ? 4000 : 110;
+// Drive the real blocking wizard with an SDL virtual pad. Only advance
+// virtual time during setup so the full timeout paths run deterministically.
+enum { FIRST, OLD_B, OLD_MENU, TIMEOUT, HOLD_A, HOLD_OTHER, REDO, SAVE };
+static struct {
+    SDL_Joystick *joy;
+    SDL_Surface *surface;
+    Uint32 now;
+    int test, tick;
+} wizard;
+static const char guided[]="build/guided.cfg", backup[]="build/guided.cfg.bak";
+static char original[2048];
+
+static void contents(const char *file, char out[2048]) {
+    FILE *f=fopen(file,"rb");
+    assert(f);
+    size_t n=fread(out,1,2047,f);
+    assert(feof(f) && !ferror(f) && !fclose(f));
+    out[n]=0;
 }
 
-static void setup_test(SDL_Renderer *r) {
+Uint32 __real_SDL_GetTicks(void);
+void __real_SDL_Delay(Uint32 ms);
+Uint32 __wrap_SDL_GetTicks(void) {
+    return wizard.joy ? wizard.now : __real_SDL_GetTicks();
+}
+
+void __wrap_SDL_Delay(Uint32 ms) {
+    SDL_Joystick *joy=wizard.joy;
+    if (!joy) { __real_SDL_Delay(ms); return; }
+    wizard.now+=ms;
+    if (ms==1500 || ms==200) return;
+    assert(ms==10 && wizard.now<17000);
+    int t=wizard.tick++, test=wizard.test;
+    if (test==FIRST) assert(access(guided,F_OK));
+    else {
+        char data[2048];
+        contents(guided,data);
+        assert(!strcmp(data,original) && access(backup,F_OK));
+    }
+    if (test==OLD_B || test==OLD_MENU) {
+        if (!t) assert(!SDL_JoystickSetVirtualButton(joy,test==OLD_B ? 1 : 8,1));
+        if (test==OLD_B && t==200) assert(!SDL_JoystickSetVirtualButton(joy,1,0));
+        return;
+    }
+    // Duplicate UP once on DOWN. A is an axis and B is a hat.
+    if (t<28) {
+        if (test==SAVE && !t) assert(!SDL_SaveBMP(wizard.surface,"build/button-prompt.bmp"));
+        if (test==SAVE && t==4) assert(!SDL_SaveBMP(wizard.surface,"build/button-duplicate.bmp"));
+        int b=t<2 ? 0 : t/2-1, down=!(t%2);
+        if (b==4) assert(!SDL_JoystickSetVirtualAxis(joy,0,down ? -30000 : 0));
+        else if (b==5) assert(!SDL_JoystickSetVirtualHat(joy,0,down ? SDL_HAT_RIGHT : 0));
+        else assert(!SDL_JoystickSetVirtualButton(joy,b,down));
+    } else if (test==REDO) {
+        if (t<=29) assert(!SDL_JoystickSetVirtualHat(joy,0,t==28 ? SDL_HAT_RIGHT : 0));
+        if (t==30) assert(!SDL_JoystickSetVirtualButton(joy,8,1));
+    } else if (test==HOLD_OTHER) {
+        if (t==28) assert(!SDL_JoystickSetVirtualButton(joy,15,1));
+    } else if (test==SAVE || test==HOLD_A) {
+        if (t==28) {
+            if (test==SAVE) assert(!SDL_SaveBMP(wizard.surface,"build/button-review.bmp"));
+            assert(!SDL_JoystickSetVirtualAxis(joy,0,-30000));
+        }
+        if ((test==SAVE && t==29) || (test==HOLD_A && t==328))
+            assert(!SDL_JoystickSetVirtualAxis(joy,0,0));
+    }
+}
+
+static void setup_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(!SDL_InitSubSystem(SDL_INIT_JOYSTICK|SDL_INIT_TIMER));
-    int id=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,0,ACTIONS,0);
+    int id=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_UNKNOWN,5,16,1);
     assert(id>=0);
     SDL_Joystick *joy=SDL_JoystickOpen(id);
     assert(joy);
-    Binding map[ACTIONS];
-    assert(input_load(map,"app/buttons.cfg"));
-    int next=0;
-    SDL_TimerID timer=SDL_AddTimer(450,setup_button,&next);
-    assert(timer);
-    assert(run_setup(r,joy,map,"build/guided.cfg"));
-    SDL_RemoveTimer(timer);
-    assert(input_load(map,"build/guided.cfg"));
-    assert(map[L].button==10 && map[R].button==11 && map[MENU].button==12);
-    assert(map[EDIT].key==SDLK_z && !input_provisional("build/guided.cfg"));
+    Binding map[ACTIONS], old[ACTIONS];
+    assert(input_load(old,"app/buttons.cfg"));
+    old[EDIT].key=SDLK_w;
+    remove(guided);
+    remove(backup);
+    for (int test=FIRST; test<=SAVE; test++) {
+        if (test==OLD_B) {
+            remove(guided);
+            assert(input_save(old,guided));
+            FILE *f=fopen(guided,"a");
+            assert(f && fprintf(f,"# keep this comment in backup\n#sticks 2 -3 4 -5 13 14\n")>0 && !fclose(f));
+            contents(guided,original);
+        }
+        memcpy(map,old,sizeof map);
+        wizard.joy=joy;
+        wizard.surface=s;
+        wizard.test=test;
+        wizard.now=wizard.tick=0;
+        int result=run_setup(r,joy,NULL,map,guided);
+        wizard.joy=NULL;
+        if (test==FIRST || test==SAVE) {
+            assert(result==SETUP_APPLY && wizard.tick==(test==FIRST ? 28 : 30));
+            assert(input_load(map,guided) && map[UP].button==0 && map[DOWN].button==1);
+            assert(map[EDIT].axis==0 && map[EDIT].dir==-1 && map[CLEAR].hat==SDL_HAT_RIGHT);
+            assert(map[L].button==10 && map[R].button==11 && map[MENU].button==12);
+            assert(map[EDIT].key==SDLK_w && !input_provisional(guided));
+        } else {
+            assert(result==SETUP_CANCEL && !memcmp(map,old,sizeof map));
+            int expected=test==TIMEOUT ? 1528 : test==REDO ? 231 :
+                         test==HOLD_A || test==HOLD_OTHER ? 329 : 201;
+            assert(wizard.tick==expected);
+            for (int i=0; i<16; i++) assert(!SDL_JoystickSetVirtualButton(joy,i,0));
+            assert(!SDL_JoystickSetVirtualAxis(joy,0,0));
+            SDL_Event ev;
+            while (SDL_PollEvent(&ev)) {}
+        }
+    }
+    char data[2048];
+    contents(backup,data);
+    assert(!strcmp(original,data));
+    contents(guided,data);
+    assert(strstr(data,"#sticks 2 -3 4 -5 13 14\n"));
+    remove(guided);
+    assert(input_load(map,guided) && map[EDIT].button==0 && map[EDIT].key==SDLK_w);
+    FILE *f=fopen(guided,"w");
+    assert(f && fprintf(f,"%sbad",original)>0 && !fclose(f));
+    assert(input_load(map,guided) && map[EDIT].button==0 && !input_provisional(guided));
+    static UI u;
+    input_sticks(&u,map,joy,NULL,guided);
+    assert(u.sticks.available && u.sticks.map[2]==4);
+    assert(input_save(map,guided));
+    contents(backup,data);
+    assert(!strcmp(original,data));
+    contents(guided,data);
+    assert(strstr(data,"#sticks 2 -3 4 -5 13 14\n"));
+    assert(!mkdir("build/guided.cfg.bak.tmp",0700));
+    map[EDIT].button=15;
+    assert(!input_save(map,guided));
+    assert(!rmdir("build/guided.cfg.bak.tmp"));
+    assert(input_load(map,guided) && map[EDIT].button==0);
     SDL_JoystickClose(joy);
     assert(!SDL_JoystickDetachVirtual(id));
-    puts("Guided setup, virtual pad and map reload passed");
+    puts("Guided first run, duplicate, old B/Menu, review timeout, holds, redo, save and backup recovery passed");
 }
 
 static Binding pad[ACTIONS];
@@ -377,7 +483,29 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(!u.job.pending && atomic_load(&u.job.progress)==100);
     remove(u.job.path);
     choose(&u,menu_pages(&u)+SETUP);
-    assert(u.setup);
+    assert(u.picker==SETUP_PICKER && !u.setup && !u.menu);
+    capture(&u,surface,renderer,"../setup-choice.bmp");
+    press(&u,EDIT);
+    assert(u.picker==BUTTON_CONFIRM && !u.setup);
+    capture(&u,surface,renderer,"../button-confirm.bmp");
+    press(&u,CLEAR);
+    assert(u.picker==SETUP_PICKER && !u.setup);
+    press(&u,UP); press(&u,EDIT);
+    assert(u.menu==PAGES && !u.picker && !u.setup);
+    capture(&u,surface,renderer,"../setup-menu.bmp");
+    press(&u,HELP);
+    assert(u.picker==PAGE_HELP && u.pick);
+    capture(&u,surface,renderer,"../setup-help.bmp");
+    press(&u,LEFT);
+    capture(&u,surface,renderer,"../simple-help.bmp");
+    press(&u,CLEAR);
+    assert(u.menu==PAGES);
+    press(&u,EDIT); press(&u,CLEAR);
+    assert(u.menu==PAGES && !u.setup);
+    press(&u,EDIT); press(&u,EDIT);
+    button(&u,EDIT,true);
+    assert(u.setup && !u.picker);
+    button(&u,EDIT,false);
     u.setup=false;
     button(&u,MENU,true);
     ui_update(&u);
@@ -867,6 +995,7 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT);
     choose(&u,SIMPLE_SONG);
     press(&u,UP); press(&u,UP);
+    press(&u,UP);
     assert(u.song_row==ARRANGE_ROW);
     capture(&u,s,r,"../arrange-song.bmp");
     press(&u,EDIT);
@@ -960,6 +1089,19 @@ static void midi_ui_test(SDL_Surface *s, SDL_Renderer *r) {
     song.source[1].param[SOURCE_TYPE]=LOOP;
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
+    choose(&u,SIMPLE_SONG);
+    press(&u,UP);
+    assert(u.song_row==MIDI_OUT_ROW);
+    capture(&u,s,r,"../simple-midi-row.bmp");
+    press(&u,EDIT);
+    assert(u.picker==MIDI_EDITOR && atomic_load(&u.midi.rescan));
+    capture(&u,s,r,"../simple-midi.bmp");
+    press(&u,HELP);
+    assert(u.picker==MIDI_HELP);
+    press(&u,CLEAR); press(&u,DOWN); press(&u,EDIT);
+    assert(u.picker==PORT_PICKER);
+    press(&u,CLEAR); press(&u,UP); press(&u,CLEAR);
+    assert(!u.picker && u.page==SIMPLE_SONG && !u.song.midi[0].mode);
     choose(&u,menu_pages(&u)+MODE);
     u.ports=(MidiList){1,{{"Piano.0","midiC1D0",true,false}}};
     chord(&u,NAV,AUDITION);
@@ -1101,6 +1243,7 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     choose(&u,SIMPLE_SONG);
+    press(&u,UP);
     press(&u,UP);
     assert(u.song_row==RHYTHM_ROW);
     capture(&u,s,r,"../rhythm-song.bmp");
@@ -1619,6 +1762,22 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     Capture *c=&q.input;
     assert(a->device && !a->monitor && !monitor_warning(a) && !atomic_load(&c->duck));
     SDL_PauseAudioDevice(a->device,1);
+    char label[52], device[256];
+    strcpy(device,a->name);
+    strcpy(a->name,"PIANO (USB)");
+    strcpy(u.prefs.device,a->name);
+    assert(!input_label(&u,label) && !strcmp(label,"REMEMBERED  PIANO (USB)"));
+    capture(&u,surface,renderer,"../input-remembered.bmp");
+    strcpy(a->name,"SUNXI-CODEC");
+    a->builtin=true;
+    SDL_AudioDeviceID running=a->device;
+    ui_scan(&u,0);
+    assert(a->device==running && SDL_GetAudioDeviceStatus(running)==SDL_AUDIO_PAUSED);
+    assert(input_label(&u,label) && !strcmp(label,"PIANO (USB) - NOT CONNECTED, USING BUILT-IN MIC"));
+    capture(&u,surface,renderer,"../input-fallback.bmp");
+    strcpy(u.prefs.device,device);
+    strcpy(a->name,device);
+    a->builtin=false;
     // Count-in defaults to one bar, with the meter denominator as unit.
     for (int m=0; m<METERS; m++) {
         u.song.rhythm.meter=m;
@@ -2243,6 +2402,102 @@ static void small_capture(UI *u, const char *file) {
     assert(!SDL_SaveBMP(small_surface,file));
 }
 
+// Walk the controls with actual button edges. The focused tests exercise
+// edits, playback and persistence. Here every row must draw and wrap.
+static void audit_rows(UI *u, SDL_Renderer *r, int *row, int n) {
+    int start=*row;
+    for (int i=0; i<n; i++) {
+        assert(*row==(start+i)%n);
+        ui_draw(u,r,0);
+        press(u,DOWN);
+    }
+    assert(*row==start);
+}
+
+static void simple_audit(SDL_Renderer *normal) {
+    static Queue q;
+    static UI u;
+    Song song;
+    Bank bank={0};
+    song_init(&song);
+    song.enabled=1;
+    assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    for (int small=0; small<=1; small++) {
+        SDL_Renderer *r=small ? small_renderer : normal;
+        u.prefs.ui_scale=small ? UI_SMALL : UI_NORMAL;
+        assert(u.simple && u.page==HOME && !u.menu && !u.picker);
+        ui_draw(&u,r,0);
+        press(&u,MENU);
+        audit_rows(&u,r,&u.item,menu_pages(&u)+MENU_ITEMS);
+        press(&u,HELP);
+        assert(u.picker==PAGE_HELP && !u.pick);
+        press(&u,CLEAR); press(&u,CLEAR);
+        for (int type=0; type<SOURCES; type++) {
+            u.song.source[0].param[SOURCE_TYPE]=type;
+            press(&u,HELP);
+            assert(u.page==SOUND);
+            audit_rows(&u,r,&u.sound_row,sound_rows(type));
+            press(&u,CLEAR);
+            assert(u.page==HOME);
+        }
+        u.song.source[0].param[SOURCE_TYPE]=PHRASE_SOURCE;
+        choose(&u,SIMPLE_SONG);
+        audit_rows(&u,r,&u.song_row,SONG_ROWS);
+        press(&u,UP); press(&u,EDIT);
+        assert(u.picker==MIDI_EDITOR);
+        audit_rows(&u,r,&u.midi_row,MIDI_ROWS);
+        for (int i=PORT_PICKER; i<=PROGRAM_PICKER; i++) {
+            press(&u,DOWN); press(&u,EDIT);
+            assert(u.picker==i);
+            ui_draw(&u,r,0);
+            press(&u,CLEAR);
+            assert(u.picker==MIDI_EDITOR);
+        }
+        for (int i=0; i<3; i++) press(&u,UP);
+        press(&u,R);
+        assert(u.track==1);
+        press(&u,CLEAR);
+        assert(!u.picker && u.track==0 && u.song_row==MIDI_OUT_ROW);
+        press(&u,DOWN); press(&u,CLEAR);
+        choose(&u,SAMPLE_PAGE);
+        settle(&u);
+        Sampler *a=&u.sampler;
+        assert(a->panel==REC_PANEL);
+        audit_rows(&u,r,&a->row,INPUT_ROWS);
+        press(&u,HELP); settle(&u);
+        assert(a->panel==EDIT_PANEL);
+        audit_rows(&u,r,&a->edit_row,EDIT_ROWS);
+        press(&u,CLEAR);
+        assert(a->panel==LIB_PANEL);
+        settle(&u);
+        ui_draw(&u,r,0);
+        chord(&u,NAV,RIGHT); settle(&u);
+        chord(&u,NAV,RIGHT); settle(&u);
+        assert(a->panel==USE_PANEL);
+        audit_rows(&u,r,&a->use_row,2);
+        press(&u,CLEAR); press(&u,CLEAR);
+        assert(!u.input_page && u.page==HOME);
+        chord(&u,MENU,HELP);
+        assert(u.picker==STICK_EDITOR);
+        audit_rows(&u,r,&u.pick,ST_ROWS);
+        press(&u,CLEAR);
+    }
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,menu_pages(&u)+SETUP);
+    press(&u,EDIT);
+    assert(!u.simple && u.picker==BUTTON_CONFIRM && !u.setup);
+    press(&u,MENU); press(&u,CLEAR); press(&u,CLEAR);
+    assert(!u.menu && !u.picker && !u.setup);
+    ui_finish(&u);
+    bank_free(&bank);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Simple NORMAL and SMALL row walks, nested MIDI and SAMPLE back paths and Advanced setup passed");
+}
+
 static void layout_test(void) {
     static Queue q;
     static UI u;
@@ -2380,6 +2635,16 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
     tap(&u,MENU);
     u.item=menu_pages(&u)+SETUP;
     tap(&u,AUDITION);
+    assert(u.menu==PAGES && !u.setup && !u.picker);
+    tap(&u,EDIT); tap(&u,DOWN); tap(&u,EDIT);
+    assert(u.picker==STICK_SETUP && !u.setup);
+    Binding cancel=map[CLEAR];
+    map[CLEAR]=(Binding){.button=-1,.axis=2,.dir=1};
+    axis_event(&u,map,2,30000);
+    axis_event(&u,map,2,0);
+    map[CLEAR]=cancel;
+    assert(u.picker==SETUP_PICKER && u.pick==SETUP_STICKS);
+    tap(&u,EDIT);
     assert(u.picker==STICK_SETUP);
     capture(&u,surface,r,"../stick-setup.bmp");
     int order[]={2,3,1,0}, sign[]={-1,1,1,-1};
@@ -2621,7 +2886,7 @@ int main(void) {
     assert(small_renderer);
     layout_test();
     shared_test();
-    setup_test(r);
+    setup_test(s,r);
     controller_test();
     stick_test(s,r,&song);
     simple_test(s,r,&song);
@@ -2638,6 +2903,7 @@ int main(void) {
     recording_test(s,r);
     mic_test(s,r);
     sample_section(s,r);
+    simple_audit(r);
     sound_pack(s,r);
     tools_song(s,r);
     motion_song(s,r);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "input.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,37 +9,43 @@ static const char *const names[]={"up","down","left","right","edit","clear","aud
                                   "help","nav","start","menu","l","r"};
 static const int hats[]={SDL_HAT_UP,SDL_HAT_DOWN,SDL_HAT_LEFT,SDL_HAT_RIGHT};
 
-bool input_load(Binding map[ACTIONS], const char *path) {
+static bool load_one(Binding dest[ACTIONS], const char *path) {
+    Binding map[ACTIONS];
     FILE *f=fopen(path,"r");
     if (!f) return false;
     char line[160], action[24], btn[16], hat[16], key[64];
     unsigned seen=0;
     while (fgets(line,sizeof line,f)) {
+        if (!strchr(line,'\n') && !feof(f)) goto invalid;
         if (line[0]=='#' || line[0]=='\n') continue;
-        if (sscanf(line,"%23s %15s %15s %63[^\r\n]",action,btn,hat,key)!=4) break;
+        if (sscanf(line,"%23s %15s %15s %63[^\r\n]",action,btn,hat,key)!=4) goto invalid;
         int i=0;
         while (i<ACTIONS && strcmp(action,names[i])) i++;
-        if (i==ACTIONS || (seen&(1u<<i))) break;
+        if (i==ACTIONS || (seen&(1u<<i))) goto invalid;
         Binding b={.button=-1,.axis=-1};
         if (btn[0]=='a') { /* axis direction, e.g. a2+ */
             char *end;
             long n=strtol(btn+1,&end,10);
-            if (end==btn+1 || n<0 || n>255 || (*end!='+' && *end!='-') || end[1]) break;
+            if (end==btn+1 || n<0 || n>255 || (*end!='+' && *end!='-') || end[1]) goto invalid;
             b.axis=(int)n;
             b.dir=*end=='+' ? 1 : -1;
         } else if (strcmp(btn,"-")) {
             char *end;
             long n=strtol(btn,&end,10);
-            if (*end || n<0 || n>255) break;
+            if (*end || n<0 || n>255) goto invalid;
             b.button=(int)n;
         }
         if (strcmp(hat,"-")) {
             for (int j=0; j<4; j++) if (!strcmp(hat,names[j])) b.hat=hats[j];
-            if (!b.hat) break;
+            if (!b.hat) goto invalid;
         }
         if (strcmp(key,"-")) {
             b.key=SDL_GetKeyFromName(key);
-            if (!b.key) break;
+            if (!b.key) goto invalid;
+        }
+        for (int j=0; j<ACTIONS; j++) if (seen&(1u<<j)) {
+            if ((b.button>=0 && map[j].button==b.button) || (b.hat && map[j].hat==b.hat) ||
+                (b.axis>=0 && map[j].axis==b.axis && map[j].dir==b.dir)) goto invalid;
         }
         map[i]=b;
         seen|=1u<<i;
@@ -52,15 +59,38 @@ bool input_load(Binding map[ACTIONS], const char *path) {
         }
         map[i]=b;
     }
-    bool ok=feof(f) && (seen&((1u<<L)-1))==(1u<<L)-1;
+    if (ferror(f) || (seen&((1u<<L)-1))!=(1u<<L)-1) goto invalid;
     fclose(f);
-    return ok;
+    memcpy(dest,map,sizeof map);
+    return true;
+invalid:
+    fclose(f);
+    return false;
+}
+
+// Resolve the whole file together, including the provisional marker and sticks.
+static const char *resolve(Binding *map, const char *path, char backup[512]) {
+    if (load_one(map,path)) return path;
+    if (snprintf(backup,512,"%s.bak",path)>=512) return NULL;
+    return load_one(map,backup) ? backup : NULL;
+}
+
+bool input_load(Binding map[ACTIONS], const char *path) {
+    char backup[512];
+    return resolve(map,path,backup)!=NULL;
+}
+
+static FILE *open_map(const char *path) {
+    char backup[512];
+    Binding map[ACTIONS];
+    const char *name=resolve(map,path,backup);
+    return name ? fopen(name,"r") : NULL;
 }
 
 // A comment keeps the optional map readable by older button parsers.
 // The wizard rewrites the button rows, so preserve this line on remaps.
 static bool read_axes(const char *path, int a[6]) {
-    FILE *f=fopen(path,"r");
+    FILE *f=open_map(path);
     if (!f) return false;
     char line[160], extra;
     bool ok=false;
@@ -139,12 +169,13 @@ static bool learn_axes(UI *u, Binding *map, const SDL_Event *ev) {
     if (ev->type==SDL_JOYAXISMOTION && ev->jaxis.axis<ST_AXES) {
         int j=ev->jaxis.axis, delta=ev->jaxis.value-s->rest[j];
         s->raw[j]=ev->jaxis.value;
+        if (reserved(map,j,-1)) return false; // e.g. B on a trigger can still cancel
         if (s->waiting) {
             if (abs(s->learn[s->step])==j+1 && abs(delta)<4096) {
                 s->waiting=false;
                 s->step++;
             }
-        } else if (s->step<4 && abs(delta)>22000 && !reserved(map,j,-1)) {
+        } else if (s->step<4 && abs(delta)>22000) {
             for (int i=0; i<s->step; i++) if (abs(s->learn[i])==j+1) return true;
             s->learn[s->step]=(j+1)*(delta<0 ? -1 : 1);
             s->waiting=true;
@@ -242,7 +273,7 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
 }
 
 bool input_provisional(const char *path) {
-    FILE *f=fopen(path,"r");
+    FILE *f=open_map(path);
     if (!f) return false;
     char line[160];
     bool provisional=false;
@@ -256,6 +287,32 @@ bool input_provisional(const char *path) {
 bool input_save(const Binding map[ACTIONS], const char *path) {
     int axes[6];
     return save_map(map,path,read_axes(path,axes) ? axes : NULL);
+}
+
+// Copy verbatim, including comments and legacy layouts. Never rotate a
+// broken primary over the backup we just recovered from.
+static bool backup_map(const char *path) {
+    char backup[512], tmp[512];
+    if (snprintf(backup,sizeof backup,"%s.bak",path)>=(int)sizeof backup ||
+        snprintf(tmp,sizeof tmp,"%s.tmp",backup)>=(int)sizeof tmp) return false;
+    FILE *src=fopen(path,"rb");
+    if (!src) return errno==ENOENT;
+    FILE *dst=fopen(tmp,"wb");
+    if (!dst) { fclose(src); return false; }
+    char block[1024];
+    size_t n;
+    while ((n=fread(block,1,sizeof block,src)) && fwrite(block,1,n,dst)==n) {}
+    bool ok=!n && !ferror(src) && !ferror(dst);
+    fclose(src);
+    ok=!fclose(dst) && ok;
+    Binding check[ACTIONS];
+    if (ok && !load_one(check,tmp) && load_one(check,backup)) {
+        remove(tmp);
+        return true;
+    }
+    if (ok && !rename(tmp,backup)) return true;
+    remove(tmp);
+    return false;
 }
 
 static bool save_map(const Binding map[ACTIONS], const char *path, const int *axes) {
@@ -280,7 +337,8 @@ static bool save_map(const Binding map[ACTIONS], const char *path, const int *ax
                       axes[0],axes[1],axes[2],axes[3],axes[4],axes[5]);
     bool ok=!ferror(f);
     ok=!fclose(f) && ok;
-    if (ok && rename(tmp,path)) ok=false;
+    Binding check[ACTIONS];
+    if (ok) ok=load_one(check,tmp) && backup_map(path) && !rename(tmp,path);
     if (!ok) remove(tmp);
     return ok;
 }

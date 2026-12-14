@@ -2,7 +2,8 @@
 #ifndef TUMBLEFLY_SETUP_H
 #define TUMBLEFLY_SETUP_H
 #include "input.h"
-/* Guided "PRESS A" button setup. Fills map and saves it to path.
- * Returns false only if the app was asked to quit during setup. */
-bool run_setup(SDL_Renderer *r, SDL_Joystick *joy, Binding map[ACTIONS], const char *path);
+enum { SETUP_QUIT, SETUP_CANCEL, SETUP_APPLY, SETUP_REDO };
+// Only SETUP_APPLY replaces the live map. Keep the SDL pad open until then.
+int run_setup(SDL_Renderer *r, SDL_Joystick *joy, SDL_GameController *pad,
+              Binding map[ACTIONS], const char *path);
 #endif

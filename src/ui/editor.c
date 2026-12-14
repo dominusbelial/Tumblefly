@@ -701,15 +701,12 @@ int menu_pages(const UI *u) {
 
 static void menu_action(UI *u, int action) {
     int pages=menu_pages(u), n=pages+MENU_ITEMS;
-    if (u->menu==PAGES && u->item==pages+SETUP && action==AUDITION) {
+    if (u->menu==PAGES && action==HELP) {
         u->menu=CLOSED;
+        u->picker=PAGE_HELP;
+        u->pick=u->item==pages+SETUP || u->item==pages+INPUT_PAGE ||
+                u->item==(u->simple ? SAMPLE_PAGE : EXPORT);
         transition(u);
-        Sticks *s=&u->sticks;
-        if (s->mapped) { ui_message(u,"Sticks mapped by SDL"); return; }
-        s->waiting=false;
-        s->step=0;
-        memcpy(s->rest,s->raw,sizeof s->rest);
-        u->picker=STICK_SETUP;
     } else if (u->menu==PAGES && u->item==pages+MODE && action==AUDITION) {
         u->prefs.ui_scale=(u->prefs.ui_scale+1)%UI_SCALES;
         settings_save(u);
@@ -778,7 +775,7 @@ static void menu_action(UI *u, int action) {
             page(u,u->simple ? SIMPLE_SONG : EXPORT);
             break;
         case MODE: switch_mode(u); break;
-        case SETUP: u->setup=true; break;
+        case SETUP: u->picker=SETUP_PICKER; u->pick=SETUP_BUTTONS; break;
         case QUIT: u->quit=true; break;
         }
     }
@@ -1273,6 +1270,13 @@ static void tuning_action(UI *u, int action) {
     u->message_until=0;
 }
 
+static void open_midi(UI *u) {
+    u->picker=MIDI_EDITOR;
+    u->message_until=0;
+    atomic_store(&u->midi.rescan,1);
+    transition(u);
+}
+
 static void midi_action(UI *u, int action) {
     int row=u->midi_row, d=action==LEFT || action==UP ? -1 : 1;
     MidiRoute *a=u->song.midi+u->track;
@@ -1303,10 +1307,11 @@ static void midi_action(UI *u, int action) {
     }
     if (back || action==HELP) {
         u->picker=back ? NO_PICKER : MIDI_HELP;
+        if (back && u->simple) { select_visible(u); ui_route(u); }
         transition(u);
     } else if (action==L || action==R) {
         u->track=(u->track+TRACKS+(action==L ? -1 : 1))%TRACKS;
-        u->cursor[SOURCE]=0;
+        u->sound_row=u->cursor[SOURCE]=0;
         ui_route(u);
     } else if (action==UP || action==DOWN) u->midi_row=(row+MIDI_ROWS+d)%MIDI_ROWS;
     else if (action==AUDITION) atomic_store(&u->midi.rescan,1);
@@ -1352,7 +1357,8 @@ static void stick_panel(UI *u, int action) {
     bool back=action==CLEAR || action==MENU;
     bool select=u->held[NAV] && !u->consumed[NAV];
     if (back || (action==HELP && u->picker!=STICK_SETUP)) {
-        if (u->picker==STICK_HELP) u->picker=STICK_EDITOR;
+        if (u->picker==STICK_SETUP) u->picker=SETUP_PICKER;
+        else if (u->picker==STICK_HELP) u->picker=STICK_EDITOR;
         else u->picker=back ? NO_PICKER : STICK_HELP;
         transition(u);
         return;
@@ -1418,8 +1424,50 @@ static void stick_panel(UI *u, int action) {
     send_command(u,(Command){.type=SYNC});
 }
 
+static void setup_action(UI *u, int action) {
+    bool back=action==CLEAR || action==MENU;
+    if (u->picker==PAGE_HELP) {
+        if (action<=RIGHT) u->pick^=1;
+        if (!back && action!=HELP) return;
+    } else if (u->picker==BUTTON_CONFIRM) {
+        if (!back && action!=EDIT) return;
+        u->picker=back ? SETUP_PICKER : NO_PICKER;
+        u->setup=!back;
+        transition(u);
+        return;
+    } else if (action<=RIGHT) {
+        u->pick=(u->pick+(action==UP || action==LEFT ? 2 : 1))%3;
+        return;
+    } else if (!back) {
+        if (action!=EDIT) return;
+        if (u->pick==SETUP_BUTTONS) {
+            u->picker=BUTTON_CONFIRM;
+            transition(u);
+            return;
+        }
+        if (u->pick==SETUP_STICKS) {
+            Sticks *s=&u->sticks;
+            if (s->mapped) {
+                u->picker=NO_PICKER;
+                ui_message(u,"Sticks mapped by SDL");
+            } else {
+                s->waiting=false;
+                s->step=0;
+                memcpy(s->rest,s->raw,sizeof s->rest);
+                u->picker=STICK_SETUP;
+            }
+            transition(u);
+            return;
+        }
+    }
+    u->picker=NO_PICKER;
+    u->menu=PAGES;
+    transition(u);
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=SETUP_PICKER) { setup_action(u,action); return; }
     if (u->picker>=STICK_EDITOR) { stick_panel(u,action); return; }
     if (u->picker==TUNING_PICKER) { tuning_action(u,action); return; }
     if (action==AUDITION && (u->picker==SCALE_PICKER || u->picker==KEY_SCALE_PICKER)) {
@@ -1606,6 +1654,7 @@ static void simple_action(UI *u, int action) {
         controls(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
         if (u->song_row==SCALE_ROW) open_scales(u);
+        if (u->song_row==MIDI_OUT_ROW) open_midi(u);
         if (u->song_row==ARRANGE_ROW) open_arrange(u,false);
         if (u->song_row==RHYTHM_ROW) open_rhythm(u,false);
         if (u->song_row==CHORDS_ROW) open_chords(u);
@@ -1807,11 +1856,8 @@ void ui_action(UI *u, int action, bool down) {
     else if (!ui_room(u)) return;
     else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
-        if (action==AUDITION && u->screen==SONG) {
-            u->picker=MIDI_EDITOR;
-            atomic_store(&u->midi.rescan,1);
-            transition(u);
-        } else if (action==EDIT && u->screen==SONG) open_arrange(u,false);
+        if (action==AUDITION && u->screen==SONG) open_midi(u);
+        else if (action==EDIT && u->screen==SONG) open_arrange(u,false);
         else if (action==HELP || action==CLEAR) file_action(u,action==HELP);
         else if (action==AUDITION && u->screen==BUS && u->last_patch>=0 && track_enabled(&u->song,u->track)) {
             u->preview_track=u->track;

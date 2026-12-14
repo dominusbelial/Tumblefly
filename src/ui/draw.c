@@ -1096,7 +1096,7 @@ static void midi_page(const UI *u, SDL_Renderer *r) {
     bool loop=u->song.source[t].param[SOURCE_TYPE]==LOOP;
     if (u->picker==MIDI_HELP) {
         static const char *const lines[]={
-            "SONG SELECT + X     OPEN MIDI OUT",
+            "SONG  MIDI OUT A / ADVANCED SELECT + X",
             "L / R               CHOOSE TRACK",
             "DEVICE              SELECT THE USB PORT",
             "BOTH                LOCAL AND EXTERNAL",
@@ -1928,7 +1928,8 @@ static void simple_row(SDL_Renderer *r, bool small, int row, int y, bool focus, 
     }
     rect(r,26,y,972,49,focus ? MINT : PANEL);
     text(r,54,y+13,4,focus ? BG : TEXT,"%s",name);
-    if (focus && (!strcmp(name,"ARRANGE") || !strcmp(name,"RHYTHM") || !strcmp(name,"CHORDS") || !strcmp(name,"SAMPLE"))) text(r,947,y+13,4,BG,">");
+    if (focus && (!strcmp(name,"MIDI OUT") || !strcmp(name,"ARRANGE") || !strcmp(name,"RHYTHM") ||
+                  !strcmp(name,"CHORDS") || !strcmp(name,"SAMPLE"))) text(r,947,y+13,4,BG,">");
     else if (focus) {
         text(r,561,y+13,4,BG,"<");
         text(r,947,y+13,4,BG,">");
@@ -2032,13 +2033,16 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             simple_row(r,small,i-top,155+(i-top)*56,u->sound_row==i,label[i+(i>=EXTRA ? 3*(type-1) : 0)],buf);
         }
     } else {
-        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG",s->arrangement.length ? "EXPORT SONG" : "EXPORT TIME","ARRANGE","RHYTHM"};
+        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG",s->arrangement.length ? "EXPORT SONG" : "EXPORT TIME","ARRANGE","RHYTHM","MIDI OUT"};
         const char *units[]={"SECONDS","HUNDREDTHS","MINUTES"};
         if (small) text(r,16,51,3,MINT,"SONG SETTINGS");
         else text(r,36,103,4,MINT,"SONG SETTINGS");
         for (int i=0; i<SONG_ROWS; i++) {
+            // The export instructions and progress occupy the last line.
+            if (i==MIDI_OUT_ROW && (u->song_row==TARGET_TIME || u->job.pending)) break;
             int v=s->output[CENTISECONDS];
             switch (i) {
+            case MIDI_OUT_ROW: snprintf(buf,sizeof buf,"TRACK %d",u->track+1); break;
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
             case SCALE_ROW: snprintf(buf,sizeof buf,"%s",degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name); break;
@@ -2055,7 +2059,8 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                 else snprintf(buf,sizeof buf,"%d:%02d.%02d",v/6000,v/100%60,v%100);
                 break;
             }
-            simple_row(r,small,i,149+50*i,u->song_row==i,label[i],buf);
+            if (small && i==MIDI_OUT_ROW) compact_row(r,388,29,3,u->song_row==i,label[i],buf);
+            else simple_row(r,small,i,149+50*i,u->song_row==i,label[i],buf);
         }
         if (small) {
             if (u->job.pending) text(r,16,395,2,GOLD,"EXPORTING  %d%%",atomic_load(&u->job.progress));
@@ -2079,6 +2084,17 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
 static const char *const grids[]={"OFF","1/16","1/8"};
 
 static void small_record(const UI *u, SDL_Renderer *r, bool armed, int mode);
+
+// Compare full SDL names before shortening them for the handheld.
+bool input_label(const UI *u, char label[52]) {
+    const char *saved=u->prefs.device;
+    const char *active=u->sampler.builtin ? "BUILT-IN MIC" : u->sampler.name;
+    bool fallback=*saved && strcmp(saved,u->sampler.name);
+    if (fallback) snprintf(label,52,"%.13s - NOT CONNECTED, USING %.13s",
+        capture_builtin(saved) ? "BUILT-IN MIC" : saved,active);
+    else snprintf(label,52,"%s  %.30s",*saved ? "REMEMBERED" : "USING",active);
+    return fallback;
+}
 
 static void record_panel(const UI *u, SDL_Renderer *r) {
     const Sampler *a=&u->sampler;
@@ -2132,6 +2148,12 @@ static void record_panel(const UI *u, SDL_Renderer *r) {
     const char *modes[]={"AUTO","LEFT","RIGHT","STEREO"};
     const char *label[]={"","SOURCE","MONITOR","MONITOR GAIN","CHANNEL MODE","INPUT GAIN","AUTO LEVEL",
                          "DUCK SONG ON MIC","START MODE","START LEVEL","COUNT IN","MAX LENGTH","MIDI CHANNEL","NOTE GRID","NOTE TAKE"};
+    bool show_input=a->device && !tape;
+    if (show_input) {
+        char status[52];
+        bool fallback=input_label(u,status);
+        text(r,small ? 16 : 32,small ? 149 : 278,small ? 2 : 3,fallback ? GOLD : MINT,"%s",status);
+    }
     int first=a->row<=8 ? 1 : INPUT_ROWS-8;
     for (int k=0; k<8; k++) {
         int i=k+first;
@@ -2163,10 +2185,10 @@ static void record_panel(const UI *u, SDL_Renderer *r) {
         case QUANTISE: strcpy(v,grids[p->grid]); break;
         default: if (p->bars) snprintf(v,sizeof v,"%d BARS",p->bars); else strcpy(v,"UNTIL STOP");
         }
-        int y=279+k*44;
+        int y=show_input ? 308+k*40 : 279+k*44;
         bool sel=i==a->row;
         if (small) {
-            compact_row(r,148+k*32,30,3,sel,tape && i==2 ? "LENGTH" : label[i],v);
+            compact_row(r,show_input ? 169+k*30 : 148+k*32,show_input ? 28 : 30,3,sel,tape && i==2 ? "LENGTH" : label[i],v);
             continue;
         }
         rect(r,28,y,968,39,sel ? MINT : PANEL);
@@ -2174,11 +2196,11 @@ static void record_panel(const UI *u, SDL_Renderer *r) {
         text(r,969-18*(int)strlen(v),y+9,3,sel ? BG : MINT,"%s",v);
     }
     if (small) {
-        if (!tape) rect(r,632,148+(first-1)*18,4,144,MUTED);
+        if (!tape) rect(r,632,(show_input ? 169 : 148)+(first-1)*17,4,136,MUTED);
         else text(r,18,261,3,MUTED,"STEREO MASTER / 48 KHZ");
         return;
     }
-    if (!tape) rect(r,1001,279+(first-1)*23,5,185,MUTED);
+    if (!tape) rect(r,1001,show_input ? 308+(first-1)*21 : 279+(first-1)*23,5,show_input ? 168 : 185,MUTED);
     else {
         text(r,42,435,4,TEXT,"STEREO MASTER   /   48 KHZ");
         text(r,42,502,3,MUTED,"INCLUDES TRACK FX AND LIVE PLAYING");
@@ -2577,7 +2599,16 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker==STICK_SETUP) {
+    if (u->picker==PAGE_HELP) {
+        hint_line(r,small,0,"LEFT / RIGHT","HELP PAGE","Y / B","BACK",NULL);
+        hint_line(r,small,1,"MENU","PAGE MENU",NULL);
+    } else if (u->picker==SETUP_PICKER) {
+        hint_line(r,small,0,"D-PAD","MOVE","A","CHOOSE","B","BACK",NULL);
+        hint_line(r,small,1,"SETUP","BUTTONS / STICKS",NULL);
+    } else if (u->picker==BUTTON_CONFIRM) {
+        hint_line(r,small,0,"A","START","B","CANCEL",NULL);
+        hint_line(r,small,1,"HOLD","OLD MENU OR B FOR 2 S TO ABORT SETUP",NULL);
+    } else if (u->picker==STICK_SETUP) {
         hint_line(r,small,0,"B","CANCEL","A","SKIP CLICK",NULL);
         hint_line(r,small,1,"STICKS","USE UNASSIGNED AXES AND BUTTONS",NULL);
     } else if (u->picker==STICK_HELP) {
@@ -2606,7 +2637,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     } else if (small && !u->menu && !u->picker && !u->input_page && !u->keys && u->simple && u->page==HOME &&
         !u->held[L] && !u->held[R] && !u->held[MENU]) {
         int tiles[TRACKS];
-        hint_line(r,true,0,"D-PAD","TRACK","A",u->add_tile ? "ADD" :
+        if (u->add_tile) hint_line(r,true,0,"D-PAD","TRACK","A","ADD","START",start,NULL);
+        else hint_line(r,true,0,"D-PAD","TRACK","A",
             (u->playing ? u->live.fx.mute : u->mute)&(1<<u->track) ? "UNMUTE" : "MUTE",
             "X","SOURCE","Y","SOUND","START",start,NULL);
         hint_line(r,true,1,"L/R",simple_tiles(&u->song,tiles)>4 ? "TRACK PAGE" : "TAB",
@@ -2619,7 +2651,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (u->picker==KEY_SCALE_PICKER) hint_line(r,small,1,"START",start,"MENU","BACK",NULL);
         else hint_line(r,small,1,"START",start,"Y",u->prefs.preview ? "PREVIEW ON" : "PREVIEW OFF","MENU","BACK",NULL);
     } else if (u->picker==MIDI_EDITOR) {
-        hint_line(r,small,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",u->midi_row==MIDI_DELAY_ROW ? "ZERO" :
+        if (source_type==LOOP && u->midi_row<=MIDI_PROGRAM_ROW)
+            hint_line(r,small,0,"UP / DOWN","ROW","L/R","TRACK","LOOP","AUDIO ONLY",NULL);
+        else hint_line(r,small,0,"UP / DOWN","ROW","LEFT / RIGHT","CHANGE","A",u->midi_row==MIDI_DELAY_ROW ? "ZERO" :
             u->midi_row>=MIDI_CLOCK_ROW || !u->midi_row ? "SWITCH" : "PICK","L/R","TRACK",NULL);
         hint_line(r,small,1,"START",start,"X","RESCAN","Y","HELP","B / MENU","BACK",NULL);
     } else if (u->picker==MIDI_HELP) {
@@ -2634,8 +2668,12 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         hint_line(r,small,0,"X","CAPTURE","B / MENU","BACK",NULL);
         hint_line(r,small,1,"START",start,NULL);
     } else if (u->picker==ARRANGE_EDITOR) {
-        hint_line(r,small,0,"D-PAD","ROW / CHANGE","A",u->arrange_row ? "PICK" : !u->song.arrangement.length ?
-              "CAPTURE" : u->playing ? "QUEUE" : "RECALL","X","CAPTURE","Y","REPEAT","B","BACK",NULL);
+        int row=u->arrange_row;
+        const char *verb=!row ? (u->playing ? "QUEUE" : "RECALL") :
+            row==SOUNDS_ROW || row==END_ROW ? "SWITCH" :
+            row==PART_ROW || row==EXIT_ROW || row==MODE_ROW ? "PICK" : NULL;
+        if (verb) hint_line(r,small,0,"PAD","ROW / EDIT","A",verb,"X","CAPTURE","Y","REPEAT","B","BACK",NULL);
+        else hint_line(r,small,0,"PAD","ROW / EDIT","X","CAPTURE","Y","REPEAT","B","BACK",NULL);
         hint_line(r,small,1,"SELECT + Y","REMOVE","SELECT + X","UPDATE","L/R","BLOCK","START",start,NULL);
     } else if (u->picker==LIVE_SCENE) {
         hint_line(r,small,0,"D-PAD","BLOCK","A",u->playing ? "QUEUE" : "RECALL","X","CAPTURE","B","BACK",NULL);
@@ -2681,7 +2719,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (u->menu>=CONFIRM_NEW) hint_line(r,small,0,"A","CONFIRM","B","CANCEL",NULL);
         else hint_line(r,small,0,"D-PAD",u->menu==PAGES ? "MOVE" : "SLOT","A","CHOOSE","B","CLOSE",NULL);
         if (u->menu==PAGES && u->item==menu_pages(u)+SETUP)
-            hint_line(r,small,1,"A","BUTTON SETUP","X",u->sticks.mapped ? "SDL STICKS" : "STICK SETUP",NULL);
+            hint_line(r,small,1,"A","BUTTONS / STICKS","Y","HELP",NULL);
+        else if (u->menu==PAGES && (u->item==HOME || (u->simple && (u->item==SIMPLE_SONG || u->item==SAMPLE_PAGE))))
+            hint_line(r,small,1,"Y","HELP","HOLD MENU","QUIT",NULL);
         else if (u->menu==PAGES && u->item==menu_pages(u)+MODE)
             hint_line(r,small,1,"A",u->simple ? "SWITCH TO ADVANCED" : "SWITCH TO SIMPLE","X","UI SCALE",scale_label[u->prefs.ui_scale],"",NULL);
         else if (u->menu==PAGES && u->item>=menu_pages(u) && u->item<menu_pages(u)+LOAD_SONG) {
@@ -2704,7 +2744,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
                 bool armed=atomic_load(&u->queue->input.state) || u->capture;
                 const char *verb=a->leveling || u->capture ? "CANCEL" : armed ? "STOP" :
                     a->row==RECORD_KEY ? "RECORD" : a->row==DEVICE ? "SCAN" : a->row==AUTO_LEVEL ? "LISTEN" : "NEXT";
-                hint_line(r,small,0,"D-PAD","ROW / CHANGE","A",verb,"X",armed ? "STOP" : "RECORD","START",start,NULL);
+                if (armed) hint_line(r,small,0,"A / X",verb,"START",start,"B","BACK",NULL);
+                else if (a->device || a->resample)
+                    hint_line(r,small,0,"PAD","ROW / EDIT","A",verb,"X","RECORD","B","BACK","START",start,NULL);
+                else hint_line(r,small,0,"D-PAD","ROW / CHANGE","A",verb,"X","RECORD","START",start,NULL);
             } else if (a->panel==LIB_PANEL)
                 hint_line(r,small,0,"UP/DOWN","SAMPLE","LEFT/RIGHT","ACTION","A","CHOOSE","X","PLAY","B","STOP / BACK",NULL);
             else if (a->panel==EDIT_PANEL)
@@ -2712,6 +2755,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
             else hint_line(r,small,0,"D-PAD","ROW / CHANGE","A","USE","X","PLAY WAV","B","STOP / BACK",NULL);
             if (warning && small) hint_line(r,true,1,"MIC",warning,NULL);
             else if (warning) hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","MIC",warning,NULL);
+            else if (small && a->panel==EDIT_PANEL)
+                hint_line(r,true,1,"SELECT + LEFT/RIGHT","PANEL","B",a->hearing ? "STOP" : "LIBRARY","MENU","PAGES",NULL);
+            else if (a->panel==REC_PANEL && a->slot>=0 && !u->capture && !atomic_load(&u->queue->input.state))
+                hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","Y","EDIT","L/R",u->simple ? "PAGE" : "RETURN","MENU","PAGES",NULL);
             else hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","L/R",u->simple ? "PAGE" : "RETURN","MENU","PAGES",NULL);
         }
     } else if (u->keys) {
@@ -2743,7 +2790,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         else hint_line(r,small,1,"UP AT TOP","SCENE","L","REPEAT","R","FILTER","B","TAPE STOP","SELECT","THROW",NULL);
     } else if (u->simple) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
-        if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW)
+        if (u->page==SIMPLE_SONG && u->song_row==MIDI_OUT_ROW)
+            hint_line(r,small,0,"UP / DOWN","ROW","A","MIDI OUT","B","PLAY PAGE",NULL);
+        else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW)
             hint_line(r,small,0,"UP / DOWN","ROW","A","ARRANGE","B","PLAY PAGE",NULL);
         else if (u->page==SIMPLE_SONG && u->song_row==TARGET_TIME && u->song.arrangement.length)
             hint_line(r,small,0,"UP / DOWN","ROW","B","PLAY PAGE",NULL);
@@ -3100,7 +3149,80 @@ static void stick_page(const UI *u, SDL_Renderer *r) {
     hint_bar(u,r);
 }
 
+static void setup_page(const UI *u, SDL_Renderer *r) {
+    bool small=small_ui(u);
+    int x=small ? 20 : 48, z=small ? 2 : 3, w=small ? 600 : 928;
+    int top=small ? 78 : 130, dy=small ? 106 : 168;
+    ui_canvas(r,small);
+    color(r,BG);
+    SDL_RenderClear(r);
+    if (u->picker==PAGE_HELP) {
+        static const char *const music[]={
+            "SIMPLE PLAY    A MUTE / X SOURCE / Y SOUND",
+            "TOP ROW UP     LIVE SCENES",
+            "HOLD L / R     REPEAT / FILTER WITH D-PAD",
+            "HOLD B / SELECT    TAPE STOP / DELAY THROW",
+            "MENU + L / R   D-PAD FOR FILTER / SPACE",
+            "MENU + X / Y   STEER OR FX / EDIT MOVES",
+            "SOUND          LEFT / RIGHT TO CHANGE",
+            "LOOP           X SAMPLE / A LENGTH OR START",
+            "HARMONY        FOLLOW / ROLE IN SOUND",
+            "SONG           A ON CHORDS, RHYTHM, ARRANGE",
+            "SCALE          A FOR LIST / THEN X TUNING",
+            "SONG           A ON MIDI OUT / Y FOR HELP",
+            "ADVANCED SONG  SELECT + X FOR MIDI OUT",
+            "EXPORT         START ON EXPORT TIME OR SONG",
+            "PICKERS        A CHOOSE / B BACK"
+        };
+        static const char *const tools[]={
+            "SAMPLE     SELECT + LEFT / RIGHT FOR PANELS",
+            "REC        SOURCE LEFT / RIGHT / A SCAN",
+            "GOLD INPUT LINE SHOWS THE ACTIVE FALLBACK",
+            "X RECORD / STOP     MONITOR WITH HEADPHONES",
+            "LIBRARY    X PLAY / B STOP / A RUN ACTION",
+            "EDIT       A APPLY COPY / Y UNDO / X PLAY",
+            "USE        CHOOSE MODE AND TRACK / A ASSIGN",
+            "MENU       KEYS / RECORD NOTES / UNDO TAKE",
+            "MENU + START    RECORD OR STOP JAM WAV",
+            "MODE       A SWITCH MODE / X DISPLAY SIZE",
+            "SETUP      BUTTONS OR STICKS / B BACK",
+            "STICKS     MOVE THEN CENTRE / A SKIP CLICK",
+            "BUTTONS    HOLD OLD MENU OR B 2 S TO CANCEL",
+            "REVIEW     NEW A SAVE / NEW B REDO",
+            "CANCEL     WAIT 15 S OR HOLD ANY INPUT 3 S"
+        };
+        text(r,x,x,z+1,MINT,"%s",u->pick ? "HELP  2/2   SAMPLE AND SETUP" : "HELP  1/2   PLAY AND SONG");
+        for (int i=0; i<15; i++)
+            text(r,x,top-4+i*(small ? 22 : 36),z,i==0 || i==10 ? GOLD : TEXT,"%s",u->pick ? tools[i] : music[i]);
+    } else if (u->picker==BUTTON_CONFIRM) {
+        text(r,x,x,z+1,MINT,"SETUP / BUTTONS");
+        text(r,x,top,z+3,TEXT,"REDO ALL BUTTONS?");
+        text(r,x,top+dy,z,MUTED,"USE YOUR CURRENT BUTTONS TO CHOOSE.");
+        text(r,x,top+dy+12*z,z,MUTED,"REVIEW THE NEW MAP BEFORE SAVING.");
+        text(r,x,top+2*dy,z+1,GOLD,"A = START     B = CANCEL");
+    } else {
+        const char *label[]={"BUTTONS","STICKS","BACK"};
+        const char *info[]={"REMAP THE D-PAD AND BUTTONS",
+            u->sticks.mapped ? "STICKS ALREADY MAPPED BY SDL" : "SET STICK DIRECTIONS AND CLICKS",
+            "RETURN TO THE PAGE MENU"};
+        text(r,x,x,z+1,MINT,"SETUP");
+        for (int i=0; i<3; i++) {
+            bool sel=u->pick==i;
+            int y=top+dy*i;
+            rect(r,x,y,w,dy-12,sel ? MINT : PANEL);
+            text(r,x+20,y+8*z,z+2,sel ? BG : TEXT,"%s",label[i]);
+            text(r,x+20,y+dy/2+4*z,z,sel ? BG : MUTED,"%s",info[i]);
+        }
+    }
+    hint_bar(u,r);
+}
+
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
+    if (u->picker>=SETUP_PICKER) {
+        setup_page(u,r);
+        SDL_RenderPresent(r);
+        return;
+    }
     if (u->picker>=STICK_EDITOR) {
         stick_page(u,r);
         SDL_RenderPresent(r);

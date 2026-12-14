@@ -26,7 +26,8 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("stick-setup", "stick-click", "stick-buttons", "stick-xy", "stick-steer", "stick-help", "stick-editor", "stick-knob",
+pages = ("setup-menu", "setup-choice", "button-confirm", "setup-help", "simple-help",
+             "input-remembered", "input-fallback", "simple-midi-row", "simple-midi", "stick-setup", "stick-click", "stick-buttons", "stick-xy", "stick-steer", "stick-help", "stick-editor", "stick-knob",
              "tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
              "midi-out", "midi-devices", "midi-channel", "midi-program", "midi-help", "midi-loop",
              "fx-mix", "fx-space", "fx-dynamics", "fx-delay", "fx-reverb", "fx-key", "fx-help",
@@ -46,6 +47,7 @@ pages = ("stick-setup", "stick-click", "stick-buttons", "stick-xy", "stick-steer
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
+paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]
 paths += list(Path("build").glob("layout-*.bmp"))
 for path in paths:
     bmp = path.read_bytes()
