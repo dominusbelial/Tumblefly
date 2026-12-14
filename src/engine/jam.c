@@ -37,6 +37,10 @@ static bool checkpoint(Jam *j) {
 }
 
 bool jam_begin(Jam *j) {
+    return jam_prepare(j,false);
+}
+
+bool jam_prepare(Jam *j, bool counted) {
     if (mkdir("exports",0755) && errno!=EEXIST) return false;
     for (unsigned i=1; ; i++) {
         snprintf(j->path,sizeof j->path,"exports/jam-%04u.wav",i);
@@ -54,15 +58,16 @@ bool jam_begin(Jam *j) {
     atomic_store(&j->tail,0);
     atomic_store(&j->failed,0);
     atomic_store(&j->drops,0);
-    atomic_store(&j->enabled,1);
+    j->counted=counted;
+    atomic_store(&j->enabled,counted ? JAM_WAITING : JAM_RUNNING);
     return true;
 }
 
 // The UI disables the producer and waits for any in-flight copy before joining.
 void jam_push(Jam *j, const float *pcm, unsigned frames) {
-    if (!atomic_load(&j->enabled)) return;
+    if (atomic_load(&j->enabled)!=JAM_RUNNING) return;
     atomic_store(&j->copying,1);
-    if (atomic_load(&j->enabled)) {
+    if (atomic_load(&j->enabled)==JAM_RUNNING) {
         atomic_fetch_add(&j->elapsed,frames);
         unsigned head=atomic_load(&j->head);
         while (frames) {
@@ -102,6 +107,10 @@ bool jam_drain(Jam *j) {
 }
 
 bool jam_end(Jam *j) {
+    if (j->counted && !atomic_load(&j->elapsed)) {
+        int error=close(j->fd);
+        return !unlink(j->temp) && !error;
+    }
     bool complete=!atomic_load(&j->failed) && jam_drain(j);
     bool ok=!ftruncate(j->fd,HEADER+4*j->frames) && checkpoint(j);
     if (close(j->fd) || !ok || rename(j->temp,j->path)) return false;

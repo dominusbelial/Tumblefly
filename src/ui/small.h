@@ -497,7 +497,7 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
     case MIDI_EDITOR: case MIDI_HELP: midi_page(u,r); break;
     case CHORD_EDITOR: case CHORD_PICKER: case PROGRESSION_PICKER: small_chords(u,r); break;
     case SAMPLE_PICKER: small_library(u,r); break;
-    case RHYTHM_EDITOR: rhythm_page(u,r); break;
+    case CLICK_EDITOR: case RHYTHM_EDITOR: rhythm_page(u,r); break;
     case METER_PICKER:
         for (int i=0; i<METERS; i++) {
             const Meter *m=meters+i;
@@ -548,7 +548,7 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
 static void small_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     static const char *const titles[]={
         "", "SOURCE","SCALE","TUNING","FX","MIDI OUT","DEVICE","CHANNEL","GM PROGRAM","MIDI HELP",
-        "LOOP SAMPLE","LOOP LENGTH","LOOP START","CHORDS","CHORD","PRESETS","RHYTHM","METER",
+        "LOOP SAMPLE","LOOP LENGTH","LOOP START","CHORDS","CHORD","PRESETS","RHYTHM","METER","METRONOME",
         "ARRANGE","PICK SCENE","TRANSITION","SCENE SCALE","SCENE"
     };
     ui_canvas(r,true);

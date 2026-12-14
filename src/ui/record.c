@@ -6,7 +6,7 @@
 
 void settings_load(UI *u) {
     Preferences *p=&u->prefs;
-    *p=(Preferences){.gain=75,.grid=1,.seconds=10,.bars=4,.preview=1,.duck=1};
+    *p=(Preferences){.gain=75,.grid=1,.seconds=10,.bars=4,.preview=1,.duck=1,.click={.level=CLICK_DEFAULT}};
     u->sampler=(Sampler){.slot=EMPTY,.undo=EMPTY,.position=40,.size=80,.density=80};
     FILE *f=fopen("settings.cfg","r");
     if (!f) return;
@@ -32,6 +32,9 @@ void settings_load(UI *u) {
             {"steer",&p->steer,0,1},{"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
             {"input_mode",&p->mode,INPUT_AUTO,INPUT_STEREO},{"input_db",&p->db,MIN_DB,MAX_DB},
             {"mic_duck",&p->duck,0,1},
+            {"click_level",&p->click.level,0,100},{"click_sound",&p->click.sound,0,CLICK_SOUNDS-1},
+            {"count_bars",&p->click.bars,0,2},{"practice_click",&p->click.practice,0,1},
+            {"record_click",&p->click.record,0,1},
             {"count",&p->beats,0,12},{"threshold",&p->threshold,0,100},
             {"seconds",&p->seconds,1,MAX_SECONDS},{"bars",&p->bars,0,16}
         };
@@ -55,6 +58,9 @@ void settings_save(UI *u) {
                           "input_mode %d\ninput_db %d\nmic_duck %d\n",u->simple ? "simple" : "advanced",
                           p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview,
                           p->mode,p->db,p->duck)>0;
+        ClickSettings *c=&p->click;
+        if (fprintf(f,"click_level %d\nclick_sound %d\ncount_bars %d\npractice_click %d\nrecord_click %d\n",
+                    c->level,c->sound,c->bars,c->practice,c->record)<0) ok=false;
         if (p->steer && fprintf(f,"steer 1\n")<0) ok=false;
         if (fprintf(f,"ui_scale %s\n",scale_label[p->ui_scale])<0) ok=false;
         for (int i=0; i<MIDI_PORTS; i++) {
@@ -111,18 +117,24 @@ void ui_jam(UI *u) {
         int error;
         SDL_WaitThread(u->writer,&error);
         u->writer=NULL;
+        if (!error && j->counted && !j->frames) { ui_message(u,"Count-in cancelled"); return; }
         char message[96];
         snprintf(message,sizeof message,"%s  %u drops",error ? "REC write error - check exports" :
                  j->path,atomic_load(&j->drops));
         printf("%s  frames=%llu\n",message,(unsigned long long)j->frames);
         ui_message(u,message);
-    } else if (jam_begin(j)) {
+    } else if (u->prefs.click.bars && (u->notes || u->writing || u->recording || u->capture ||
+               atomic_load(&u->queue->input.state))) {
+        ui_message(u,"Finish recording first");
+    } else if (u->prefs.click.bars && !ui_room(u)) return;
+    else if (jam_prepare(j,u->prefs.click.bars!=0)) {
         u->writer=SDL_CreateThread(write_jam,"jam",j);
         if (!u->writer) {
             atomic_store(&j->enabled,0);
             write_jam(j);
             ui_message(u,"Cannot start REC writer");
-        }
+        } else if (u->prefs.click.bars)
+            ui_count_in(u,u->playing ? LEAD_JAM : LEAD_LIVE,u->looping ? selected_phrase(u) : EMPTY);
     } else ui_message(u,"Cannot create jam file");
 }
 
@@ -153,17 +165,19 @@ void ui_notes(UI *u) {
         return;
     }
     if (u->add_tile || !track_enabled(&u->song,u->track)) { ui_message(u,"Select an enabled track first"); return; }
-    if (!u->playing || u->looping) { ui_message(u,"Start song first"); return; }
+    if ((!u->playing && !u->prefs.click.bars) || u->looping) { ui_message(u,"Start song first"); return; }
     if (arpeg_enabled(&u->song,u->track) && u->song.arpeg[u->track].input!=ARPEG_KEYS) {
         ui_message(u,"Set Arpeggiator input to Keys first"); return;
     }
     if (u->song.source[u->track].param[SOURCE_TYPE]) {
         ui_message(u,u->simple ? "On Play use X to choose Tracker" : "Set Source to Phrases first"); return;
     }
-    if (u->recording || u->writing || atomic_load(&u->queue->input.state)) { ui_message(u,"Finish recording first"); return; }
+    if (u->recording || u->writing || (u->capture && u->prefs.click.bars) || atomic_load(&u->queue->input.state)) { ui_message(u,"Finish recording first"); return; }
+    if (!ui_room(u)) return;
     u->notes=true;
     u->armed_track=u->track;
     ui_route(u);
+    if (u->prefs.click.bars) { ui_count_in(u,LEAD_NOTES,EMPTY); return; }
     enqueue(u->queue,(Command){.type=NOTES_ARM,.track=u->track,.level=u->prefs.grid,
                                .length=u->prefs.bars},NULL);
     ui_message(u,"Recording notes - Select in Keys to end");

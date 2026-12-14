@@ -5,16 +5,19 @@
 #include <stdatomic.h>
 
 enum { BLOCK=256, BLOCKS=512, MONITOR_FRAMES=4096, MAX_SECONDS=87 }; // mono 16-bit at 48 kHz fits the 8 MiB WAV limit; stereo takes are cut to fit
+enum { JAM_RUNNING=1, JAM_WAITING };
 typedef struct { unsigned count; float pcm[2*BLOCK]; } Block;
 typedef struct {
     atomic_uint enabled, copying, head, tail, drops, failed;
     atomic_ullong elapsed;
     Block ring[BLOCKS];
     // Only the writer touches the file while running.
+    bool counted;
     int fd;
     uint64_t frames, checkpoint;
     char path[64], temp[72];
 } Jam;
+bool jam_prepare(Jam *j, bool counted);
 bool jam_begin(Jam *j);
 void jam_push(Jam *j, const float *pcm, unsigned frames);
 bool jam_drain(Jam *j);

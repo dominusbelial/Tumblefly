@@ -180,6 +180,37 @@ Both use dummy SDL drivers. The second command also runs ASan and UBSan.
 After `./build.sh` and `make ui-test`, run `make packages` with Python 3,
 ShellCheck and binutils to assemble and test all three ZIPs in `build/`.
 
+## Metronome
+
+**Hold Menu and tap Up** on any page to switch the click on or off.
+The metronome icon in the header means it’s on. **Menu + Down** taps
+the tempo, as does **X** on the SONG tempo row. Tap quarter notes.
+The hint bar shows the BPM calculated from the last 2–8 taps, limited to
+40–300. A gap over two seconds starts a new set.
+
+Open **SONG → Rhythm → Metronome** and press **A**. In Advanced, open
+Rhythm from the last row of Source. Use up/down to select, left/right
+to adjust and X to reset. The switch stays with the song or scene.
+The other settings apply across songs and save to `settings.cfg`.
+
+- **Click Level** runs from 0% (silent) to 100%. **A** adds ten points.
+  The default **50% Beep** matches the original click. Sound also offers
+  **Wood** and **Hat**. Beat one is highest, followed by group starts.
+- **Practice Click** keeps the metronome running at the song tempo and
+  meter while stopped. Turn both switches on to practise without the song.
+- **Count-in** gives one or two bars before Start, Jam REC or a note take.
+  It sounds even with Metronome off. The header counts beats remaining.
+  **B** or **Start** cancels. Playback and recording wait for the next
+  downbeat. A counted take restarts a playing song from its start position.
+  Jam REC from stopped leaves the song stopped for a live performance.
+- **Click in Recordings** includes the click in Jam WAVs. Leave it off
+  to hear the beat while recording just the music. Use headphones to
+  prevent a microphone picking up the speakers. Resampling, offline WAVs
+  and stems always omit the click.
+
+Practice Click, Count-in and Click in Recordings start off. SAMPLE’s
+input count and Auto-Sample timing are separate.
+
 ## Simple mode
 
 A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
@@ -198,6 +229,7 @@ transport. The app remembers this choice in `settings.cfg` in the data folder.
 | X | C | Open the source picker for this track |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
+| Menu + up / down | Esc + up / down | [Toggle metronome / tap tempo](#metronome) |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
 | Hold B | X | Tape stop |
@@ -225,7 +257,7 @@ your choice in `settings.cfg`. During playback, hear the highlighted generator
 in the song key through the track’s assigned instrument. Tracker plays its
 linked notes and can be silent on an empty track. Mute, solo and track
 on/off still apply. When stopped you can browse silently or press **Start**
-to play. **REC includes what you hear**, even if you cancel.
+to play. **REC includes source previews**, even if you cancel.
 
 With preview off, the song keeps playing unchanged until you pick. With
 preview on, the original source continues in sync in the background.
@@ -488,9 +520,8 @@ beat in mint, group starts in gold and the playing step in white.
 **Downbeat**, **Backbeat** and **Offbeat** each add 0–100% to note
 velocity, capped at 100. Downbeat marks beat one. Offbeat marks eighths
 between quarters in /4 and eighths between groups in /8. All start at
-zero. **Metronome** clicks each denominator beat with a higher tone on
-group starts and the highest on beat one. Jam REC includes the live click.
-Resampling, offline WAVs and dry stems omit it.
+zero. The [metronome](#metronome) clicks each denominator beat. Press
+**A** on its row for level, sound, count-in and recording options.
 
 **Swing** delays the second note of each pair by 0–75% of one sixteenth
 or eighth. At 120 BPM, 50% on 1/16 delays the second sixteenth by 62.5 ms.
@@ -951,7 +982,8 @@ line shows the device and last note. To test with a FIFO set
 `TUMBLEFLY_MIDI_GLOB` to an absolute path or glob before launch.
 
 **Overdub.** Start the song, then tap Select in Keys or choose Menu → Record
-Notes. Play the pads or a USB keyboard. Tap Select again, choose End Notes,
+Notes. With [Count-in](#metronome) enabled you can also do this from stopped.
+Play the pads or a USB keyboard. Tap Select again, choose End Notes,
 stop the song, or wait for the selected number of bars. Menu → Undo Note Take
 restores the previous patterns while their links and notes are unchanged.
 Set Note Grid, Note Take and MIDI Channel in INPUT even without audio input.
@@ -1121,7 +1153,8 @@ gold arrow follows playback.
 | Previous / next screen | Select + left / right | Space + left / right |
 | Reset a field, clear a link or clear a note | B | X |
 | Insert note-off in an empty note cell | B | X |
-| Audition the selected step while held | X | C |
+| Audition the selected step while held, or tap tempo on the Song BPM row | X | C |
+| [Toggle metronome / tap tempo](#metronome) | Menu + up / down | Esc + up / down |
 | Show or close help | Y | H |
 | Play from the selected song row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |

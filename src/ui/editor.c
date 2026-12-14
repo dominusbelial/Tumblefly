@@ -65,6 +65,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->division=3;
     u->save_slot=1;
     settings_load(u);
+    enqueue(q,(Command){.type=CLICK_CONFIG,.click=u->prefs.click},NULL);
     library_init(u);
     sounds_scan(&u->sounds);
     if (u->simple) select_visible(u);
@@ -195,7 +196,7 @@ static void send_command(UI *u, Command c) {
     // Publish just the final song snapshot instead of one per detent.
     if (u->sticks.turning && c.type==SYNC) { u->sticks.sync=true; return; }
     if (c.type==SYNC) { ui_sync(u); return; }
-    if ((c.type==PLAY && c.phrase==EMPTY) || c.type==WRITE_FX) {
+    if ((c.type==PLAY && c.lead!=LEAD_LIVE && c.phrase==EMPTY) || c.type==WRITE_FX) {
         if (u->in_scene) {
             ui_restore_base(u);
             enqueue(u->queue,(Command){.type=SYNC},&u->song);
@@ -237,6 +238,10 @@ void ui_receive(UI *u) {
     unsigned end=atomic_load_explicit(&q->write,memory_order_acquire);
     while (i!=end) {
         Snapshot *s=&q->live[i];
+        if (u->lead && s->transport==q->requested) {
+            u->remaining=s->remaining;
+            if (!u->remaining) u->lead=NO_LEAD;
+        }
         if (u->playing && s->transport==q->requested && s->slot!=EMPTY && s->revision!=q->editor_revision) {
             if (!u->in_scene) scene_capture(&u->base,&u->song);
             u->in_scene=true;
@@ -1022,12 +1027,32 @@ static void simple_direction(UI *u, int action) {
     } else if (ui_room(u) && simple_change(u,d)) send_command(u,(Command){.type=SYNC});
 }
 
+void ui_count_in(UI *u, int lead, int phrase) {
+    if (lead!=LEAD_LIVE) {
+        u->playing=true;
+        u->looping=phrase!=EMPTY;
+        if (!u->looping && u->song.arrangement.length) u->mute=u->solo=0;
+    }
+    u->preview_track=EMPTY;
+    u->message_until=u->tap_until=0;
+    u->lead=lead;
+    send_command(u,(Command){.type=PLAY,.row=u->simple ? 0 : row(u),.track=u->track,.phrase=phrase,
+        .lead=lead,.click=u->prefs.click,.level=u->prefs.grid,.length=u->prefs.bars});
+    u->remaining=u->prefs.click.bars*meters[u->song.rhythm.meter].beats;
+    controls(u);
+}
+
 static void transport(UI *u) {
     if (u->playing) { stop(u); return; }
     bool loop=!u->keys && !u->input_page && !u->simple && u->held[EDIT] && !u->consumed[EDIT];
     int phrase=loop ? selected_phrase(u) : EMPTY;
     if (loop && !track_enabled(&u->song,u->track)) { ui_message(u,"Track off"); return; }
     if (loop && phrase==EMPTY) { ui_message(u,"No phrase selected"); return; }
+    if (u->prefs.click.bars) {
+        if (atomic_load(&u->queue->input.state)) { ui_message(u,"Finish recording first"); return; }
+        ui_count_in(u,LEAD_PLAY,phrase);
+        return;
+    }
     u->playing=true;
     if (!loop && u->song.arrangement.length) u->mute=u->solo=0;
     u->looping=loop;
@@ -1268,11 +1293,40 @@ static void open_rhythm(UI *u, bool track) {
     transition(u);
 }
 
+static void click_action(UI *u, int action) {
+    ClickSettings *c=&u->prefs.click;
+    int *values[]={&u->song.rhythm.click,&c->level,&c->sound,&c->bars,&c->practice,&c->record};
+    const int maximum[]={1,100,CLICK_SOUNDS-1,2,1,1};
+    int i=u->pick, d=action==UP || action==LEFT ? -1 : 1;
+    if (action==CLEAR || action==MENU) {
+        u->picker=RHYTHM_EDITOR;
+        u->pick=CLICK_ROW;
+    } else if (action<=DOWN) u->pick=(i+d+CLICK_ROWS)%CLICK_ROWS;
+    else if (action<=EDIT || action==AUDITION) {
+        int v=*values[i];
+        if (action==AUDITION) v=i==CLICK_LEVEL ? CLICK_DEFAULT : 0;
+        else if (i==CLICK_LEVEL) v=bound(v+(action==EDIT ? 10 : d),0,100);
+        else v=(v+maximum[i]+1+d)%(maximum[i]+1);
+        *values[i]=v;
+        if (i==CLICK_ON) send_command(u,(Command){.type=SYNC});
+        else {
+            enqueue(u->queue,(Command){.type=CLICK_CONFIG,.click=*c},NULL);
+            settings_save(u);
+        }
+    }
+}
+
 static void rhythm_action(UI *u, int action) {
     Rhythm *r=&u->song.rhythm;
     Feel *f=&u->song.feel[u->rhythm_track];
     int d=action==LEFT || action==UP || action==L ? -1 : 1;
     if (action==START) { transport(u); return; }
+    if (u->picker==CLICK_EDITOR) { click_action(u,action); return; }
+    if (action==EDIT && u->picker==RHYTHM_EDITOR && u->pick==CLICK_ROW) {
+        u->picker=CLICK_EDITOR;
+        u->pick=CLICK_ON;
+        return;
+    }
     if (u->picker==METER_PICKER) {
         if (action<=RIGHT) u->pick=(u->pick+METERS+d)%METERS;
         if (action==EDIT) {
@@ -2132,6 +2186,21 @@ void stick_edit(UI *u, int action, int detents) {
     }
 }
 
+void ui_tap_tempo(UI *u, Uint32 now) {
+    if (u->taps && now-u->tap[u->taps-1]>2000) u->taps=0;
+    if (u->taps==8) {
+        memmove(u->tap,u->tap+1,7*sizeof *u->tap);
+        u->taps--;
+    }
+    u->tap[u->taps++]=now;
+    u->tap_until=now+2000;
+    if (u->taps<2) return;
+    Uint32 elapsed=now-u->tap[0];
+    int bpm=elapsed ? (60000*(u->taps-1)+elapsed/2)/elapsed : 300;
+    u->song.bpm=bound(bpm,40,300);
+    send_command(u,(Command){.type=SYNC});
+}
+
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
     if (down) u->song_end=false;
@@ -2141,6 +2210,39 @@ void ui_action(UI *u, int action, bool down) {
     if (!down) u->consumed[action]=false;
     if (down && action!=EDIT) u->pick_tap=false;
     Sticks *s=&u->sticks;
+    // Poll the transport acknowledgement before the first downbeat pad
+    // press. Input events normally arrive just before ui_update.
+    if (u->lead && down) ui_receive(u);
+    if (u->lead && down) {
+        u->consumed[action]=true;
+        if ((action==CLEAR || action==START) && ui_room(u)) {
+            if (u->lead==LEAD_NOTES) u->notes=false;
+            stop(u);
+            if (u->lead==LEAD_JAM || u->lead==LEAD_LIVE) ui_jam(u);
+            u->lead=u->remaining=0;
+            ui_message(u,"Count-in cancelled");
+        }
+        return;
+    }
+    // Menu is a modifier even in pickers. Defer their back action until
+    // release, leaving the existing Menu + L/R virtual sticks in control.
+    if (action==MENU && consumed) return;
+    if (down && u->held[MENU] && action<=DOWN && !s->combo && !u->job.pending) {
+        u->consumed[MENU]=u->consumed[action]=true;
+        if (!ui_room(u)) return;
+        if (action==UP) {
+            u->song.rhythm.click^=1;
+            send_command(u,(Command){.type=SYNC});
+        } else ui_tap_tempo(u,now);
+        return;
+    }
+    if (action==MENU && (u->picker || (u->input_page && u->sampler.dialog && !u->menu))) {
+        if (down) u->menu_since=now;
+        else if (u->menu) menu_action(u,MENU);
+        else if (u->picker) picker_action(u,MENU);
+        else ui_input_action(u,CLEAR);
+        return;
+    }
     if (stick_home(u) && !u->add_tile && down && u->held[MENU] &&
         (action==L || action==R || action==AUDITION || action==HELP)) {
         u->consumed[MENU]=u->consumed[action]=true;
@@ -2186,8 +2288,7 @@ void ui_action(UI *u, int action, bool down) {
         return;
     }
     if (u->input_page && u->sampler.dialog && !u->menu) {
-        if (down) ui_input_action(u,action==MENU ? CLEAR : action);
-        if (action==MENU) u->consumed[MENU]=down;
+        if (down) ui_input_action(u,action);
         if (down && action<=RIGHT) u->repeat=now+350;
         return;
     }
@@ -2293,6 +2394,9 @@ void ui_action(UI *u, int action, bool down) {
     } else if (u->menu) menu_action(u,action);
     else if (stick_home(u) && (action==NAV || action==CLEAR)) controls(u);
     else if (!ui_room(u)) return;
+    else if (action==AUDITION && !u->held[NAV] &&
+             (u->simple ? u->page==SIMPLE_SONG && u->song_row==TEMPO_ROW :
+                          u->screen==SONG && u->cursor[SONG]==1)) ui_tap_tempo(u,now);
     else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
         if (action==EDIT && u->screen==PATCH) sound_dialog(u,SAVE_SOUND);
@@ -2343,6 +2447,7 @@ void ui_action(UI *u, int action, bool down) {
 
 void ui_update(UI *u) {
     ui_receive(u);
+    if (u->lead) return;
     Uint32 now=SDL_GetTicks();
     Sticks *s=&u->sticks;
     Uint32 elapsed=now-s->last;

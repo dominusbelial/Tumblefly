@@ -1423,8 +1423,8 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) 
         "EXPORT START        WRITE WAV FILES",
         "SCENE EDITS         SAVED TO CURRENT LETTER",
         "SONG SELECT+A       ARRANGE / X CAPTURE",
-        "PLAY UP AT TOP      SCENE / A QUEUE",
-        "ARRANGE UP          CLEAR / A CONFIRM"
+        "PLAY UP SCENE / ARRANGE UP CLEAR + A",
+        "MENU+UP METRONOME   MENU+DOWN TAP TEMPO"
     };
     static const char *const lines[]={
         "MENU                PAGES / SONGS / MODE",
@@ -2776,12 +2776,16 @@ static void hints(const UI *u, SDL_Renderer *r) {
         if (source_type==LIFE) x_action="DRAW";
         if (source_type==FIREFLIES) x_action="SCATTER";
     }
+    if (screen==SONG && u->cursor[SONG]==1) x_action="TAP BPM";
     if (screen==SONG || screen==BUS || screen==SOURCE) move="ROW / TRACK";
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
     bool arpeg=arpeg_enabled(&u->song,u->track);
-    if (u->picker==SAVE_SOUND || u->picker==RENAME_SOUND) {
+    if (u->lead) {
+        hint_line(r,small,0,"B / START","CANCEL COUNT-IN",NULL);
+        hint_line(r,small,1,"BEAT 1",u->lead==LEAD_PLAY ? "PLAYBACK STARTS" : "RECORDING STARTS",NULL);
+    } else if (u->picker==SAVE_SOUND || u->picker==RENAME_SOUND) {
         hint_line(r,small,0,"D-PAD","MOVE","A","TYPE","X","ERASE",NULL);
         hint_line(r,small,1,"START","SAVE","B","CANCEL",NULL);
     } else if (u->picker==DELETE_SOUND) {
@@ -2828,7 +2832,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
         hint_line(r,small,1,"RELEASE",u->sticks.combo==2 ? "R TO CENTRE" : "L TO CENTRE","MENU + Y","MOVES",NULL);
     } else if (stick_home(u) && !u->add_tile && !u->held[L] && !u->held[R] &&
                (u->held[MENU] || u->sticks.word[u->track] || pad_display(u,u->track) || u->prefs.steer)) {
-        hint_line(r,small,0,"LEFT",u->prefs.steer ? "STEER" : "FILTER","RIGHT",arpeg ? "RATE / GATE" : "SPACE","L3/R3","LATCH",NULL);
+        if (u->held[MENU]) hint_line(r,small,0,"MENU+UP","METRONOME","MENU+DOWN","TAP TEMPO",NULL);
+        else hint_line(r,small,0,"LEFT",u->prefs.steer ? "STEER" : "FILTER","RIGHT",arpeg ? "RATE / GATE" : "SPACE","L3/R3","LATCH",NULL);
         hint_line(r,small,1,"MENU+L/R","XY","MENU+X","MODE","MENU+Y","MOVES",NULL);
     } else if (u->sticks.available && u->sticks.knob.tracking && !u->layer && !u->keys && !u->menu && !u->help) {
         hint_line(r,small,0,"LEFT STICK","MOVE","TURN RIGHT STICK","EDIT",NULL);
@@ -2888,8 +2893,12 @@ static void hints(const UI *u, SDL_Renderer *r) {
     } else if (u->picker>=ARRANGE_EDITOR) {
         hint_line(r,small,0,"D-PAD","CHOOSE","A","PICK","B / MENU","CANCEL",NULL);
         hint_line(r,small,1,"START",start,NULL);
+    } else if (u->picker==CLICK_EDITOR) {
+        hint_line(r,small,0,"D-PAD","EDIT","A",u->pick==CLICK_LEVEL ? "ADD 10" : "CHANGE","X","RESET","B","BACK",NULL);
+        hint_line(r,small,1,"MENU+UP","CLICK","MENU+DOWN","TAP BPM","START",start,NULL);
     } else if (u->picker==RHYTHM_EDITOR) {
-        if (u->pick==METER_ROW) hint_line(r,small,0,"D-PAD","ROW / CHANGE","A","METER LIST","X","RESET","L/R","TRACK",NULL);
+        if (u->pick==CLICK_ROW) hint_line(r,small,0,"LEFT/RIGHT","ON/OFF","A","CLICK SETTINGS","X","RESET",NULL);
+        else if (u->pick==METER_ROW) hint_line(r,small,0,"D-PAD","ROW / CHANGE","A","METER LIST","X","RESET","L/R","TRACK",NULL);
         else hint_line(r,small,0,"D-PAD","ROW / CHANGE","X","RESET","L/R","TRACK",NULL);
         hint_line(r,small,1,"START",start,"B / MENU","BACK",NULL);
     } else if (u->picker==METER_PICKER) {
@@ -2918,7 +2927,7 @@ static void hints(const UI *u, SDL_Renderer *r) {
         hint_line(r,small,1,"MENU","BACK TO SOURCES",NULL);
     } else if (u->held[MENU] && !u->consumed[MENU]) {
         hint_line(r,small,0,"MENU","HOLD 1 SECOND TO QUIT","START","TOGGLE REC WAV",NULL);
-        if (!u->job.pending) hint_line(r,small,1,"MENU",u->menu ? "RELEASE TO CLOSE" : "RELEASE FOR PAGES",NULL);
+        if (!u->job.pending) hint_line(r,small,1,"MENU+UP","METRONOME","MENU+DOWN","TAP TEMPO",NULL);
     } else if (u->job.pending) {
         hint_line(r,small,0,"EXPORT","WRITING WAV",NULL);
         hint_line(r,small,1,"MENU","HOLD TO QUIT AFTER EXPORT",NULL);
@@ -2933,7 +2942,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
             hint_line(r,small,1,"A",u->simple ? "SWITCH TO ADVANCED" : "SWITCH TO SIMPLE","X","UI SCALE",scale_label[u->prefs.ui_scale],"",NULL);
         else if (u->menu==PAGES && u->item>=menu_pages(u) && u->item<menu_pages(u)+LOAD_SONG) {
             const char *help[]={"MASTER WAV / QUICK REC WITH MENU + START","SAMPLE / MONITOR / MIDI / NOTE GRID",
-                "PLAY PADS ON TRACKER / SELECT RECORDS NOTES","START SONG ON TRACKER FIRST","RESTORE LAST NOTE TAKE"};
+                "PLAY PADS ON TRACKER / SELECT RECORDS NOTES",u->prefs.click.bars ? "COUNT IN AND RECORD ON TRACKER" :
+                "START SONG ON TRACKER FIRST","RESTORE LAST NOTE TAKE"};
             hint_line(r,small,1,"A",help[u->item-menu_pages(u)],NULL);
         } else hint_line(r,small,1,"MENU","CLOSE OR HOLD 1 SECOND TO QUIT",NULL);
     } else if (u->input_page) {
@@ -3009,7 +3019,9 @@ static void hints(const UI *u, SDL_Renderer *r) {
         else hint_line(r,small,1,"UP AT TOP","SCENE","L","REPEAT","R","FILTER","B","TAPE STOP","SELECT","THROW",NULL);
     } else if (u->simple) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
-        if (u->page==SIMPLE_SONG && u->song_row==MIDI_OUT_ROW)
+        if (u->page==SIMPLE_SONG && u->song_row==TEMPO_ROW)
+            hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","BPM","X","TAP TEMPO","B","BACK",NULL);
+        else if (u->page==SIMPLE_SONG && u->song_row==MIDI_OUT_ROW)
             hint_line(r,small,0,"UP / DOWN","ROW","A","MIDI OUT","B","PLAY PAGE",NULL);
         else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW && u->song.arrangement.length)
             hint_line(r,small,0,"A","ARRANGE","X","CLEAR ARRANGEMENT","B","BACK",NULL);
@@ -3154,9 +3166,41 @@ static void scene_header(const UI *u, SDL_Renderer *r) {
     }
 }
 
+static void click_icon(SDL_Renderer *r, int x, int y, int z) {
+    // Trapezoid case, swinging arm and sliding weight.
+    color(r,MINT);
+    for (int i=0; i<2*z; i++) {
+        SDL_RenderDrawLine(r,x+i,y+8*z,x+2*z+i,y+z);
+        SDL_RenderDrawLine(r,x+5*z+i,y+z,x+7*z+i,y+8*z);
+        SDL_RenderDrawLine(r,x+3*z+i,y+8*z,x+8*z+i,y);
+    }
+    rect(r,x+2*z,y+z,5*z,z,MINT);
+    rect(r,x,y+8*z,9*z,z,MINT);
+    rect(r,x+6*z,y+2*z,3*z,2*z,GOLD);
+}
+
 static void hint_bar(const UI *u, SDL_Renderer *r) {
     scene_header(u,r);
     bool small=small_ui(u);
+    if (u->lead) {
+        int z=small ? 2 : 3;
+        rect(r,0,0,small ? 640 : 1024,small ? 40 : 78,BG);
+        click_icon(r,8*z,small ? 10 : 24,z);
+        text(r,23*z,small ? 6 : 17,z*2,GOLD,"IN %d",u->remaining);
+        text(r,100*z,small ? 13 : 28,z,TEXT,"%s",u->lead==LEAD_NOTES ? "NOTES" :
+             u->lead==LEAD_PLAY ? "PLAY" : "JAM REC");
+        text(r,190*z,small ? 13 : 28,z,MINT,"%s    %d BPM",meters[u->song.rhythm.meter].name,
+             u->live.transport==u->queue->requested && u->playing ? (int)(u->live.position>>16) : u->song.bpm);
+    } else if (u->song.rhythm.click) {
+        if (small) click_icon(r,493,u->picker>=STICK_EDITOR ? 17 : u->p95>0 ? 1 : 10,2);
+        else if (u->input_page && !u->picker) click_icon(r,905,28,3);
+        else if (!u->picker && (u->writer || u->notes || atomic_load(&u->queue->input.state)))
+            click_icon(r,602,33,2);
+        else if (!u->simple && !u->picker && !u->input_page && !u->keys) click_icon(r,521,2,3);
+        else if (u->picker>=STICK_EDITOR) click_icon(r,974,22,3);
+        else if (u->picker) click_icon(r,618,32,2);
+        else click_icon(r,878,33,2);
+    }
     if (u->menu==CONFIRM_CLEAR || u->song_end) {
         rect(r,0,small ? 419 : 678,small ? 640 : 1024,small ? 61 : 90,0x080e19);
         if (u->menu==CONFIRM_CLEAR) {
@@ -3169,7 +3213,12 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         return;
     }
     hints(u,r);
-    if (!u->menu && u->saved_until && !SDL_TICKS_PASSED(SDL_GetTicks(),u->saved_until)) {
+    if (u->lead) return;
+    if (u->tap_until && !SDL_TICKS_PASSED(SDL_GetTicks(),u->tap_until)) {
+        rect(r,0,small ? 450 : 725,small ? 640 : 1024,small ? 30 : 43,0x080e19);
+        if (u->taps<2) hint_line(r,small,1,"TEMPO","TAP AGAIN",NULL);
+        else text(r,small ? 12 : 24,small ? 458 : 733,small ? 2 : 3,GOLD,"TAP TEMPO   %d BPM",u->song.bpm);
+    } else if (!u->menu && u->saved_until && !SDL_TICKS_PASSED(SDL_GetTicks(),u->saved_until)) {
         rect(r,0,small ? 450 : 725,small ? 640 : 1024,small ? 30 : 43,0x080e19);
         text(r,small ? 12 : 24,small ? 458 : 733,small ? 2 : 3,GOLD,"SAVED TO SCENE %c",'A'+u->saved_letter);
     }
@@ -3302,6 +3351,30 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
     text(r,28,634,3,MUTED,"%.53s",line);
 }
 
+static void click_page(const UI *u, SDL_Renderer *r) {
+    const ClickSettings *c=&u->prefs.click;
+    const char *label[]={"METRONOME","CLICK LEVEL","SOUND","COUNT-IN","PRACTICE CLICK","CLICK IN RECORDINGS"};
+    const char *tip[]={"SAVED WITH THE SONG OR SCENE","50% IS THE ORIGINAL BEEP LEVEL","BEAT ONE HAS THE HIGHEST PITCH",
+        "BEFORE PLAY, JAM REC AND NOTE TAKES","TURN ON METRONOME TO PLAY WHILE STOPPED","INCLUDE THE CLICK IN JAM WAV ONLY"};
+    const char *sound[]={"BEEP","WOOD","HAT"}, *bars[]={"OFF","1 BAR","2 BARS"};
+    char level[16];
+    snprintf(level,sizeof level,"%d%%",c->level);
+    const char *value[]={u->song.rhythm.click ? "ON" : "OFF",level,sound[c->sound],bars[c->bars],
+                         c->practice ? "ON" : "OFF",c->record ? "ON" : "OFF"};
+    bool small=small_ui(u);
+    int z=small ? 2 : 3, x=small ? 16 : 46, w=small ? 608 : 932, top=small ? 54 : 99;
+    if (!small) text(r,28,25,5,TEXT,"METRONOME");
+    for (int i=0; i<CLICK_ROWS; i++) {
+        bool active=u->pick==i;
+        int y=top+i*23*z+(i ? 5*z : 0);
+        rect(r,x,y,w,21*z,active ? MINT : PANEL);
+        text(r,x+6*z,y+7*z,z,active ? BG : TEXT,"%s",label[i]);
+        text(r,x+w-6*z-6*(z+1)*(int)strlen(value[i]),y+5*z,z+1,active ? BG : MINT,"%s",value[i]);
+    }
+    text(r,x,top+148*z,z,GOLD,"%s",tip[u->pick]);
+    text(r,x,top+161*z,z,MUTED,"ONLY METRONOME ON/OFF IS SAVED WITH THE SONG");
+}
+
 static void rhythm_page(const UI *u, SDL_Renderer *r) {
     const Song *s=&u->song;
     const Rhythm *a=&s->rhythm;
@@ -3311,6 +3384,7 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
     bool loop=s->source[t].param[SOURCE_TYPE]==LOOP;
     color(r,BG);
     SDL_RenderClear(r);
+    if (u->picker==CLICK_EDITOR) { click_page(u,r); return; }
     if (u->picker==METER_PICKER) {
         text(r,28,25,5,TEXT,"METER");
         for (int i=0; i<METERS; i++) {
@@ -3353,7 +3427,7 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
         case METER_ROW: snprintf(v,sizeof v,"%s >",m->name); break;
         case GROUP_ROW: snprintf(v,sizeof v,"%s",m->group[a->group]); break;
         case GRID_ROW: strcpy(v,a->eighth ? "1/8" : "1/16"); break;
-        case CLICK_ROW: strcpy(v,a->click ? "ON" : "OFF"); break;
+        case CLICK_ROW: strcpy(v,a->click ? "ON >" : "OFF >"); break;
         case RATE_ROW: strcpy(v,speed_names[f->speed]); break;
         case OVERRIDE_ROW:
             if (f->swing<=0) strcpy(v,f->swing ? "USE SONG" : "OFF");
@@ -3474,7 +3548,7 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "HOLD B / SELECT    TAPE STOP / DELAY THROW",
             "MENU + L / R   D-PAD FOR FILTER / SPACE",
             "MENU + X / Y   STEER OR FX / EDIT MOVES",
-            "SOUND          LEFT / RIGHT TO CHANGE",
+            "RHYTHM         A ON METRONOME FOR COUNT-IN",
             "LOOP           X SAMPLE / A LENGTH OR START",
             "SOUND          ARPEGGIATOR / Y FOR HELP",
             "SONG           A ON CHORDS, RHYTHM, ARRANGE",
@@ -3482,7 +3556,7 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "SONG           A ON MIDI OUT / Y FOR HELP",
             "ADVANCED SONG  SELECT + X FOR MIDI OUT",
             "EXPORT         START ON EXPORT TIME OR SONG",
-            "PICKERS        A CHOOSE / B BACK"
+            "MENU+UP METRONOME   MENU+DOWN TAP TEMPO"
         };
         static const char *const tools[]={
             "SAMPLE     SELECT + LEFT / RIGHT FOR PANELS",

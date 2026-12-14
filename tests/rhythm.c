@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/engine/audio_io.h"
+#include "../src/platform/queue.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -137,6 +137,137 @@ static void click(void) {
         }
     }
     puts("Metered click, downbeats, groups and offline exclusion passed");
+}
+
+static Queue q;
+
+static void click_audio(void) {
+    setup(PHRASE_SOURCE);
+    song.enabled=0;
+    song.rhythm.click=1;
+    float previous[960]={0};
+    for (int sound=0; sound<CLICK_SOUNDS; sound++) {
+        play();
+        e.click.sound=sound;
+        assert(e.click.level==50 && !e.click.practice && !e.click.record && !e.click.bars);
+        e.click.level=0;
+        render_block(&q,&e,buf,480);
+        for (int i=0; i<960; i++) assert(!buf[i]);
+        play();
+        e.click.sound=sound;
+        render_block(&q,&e,buf,480);
+        assert(memcmp(previous,buf,sizeof previous));
+        memcpy(previous,buf,sizeof previous);
+        if (!sound) for (int i=0; i<480; i++) {
+            float old=e.sine[i*10%SINE_SIZE]*(479-i)*0.0003f;
+            assert(buf[2*i]==old && buf[2*i+1]==old);
+        }
+        play();
+        e.click.sound=sound;
+        e.click.level=100;
+        render_block(&q,&e,buf,480);
+        for (int i=0; i<960; i++) assert(buf[i]==2*previous[i] && fabsf(buf[i])<1);
+    }
+    engine_stop(&e);
+    uint64_t stopped=e.tempo_clock;
+    e.click.practice=1;
+    e.song.bpm=song.bpm=137;
+    e.song.rhythm.meter=SEVEN_EIGHT;
+    int n=0;
+    for (int beat=0; beat<=7; beat++) {
+        int at=sample(beat*2*STEP_UNITS);
+        while (n<at) {
+            int count=at-n>256 ? 256 : at-n;
+            render_block(&q,&e,buf,count);
+            n+=count;
+        }
+        render_block(&q,&e,buf,2);
+        assert(buf[2] && !e.playing && e.tempo_clock==stopped && e.click_pitch==(beat%7==0 ? 10 : beat==2 || beat==4 ? 7 : 5));
+        n+=2;
+    }
+    e.song.rhythm.click=0;
+    render_block(&q,&e,buf,256);
+    for (int i=0; i<512; i++) assert(!buf[i]);
+    e.song.rhythm.click=1;
+    render_block(&q,&e,buf,2);
+    assert(buf[2] && e.click_pitch==10);
+    e.click.practice=0;
+    render_block(&q,&e,buf,256);
+    for (int i=0; i<512; i++) assert(!buf[i]);
+    puts("Beep identity, Wood, Hat, level bounds and stopped 7/8 practice passed");
+}
+
+static void count_in(void) {
+    const int bpm[]={53,120,137,299}, meter[]={FOUR_FOUR,SEVEN_EIGHT,TWELVE_EIGHT};
+    for (int i=0; i<4; i++) for (int m=0; m<3; m++) for (int bars=1; bars<=2; bars++) {
+        setup(PHRASE_SOURCE);
+        song.bpm=bpm[i];
+        song.rhythm.meter=meter[m];
+        int frames=sample(bars*bar_units(&song));
+        engine_init(&e,&song,NULL);
+        assert(enqueue(&q,(Command){.type=PLAY,.phrase=EMPTY,.lead=LEAD_NOTES,.click.bars=bars,.length=1},NULL));
+        assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,65,110}));
+        for (int left=frames; left;) {
+            int n=left>257 ? 257 : left;
+            render_block(&q,&e,buf,n);
+            if (left==frames) assert(buf[2]>0); // Count even with song click off.
+            left-=n;
+            assert(!e.frame && !e.serial && !e.live_count && !e.tempo_clock);
+            assert(left ? !e.take && q.count.remaining : e.take==&q.take && !q.count.remaining);
+        }
+        assert(!q.take.start && !q.take.count && q.take.limit==bar_units(&song));
+        assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,62,110}));
+        render_block(&q,&e,buf,1);
+        assert(e.frame==1 && q.take.count==1 && !q.take.note[0].start && q.take.note[0].note==62);
+        notes_finish(&e);
+        q.take.done=false;
+    }
+    puts("One/two bars at four tempos and three meters, MIDI rejection and downbeat overdub passed");
+}
+
+static void jam_click(void) {
+    setup(PHRASE_SOURCE);
+    song.bpm=137;
+    song.rhythm.meter=SEVEN_EIGHT;
+    song.rhythm.click=1;
+    float dry[512], speaker[512];
+    for (int record=0; record<=1; record++) {
+        engine_init(&e,&song,NULL);
+        e.click.record=record;
+        engine_init(&ref,&song,NULL);
+        engine_play(&ref,0,0,EMPTY);
+        int frames=sample(bar_units(&song));
+        Jam *j=&q.jam;
+        atomic_store(&j->head,0);
+        atomic_store(&j->elapsed,0);
+        atomic_store(&j->enabled,JAM_WAITING);
+        assert(enqueue(&q,(Command){.type=PLAY,.lead=LEAD_JAM,.click.bars=1,.phrase=EMPTY},NULL));
+        for (int left=frames-93; left;) {
+            int n=left>256 ? 256 : left;
+            render_block(&q,&e,buf,n);
+            assert(!atomic_load(&j->elapsed) && !e.serial);
+            left-=n;
+        }
+        render_block(&q,&e,buf,256);
+        assert(atomic_load(&j->elapsed)==163 && j->ring[0].count==163 && e.frame==163);
+        engine_render(&ref,dry,163);
+        float *out=buf+2*93;
+        assert(memcmp(out,dry,326*sizeof(float)));
+        if (!record) memcpy(speaker,out,326*sizeof(float));
+        assert(!memcmp(out,speaker,326*sizeof(float)));
+        assert(!memcmp(j->ring[0].pcm,record ? speaker : dry,326*sizeof(float)));
+        atomic_store(&j->enabled,0);
+    }
+    play();
+    e.metronome=true;
+    tape_arm(&e,tape,1);
+    engine_play(&ref,0,0,EMPTY);
+    engine_render(&ref,dry,256);
+    engine_render(&e,buf,256);
+    assert(e.tape.frames==256 && memcmp(buf,dry,sizeof dry));
+    for (int i=0; i<512; i++) assert(tape[i]==(int16_t)(dry[i]*32767));
+    assert(!memcmp(e.stem,ref.stem,sizeof e.stem));
+    puts("Mid-block Jam downbeat, dry/printed click, identical speakers, tape and stems passed");
 }
 
 static void speeds(void) {
@@ -363,6 +494,9 @@ int main(void) {
     swing();
     meter();
     click();
+    click_audio();
+    count_in();
+    jam_click();
     speeds();
     clips();
     humanize();

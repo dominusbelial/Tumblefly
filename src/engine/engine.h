@@ -521,6 +521,12 @@ typedef struct {
     uint32_t random, human;
     uint64_t cursor, local, due, release;
 } ArpegState;
+enum { CLICK_BEEP, CLICK_WOOD, CLICK_HAT, CLICK_SOUNDS, CLICK_DEFAULT=50 };
+typedef struct { int level, sound, practice, record, bars; } ClickSettings;
+typedef struct {
+    int beat, remaining, until;
+} ClickClock;
+
 typedef struct Engine {
     struct MidiOut *midi; // Live transport only. Never copied to previews, fades or export.
     struct Engine *audition;
@@ -563,7 +569,10 @@ typedef struct Engine {
     uint64_t next_arpeg, idle_clock;
     NoteQueue delayed[TRACKS];
     int independent, edges, bar_step;
-    int click_left, click_pitch;
+    ClickSettings click;
+    ClickClock practice;
+    int click_left, click_pitch, click_delay;
+    bool defer_click;
     bool metronome;
     bool playing;
     // The callback and export worker each provide private crossfade storage.
@@ -635,6 +644,8 @@ void note_on(Engine *e, int track, int note, int instrument, int level);
 void note_off(Engine *e, int track);
 void generate_note(Engine *e, int t, Step note, int stream);
 void update_voices(Engine *e);
+void click_mix(Engine *e, float *out, int frames);
+int click_beats(Engine *e, ClickClock *clock, float *out, int frames, bool counting);
 void engine_render(Engine *e, float *out, size_t frames);
 int row_bars(const Song *s, int row);
 int song_bars(const Song *s);

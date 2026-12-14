@@ -450,7 +450,8 @@ void engine_stop(Engine *e) {
     e->arpeggios=0;
     e->idle_clock=0;
     e->playing=false;
-    e->click_left=0;
+    e->practice=(ClickClock){0};
+    e->click_left=e->click_delay=0;
     e->enabled=e->song.enabled;
     e->pending=0;
     memset(e->stem,0,sizeof e->stem);
@@ -480,6 +481,7 @@ void engine_init(Engine *e, const Song *song, const Bank *bank) {
     memset(e,0,sizeof *e);
     for (int i=0; i<SINE_SIZE; i++) e->sine[i]=sin(TAU*i/SINE_SIZE);
     sound_tables(e);
+    e->click.level=CLICK_DEFAULT;
     e->song=*song;
     e->slot=e->queued=EMPTY;
     e->chord=EMPTY;
@@ -769,10 +771,6 @@ static void tick(Engine *e) {
         }
         e->bar_step=e->tempo_clock/STEP_UNITS%bar_steps(&e->song);
         if (!e->bar_step) update_chord(e);
-        if (e->metronome && e->song.rhythm.click && !(e->bar_step%meters[e->song.rhythm.meter].unit)) {
-            e->click_left=RATE/100;
-            e->click_pitch=!e->bar_step ? 10 : group_start(&e->song,e->bar_step) ? 7 : 5;
-        }
         if (e->pending) {
             for (int t=0; t<TRACKS; t++) if (e->pending&(1<<t)) generator_reset(e,t);
             e->pending=0;
@@ -1280,7 +1278,57 @@ void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
     }
 }
 
+static void click_start(Engine *e, int step) {
+    e->click_left=RATE/100;
+    e->click_pitch=!step ? 10 : group_start(&e->song,step) ? 7 : 5;
+}
+
+void click_mix(Engine *e, float *out, int frames) {
+    int pitch=e->click_pitch;
+    float gain=e->click.level/(float)CLICK_DEFAULT;
+    float limit=e->bus.master.setting[LIMITER] ? LIMIT_CEILING : 1;
+    for (int i=e->click_delay; i<frames && e->click_left; i++) {
+        int age=RATE/100-e->click_left--;
+        // Preserve the original double table lookup and multiplication order.
+        float x=e->sine[age*pitch%SINE_SIZE]*e->click_left*0.0003f;
+        if (e->click.sound==CLICK_WOOD) {
+            float body=e->sine[age*(pitch+3)/2%SINE_SIZE];
+            x=(.65f*body+.35f*e->sine[age*(pitch+2)%SINE_SIZE])*e->click_left*e->click_left*0.000000625f;
+        } else if (e->click.sound==CLICK_HAT) {
+            // Inharmonic square partials, independent of every song RNG.
+            int a=age*(pitch+21), b=age*(pitch+29), d=age*(pitch+36);
+            x=(((a&128) ? 1 : -1)+((b&128) ? 1 : -1)+((d&128) ? 1 : -1))*e->click_left*.0001f;
+        }
+        if (gain) for (int c=2*i; c<2*i+2; c++) out[c]=clamp(out[c]+x*gain,-limit,limit);
+    }
+    e->click_delay=0;
+}
+
+// Stopped practice and lead-in share a straight clock. Carry fractional
+// overshoot across beats, including the bar line in a two-bar count.
+int click_beats(Engine *e, ClickClock *clock, float *out, int frames, bool counting) {
+    const Meter *m=&meters[e->song.rhythm.meter];
+    int bpm=counting && e->playing ? e->bpm : e->song.bpm;
+    int done=0;
+    while (done<frames) {
+        if (clock->until<=0) {
+            click_start(e,clock->beat*m->unit);
+            clock->beat=(clock->beat+1)%m->beats;
+            clock->until+=m->unit*STEP_UNITS;
+        }
+        int n=(clock->until+bpm-1)/bpm;
+        if (n>frames-done) n=frames-done;
+        if (counting) memset(out+2*done,0,2*n*sizeof *out);
+        if (e->click_left) click_mix(e,out+2*done,n);
+        done+=n;
+        clock->until-=bpm*n;
+        if (counting && clock->until<=0 && !--clock->remaining) break;
+    }
+    return done;
+}
+
 void engine_render(Engine *e, float *out, size_t frames) {
+    float *start=out;
     if (e->enabled!=e->song.enabled) engine_tracks(e);
     if (!frames) return;
     if (e->midi) midi_out_sync(e);
@@ -1305,6 +1353,11 @@ void engine_render(Engine *e, float *out, size_t frames) {
             if (boundary) {
                 e->clock-=PERIOD;
                 tick(e);
+                if (!e->tick && e->metronome && e->song.rhythm.click &&
+                    !(e->bar_step%meters[e->song.rhythm.meter].unit)) {
+                    click_start(e,e->bar_step);
+                    if (e->defer_click) e->click_delay=(out-start)/2;
+                }
                 if (!e->tick || e->tick==TICKS/2) performance_tick(e);
                 pad_tick(e);
             } else if (e->tempo_clock>=e->next_track) tick_tracks(e,false);
@@ -1349,12 +1402,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 clock+=e->bpm;
                 if (clock>=t->end || t->frames>=t->capacity) { t->done=true; break; }
             }
-            for (int i=0; i<n && e->click_left; i++) {
-                int age=RATE/100-e->click_left--;
-                float click=e->sine[age*e->click_pitch%SINE_SIZE]*e->click_left*0.0003f;
-                float limit=e->bus.master.setting[LIMITER] ? LIMIT_CEILING : 1;
-                for (int c=2*i; c<2*i+2; c++) out[c]=clamp(out[c]+click,-limit,limit);
-            }
+            if (e->click_left && !e->defer_click) click_mix(e,out,n);
             e->frame+=n;
             e->clock+=n*e->bpm;
             e->tempo_clock+=n*e->bpm;

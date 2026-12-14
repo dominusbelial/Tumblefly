@@ -12,7 +12,7 @@ extern const char *const scale_label[UI_SCALES];
 enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
 enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
-enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
+enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER, CLICK_EDITOR,
        ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
        SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR,
        SAVE_SOUND, RENAME_SOUND, DELETE_SOUND,
@@ -42,6 +42,7 @@ enum { TIMELINE, PART_ROW, DURATION_ROW, EXIT_ROW, FADE_ROW, RAMP_ROW, LIFT_ROW,
        MODE_ROW, SOUNDS_ROW, END_ROW, CLEAR_ROW, ARRANGE_ROWS };
 enum { METER_ROW, GROUP_ROW, SWING_ROW, GRID_ROW, DOWNBEAT_ROW, BACKBEAT_ROW, OFFBEAT_ROW,
        CLICK_ROW, RATE_ROW, OVERRIDE_ROW, TIMING_ROW, VELOCITY_ROW, RHYTHM_ROWS };
+enum { CLICK_ON, CLICK_LEVEL, CLICK_SOUND, CLICK_COUNT, CLICK_PRACTICE, CLICK_RECORD, CLICK_ROWS };
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
@@ -104,6 +105,7 @@ typedef struct {
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
     int mode, db, duck, ui_scale, steer;
+    ClickSettings click;
     char device[256];
 } Preferences;
 typedef struct {
@@ -166,6 +168,8 @@ typedef struct {
     MidiList ports;
     int midi_row;
     Preferences prefs;
+    int lead, remaining, taps;
+    Uint32 tap[8], tap_until;
     Sticks sticks;
     Sampler sampler;
     AutoSampler automatic;
@@ -215,6 +219,8 @@ void midi_adjust(UI *u, int delta);
 void settings_load(UI *u);
 void settings_save(UI *u);
 void ui_jam(UI *u);
+void ui_count_in(UI *u, int lead, int phrase);
+void ui_tap_tempo(UI *u, Uint32 now);
 void ui_devices(UI *u);
 void ui_scan(UI *u, int delta);
 void ui_record_jobs(UI *u);

@@ -9,10 +9,13 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG };
+enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
     unsigned id;
+    int lead;
+    ClickSettings click;
     Sample sample;
     KeyMap *map;
     int scene; // Edited letter + 1, zero for ordinary commands
@@ -27,7 +30,7 @@ typedef struct {
     uint64_t frame;
     Scene scene[TRACKS];
     float input[INPUTS], peak[TRACKS], cpu;
-    int recorded, captured, chord, bar_step;
+    int recorded, captured, chord, bar_step, remaining;
     unsigned local[TRACKS], phase[TRACKS];
     Performance fx;
     unsigned pad[TRACKS];
@@ -43,6 +46,8 @@ typedef struct {
     MidiEvent midi[MIDI_RING];
     MidiOut output;
     NoteTake take;
+    ClickClock count;
+    Command pending; // Downbeat action, owned by audio
     atomic_uint notes_ready;
     Tape tape;
     Automation pass;
@@ -102,6 +107,7 @@ static inline void publish(Queue *q, Engine *e) {
     Snapshot *s=&q->live[i];
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
+    s->remaining=q->count.remaining;
     s->revision=e->revision;
     s->transport=q->started;
     s->slot=e->arranged ? e->slot : EMPTY;
@@ -166,6 +172,7 @@ static inline bool midi_enqueue(Queue *q, MidiEvent m) {
 }
 
 static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, int inst, int note) {
+    if (q->count.remaining) return;
     if (m.type==MIDI_ON && (inst==INSTRUMENTS || !track_enabled(&e->song,track))) return;
     int pad=m.channel==PAD_CHANNEL ? m.key : m.key-60;
     if (pad>=0 && pad<e->song.pad_count[track]) {
@@ -190,6 +197,7 @@ static inline void process_commands(Queue *q, Engine *e) {
     while (i!=end) {
         Command c=q->cmd[i];
         switch (c.type) {
+        case CLICK_CONFIG: e->click=c.click; break;
         case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
         case NOTES_END: notes_finish(e); break;
         case PAD_LEAVE:
@@ -243,6 +251,8 @@ static inline void process_commands(Queue *q, Engine *e) {
             }
             int scale=e->song.scale;
             bool reseed=e->song.seed!=q->snapshot[i].seed;
+            if (!e->playing && e->song.rhythm.meter!=q->snapshot[i].rhythm.meter)
+                e->practice=(ClickClock){0};
             if (e->song.bpm!=q->snapshot[i].bpm) e->bpm=q->snapshot[i].bpm;
             Source old[TRACKS];
             Rhythm rhythm=e->song.rhythm;
@@ -281,11 +291,22 @@ static inline void process_commands(Queue *q, Engine *e) {
         case PLAY:
             q->pending_end=false;
             q->started=c.id;
-            engine_play(e,c.row,c.track,c.phrase);
+            if (c.lead==LEAD_LIVE) engine_stop(e);
+            else engine_play(e,c.row,c.track,c.phrase);
+            if (c.lead) {
+                q->pending=c;
+                q->count=(ClickClock){.remaining=c.click.bars*meters[e->song.rhythm.meter].beats};
+                q->listen.stage=IDLE;
+                atomic_store(&q->listening,0);
+            }
             for (int t=0; t<TRACKS; t++) q->preview[t]=0;
             break;
-        case STOP: engine_stop(e); break;
+        case STOP:
+            q->count=(ClickClock){0};
+            engine_stop(e);
+            break;
         case PREVIEW:
+            if (q->count.remaining) break;
             note_on(e,c.track,c.note,c.instrument,c.level);
             q->preview[c.track]=e->serial;
             break;
@@ -362,7 +383,7 @@ static inline void process_commands(Queue *q, Engine *e) {
         musical_event(q,e,m,dest%TRACKS,dest/TRACKS,m.key);
     }
     atomic_store(&q->midi_tail,tail);
-    if (atomic_exchange(&q->panic,0)) live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0);
+    if (atomic_exchange(&q->panic,0) && !q->count.remaining) live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0);
     // A dense stream of stick changes must never crowd out a button release.
     for (int t=0; t<TRACKS; t++) {
         unsigned word=atomic_load_explicit(&q->pad[t],memory_order_relaxed);
@@ -374,10 +395,12 @@ static inline void process_commands(Queue *q, Engine *e) {
     e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,
                               (bits>>MUTE_SHIFT)&e->song.enabled,(bits>>SOLO_SHIFT)&e->song.enabled};
 }
-static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
-    process_commands(q,e);
-    e->metronome=true;
+// At most one new beat fits in BLOCK, even at 300 BPM in eighths.
+// Keep the click out of the music until the selected Jam tap has run.
+static inline void render_mix(Queue *q, Engine *e, float *samples, int count) {
+    e->defer_click=true;
     engine_render(e,samples,count);
+    e->defer_click=false;
     if (atomic_load(&q->meter_master)) for (int ch=0; ch<2; ch++) {
         float peak=0;
         for (int i=ch; i<2*count; i+=2) {
@@ -398,7 +421,44 @@ static inline void render_block(Queue *q, Engine *e, float *samples, int count) 
         }
     }
     monitor_mix(&q->input,samples,count);
-    jam_push(&q->jam,samples,count);
+    if (!e->click.record) jam_push(&q->jam,samples,count);
+    if (!e->playing && e->song.rhythm.click && e->click.practice)
+        click_beats(e,&e->practice,samples,count,false);
+    else if (e->playing && e->song.rhythm.click) {
+        if (e->click_left) click_mix(e,samples,count);
+    } else if (e->practice.until || e->practice.beat || e->click_left) {
+        e->practice=(ClickClock){0};
+        e->click_left=0;
+    }
+    if (e->click.record) jam_push(&q->jam,samples,count);
+}
+
+static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
+    process_commands(q,e);
+    e->metronome=true;
+    if (q->count.remaining) {
+        // Bound the clear to the actual count-in prefix, even when the
+        // downbeat falls inside this callback.
+        int n=click_beats(e,&q->count,samples,count,true);
+        monitor_mix(&q->input,samples,n);
+        if (e->midi) e->midi->offset+=n;
+        samples+=2*n;
+        count-=n;
+        if (!q->count.remaining) {
+            const Command *c=&q->pending;
+            if (c->lead==LEAD_NOTES) notes_arm(e,&q->take,c->track,c->level,c->length);
+            if (c->lead==LEAD_JAM || c->lead==LEAD_LIVE) {
+                unsigned waiting=JAM_WAITING;
+                atomic_compare_exchange_strong(&q->jam.enabled,&waiting,JAM_RUNNING);
+            }
+        }
+    }
+    while (count>0) {
+        int n=count>BLOCK ? BLOCK : count;
+        render_mix(q,e,samples,n);
+        count-=n;
+        samples+=2*n;
+    }
     publish(q,e);
 }
 #endif

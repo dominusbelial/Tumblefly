@@ -26,7 +26,8 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("auto-row", "auto-setup", "auto-help", "auto-ports", "auto-input", "auto-channel", "auto-keys",
+pages = ("tap-bpm", "click-settings", "click-icon", "click-shortcuts", "count-in", "count-notes",
+             "auto-row", "auto-setup", "auto-help", "auto-ports", "auto-input", "auto-channel", "auto-keys",
              "auto-timing", "auto-name", "auto-progress", "auto-picker", "auto-sound", "auto-missing",
              "my-save-row", "my-save", "my-sound", "my-rename", "my-delete", "my-patch",
              "my-picker", "my-pack-ready", "my-limit", "my-pack-warning", "my-sample-warning", "my-full",

@@ -1520,6 +1520,181 @@ static void master_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("FX lists, cancel, held edits, per-track opt-in, reset and live sync passed");
 }
 
+static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
+    static UI u, loaded;
+    static Engine e;
+    static Queue q;
+    static Song song;
+    Bank bank={0};
+    float out[2*BLOCK];
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=1;
+    song.order[0][0]=song.chain[0][0]=0;
+    song.phrase[0][0][0]=(Step){{60,0,80,GATE,6}};
+    engine_init(&e,&song,NULL);
+    ui_init(&u,&q,&bank,&song);
+    assert(u.prefs.click.level==50 && !u.prefs.click.sound && !u.prefs.click.bars &&
+           !u.prefs.click.practice && !u.prefs.click.record);
+    for (int simple=0; simple<=1; simple++) {
+        u.simple=simple;
+        for (int page=0; page<(simple ? SIMPLE_PAGES : SCREENS); page++) {
+            if (simple) u.page=page;
+            else u.screen=page;
+            u.input_page=simple && page==SAMPLE_PAGE;
+            for (int i=1; i>=0; i--) {
+                button(&u,MENU,true); press(&u,UP); button(&u,MENU,false);
+                render_block(&q,&e,out,BLOCK);
+                ui_receive(&u);
+                assert(u.song.rhythm.click==i && e.song.rhythm.click==i);
+                assert(!u.menu && !u.picker && (simple ? u.page : u.screen)==page);
+            }
+        }
+    }
+    u.input_page=false;
+    u.page=HOME;
+    u.simple=false;
+    u.screen=SONG;
+    u.cursor[SONG]=1;
+    press(&u,AUDITION);
+    assert(u.taps==1 && u.preview_track==EMPTY);
+    u.simple=true;
+    u.taps=0;
+    choose(&u,SIMPLE_SONG);
+    press(&u,AUDITION);
+    assert(u.taps==1);
+    u.taps=0;
+    Uint32 now=SDL_GetTicks();
+    for (int i=0; i<9; i++) ui_tap_tempo(&u,now-4000+500*i);
+    assert(u.song.bpm==120 && u.taps==8);
+    ui_tap_tempo(&u,now+600);
+    assert(u.song.bpm==117 && u.taps==8);
+    ui_tap_tempo(&u,now+3600);
+    assert(u.taps==1 && u.song.bpm==117);
+    ui_tap_tempo(&u,now+5600);
+    assert(u.song.bpm==40);
+    render_block(&q,&e,out,BLOCK);
+    ui_receive(&u);
+    ui_tap_tempo(&u,now+8600);
+    ui_tap_tempo(&u,now+8700);
+    assert(u.song.bpm==300);
+    u.taps=0;
+    ui_tap_tempo(&u,SDL_GetTicks()-500);
+    chord(&u,MENU,DOWN);
+    assert(u.song.bpm==120 && u.song_row==TEMPO_ROW);
+    capture(&u,s,r,"../tap-bpm.bmp");
+    u.tap_until=0;
+    press(&u,UP); press(&u,UP); press(&u,EDIT);
+    for (int i=0; i<CLICK_ROW; i++) press(&u,DOWN);
+    assert(u.pick==CLICK_ROW && u.picker==RHYTHM_EDITOR);
+    chord(&u,MENU,UP);
+    assert(u.picker==RHYTHM_EDITOR && u.pick==CLICK_ROW && u.song.rhythm.click);
+    press(&u,EDIT);
+    assert(u.picker==CLICK_EDITOR);
+    press(&u,DOWN); press(&u,RIGHT); press(&u,AUDITION);
+    assert(u.prefs.click.level==50);
+    press(&u,EDIT);
+    for (int i=CLICK_SOUND; i<=CLICK_RECORD; i++) {
+        press(&u,DOWN); press(&u,RIGHT);
+        render_block(&q,&e,out,BLOCK);
+        ui_receive(&u);
+    }
+    capture(&u,s,r,"../click-settings.bmp");
+    settings_load(&loaded);
+    ClickSettings *c=&loaded.prefs.click;
+    assert(c->level==60 && c->sound==CLICK_WOOD && c->practice && c->bars==1 && c->record);
+    assert(!memcmp(&e.click,c,sizeof *c) && !loaded.song.rhythm.click && !loaded.prefs.beats);
+    press(&u,AUDITION);
+    press(&u,CLEAR); press(&u,MENU); press(&u,CLEAR);
+    assert(!u.menu && !u.picker && u.page==HOME);
+    capture(&u,s,r,"../click-icon.bmp");
+    button(&u,MENU,true);
+    capture(&u,s,r,"../click-shortcuts.bmp");
+    button(&u,MENU,false);
+    press(&u,CLEAR);
+    press(&u,START);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    assert(u.lead==LEAD_PLAY && u.remaining==4 && out[2] && !e.frame);
+    capture(&u,s,r,"../count-in.bmp");
+    press(&u,CLEAR);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    assert(!u.lead && !e.playing && !u.playing);
+    chord(&u,MENU,START);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    assert(u.writer && u.lead==LEAD_LIVE && !atomic_load(&q.jam.elapsed));
+    press(&u,START);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    assert(!u.writer && !u.lead && access(q.jam.temp,F_OK) && access(q.jam.path,F_OK));
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    press(&u,NAV);
+    assert(u.notes && u.lead==LEAD_NOTES);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    press(&u,CLEAR);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    assert(!u.notes && !u.playing && !u.lead && !e.take && !atomic_load(&q.notes_ready));
+    press(&u,NAV);
+    for (int i=0; i<375; i++) {
+        render_block(&q,&e,out,BLOCK);
+        ui_receive(&u);
+        if (i==187) {
+            assert(u.remaining==2 && !e.take);
+            capture(&u,s,r,"../count-notes.bmp");
+        }
+    }
+    assert(!u.lead && !e.frame && e.take==&q.take);
+    button(&u,EDIT,true);
+    render_block(&q,&e,out,BLOCK);
+    assert(q.take.count==1 && !q.take.note[0].start);
+    button(&u,EDIT,false); press(&u,NAV);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    assert(!u.notes);
+    chord(&u,MENU,START);
+    assert(u.lead==LEAD_JAM && u.writer);
+    for (int i=0; i<376; i++) {
+        render_block(&q,&e,out,BLOCK);
+        ui_receive(&u);
+    }
+    assert(!u.lead && e.frame==BLOCK && atomic_load(&q.jam.elapsed)==BLOCK);
+    chord(&u,MENU,START);
+    assert(!u.writer && q.jam.frames==BLOCK);
+    Sample jam={0};
+    assert(sample_load(&jam,q.jam.path) && !remove(q.jam.path));
+    static Engine clean;
+    engine_init(&clean,&u.song,NULL);
+    engine_play(&clean,0,0,EMPTY);
+    float reference[2*BLOCK];
+    engine_render(&clean,reference,BLOCK);
+    assert(memcmp(out,reference,sizeof out));
+    for (int i=0; i<2*BLOCK; i++) assert(jam.pcm[i]==(int16_t)(reference[i]*32767));
+    free(jam.pcm);
+    // Offline master and isolated stem must also ignore the saved click bit.
+    u.song.output[LENGTH_MODE]=BY_BARS;
+    u.song.output[BARS]=1;
+    u.song.output[STEMS]=1;
+    Plan plan;
+    assert(export_plan(&u.song,0,&plan));
+    for (int on=0; on<=1; on++) {
+        u.song.rhythm.click=on;
+        engine_init(&clean,&u.song,NULL);
+        assert(export_wav(&clean,on ? "../metro-on.wav" : "../metro-off.wav",&plan,NULL,NULL));
+    }
+    for (int stem=0; stem<2; stem++) {
+        Sample on={0}, off={0};
+        assert(sample_load(&on,stem ? "../metro-on-T1.wav" : "../metro-on.wav"));
+        assert(sample_load(&off,stem ? "../metro-off-T1.wav" : "../metro-off.wav"));
+        assert(on.frames==off.frames && !memcmp(on.pcm,off.pcm,4*on.frames));
+        free(on.pcm);
+        free(off.pcm);
+    }
+    press(&u,START);
+    render_block(&q,&e,out,BLOCK); ui_receive(&u);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Metronome shortcuts on all tabs, tap tempo, preferences, count-in, cancel, note take and Jam passed");
+}
+
 static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static Engine e;
@@ -3666,6 +3841,7 @@ int main(void) {
     arpeg_test(s,r);
     chords_test(s,r);
     rhythm_test(s,r);
+    metronome_test(s,r);
     master_test(s,r);
     midi_ui_test(s,r);
     arrangement_test(s,r);
