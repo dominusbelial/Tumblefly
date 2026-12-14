@@ -124,7 +124,23 @@ void capture_feed(Capture *c, const float *src, int frames) {
     }
 }
 
-void monitor_mix(Capture *c, float *dst, int frames) {
+// Consume the same SPSC monitor stream whether or not input is audible.
+// In looper mode, pull once before rendering and reuse for monitoring.
+void capture_pull(Capture *c, float *dst, int frames) {
+    unsigned tail=atomic_load(&c->tail), head=atomic_load(&c->head);
+    if (head-tail>2048) tail=head-1024;
+    int mode=capture_mode(c);
+    float input=capture_multiplier(c);
+    for (int i=0; i<frames; i++,dst+=2) {
+        if (tail==head) { dst[0]=dst[1]=0; continue; }
+        unsigned j=2*(tail++%MONITOR_FRAMES);
+        dst[0]=bound(input*c->monitor[j+(mode==INPUT_RIGHT)]);
+        dst[1]=bound(input*c->monitor[j+(mode!=INPUT_LEFT)]);
+    }
+    atomic_store(&c->tail,tail);
+}
+
+static void duck_mix(Capture *c, float *dst, int frames) {
     // Ramp the song only, after threshold crossing and before adding input.
     bool duck=atomic_load(&c->duck) && atomic_load(&c->state)==CAP_ARMED && atomic_load(&c->progress);
     if (duck || c->duck_frames) for (int i=0; i<frames; i++) {
@@ -134,6 +150,16 @@ void monitor_mix(Capture *c, float *dst, int frames) {
         dst[2*i]*=scale;
         dst[2*i+1]*=scale;
     }
+}
+
+void monitor_pulled(Capture *c, const float *src, float *dst, int frames) {
+    duck_mix(c,dst,frames);
+    float gain=atomic_load(&c->gain)*.01f;
+    if (gain) for (int i=0; i<2*frames; i++) dst[i]=bound(dst[i]+gain*src[i]);
+}
+
+void monitor_mix(Capture *c, float *dst, int frames) {
+    duck_mix(c,dst,frames);
     unsigned tail=atomic_load(&c->tail), head=atomic_load(&c->head);
     float gain=atomic_load(&c->gain)*0.01f;
     int mode=capture_mode(c);

@@ -659,6 +659,15 @@ static void loops(SDL_Renderer *r, const int *p, const Scene *s, int cx, int cy,
 static const char *const loop_label[]={"LENGTH","FIT","START","END","RESTART","EVERY N BARS",
     "CHANCE","SKIP","FOLLOW KEY","CROSSFADE","JOIN"};
 
+static void tempo_label(const UI *u, int slot, char label[64]) {
+    Tempo t=slot>=0 ? u->bank->tempo[slot] : (Tempo){0};
+    if (!t.bpm) { strcpy(label,"NO TEMPO"); return; }
+    const Sample *s=u->bank->slot+slot;
+    int bars=loop_bars(&u->song,s,s->frames,t.bpm);
+    snprintf(label,64,"%d BPM%s / %d BAR%s   /2 %d  X2 %d",t.bpm,t.weak ? "?" : "",
+             bars,bars==1 ? "" : "S",tempo_choice(t,-1),tempo_choice(t,1));
+}
+
 static void loop_value(const UI *u, int field, int v, char buf[32]) {
     const int *p=u->song.source[u->track].param;
     const Instrument *a=&u->song.instrument[p[PATCH_ID]];
@@ -668,7 +677,15 @@ static void loop_value(const UI *u, int field, int v, char buf[32]) {
     const char *skip[]={"","OFF","EVERY 2ND","EVERY 3RD","EVERY 4TH"};
     switch (field) {
     case L_LENGTH:
-        if (!v) {
+        if (v==LENGTH_DETECT) {
+            int bpm=u->bank->tempo[a->param[SLOT]].bpm, first,end;
+            loop_region(a,p,s->frames,&first,&end);
+            if (!bpm) strcpy(buf,"DETECT / AUTO");
+            else {
+                int bars=loop_bars(&u->song,s,end-first,bpm);
+                snprintf(buf,32,"DETECT %d BAR%s",bars,bars==1 ? "" : "S");
+            }
+        } else if (!v) {
             int first,end;
             loop_region(a,p,s->frames,&first,&end);
             int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
@@ -728,7 +745,10 @@ static void clip_wave(const UI *u, SDL_Renderer *r, int t, const Scene *live, in
         text(r,54,181,3,TEXT,"%02X   %s",slot,entry->name);
         text(r,54,533,3,TEXT,"%.2F S   /   %s",(end-first)/(double)u->bank->slot[slot].rate,
              u->playing ? live && live->loop.audible ? "PLAYING" : "WAIT" : "STOP");
-        text(r,54,586,2,MUTED,"X  PICK SAMPLE");
+        char label[64];
+        tempo_label(u,slot,label);
+        text(r,54,581,2,GOLD,"%s",label);
+        text(r,54,613,2,MUTED,"X SAMPLE   SELECT + A TEMPO");
     }
 }
 
@@ -1386,10 +1406,10 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) 
     };
     static const char *const clips[]={
         "X                   OPEN SAMPLE LIBRARY",
-        "UP / DOWN           SELECT A RECORDING",
+        "SELECT + A          SET TEMPO FROM LOOP",
         "X IN LIBRARY        LISTEN",
         "A / B               USE SAMPLE / CANCEL",
-        "A ON LENGTH         PICK BARS OR AUTO",
+        "A ON LENGTH         BARS / AUTO / DETECT",
         "A ON START          PICK A SLICE",
         "A + LEFT RIGHT      FINE START / END",
         "A + UP DOWN         LARGE CHANGE",
@@ -2049,6 +2069,12 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             text(r,36,103,4,accents[u->track],"TRACK %d   /   %s",u->track+1,sources[type]);
             text(r,968-18*(int)strlen(type_name[a->param[TYPE]]),109,3,MUTED,"%s",type_name[a->param[TYPE]]);
         }
+        if (type==LOOP) {
+            char label[64];
+            tempo_label(u,a->param[SLOT],label);
+            rect(r,small ? 191 : 470,small ? 48 : 100,small ? 445 : 544,small ? 29 : 36,BG);
+            text(r,small ? 198 : 490,small ? 55 : 110,2,GOLD,"%s",label);
+        }
         int base=sound_controls(type), rows=sound_rows(type);
         int top=type==LOOP && u->sound_row>=9 ? u->sound_row-8 : u->sound_row>=9 ? rows-9 : 0;
         // The three actions share the last stop of the two-page scrollbar.
@@ -2284,9 +2310,10 @@ static void library_panel(const UI *u, SDL_Renderer *r) {
     const Sampler *a=&u->sampler;
     int pos=0;
     while (pos<a->total && a->order[pos]!=a->slot) pos++;
-    text(r,30,154,3,TEXT,"LIBRARY   %d / 64",a->total);
-    text(r,440,158,2,MUTED,"8 MIB PER FILE");
-    text(r,781,158,2,GOLD,"NEWEST FIRST");
+    char label[64];
+    tempo_label(u,a->slot,label);
+    text(r,30,154,3,TEXT,"LIBRARY   %d",a->total);
+    text(r,433,158,2,GOLD,"%s",label);
     int first=pos>4 ? pos-4 : 0;
     for (int k=first; k<a->total && k<first+5; k++) {
         int id=a->order[k], y=198+70*(k-first);
@@ -2295,8 +2322,8 @@ static void library_panel(const UI *u, SDL_Renderer *r) {
         bool sel=id==a->slot;
         int ink=sel ? BG : TEXT;
         rect(r,28,y,968,64,sel ? MINT : PANEL);
-        text(r,44,y+11,3,ink,"%s%s",id<2 ? "" : "REC ",e->name);
-        text(r,44,y+41,2,sel ? BG : id<2 ? GOLD : MUTED,"%02X   %s",id,id<2 ? "FACTORY / READ ONLY" : "USER");
+        text(r,44,y+11,3,ink,"%s%s",id>=SAMPLES ? "CC0 " : id<2 ? "" : "REC ",e->name);
+        text(r,44,y+41,2,sel ? BG : id<2 ? GOLD : MUTED,"%02X   %s",id,id>=SAMPLES ? "PACK / READ ONLY" : id<2 ? "FACTORY / READ ONLY" : "USER");
         SDL_Rect bars[THUMB];
         for (int i=0; i<THUMB; i++) {
             int h=e->thumb[i]*24/255;
@@ -2335,20 +2362,20 @@ static void loop_options(const UI *u, SDL_Renderer *r) {
     if (u->picker==SAMPLE_PICKER) { library_panel(u,r); return; }
     const int *p=u->song.source[u->track].param;
     const Instrument *a=&u->song.instrument[p[PATCH_ID]];
-    int n=length ? 7 : a->slices.count+1;
+    int n=length ? 8 : a->slices.count+1;
     int top=u->pick>7 ? u->pick-7 : 0;
     for (int i=top; i<n && i<top+8; i++) {
         char buf[32];
-        if (length) loop_value(u,L_LENGTH,i,buf);
+        if (length) loop_value(u,L_LENGTH,(i+7)%8,buf);
         else if (!i) strcpy(buf,"FROM START");
         else snprintf(buf,sizeof buf,"SLICE %d   /   FRAME %d",i,a->slices.frame[i-1]);
         int y=110+(i-top)*62;
         bool sel=i==u->pick;
         rect(r,72,y,880,54,sel ? MINT : PANEL);
         text(r,108,y+14,4,sel ? BG : TEXT,"%s",buf);
-        if ((length ? p[L_LENGTH] : -p[L_START])==i) text(r,853,y+18,3,sel ? BG : GOLD,"NOW");
+        if ((length ? (p[L_LENGTH]+1)%8 : -p[L_START])==i) text(r,853,y+18,3,sel ? BG : GOLD,"NOW");
     }
-    text(r,72,635,2,MUTED,"%s",length ? "AUTO ROUNDS THE SELECTED AUDIO TO THE NEAREST BAR" :
+    text(r,72,635,2,MUTED,"%s",length ? "DETECT USES FILE TEMPO. AUTO USES SONG TEMPO." :
          "FOR A PERCENTAGE USE LEFT / RIGHT ON THE START ROW");
 }
 
@@ -2982,10 +3009,12 @@ static void hints(const UI *u, SDL_Renderer *r) {
             else hint_line(r,small,0,"D-PAD","ROW / CHANGE","A","USE","X","PLAY WAV","B","STOP / BACK",NULL);
             if (warning && small) hint_line(r,true,1,"MIC",warning,NULL);
             else if (warning) hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","MIC",warning,NULL);
+            else if (a->panel==LIB_PANEL)
+                hint_line(r,small,1,"SELECT + A","SET TEMPO","SELECT + LEFT/RIGHT","PANEL",NULL);
             else if (small && a->panel==EDIT_PANEL)
                 hint_line(r,true,1,"SELECT + LEFT/RIGHT","PANEL","B",a->hearing ? "STOP" : "LIBRARY","MENU","PAGES",NULL);
             else if (a->panel==REC_PANEL && a->device && !u->capture && !atomic_load(&u->queue->input.state))
-                hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","SELECT + X","AUTO-SAMPLE",NULL);
+                hint_line(r,small,1,"SELECT + A","LOOPER","SELECT + X","AUTO-SAMPLE","SELECT + LEFT/RIGHT","PANEL",NULL);
             else if (a->panel==REC_PANEL && a->slot>=0 && !u->capture && !atomic_load(&u->queue->input.state))
                 hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","Y","EDIT","L/R",u->simple ? "PAGE" : "RETURN","MENU","PAGES",NULL);
             else hint_line(r,small,1,"SELECT + LEFT/RIGHT","PANEL","L/R",u->simple ? "PAGE" : "RETURN","MENU","PAGES",NULL);
@@ -3054,7 +3083,9 @@ static void hints(const UI *u, SDL_Renderer *r) {
         } else if (u->page==SOUND && (source_type==FIREFLIES || source_type==DOUBLE_PENDULUM || source_type==RINGS))
             hint_line(r,small,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"X",x_action,"B","PLAY PAGE",NULL);
         else hint_line(r,small,0,"UP / DOWN","ROW","LEFT / RIGHT",label,"B","PLAY PAGE",NULL);
-        if (u->page==SOUND && u->sound_row!=save_sound_row(source_type) &&
+        if (u->page==SOUND && source_type==LOOP)
+            hint_line(r,small,1,"SELECT + A","SET TEMPO","L/R","PAGE","START",start,NULL);
+        else if (u->page==SOUND && u->sound_row!=save_sound_row(source_type) &&
             (u->sound_row!=PRESET || u->sounds.count))
             hint_line(r,small,1,"Y","SAVE AS MY SOUND","L/R","PAGE","START",start,NULL);
         else hint_line(r,small,1,"L/R","PAGE","START",u->page==SIMPLE_SONG && u->song_row==TARGET_TIME ? "EXPORT WAV" : start,"MENU","PAGES",NULL);
@@ -3065,7 +3096,7 @@ static void hints(const UI *u, SDL_Renderer *r) {
         if (u->screen==BUS) hint_line(r,small,0,"LEFT","SONG","RIGHT","EXPORT","UP","TAPE","DOWN","RECORD FX","X","TAPE PLAY",NULL);
         else if (u->screen==PATCH) hint_line(r,small,0,"A","SAVE AS MY SOUND","LEFT / RIGHT","PAGE",NULL);
         else if (u->screen==PHRASE) hint_line(r,small,0,"LEFT / RIGHT","PAGE","UP / DOWN","LANE",NULL);
-        else if (u->screen==SOURCE && source_type==LOOP) hint_line(r,small,0,"LEFT","MODS","RIGHT","SONG",NULL);
+        else if (u->screen==SOURCE && source_type==LOOP) hint_line(r,small,0,"LEFT","MODS","RIGHT","SONG","A","SET TEMPO",NULL);
         else if (u->screen==SOURCE) hint_line(r,small,0,"LEFT","MODS","RIGHT","SONG","DOWN","RECORD GENERATOR",NULL);
         else if (u->screen==SONG) hint_line(r,small,0,"LEFT","SOURCE","RIGHT","CHAIN","UP","SOURCE","DOWN","FX","A","ARRANGE","X","MIDI",NULL);
         else hint_line(r,small,0,"LEFT / RIGHT","PAGE","UP","SOURCE",NULL);
@@ -3179,16 +3210,25 @@ static void click_icon(SDL_Renderer *r, int x, int y, int z) {
     rect(r,x+6*z,y+2*z,3*z,2*z,GOLD);
 }
 
+#include "looper_draw.h"
+
 static void hint_bar(const UI *u, SDL_Renderer *r) {
     scene_header(u,r);
     bool small=small_ui(u);
+    const LoopView *loop=&u->live.loop;
+    if (loop->state && !u->deck.open && !u->picker && !u->menu) {
+        int x=small ? 10 : 18;
+        rect(r,x,1,small ? 239 : 189,small ? 37 : 70,BG);
+        text(r,x+5,small ? 3 : 12,2,GOLD,"%s  L%d",loop_state[loop->state],loop->layers);
+        text(r,x+5,small ? 21 : 38,2,MINT,"BAR %d/%d",loop->frames ? 1+(int)((int64_t)loop->pos*loop->bars/loop->frames) : 0,loop->bars);
+    }
     if (u->lead) {
         int z=small ? 2 : 3;
         rect(r,0,0,small ? 640 : 1024,small ? 40 : 78,BG);
         click_icon(r,8*z,small ? 10 : 24,z);
         text(r,23*z,small ? 6 : 17,z*2,GOLD,"IN %d",u->remaining);
         text(r,100*z,small ? 13 : 28,z,TEXT,"%s",u->lead==LEAD_NOTES ? "NOTES" :
-             u->lead==LEAD_PLAY ? "PLAY" : "JAM REC");
+             u->lead==LEAD_PLAY ? "PLAY" : u->lead==LEAD_LOOP ? "LOOPER" : "JAM REC");
         text(r,190*z,small ? 13 : 28,z,MINT,"%s    %d BPM",meters[u->song.rhythm.meter].name,
              u->live.transport==u->queue->requested && u->playing ? (int)(u->live.position>>16) : u->song.bpm);
     } else if (u->song.rhythm.click) {
@@ -3561,9 +3601,9 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
         static const char *const tools[]={
             "SAMPLE     SELECT + LEFT / RIGHT FOR PANELS",
             "REC   SELECT + X AUTO-SAMPLE / A SCAN INPUT",
-            "GOLD INPUT LINE SHOWS THE ACTIVE FALLBACK",
+            "REC   SELECT + A LOOPER / Y THERE FOR HELP",
             "X RECORD / STOP     MONITOR WITH HEADPHONES",
-            "LIBRARY    X PLAY / B STOP / A RUN ACTION",
+            "LIBRARY OR LOOP   SELECT + A SET TEMPO",
             "EDIT       A APPLY COPY / Y UNDO / X PLAY",
             "USE        CHOOSE MODE AND TRACK / A ASSIGN",
             "MENU       KEYS / RECORD NOTES / UNDO TAKE",
@@ -3803,6 +3843,12 @@ static void arpeg_page(const UI *u, SDL_Renderer *r) {
 }
 
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
+    if (u->deck.open || u->deck.prompt) {
+        deck_draw(u,r);
+        if (u->lead && !u->deck.prompt) hint_bar(u,r);
+        SDL_RenderPresent(r);
+        return;
+    }
     if (u->picker>=ARPEG_EDITOR) {
         arpeg_page(u,r);
         SDL_RenderPresent(r);

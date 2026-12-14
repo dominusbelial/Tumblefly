@@ -161,7 +161,9 @@ static void small_library(const UI *u, SDL_Renderer *r) {
     int pos=0;
     while (pos<a->total && a->order[pos]!=a->slot) pos++;
     int first=pos>4 ? pos-4 : 0;
-    text(r,14,84,2,MUTED,"%d / 64    NEWEST FIRST",a->total);
+    char label[64];
+    tempo_label(u,a->slot,label);
+    text(r,14,84,2,GOLD,"%s",label);
     if (atomic_load(&u->queue->listening)) text(r,510,84,2,GOLD,"PLAYING");
     for (int k=first; k<a->total && k<first+5; k++) {
         int id=a->order[k], y=106+(k-first)*54;
@@ -169,8 +171,8 @@ static void small_library(const UI *u, SDL_Renderer *r) {
         const Sample *s=u->bank->slot+id;
         bool sel=id==a->slot;
         rect(r,12,y,616,50,sel ? MINT : PANEL);
-        text(r,21,y+5,3,sel ? BG : TEXT,"%s%s",id<2 ? "" : "REC ",e->name);
-        text(r,21,y+30,2,sel ? BG : MUTED,"%02X %s %.2FS %s",id,id<2 ? "FACTORY" : "USER",
+        text(r,21,y+5,3,sel ? BG : TEXT,"%s%s",id>=SAMPLES ? "CC0 " : id<2 ? "" : "REC ",e->name);
+        text(r,21,y+30,2,sel ? BG : MUTED,"%02X %s %.2FS %s",id,id>=SAMPLES ? "PACK" : id<2 ? "FACTORY" : "USER",
              s->frames/(double)s->rate,s->channels==1 ? "MONO" : "STEREO");
         SDL_Rect bars[THUMB];
         for (int i=0; i<THUMB; i++) {
@@ -445,7 +447,7 @@ static void small_list(const UI *u, SDL_Renderer *r) {
         break;
     case CHANNEL_PICKER: n=16; current=route->channel-1; break;
     case PROGRAM_PICKER: n=129; current=route->program; break;
-    case LENGTH_PICKER: n=7; current=p[L_LENGTH]; break;
+    case LENGTH_PICKER: n=8; current=(p[L_LENGTH]+1)%8; break;
     case SLICE_PICKER: n=1+a->slices.count; current=-p[L_START]; break;
     case FX_PICKER:
         n=time ? SDL_arraysize(division_name) : verb ? 2 : PULSE_KEY+1;
@@ -466,7 +468,7 @@ static void small_list(const UI *u, SDL_Renderer *r) {
             now=port ? !strcmp(route->device,port->id) : !route->device[0];
         } else if (kind==CHANNEL_PICKER) snprintf(label,sizeof label,"CHANNEL %02d",i+1);
         else if (kind==PROGRAM_PICKER) gm_program(label,sizeof label,i);
-        else if (kind==LENGTH_PICKER) loop_value(u,L_LENGTH,i,label);
+        else if (kind==LENGTH_PICKER) loop_value(u,L_LENGTH,(i+7)%8,label);
         else if (kind==SLICE_PICKER) {
             if (i) snprintf(label,sizeof label,"SLICE %d / FRAME %d",i,a->slices.frame[i-1]);
             else strcpy(label,"FROM START");

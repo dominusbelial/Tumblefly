@@ -80,6 +80,7 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        RING_FIELDS=ACCENT-R_STEPS+1, L_LENGTH=R_STEPS+LOOPS*RING_FIELDS,
        L_FIT, L_START, L_END, L_RESTART, L_BARS, L_CHANCE, L_SKIP, L_FOLLOW, L_FADE, L_JOIN, SETTINGS };
 enum { FIT_TRIM, FIT_STRETCH, FIT_REPITCH };
+enum { LENGTH_DETECT=7 };
 enum { RESTART_LOOP, RESTART_BARS, RESTART_ONCE, RESTART_FREE };
 enum { KEY_OFF, KEY_SONG, KEY_CHORD };
 enum { FOUR_FOUR, THREE_FOUR, SIX_EIGHT, FIVE_FOUR, SEVEN_EIGHT, TWELVE_EIGHT, METERS };
@@ -261,13 +262,18 @@ typedef struct {
     int roots, layers, bytes, key[MAP_ROOTS], velocity[MAP_LAYERS];
     Region region[MAP_ROOTS][MAP_LAYERS];
 } KeyMap;
+typedef struct { int bpm; bool cached, weak; } Tempo;
 typedef struct {
+    Tempo tempo[BANK_SLOTS];
     Sample slot[BANK_SLOTS];
     char file[SAMPLES][256];
     bool pack;
     int maps, bytes;
     KeyMap *map[MAP_LIMIT];
 } Bank;
+Tempo tempo_detect(const Sample *s);
+Tempo bank_tempo(Bank *b, int slot);
+int tempo_choice(Tempo t, int octave);
 bool map_name(const char *name);
 int map_find(const Bank *b, const char *name);
 const char *map_missing(const Bank *b, const Song *s);
@@ -539,6 +545,7 @@ typedef struct Engine {
     double sine[SINE_SIZE];
     float table[MIPS][WAVES][TABLE+1];
     Bus bus;
+    struct Looper *looper;
     Tape tape;
     Automation pass;
     TrackPad pad[TRACKS];

@@ -78,7 +78,7 @@ enum { TRIM_START, TRIM_END, ZOOM, NORMALISE, REVERSE, FADE_IN, FADE_OUT, FADE_M
 enum { ONE_SHOT, PITCHED, LOOPED, GRAINS_MODE, SLICE_KEYS, USE_MODES };
 enum { USE_TYPE, USE_TRACK, USE_POS, USE_SIZE, USE_DENSITY, USE_ROWS };
 enum { THUMB=88, WAVE=480 };
-enum { INDEX_BANK, ANALYSE, TAKE_INPUT, TAKE_TAPE, DUPLICATE, PROCESS, CALIBRATE };
+enum { INDEX_BANK, ANALYSE, TAKE_INPUT, TAKE_TAPE, DUPLICATE, PROCESS, CALIBRATE, BOUNCE };
 typedef struct {
     char name[NAME_LEN+1];
     uint8_t thumb[THUMB];
@@ -96,23 +96,27 @@ typedef struct {
     int kind, slot, slices, sensitivity, db;
     SampleEdit edit;
     Sample src, result;
+    LoopView loop;
+    const int16_t *pool;
+    Tempo tempo;
     Capture *input;
     SampleView view;
-    Sample bank[SAMPLES];
-    uint8_t thumb[SAMPLES][THUMB];
+    Sample bank[BANK_SLOTS];
+    uint8_t thumb[BANK_SLOTS][THUMB];
     char path[280];
 } SampleJob;
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
     int mode, db, duck, ui_scale, steer;
     ClickSettings click;
+    int latency, mapping[2];
     char device[256];
 } Preferences;
 typedef struct {
     SDL_AudioDeviceID device;
     bool builtin, monitor, resample, leveling, fx_tape;
     bool indexed, refresh, normalise, reverse, fade_in, fade_out, transient, hearing;
-    int devices, index, row, target, panel, slot, total, order[SAMPLES], action, dialog, key;
+    int devices, index, row, target, panel, slot, total, order[BANK_SLOTS], action, dialog, key;
     int start, end, focus, slices, sensitivity, edit_row, zoom, fade_ms, db, undo;
     int mode, use_row, position, size, density;
     char draft[NAME_LEN+1];
@@ -158,7 +162,17 @@ typedef struct {
     int factory; // One-based preset before editing, for name suggestions.
     bool fallback;
 } SoundSelection;
+enum { DECK_LENGTH, DECK_LAYER, DECK_LEVEL, DECK_MUTE, DECK_DELETE, DECK_UNDO, DECK_REDO,
+       DECK_VOLUME, DECK_SILENT, DECK_SEND, DECK_LATENCY, DECK_CYCLE, DECK_STOP, DECK_SAVE, DECK_ROWS };
+enum { ASK_NONE, ASK_CLEAR, ASK_DELETE, ASK_QUIT, ASK_LOAD, ASK_TEMPO };
 typedef struct {
+    Looper audio;
+    unsigned serial, reported;
+    bool open, help, mapping;
+    int row, layer, bars, pick, prompt, slot, octave;
+} Deck;
+typedef struct {
+    Deck deck;
     Song song;
     Queue *queue;
     Bank *bank;
@@ -211,6 +225,13 @@ typedef struct {
     char message[96];
 } UI;
 
+void deck_open(UI *u);
+void deck_action(UI *u, int action);
+void deck_update(UI *u);
+void deck_clear(UI *u);
+bool deck_exists(const UI *u);
+void ui_request_quit(UI *u);
+void tempo_prompt(UI *u, int slot);
 void loop_change(UI *u, int field, int delta, bool reset);
 extern const int pick_order[SOURCES+1];
 bool picker_remove(const UI *u);

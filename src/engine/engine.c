@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sound.h"
+#include "looper.h"
 #include "midi_out.h"
 #include "tools.h"
 #include <math.h>
@@ -430,6 +431,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
 }
 
 void engine_stop(Engine *e) {
+    if (e->looper) looper_transport(e->looper,false);
     if (e->midi) midi_out_stop(e);
     if (e->arranged) {
         scene_restore(&e->song,&e->original,true,0);
@@ -542,6 +544,7 @@ void engine_tracks(Engine *e) {
 
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
     engine_stop(e);
+    if (e->looper) looper_transport(e->looper,true);
     e->playing=true;
     e->bpm=e->song.bpm;
     if (loop_phrase==EMPTY && e->song.arrangement.length) {

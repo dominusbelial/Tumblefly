@@ -147,7 +147,7 @@ static int reader(void *data) {
             if (n<=0) break;
             for (int i=0; i<n; i++) {
                 MidiEvent m;
-                if (midi_parse(&parser,bytes[i],&m) && m.type<MIDI_CLOCK &&
+                if (midi_read(&parser,bytes[i],&m,atomic_load(&d->queue->loop_map)!=0) && m.type<MIDI_CLOCK &&
                     (!channel || channel==m.channel+1)) deliver(d,m);
             }
         }

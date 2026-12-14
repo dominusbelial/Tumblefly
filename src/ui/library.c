@@ -64,6 +64,8 @@ static void sort_library(UI *u) {
         }
         a->order[k]=i;
     }
+    if (u->bank->pack) for (int i=SAMPLES; i<BANK_SLOTS; i++)
+        if (u->bank->slot[i].pcm) a->order[a->total++]=i;
 }
 
 static bool in_use(const UI *u, int slot) {
@@ -87,7 +89,7 @@ static void usage(UI *u) {
             const int *f=s->phrase[i][j][k].field;
             if ((unsigned)f[NOTE]<OFF) owners[f[INSTRUMENT]]|=phrases[i];
         }
-    for (int i=0; i<SAMPLES; i++) u->sampler.entry[i].tracks=0;
+    for (int i=0; i<BANK_SLOTS; i++) u->sampler.entry[i].tracks=0;
     for (int i=0; i<INSTRUMENTS; i++) {
         const int *p=s->instrument[i].param;
         if (!*s->instrument[i].folder && uses_sample(p[TYPE])) for (int z=0; z<(p[TYPE]==SAMPLE ? p[ZONES] : 1); z++)
@@ -112,8 +114,17 @@ void library_select(UI *u, int slot) {
 void library_init(UI *u) {
     Sampler *a=&u->sampler;
     for (int i=0; i<SAMPLES; i++) if (u->bank->slot[i].pcm) describe(u,i);
-    for (int i=PRESETS; i<ALL_PRESETS; i++)
-        snprintf(a->entry[preset[i].core[SLOT]].name,NAME_LEN+1,"%.12s",preset[i].name);
+    for (int i=PRESETS; i<ALL_PRESETS; i++) {
+        Instrument patch=preset_sound(i);
+        for (int z=0; z<patch.param[ZONES]; z++) {
+            Entry *entry=a->entry+patch.param[zone_slot(z)];
+            if (z) snprintf(entry->name,NAME_LEN+1,"%.9s %c",preset[i].name,'1'+z);
+            else snprintf(entry->name,NAME_LEN+1,"%.12s",preset[i].name);
+        }
+    }
+    for (int i=0; i<(u->bank->pack ? BANK_SLOTS : SAMPLES); i++) if (u->bank->slot[i].pcm) {
+        bank_tempo(u->bank,i);
+    }
     FILE *f=fopen("samples/names.cfg","r");
     if (f) {
         char line[64];
@@ -153,10 +164,10 @@ static int worker(void *ptr) {
     SampleView *v=&j->view;
     atomic_store(&j->progress,2);
     if (j->kind==INDEX_BANK) {
-        for (int i=0; i<SAMPLES; i++) {
+        for (int i=0; i<BANK_SLOTS; i++) {
             Sample *s=&j->bank[i];
             if (s->pcm) sample_wave(s,0,s->frames,j->thumb[i],THUMB);
-            atomic_store(&j->progress,3+95*i/SAMPLES);
+            atomic_store(&j->progress,3+95*i/BANK_SLOTS);
         }
     } else if (j->kind==ANALYSE) {
         sample_wave(&j->src,v->first,v->last,v->wave,WAVE);
@@ -166,7 +177,8 @@ static int worker(void *ptr) {
         if (!capture_level(j->input,&j->db)) j->db=MIN_DB-1;
     } else {
         Sample *s=&j->result;
-        if (j->kind==TAKE_INPUT || j->kind==TAKE_TAPE) {
+        if (j->kind==BOUNCE) *s=looper_bounce(&j->loop,j->pool);
+        else if (j->kind==TAKE_INPUT || j->kind==TAKE_TAPE) {
             *s=j->kind==TAKE_INPUT ? capture_finish(j->input) : j->src;
             if (j->kind==TAKE_INPUT) sample_trim_silence(s);
             int16_t *pcm=realloc(s->pcm,sizeof *pcm*s->channels*s->frames);
@@ -179,6 +191,7 @@ static int worker(void *ptr) {
         }
         atomic_store(&j->progress,95);
         sample_wave(s,0,s->frames,j->thumb[j->slot],THUMB);
+        j->tempo=tempo_detect(s);
     }
     atomic_store(&j->progress,100);
     return 0;
@@ -230,7 +243,7 @@ void library_open(UI *u, int panel) {
         usage(u);
         if (!a->indexed && !a->work.thread) {
             memcpy(a->work.bank,u->bank->slot,sizeof a->work.bank);
-            for (int i=0; i<SAMPLES; i++) if (a->entry[i].cached)
+            for (int i=0; i<BANK_SLOTS; i++) if (a->entry[i].cached || (i>=SAMPLES && !u->bank->pack))
                 a->work.bank[i].pcm=NULL;
             launch(u,INDEX_BANK);
         }
@@ -243,12 +256,13 @@ static void commit(UI *u) {
     SampleJob *j=&a->work;
     int id=j->slot;
     u->bank->slot[id]=j->result;
+    u->bank->tempo[id]=j->tempo;
     snprintf(u->bank->file[id],sizeof u->bank->file[id],"%02X.wav",id);
     describe(u,id);
     a->entry[id].cached=true;
     memcpy(a->entry[id].thumb,j->thumb[id],THUMB);
     sort_library(u);
-    enqueue(u->queue,(Command){.type=INSTALL,.instrument=id,.sample=j->result},NULL);
+    enqueue(u->queue,(Command){.type=INSTALL,.instrument=id,.sample=j->result,.tempo=j->tempo},NULL);
     if (j->kind==PROCESS) a->undo=a->slot;
     library_select(u,id);
     if (j->kind==PROCESS) {
@@ -256,6 +270,7 @@ static void commit(UI *u) {
         a->transient=j->sensitivity!=0;
         if (a->transient) a->sensitivity=j->sensitivity;
     }
+    if (j->kind==BOUNCE) u->deck.open=false;
     if (j->kind==TAKE_TAPE && a->fx_tape) {
         int patch=free_patch(&u->song);
         if (patch!=EMPTY) {
@@ -287,6 +302,10 @@ void sample_take(UI *u, int kind) {
         if (j->slot==EMPTY) { ui_message(u,"No free sample slot"); goto fail; }
         path_for(u->bank,j->slot,j->path);
     }
+    if (kind==BOUNCE) {
+        j->loop=u->live.loop;
+        j->pool=u->deck.audio.pool;
+    }
     if (kind==TAKE_TAPE) j->src=(Sample){RATE,2,u->queue->tape.frames,u->capture};
     if (kind==PROCESS || kind==DUPLICATE) {
         j->src=u->bank->slot[a->slot];
@@ -313,7 +332,7 @@ static void complete(UI *u) {
     SDL_WaitThread(j->thread,NULL);
     j->thread=NULL;
     if (j->kind==INDEX_BANK) {
-        for (int i=0; i<SAMPLES; i++) if (j->bank[i].pcm) {
+        for (int i=0; i<BANK_SLOTS; i++) if (j->bank[i].pcm) {
             memcpy(a->entry[i].thumb,j->thumb[i],THUMB);
             a->entry[i].cached=true;
         }
@@ -387,7 +406,7 @@ void sample_finish(UI *u) {
 static void remove_sample(UI *u) {
     Sampler *a=&u->sampler;
     int slot=a->slot;
-    if (slot<2 || in_use(u,slot)) { ui_message(u,"In use by current song"); return; }
+    if (slot<2 || slot>=SAMPLES || in_use(u,slot)) { ui_message(u,"In use by current song"); return; }
     if (a->retired || !ui_room(u)) { ui_message(u,"Audio busy - try again"); return; }
     char path[280];
     path_for(u->bank,slot,path);
@@ -396,6 +415,7 @@ static void remove_sample(UI *u) {
     a->retired=u->bank->slot[slot].pcm;
     enqueue(u->queue,(Command){.type=INSTALL,.instrument=slot},NULL);
     u->bank->slot[slot]=(Sample){0};
+    u->bank->tempo[slot]=(Tempo){0};
     u->bank->file[slot][0]=0;
     a->entry[slot]=(Entry){0};
     if (a->undo==slot) a->undo=EMPTY;
@@ -448,9 +468,10 @@ static void browse(UI *u, int action, int d) {
     } else if (action<=RIGHT) {
         a->action=(a->action+d+LIB_ACTIONS)%LIB_ACTIONS;
     } else if (action==EDIT) {
-        if (a->action==LIB_PLAY) library_hear(u,true);
+        if (u->held[NAV]) tempo_prompt(u,a->slot);
+        else if (a->action==LIB_PLAY) library_hear(u,true);
         else if (a->action==LIB_COPY) sample_take(u,DUPLICATE);
-        else if (a->slot<2) ui_message(u,"Read only - duplicate first");
+        else if (a->slot<2 || a->slot>=SAMPLES) ui_message(u,"Read only - duplicate first");
         else if (a->action==LIB_RENAME) {
             a->dialog=RENAME;
             a->key=0;
@@ -506,6 +527,7 @@ static void edit_sample(UI *u, int action, int d) {
 static void assign(UI *u) {
     Sampler *a=&u->sampler;
     int t=u->track, n=u->bank->slot[a->slot].frames;
+    if (a->slot>=SAMPLES) { ui_message(u,"Duplicate pack sample in library first"); return; }
     if (!track_enabled(&u->song,t)) { ui_message(u,"Select an enabled track"); return; }
     if (u->notes || u->recording) { ui_message(u,"Finish recording first"); return; }
     // No slices marked in EDIT yet: cut the sample into equal pieces instead of refusing.

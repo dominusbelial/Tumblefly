@@ -332,6 +332,11 @@ void loop_change(UI *u, int field, int delta, bool reset) {
     int *p=u->song.source[u->track].param;
     int lo=source_min[field], hi=source_max[field];
     const SliceMap *m=&u->song.instrument[p[PATCH_ID]].slices;
+    if (field==L_LENGTH && !reset) {
+        int position=(p[field]+1)%8;
+        p[field]=(clamp(position+delta,0,7)+7)%8;
+        return;
+    }
     if (field==L_START) {
         lo=m->count>1 ? -m->count : 0;
         hi=p[L_END]-1;

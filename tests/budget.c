@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
-#include "../src/engine/audio_io.h"
+#include "../src/engine/looper.h"
 #include "../src/engine/presets.h"
 #include <pthread.h>
 #include <unistd.h>
@@ -289,7 +289,9 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int pass=0; pass<13; pass++) {
+    for (int trial=0; trial<14; trial++) {
+        bool looping=trial==4;
+        int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
         if (pass>=8) full_fx(&s);
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
@@ -402,6 +404,17 @@ int main(void) {
         engine_init(&e,&s,&bank);
         engine_play(&e,0,0,EMPTY);
         float out[512];
+        Looper loop;
+        if (looping) {
+            assert(looper_init(&loop));
+            e.looper=&loop;
+            loop.view=(LoopView){.frames=4*RATE,.state=LP_PLAY,.layers=8,.total=8,.volume=80,.send=30};
+            loop.bpm=s.bpm;
+            loop.bar=bar_units(&s);
+            loop.end=4*loop.bar;
+            for (int i=0; i<8; i++) loop.view.layer[i]=(LoopLayer){i,75,0,4*RATE,false};
+            for (int i=0; i<8*8*RATE; i++) loop.pool[i]=i%4001-2000;
+        }
         int full=0;
         const int seconds=20;
         pthread_t thread;
@@ -438,6 +451,11 @@ int main(void) {
             assert(!pthread_join(thread,NULL));
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
+        }
+        if (looping) {
+            printf("8 live layers + ");
+            free(loop.pool);
+            e.looper=NULL;
         }
         if (pass==12) printf("Auto piano + ");
         if (pass==10) printf("CC0 pack + ");

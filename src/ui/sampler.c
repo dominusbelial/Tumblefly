@@ -158,6 +158,7 @@ void ui_input_action(UI *u, int action) {
         return;
     }
     if (a->panel!=REC_PANEL) { library_action(u,action); return; }
+    if (action==EDIT && u->held[NAV]) { deck_open(u); return; }
     if ((action==AUDITION && u->held[NAV]) || (action==EDIT && a->row==AUTO_SAMPLE_ROW)) {
         auto_open(u);
         return;

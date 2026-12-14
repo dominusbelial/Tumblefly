@@ -235,7 +235,7 @@ void input_event(UI *u, Binding map[ACTIONS], const SDL_Event *ev) {
         ui_cancel_input(u);
         return;
     }
-    if (ev->type==SDL_QUIT) { u->quit=true; return; }
+    if (ev->type==SDL_QUIT) { ui_request_quit(u); return; }
     if (ev->type==SDL_JOYBUTTONDOWN) {
         u->button=ev->jbutton.button;
         u->unmapped=true;

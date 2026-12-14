@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef TUMBLEFLY_QUEUE_H
 #define TUMBLEFLY_QUEUE_H
-#include "../engine/audio_io.h"
+#include "../engine/looper.h"
 #include "../engine/midi_out.h"
 #include "../engine/sound.h"
 #include "../engine/tools.h"
@@ -9,20 +9,23 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG };
-enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP };
+enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
     unsigned id;
     int lead;
     ClickSettings click;
     Sample sample;
+    Tempo tempo;
     KeyMap *map;
+    Looper *looper;
     int scene; // Edited letter + 1, zero for ordinary commands
 } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
 typedef struct {
+    LoopView loop;
     unsigned position;
     unsigned revision, transport;
     int slot, letter, queued, bar;
@@ -41,6 +44,8 @@ typedef struct {
     atomic_uint controls, tape_ready, pass_ready, stopped;
     Jam jam;
     Capture input;
+    atomic_uint loop_map, loop_buttons;
+    unsigned loop_down[2], mapping;
     // A second SPSC lane keeps the device reader independent of UI traffic.
     atomic_uint midi_head, midi_tail, destination, last_note, panic;
     MidiEvent midi[MIDI_RING];
@@ -108,6 +113,7 @@ static inline void publish(Queue *q, Engine *e) {
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
     s->remaining=q->count.remaining;
+    if (e->looper) s->loop=e->looper->view;
     s->revision=e->revision;
     s->transport=q->started;
     s->slot=e->arranged ? e->slot : EMPTY;
@@ -189,6 +195,31 @@ static inline void silence_slot(Voice *v, int slot) {
         v->stage=IDLE;
 }
 
+// Mapping codes are OFF, 1..128 for notes and 129..256 for controllers.
+// Latch per channel so a continuous pedal produces one press per stroke.
+static inline bool loop_button(Queue *q, MidiEvent m) {
+    unsigned map=atomic_load(&q->loop_map);
+    if (m.type==MIDI_RESET || map!=q->mapping) {
+        q->mapping=map;
+        q->loop_down[0]=q->loop_down[1]=0;
+    }
+    if (!map) return false;
+    bool cc=m.type==MIDI_PEDAL || m.type==MIDI_CC;
+    if (!cc && m.type!=MIDI_ON && m.type!=MIDI_OFF) return false;
+    unsigned key=m.key+(cc ? 129 : 1);
+    for (int i=0; i<2; i++) if (((map>>(16*i))&65535)==key) {
+        unsigned bit=1u<<m.channel;
+        bool down=m.type==MIDI_ON || (cc && m.value>=(m.type==MIDI_PEDAL ? 1 : 64));
+        if (!down) q->loop_down[i]&=~bit;
+        else if (!(q->loop_down[i]&bit)) {
+            q->loop_down[i]|=bit;
+            atomic_fetch_or(&q->loop_buttons,1u<<i);
+        }
+        return true;
+    }
+    return false;
+}
+
 // Consume at most one ring per callback, even under continuous input.
 static inline void process_commands(Queue *q, Engine *e) {
     e->outgoing=&q->outgoing;
@@ -197,6 +228,11 @@ static inline void process_commands(Queue *q, Engine *e) {
     while (i!=end) {
         Command c=q->cmd[i];
         switch (c.type) {
+        case LIVE_LOOP:
+            e->looper=c.looper;
+            looper_command(e->looper,e,c.row,c.track,c.level);
+            e->looper->view.ack=c.id;
+            break;
         case CLICK_CONFIG: e->click=c.click; break;
         case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
         case NOTES_END: notes_finish(e); break;
@@ -351,6 +387,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             break;
         case INSTALL:
             q->bank.slot[c.instrument]=c.sample;
+            q->bank.tempo[c.instrument]=c.tempo;
             e->bank=&q->bank;
             if (!c.sample.pcm) {
                 // The editor reclaims the old buffer only after this handoff.
@@ -380,7 +417,8 @@ static inline void process_commands(Queue *q, Engine *e) {
     unsigned dest=atomic_load(&q->destination);
     for (; tail!=head; tail++) {
         MidiEvent m=q->midi[tail%MIDI_RING];
-        musical_event(q,e,m,dest%TRACKS,dest/TRACKS,m.key);
+        if (!loop_button(q,m) && m.type!=MIDI_CC)
+            musical_event(q,e,m,dest%TRACKS,dest/TRACKS,m.key);
     }
     atomic_store(&q->midi_tail,tail);
     if (atomic_exchange(&q->panic,0) && !q->count.remaining) live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0);
@@ -398,6 +436,12 @@ static inline void process_commands(Queue *q, Engine *e) {
 // At most one new beat fits in BLOCK, even at 300 BPM in eighths.
 // Keep the click out of the music until the selected Jam tap has run.
 static inline void render_mix(Queue *q, Engine *e, float *samples, int count) {
+    float input[2*BLOCK];
+    bool pulling=looper_recording(e->looper);
+    if (pulling) {
+        capture_pull(&q->input,input,count);
+        e->looper->input=input;
+    }
     e->defer_click=true;
     engine_render(e,samples,count);
     e->defer_click=false;
@@ -420,7 +464,10 @@ static inline void render_mix(Queue *q, Engine *e, float *samples, int count) {
             samples[2*i+c]=x>1 ? 1 : x< -1 ? -1 : x;
         }
     }
-    monitor_mix(&q->input,samples,count);
+    if (pulling) {
+        e->looper->input=NULL;
+        monitor_pulled(&q->input,input,samples,count);
+    } else monitor_mix(&q->input,samples,count);
     if (!e->click.record) jam_push(&q->jam,samples,count);
     if (!e->playing && e->song.rhythm.click && e->click.practice)
         click_beats(e,&e->practice,samples,count,false);
@@ -440,7 +487,11 @@ static inline void render_block(Queue *q, Engine *e, float *samples, int count) 
         // Bound the clear to the actual count-in prefix, even when the
         // downbeat falls inside this callback.
         int n=click_beats(e,&q->count,samples,count,true);
-        monitor_mix(&q->input,samples,n);
+        if (looper_recording(e->looper) && !atomic_load(&q->input.gain)) {
+            float discard[2*BLOCK];
+            for (int left=n; left>0; left-=BLOCK)
+                capture_pull(&q->input,discard,left>BLOCK ? BLOCK : left);
+        } else monitor_mix(&q->input,samples,n);
         if (e->midi) e->midi->offset+=n;
         samples+=2*n;
         count-=n;

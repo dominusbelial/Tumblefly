@@ -66,7 +66,7 @@ const int source_max[SETTINGS]={LOOP,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,1
     PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
     BOBS,2,4,100,100,1, 200,200,175,100,20,1, 60,180,STONES,2,100,2, BOIDS,100,100,8,12,2, LOOPS,LOOPS,65535,
     32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100,
-    6,FIT_REPITCH,999,1000,RESTART_FREE,64,100,4,KEY_CHORD,10,1};
+    LENGTH_DETECT,FIT_REPITCH,999,1000,RESTART_FREE,64,100,4,KEY_CHORD,10,1};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
     3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
     [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
@@ -304,7 +304,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-wave") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -373,7 +373,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
                 part->enabled=v[7];
             }
-        } else if (folder || !strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
+        } else if (folder || !strcmp(key,"#tf-wave") || !strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
             if ((folder ? n!=2 : n<3) || v[0]<-1 || v[0]>=a->count || (unsigned)v[1]>=INSTRUMENTS) goto bad;
             int scene=v[0], id=v[1];
             uint64_t bit=UINT64_C(1)<<id;
@@ -385,6 +385,12 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 if (p[TYPE]!=TRIANGLE || inst->slices.count || p[ZONES]!=1 || p[SLOT] || p[LOOP_ON]) goto bad;
                 strcpy(inst->folder,folder);
                 p[TYPE]=SAMPLE;
+                continue;
+            }
+            if (!strcmp(key,"#tf-wave")) {
+                if (n!=3 || (unsigned)v[2]>=PACK_SAMPLES || p[TYPE]!=TRIANGLE || p[ZONES]!=1 || inst->slices.count) goto bad;
+                p[TYPE]=SAMPLE;
+                p[SLOT]=SAMPLES+v[2];
                 continue;
             }
             if (!strcmp(key,"#tf-pack")) {
@@ -402,6 +408,10 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             if (inst->slices.count && v[2]!=SAMPLE) goto bad;
             inst->param[TYPE]=v[2];
             memcpy(inst->param+FILTER_TYPE,v+3,(n-3)*sizeof(int));
+        } else if (!strcmp(key,"#tf-detect")) {
+            if (n!=2 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) || (unsigned)v[1]>=TRACKS) goto bad;
+            Source *src=v[0]<0 ? tmp->source : a->scene[v[0]].state.source;
+            src[v[1]].param[L_LENGTH]=LENGTH_DETECT;
         } else if (!strcmp(key,"#tf-arpeg")) {
             if (n!=10 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
                 (unsigned)v[1]>=TRACKS || (unsigned)v[2]>=ARPEG_MODES || (unsigned)v[3]>=ARPEG_INPUTS ||
@@ -569,7 +579,8 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
         for (int j=0; j<V6_SETTINGS; j++) fprintf(f," %d",loop && j==SOURCE_TYPE ? PHRASE_SOURCE : p[j]);
         if (loop || memcmp(p+L_LENGTH,default_source.param+L_LENGTH,(SETTINGS-L_LENGTH)*sizeof(int))) {
             fprintf(f,"\n%s#tf-loop %d %d",prefix,i,loop);
-            for (int j=L_LENGTH; j<SETTINGS; j++) fprintf(f," %d",p[j]);
+            for (int j=L_LENGTH; j<SETTINGS; j++)
+                fprintf(f," %d",j==L_LENGTH && p[j]==LENGTH_DETECT ? 0 : p[j]);
         }
         fprintf(f,"\n%scells %d",prefix,i);
         for (int j=0; j<STEPS; j++) fprintf(f," %u",s->source[i].cells[j]);
@@ -609,7 +620,11 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             fprintf(f,"\n#tf-map ");
             for (; *folder; folder++) fputc(*folder==' ' ? '_' : *folder,f);
             fprintf(f," %d %d",scene,i);
-        } else if (pack) fprintf(f,"\n#tf-pack %d %d %d",scene,i,p[SLOT]-SAMPLES);
+        } else if (pack) {
+            int id=pack_preset(p[SLOT]);
+            bool single=id==EMPTY || (p[ZONES]==1 && preset_sound(id).param[ZONES]>1);
+            fprintf(f,"\n%s %d %d %d",single ? "#tf-wave" : "#tf-pack",scene,i,p[SLOT]-SAMPLES);
+        }
         fprintf(f,"\n");
     }
 }
@@ -661,6 +676,8 @@ bool song_save(const Song *s, const char *path) {
     for (int i=-1; i<a->count; i++) {
         const Arpeggiator *bank=i<0 ? s->arpeg : a->scene[i].state.arpeg;
         for (int j=0; j<TRACKS; j++) {
+            const Source *src=i<0 ? s->source : a->scene[i].state.source;
+            if (src[j].param[L_LENGTH]==LENGTH_DETECT) fprintf(f,"#tf-detect %d %d\n",i,j);
             const Arpeggiator *p=bank+j;
             if (memcmp(p,&default_arpeg,sizeof *p))
                 fprintf(f,"#tf-arpeg %d %d %d %d %d %d %d %d %d %d\n",i,j,p->mode,p->input,

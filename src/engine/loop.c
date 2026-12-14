@@ -94,9 +94,10 @@ static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool j
     const int *p=e->song.source[t].param;
     LoopPlayer *l=&e->player[t];
     int len=l->limit-l->first;
-    int bars=loop_bars(&e->song,s,len,e->bpm);
+    int detected=l->length==LENGTH_DETECT ? e->bank->tempo[s-e->bank->slot].bpm : 0;
+    int bars=loop_bars(&e->song,s,len,detected ? detected : e->bpm);
     uint64_t bar=bar_units(&e->song);
-    uint64_t duration=l->length ? (bar/2)<<(l->length-1) : bar*bars;
+    uint64_t duration=l->length && l->length!=LENGTH_DETECT ? (bar/2)<<(l->length-1) : bar*bars;
     if (l->fit!=FIT_TRIM && l->mode!=RESTART_FREE)
         duration=duration*4/track_rate(&e->song,t);
     if (join) {

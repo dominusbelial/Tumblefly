@@ -578,6 +578,21 @@ Chords, metronome, resampling and note take length follow the song meter.
 | Crossfade | 1–10 ms, initially 4 ms. A longer blend softens a hard cut and can soften a drum attack. |
 | Join | Enabling during play waits for the next bar. In Phase joins immediately at the song position. Once always waits for the bar. |
 
+**Find the tempo of a recording.** LIBRARY, LOOP SOUND and Advanced
+Source show the selected WAV's estimated BPM, whole bars in the current
+meter and half/double alternatives. A **?** marks low confidence.
+**NO TEMPO** means there were too few repeating attacks. The app analyses
+each WAV once when loaded or created. It can mistake subdivisions for
+beats, particularly in syncopated or irregular music.
+
+Press **Select + A** on any of those pages to set the song tempo.
+Use left/right to try half or double within 40–300 BPM. **A** confirms
+the BPM change and **B** cancels. The length setting stays unchanged.
+On Length, choose **Detect** above Auto to fit the selected audio to
+whole bars at its estimated tempo. With no estimate it falls back to
+Auto. For example, a four-bar 92 BPM clip still takes four bars at
+120 BPM with Detect and Stretch. Auto counts bars at the song tempo.
+
 **Rhythm → Speed** divides the fitted duration in Stretch and Repitch.
 A two-bar loop at 2× takes one bar. Auto estimates bars before applying
 speed. Every N and Next Bar still use song bars. Trim ignores track speed
@@ -992,6 +1007,72 @@ The live instrument responds immediately. The saved take uses gates for
 note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
+## Live audio looper
+
+**Menu → Input → Select + A** opens the looper in Simple or Advanced.
+It is also on **SAMPLE → RECORD** in Simple. First choose the USB piano,
+built-in mic or other audio input on RECORD. Check Channel Mode, Input
+Gain and the meters. Use headphones if you enable Monitor. You can leave
+Monitor off when listening directly to the piano.
+
+1. Set the song tempo and meter. **Menu + Up** toggles the click.
+   For a lead-in, use [Count-in](#metronome) in the metronome settings.
+   Choose **1, 2, 4, 8 or 16 bars** with left/right. The default is four.
+2. Press **X** to record. This starts a stopped song. During playback it
+   waits for the next downbeat. A configured count-in restarts the song
+   and counts into the first take. B or Start cancels the count.
+   A fixed length goes straight to PLAY on its closing downbeat.
+   For **Free**, press X again near the end. The first take rounds to
+   the nearest whole bar, minimum one. A late press trims back and
+   joins playback in time. An early press waits for the boundary.
+3. **X** in PLAY adds a layer from the next downbeat. It closes after
+   one pass. Press **X** during DUB to finish early. The rest of that
+   layer is silent. X while armed cancels the arm.
+4. **B** stops the loop and discards any unfinished layer. The song
+   keeps going. **X** rejoins it. B again asks to clear the layers.
+   **Start** stops both or starts both from the top. Changing tempo
+   changes the speed and pitch of the live audio.
+5. **Menu** returns to RECORD. The loop continues across pages.
+   **Y** in the looper opens help. Use **Menu + Start** for jam REC.
+
+Up/down moves between rows. Left/right selects a layer or changes its
+level or mute. **A** runs Delete, Undo Last Layer or Redo Layer. Delete
+asks for confirmation. A new take or deletion discards redo history.
+Loop Level and Loop Mute affect the whole bus. Echo + Room Send feeds
+both master effects. Jam REC includes the sounding mix, including any
+live monitoring. The looper itself records only the selected input.
+
+**Input Offset** advances each new layer by 0–500 ms, initially zero.
+Use left/right for 1 ms or A for 10 ms. Record a short click in time
+with the metronome and compare its replay to the click. Increase the
+offset by the measured or estimated delay if playback is late. Each
+millisecond shifts the audio 48 frames earlier at the recording tempo.
+The beginning wraps to the end. Recheck when changing devices.
+
+For hands-free control, press **A** on MIDI Cycle or MIDI Stop / Clear.
+Pick Off, a note number or a controller. Left/right jumps 16 places,
+X selects Off, A saves, B cancels. For example, choose **CC 64** to
+use a sustain pedal. A press crosses 64 and the next press needs a
+release. The mapped message controls the looper instead of playing a
+note or sustaining the internal synth. The input channel filter still
+applies. Both mappings default off. Open the looper once each session
+to enable saved mappings across pages. Offset and mappings live in
+`settings.cfg`.
+
+**Bounce before switching songs or quitting.** Up from Length reaches
+Bounce Loop to Sample. Press A to save a stereo PCM16 WAV of the layer
+mix with levels and mutes, before master processing. Pick the new file
+on a [LOOP track](#play-a-recording-with-loop) and save the song for
+later playback or offline export. The editable layers are temporary.
+A warning appears before discarding them, even after a bounce.
+
+The looper reserves 54.4 MB on first open and keeps it until exit.
+Every take fits the bank's 8 MiB WAV limit (43.69 s stereo at 48 kHz).
+Shorter loops fit eight layers including the first. The longest fit six.
+The header shows the layer limit, position and seconds left for the
+first take or additional complete layers. If the length won't fit,
+choose fewer bars. Free closes at the last whole bar that fits.
+
 ## SAMPLE
 
 Open **Menu → Sample** in Simple or tap **L** from NORMAL PLAY. **Select + left/right** switches
@@ -1046,7 +1127,9 @@ unfinished pass. Each completed take goes to the shared library. You can
 record several takes before changing a track.
 
 **LIBRARY.** Up/down picks a sample, newest first, followed by the
-read-only factory sounds. Numbers under On Tracks identify tracks in
+read-only factory sounds and installed sound-pack WAVs. Duplicate pack
+files before assigning them with USE. LOOP can select them directly.
+Numbers under On Tracks identify tracks in
 the current song. Left/right chooses an action. A runs it.
 
 - **Play** or X auditions the file. B stops it. Auditions reach jam REC.
@@ -1766,6 +1849,13 @@ Inactive edits use flag 0 and leave the selected source intact.
 | Restart, N | 0 Every Loop / 1 Every N / 2 Once / 3 Free, 1–64 bars |
 | Chance, Skip | 0–100 percent, 1–4 pass interval |
 | Follow Key, Crossfade, Join | 0 Off / 1 Song / 2 Chord, 1–10 ms, 0 Next Bar / 1 In Phase |
+
+Detect writes Auto in `#tf-loop` plus an optional `#tf-detect scene track`
+after the settings and any arrangement order. Scene −1 selects the base
+song. Older readers use Auto. A single WAV from a multi-zone pack sound
+uses `#tf-wave scene instrument index` after the fallback instrument.
+The index is zero-based in the pack. Earlier readers keep the Triangle
+fallback. Neither addition changes the song version.
 
 The WAV stays in its sample slot, referenced by the usual instrument.
 Keep the bank and slot assignments with the song.

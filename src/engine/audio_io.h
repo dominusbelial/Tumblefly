@@ -49,6 +49,8 @@ Sample capture_finish(Capture *c);
 bool capture_level(const Capture *c, int *db);
 void capture_arm(Capture *c, int16_t *pcm, int seconds, int threshold, int beats, int bpm);
 void capture_feed(Capture *c, const float *src, int frames);
+void monitor_pulled(Capture *c, const float *src, float *dst, int frames);
+void capture_pull(Capture *c, float *dst, int frames);
 void monitor_mix(Capture *c, float *dst, int frames);
 typedef struct {
     int start, end, fade_in, fade_out, db;

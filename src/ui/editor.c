@@ -65,6 +65,8 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->division=3;
     u->save_slot=1;
     settings_load(u);
+    atomic_store(&q->loop_map,0);
+    atomic_store(&q->loop_buttons,0);
     enqueue(q,(Command){.type=CLICK_CONFIG,.click=u->prefs.click},NULL);
     library_init(u);
     sounds_scan(&u->sounds);
@@ -297,6 +299,7 @@ void ui_receive(UI *u) {
         i=(i+1)%CAPACITY;
         atomic_store_explicit(&q->read,i,memory_order_release);
     }
+    deck_update(u);
     if (!atomic_load_explicit(&q->ready,memory_order_acquire)) return;
     if (q->result.id==u->take_id) {
         if (!ui_room(u) && !u->quit) return;
@@ -325,6 +328,10 @@ static void stop(UI *u) {
 }
 
 static void file_action(UI *u, bool save) {
+    if (!save && deck_exists(u) && u->deck.prompt!=ASK_LOAD) {
+        u->deck.prompt=ASK_LOAD;
+        return;
+    }
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
@@ -348,6 +355,8 @@ static void file_action(UI *u, bool save) {
             if (u->simple) simple_new(&u->song);
             else { song_init(&u->song); u->song.enabled=1; }
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
+        deck_clear(u);
+        u->deck.open=false;
         u->in_scene=false;
         u->notified=u->saved_until=0;
         memset(u->selection,0,sizeof u->selection);
@@ -991,7 +1000,7 @@ static void menu_action(UI *u, int action) {
             break;
         case MODE: switch_mode(u); break;
         case SETUP: u->picker=SETUP_PICKER; u->pick=SETUP_BUTTONS; break;
-        case QUIT: u->quit=true; break;
+        case QUIT: ui_request_quit(u); break;
         }
     }
 }
@@ -1224,9 +1233,9 @@ static void loop_picker(UI *u, int picker) {
     transition(u);
     if (picker==SAMPLE_PICKER) {
         library_open(u,LIB_PANEL);
-        if (uses_sample(a->param[TYPE]) && a->param[SLOT]<SAMPLES && u->bank->slot[a->param[SLOT]].pcm)
+        if (uses_sample(a->param[TYPE]) && (a->param[SLOT]<SAMPLES || u->bank->pack) && u->bank->slot[a->param[SLOT]].pcm)
             library_select(u,a->param[SLOT]);
-    } else if (picker==LENGTH_PICKER) u->pick=p[L_LENGTH];
+    } else if (picker==LENGTH_PICKER) u->pick=(p[L_LENGTH]+1)%8;
     else u->pick=p[L_START]<0 && -p[L_START]<=a->slices.count ? -p[L_START] : 0;
 }
 
@@ -1243,7 +1252,7 @@ static void loop_pick_action(UI *u, int action) {
         if (sample) {
             if (action<=DOWN || action==AUDITION) library_action(u,action);
         } else if (action<=RIGHT) {
-            int n=u->picker==LENGTH_PICKER ? 7 : 1+u->song.instrument[p[PATCH_ID]].slices.count;
+            int n=u->picker==LENGTH_PICKER ? 8 : 1+u->song.instrument[p[PATCH_ID]].slices.count;
             u->pick=(u->pick+n+(action==UP || action==LEFT ? -1 : 1))%n;
         }
         return;
@@ -1276,7 +1285,7 @@ static void loop_pick_action(UI *u, int action) {
         if (old!=LOOP) u->cursor[SOURCE]=u->sound_row=0;
         u->cursor[PATCH]=0;
         ui_route(u);
-    } else if (u->picker==LENGTH_PICKER) p[L_LENGTH]=u->pick;
+    } else if (u->picker==LENGTH_PICKER) p[L_LENGTH]=(u->pick+7)%8;
     else {
         p[L_START]=-u->pick;
         loop_change(u,L_END,0,false);
@@ -2159,6 +2168,7 @@ static void simple_action(UI *u, int action) {
 static void move(UI *u, int action) {
     if (u->menu) menu_action(u,action);
     else if (u->picker) picker_action(u,action);
+    else if (u->deck.open) deck_action(u,action);
     else if (u->input_page) ui_input_action(u,action);
     else if (u->simple) simple_direction(u,action);
     else direction(u,action);
@@ -2210,6 +2220,29 @@ void ui_action(UI *u, int action, bool down) {
     if (!down) u->consumed[action]=false;
     if (down && action!=EDIT) u->pick_tap=false;
     Sticks *s=&u->sticks;
+    Deck *d=&u->deck;
+    if (d->prompt) {
+        if (!down) return;
+        u->consumed[action]=true;
+        if (action==CLEAR || action==MENU) d->prompt=ASK_NONE;
+        else if (action==EDIT && ui_room(u)) {
+            if (d->prompt==ASK_QUIT) u->quit=true;
+            else if (d->prompt==ASK_LOAD) file_action(u,false);
+            else if (d->prompt==ASK_CLEAR) deck_clear(u);
+            else if (d->prompt==ASK_DELETE) deck_action(u,EDIT);
+            else if (d->prompt==ASK_TEMPO) {
+                u->song.bpm=tempo_choice(u->bank->tempo[d->slot],d->octave);
+                ui_sync(u);
+                ui_message(u,"Song tempo set");
+            }
+            d->prompt=ASK_NONE;
+        } else if (d->prompt==ASK_TEMPO && (action==LEFT || action==RIGHT)) {
+            int choice=bound(d->octave+(action==LEFT ? -1 : 1),-1,1);
+            int bpm=tempo_choice(u->bank->tempo[d->slot],choice);
+            if (bpm>=40 && bpm<=300) d->octave=choice;
+        }
+        return;
+    }
     // Poll the transport acknowledgement before the first downbeat pad
     // press. Input events normally arrive just before ui_update.
     if (u->lead && down) ui_receive(u);
@@ -2287,6 +2320,17 @@ void ui_action(UI *u, int action, bool down) {
         ui_jam(u);
         return;
     }
+    if (d->open) {
+        if (action==MENU) {
+            if (down) u->menu_since=now;
+            else if (!consumed) deck_action(u,MENU);
+        } else if (down) {
+            if (action==START && !d->help && !d->mapping && ui_room(u)) transport(u);
+            else deck_action(u,action);
+            if (action<=RIGHT) u->repeat=now+350;
+        }
+        return;
+    }
     if (u->input_page && u->sampler.dialog && !u->menu) {
         if (down) ui_input_action(u,action);
         if (down && action<=RIGHT) u->repeat=now+350;
@@ -2295,7 +2339,7 @@ void ui_action(UI *u, int action, bool down) {
     if (action==MENU) {
         if (consumed) return;
         if (down) u->menu_since=now;
-        else if (now-u->menu_since>=1000) u->quit=true;
+        else if (now-u->menu_since>=1000) ui_request_quit(u);
         else if (!u->job.pending) {
             if (u->menu) menu_action(u,MENU);
             else {
@@ -2397,7 +2441,11 @@ void ui_action(UI *u, int action, bool down) {
     else if (action==AUDITION && !u->held[NAV] &&
              (u->simple ? u->page==SIMPLE_SONG && u->song_row==TEMPO_ROW :
                           u->screen==SONG && u->cursor[SONG]==1)) ui_tap_tempo(u,now);
-    else if (u->simple) simple_action(u,action);
+    else if (action==EDIT && u->held[NAV] && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
+             (u->simple ? u->page==SOUND : u->screen==SOURCE)) {
+        const int *p=u->song.source[u->track].param;
+        tempo_prompt(u,u->song.instrument[p[PATCH_ID]].param[SLOT]);
+    } else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
         if (action==EDIT && u->screen==PATCH) sound_dialog(u,SAVE_SOUND);
         else if (action==AUDITION && u->screen==SONG) open_midi(u);
@@ -2447,7 +2495,7 @@ void ui_action(UI *u, int action, bool down) {
 
 void ui_update(UI *u) {
     ui_receive(u);
-    if (u->lead) return;
+    if (u->lead || u->deck.prompt) return;
     Uint32 now=SDL_GetTicks();
     Sticks *s=&u->sticks;
     Uint32 elapsed=now-s->last;
@@ -2457,10 +2505,10 @@ void ui_update(UI *u) {
         s->fraction-=1000;
         if (s->available || s->seen) stick_tick(u);
     }
-    if (!u->picker && u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) u->quit=true;
+    if (!u->picker && u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) ui_request_quit(u);
     if (!u->picker && !u->keys && !u->input_page && !u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
-        else if (now-u->exit_since>=1000) u->quit=true;
+        else if (now-u->exit_since>=1000) ui_request_quit(u);
     } else u->exit_since=0;
     if (stick_home(u)) for (int i=L; i<=R; i++) {
         if (u->held[i] && !u->consumed[i] && !u->effect[i-L] && now-u->shoulder[i-L]>=HOLD_MS) {

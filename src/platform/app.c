@@ -193,7 +193,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             if (!joy) ui_message(&ui,"No gamepad connected");
             else {
                 int result=run_setup(ren,joy,pad,map,"buttons.cfg");
-                if (result==SETUP_QUIT) ui.quit=true;
+                if (result==SETUP_QUIT) ui_request_quit(&ui);
                 else if (result==SETUP_APPLY) {
                     if (pad) SDL_GameControllerClose(pad);
                     pad=NULL;

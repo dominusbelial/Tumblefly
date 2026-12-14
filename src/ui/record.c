@@ -31,6 +31,8 @@ void settings_load(UI *u) {
         struct { const char *key; int *value, lo, hi; } fields[]={
             {"steer",&p->steer,0,1},{"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
             {"input_mode",&p->mode,INPUT_AUTO,INPUT_STEREO},{"input_db",&p->db,MIN_DB,MAX_DB},
+            {"loop_offset",&p->latency,0,500},{"loop_cycle",&p->mapping[0],0,256},
+            {"loop_stop",&p->mapping[1],0,256},
             {"mic_duck",&p->duck,0,1},
             {"click_level",&p->click.level,0,100},{"click_sound",&p->click.sound,0,CLICK_SOUNDS-1},
             {"count_bars",&p->click.bars,0,2},{"practice_click",&p->click.practice,0,1},
@@ -58,6 +60,7 @@ void settings_save(UI *u) {
                           "input_mode %d\ninput_db %d\nmic_duck %d\n",u->simple ? "simple" : "advanced",
                           p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview,
                           p->mode,p->db,p->duck)>0;
+        if (fprintf(f,"loop_offset %d\nloop_cycle %d\nloop_stop %d\n",p->latency,p->mapping[0],p->mapping[1])<0) ok=false;
         ClickSettings *c=&p->click;
         if (fprintf(f,"click_level %d\nclick_sound %d\ncount_bars %d\npractice_click %d\nrecord_click %d\n",
                     c->level,c->sound,c->bars,c->practice,c->record)<0) ok=false;

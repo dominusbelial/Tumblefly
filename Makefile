@@ -29,6 +29,8 @@ test: pack-check
 	./build/arrangement
 	$(CC) $(CFLAGS) $(WARN) -o build/looptest tests/loop.c $(ENGINE) -lm
 	./build/looptest
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=pthread_mutex_lock -o build/looper-test tests/looper.c $(ENGINE) -pthread -lm
+	./build/looper-test
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=generate_note -o build/sourcetest tests/sources.c $(ENGINE) -lm
 	./build/sourcetest
 	mkdir -p build/presets
@@ -90,7 +92,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages

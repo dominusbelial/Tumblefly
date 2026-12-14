@@ -31,6 +31,7 @@ static bool load(Bank *b, int slot, const char *dir, const char *file) {
         fprintf(stderr,"Invalid or unreadable sample: %s\n",file);
         return false;
     }
+    bank_tempo(b,slot);
     strcpy(b->file[slot],file);
     return true;
 }
@@ -116,5 +117,6 @@ bool pack_load(Bank *b, const char *base) {
         }
         b->slot[SAMPLES+i]=s;
     }
+    for (int i=SAMPLES; i<BANK_SLOTS; i++) bank_tempo(b,i);
     return b->pack=true;
 }

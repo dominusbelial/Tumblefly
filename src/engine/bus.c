@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "master.h"
+#include "looper.h"
 #include <math.h>
 #include <string.h>
 
@@ -67,6 +68,7 @@ void performance_tick(Engine *e) {
     Bus *b=&e->bus;
     if (!e->tick) {
         b->master.pulse=!(e->tempo_clock/STEP_UNITS%4);
+        if (!e->bar_step && e->looper) looper_downbeat(e);
         Tape *t=&e->tape;
         if (!e->bar_step && t->pcm && !t->started && !t->done) {
             t->started=true;
@@ -374,6 +376,7 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             }
         if (stem) memcpy(e->stem[t],a[n-1],sizeof *a);
     }
+    if (e->looper) looper_mix(e,out,echo,verb,n);
     b->master.pulse=false;
     for (int i=0; i<n; i++) master(e,echo[i],verb[i],out+2*i);
     if (b->master.processing) output_block(&b->master,out,n);

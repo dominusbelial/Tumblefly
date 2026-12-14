@@ -2,6 +2,10 @@
 #include "midi.h"
 
 bool midi_parse(MidiParser *p, uint8_t b, MidiEvent *event) {
+    return midi_read(p,b,event,false);
+}
+
+bool midi_read(MidiParser *p, uint8_t b, MidiEvent *event, bool cc) {
     if (b>=0xf8) {
         if (b!=0xf8 && b!=0xfa && b!=0xfc) return false;
         *event=(MidiEvent){.type=b==0xf8 ? MIDI_CLOCK : b==0xfa ? MIDI_START : MIDI_STOP};
@@ -21,7 +25,7 @@ bool midi_parse(MidiParser *p, uint8_t b, MidiEvent *event) {
     case 8: return true;
     case 9: if (b) event->type=MIDI_ON; return true;
     case 11:
-        if (p->first!=64) return false;
+        if (p->first!=64) { event->type=MIDI_CC; return cc; }
         event->type=MIDI_PEDAL;
         event->value=b>=64;
         return true;
