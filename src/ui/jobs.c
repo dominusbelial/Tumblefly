@@ -124,6 +124,7 @@ void ui_jobs(UI *u) {
         atomic_store(&q->pass_ready,0);
     }
     sample_jobs(u);
+    transfer_jobs(u);
     if (!u->sampler.work.thread && atomic_load(&q->tape_ready) && (u->quit || ui_room(u))) {
         if (q->tape.frames) sample_take(u,TAKE_TAPE);
         else { free(u->capture); u->capture=NULL; ui_message(u,"Tape cancelled"); }
@@ -134,6 +135,8 @@ void ui_jobs(UI *u) {
 // Called only after closing the audio device. Join before freeing the bank.
 void ui_finish(UI *u) {
     u->quit=true;
+    if (u->transfer.thread) transfer_toggle(u);
+    if (atomic_exchange(&u->transfer.imported,false)) free(u->transfer.sample.pcm);
     atomic_store(&u->queue->stopped,1);
     ui_receive(u);
     ui_restore_base(u);
@@ -146,4 +149,23 @@ void ui_finish(UI *u) {
     u->deck.audio.pool=NULL;
     free(u->capture);
     u->capture=NULL;
+}
+
+void transfer_toggle(UI *u) {
+    Transfer *t=&u->transfer;
+    if (t->thread) {
+        bool on=atomic_exchange(&t->running,false);
+        SDL_WaitThread(t->thread,NULL);
+        t->thread=NULL;
+        atomic_store(&t->notice,false);
+        strcpy(t->last,on ? "STOPPED" : "SERVER STOPPED / IDLE");
+    } else if (transfer_bind(t)) {
+        atomic_store(&t->playing,u->playing);
+        t->thread=SDL_CreateThread(transfer_serve,"transfer",t);
+        if (!t->thread) {
+            close(t->listener);
+            atomic_store(&t->running,false);
+            strcpy(t->last,"CANNOT START WORKER");
+        }
+    }
 }

@@ -606,3 +606,56 @@ void library_action(UI *u, int action) {
         case USE_DENSITY: a->density=clamp(a->density+5*d,0,100); break;
     }
 }
+
+// Consume a validated WAV on the UI thread. Keep the bank stable while a
+// sample job or offline render still owns a snapshot of its PCM pointers.
+void transfer_jobs(UI *u) {
+    Transfer *t=&u->transfer;
+    Sampler *a=&u->sampler;
+    Bank *b=u->bank;
+    if (t->thread) {
+        atomic_store(&t->playing,u->playing || u->writer || u->live.loop.state);
+        int ready=1;
+        if (atomic_compare_exchange_strong(&t->notice,&ready,2)) {
+            strcpy(t->last,t->message);
+            atomic_store(&t->notice,false);
+        }
+        if (!atomic_load(&t->running)) transfer_toggle(u);
+    }
+    if (u->quit || u->picker || a->dialog || u->job.pending || u->automatic.thread) return;
+    if (atomic_exchange(&t->sounds,false)) sounds_scan(&u->sounds);
+    if (!atomic_load(&t->imported) || a->retired || a->work.thread || !ui_room(u)) return;
+    int slot=bank_number(t->file);
+    if (slot==EMPTY) {
+        for (int i=2; i<SAMPLES; i++) if (!strcmp(b->file[i],t->file)) slot=i;
+        if (slot==EMPTY) slot=vacant(u);
+    }
+    if (slot==EMPTY || (b->slot[slot].pcm && *b->file[slot] && strcmp(b->file[slot],t->file))) {
+        free(t->sample.pcm);
+        strcpy(t->last,"STORED / SLOT UNAVAILABLE");
+    } else {
+        bool replace=b->slot[slot].pcm!=NULL;
+        if (replace) {
+            library_hear(u,false);
+            a->retired=b->slot[slot].pcm;
+            enqueue(u->queue,(Command){.type=INSTALL,.instrument=slot},NULL);
+        }
+        b->slot[slot]=t->sample;
+        b->tempo[slot]=t->tempo;
+        strcpy(b->file[slot],t->file);
+        enqueue(u->queue,(Command){.type=INSTALL,.instrument=slot,.sample=t->sample,.tempo=t->tempo},NULL);
+        Entry *entry=&a->entry[slot];
+        char old[NAME_LEN+1];
+        strcpy(old,entry->name);
+        describe(u,slot);
+        if (replace && *old) strcpy(entry->name,old);
+        memcpy(entry->thumb,t->thumb,THUMB);
+        entry->cached=true;
+        sort_library(u);
+        usage(u);
+        if (a->slot==EMPTY || a->slot==slot) library_select(u,slot);
+        if (!replace && bank_number(t->file)==EMPTY && !bank_save_slots(b,"samples"))
+            strcpy(t->last,"LOADED / SLOT MAP SAVE FAILED");
+    }
+    atomic_store(&t->imported,false);
+}

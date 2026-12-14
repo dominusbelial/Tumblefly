@@ -3,6 +3,7 @@
 #include "../src/platform/setup.h"
 #include "../src/engine/presets.h"
 #include <assert.h>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -4339,6 +4340,107 @@ static void controller_test(void) {
     puts("Mapped virtual controller, SDL action and duplicate joystick filtering passed");
 }
 
+// Exercise the same listener and UI publication path using only loopback.
+static void request(Transfer *t, const char *method, const char *path, const char *extra,
+                    const void *body, int bytes, char reply[2048]) {
+    int port;
+    assert(sscanf(t->url,"http://127.0.0.1:%d/",&port)==1);
+    struct sockaddr_in addr={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK),.sin_port=htons(port)};
+    int fd=socket(AF_INET,SOCK_STREAM,0);
+    assert(fd>=0 && !connect(fd,(struct sockaddr *)&addr,sizeof addr));
+    char buf[512];
+    int n=snprintf(buf,sizeof buf,"%s /%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n%sContent-Length: %d\r\n\r\n",
+                   method,path,port,extra,bytes);
+    assert(write(fd,buf,n)==n && write(fd,body,bytes)==bytes);
+    int count=0;
+    while ((n=read(fd,reply+count,2047-count))>0) count+=n;
+    assert(!n && count>0);
+    reply[count]=0;
+    close(fd);
+}
+
+static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) {
+    static UI u;
+    static Queue q;
+    static Engine engine;
+    Bank bank={0};
+    char tmp[]="build/wifi-ui-XXXXXX";
+    assert(mkdtemp(tmp) && !chdir(tmp));
+    assert(!mkdir("samples",0700));
+    engine_init(&engine,song,&bank);
+    ui_init(&u,&q,&bank,song);
+    assert(!u.transfer.thread && !atomic_load(&u.transfer.running));
+    choose(&u,menu_pages(&u)+TRANSFER);
+    assert(u.transfer.open);
+    capture(&u,surface,r,"../transfer-off.bmp");
+    press(&u,HELP);
+    assert(u.transfer.help);
+    capture(&u,surface,r,"../transfer-help.bmp");
+    press(&u,CLEAR);
+    press(&u,EDIT);
+    Transfer *t=&u.transfer;
+    assert(atomic_load(&t->running));
+    char reply[2048], cookie[128], pin[7];
+    strcpy(pin,t->pin);
+    request(t,"POST","login","",pin,6,reply);
+    char *value=strstr(reply,"Set-Cookie: tf=");
+    assert(value);
+    snprintf(cookie,sizeof cookie,"Cookie: %.35s\r\n",value+12);
+    unsigned char wav[46]="RIFF\x26\0\0\0WAVEfmt \x10\0\0\0\1\0\1\0\x80\xbb\0\0\0\x77\1\0\2\0\x10\0data\2\0\0\0\x23\1";
+    press(&u,START);
+    play_blocks(&u,&engine,2);
+    assert(u.playing && atomic_load(&t->playing));
+    request(t,"PUT","file/samples/Chime.wav",cookie,wav,sizeof wav,reply);
+    assert(strstr(reply,"201 OK"));
+    play_blocks(&u,&engine,3);
+    int slot=u.sampler.slot;
+    assert(slot>=2 && u.sampler.total==1 && u.sampler.entry[slot].cached);
+    assert(!strcmp(bank.file[slot],"Chime.wav") && q.bank.slot[slot].pcm[0]==0x123);
+    assert(atomic_load(&t->clients)==1);
+    capture(&u,surface,r,"../transfer.bmp");
+    press(&u,CLEAR);
+    assert(!t->open && t->thread && u.playing);
+    capture(&u,surface,r,"../transfer-background.bmp");
+    strcat(cookie,"X-Replace: yes\r\n");
+    wav[44]=0x67;
+    request(t,"PUT","file/samples/Chime.wav",cookie,wav,sizeof wav,reply);
+    assert(strstr(reply,"201 OK"));
+    play_blocks(&u,&engine,3);
+    assert(!u.sampler.retired && q.bank.slot[slot].pcm[0]==0x167);
+    assert(!sound_save(&u.sounds,"TEST",&default_instrument,&bank));
+    char patch[2048];
+    contents("sounds/0001.tfs",patch);
+    assert(!sound_delete(&u.sounds,0));
+    request(t,"PUT","file/sounds/from-PC.tfs",cookie,patch,strlen(patch),reply);
+    assert(strstr(reply,"201 OK"));
+    play_blocks(&u,&engine,2);
+    assert(sound_find(&u.sounds,"TEST")==0);
+    assert(!sound_delete(&u.sounds,0) && !rmdir("sounds"));
+    request(t,"GET","file/samples/Chime.wav",cookie,"",0,reply);
+    play_blocks(&u,&engine,1);
+    assert(!strcmp(t->last,"SENT Chime.wav"));
+    press(&u,START);
+    choose(&u,menu_pages(&u)+MODE);
+    assert(!u.simple);
+    choose(&u,menu_pages(&u)+TRANSFER);
+    press(&u,EDIT);
+    assert(!t->thread && !atomic_load(&t->running));
+    press(&u,EDIT);
+    assert(t->thread && strcmp(pin,t->pin));
+    ui_finish(&u);
+    assert(!t->thread && !atomic_load(&t->running));
+    bank_free(&bank);
+    assert(bank_load(&bank,"samples",song) && bank.slot[slot].pcm[0]==0x167);
+    ui_init(&u,&q,&bank,song);
+    assert(!u.transfer.thread && !atomic_load(&u.transfer.running));
+    ui_finish(&u);
+    bank_free(&bank);
+    assert(!remove("samples/Chime.wav") && !remove("samples/slots.cfg") && !rmdir("samples"));
+    remove("settings.cfg");
+    assert(!chdir("../..") && !rmdir(tmp));
+    puts("Transfer in Simple/Advanced, playback, upload, live library, replacement, stop and restart passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -4360,6 +4462,7 @@ int main(void) {
     controller_test();
     stick_test(s,r,&song);
     simple_test(s,r,&song);
+    transfer_test(s,r,&song);
     history_test(s,r);
     track_test(s,r);
     picker_test(s,r);

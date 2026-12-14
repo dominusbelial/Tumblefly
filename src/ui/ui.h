@@ -3,6 +3,7 @@
 #define TUMBLEFLY_UI_H
 #include "../platform/devices.h"
 #include "my_sounds.h"
+#include "transfer.h"
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
@@ -60,7 +61,7 @@ enum { LOOP_SAMPLE_ROW=3, LOOP_LENGTH_ROW=7 };
 
 void harmony_change(Harmony *h, int row, int d, bool reset);
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE, CONFIRM_CLEAR };
-enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
+enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, TRANSFER, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
        START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, AUTO_SAMPLE_ROW, INPUT_ROWS };
 enum { REC_PANEL, LIB_PANEL, EDIT_PANEL, USE_PANEL, PANELS };
@@ -79,7 +80,7 @@ enum { TRIM_START, TRIM_END, ZOOM, NORMALISE, REVERSE, FADE_IN, FADE_OUT, FADE_M
        SLICE_MODE, SLICE_COUNT, SENSITIVITY_ROW, APPLY, EDIT_UNDO, EDIT_ROWS };
 enum { ONE_SHOT, PITCHED, LOOPED, GRAINS_MODE, SLICE_KEYS, USE_MODES };
 enum { USE_TYPE, USE_TRACK, USE_POS, USE_SIZE, USE_DENSITY, USE_ROWS };
-enum { THUMB=88, WAVE=480 };
+enum { THUMB=TRANSFER_THUMB, WAVE=480 };
 enum { INDEX_BANK, ANALYSE, TAKE_INPUT, TAKE_TAPE, DUPLICATE, PROCESS, CALIBRATE, BOUNCE };
 typedef struct {
     char name[NAME_LEN+1];
@@ -188,6 +189,7 @@ typedef struct {
     bool join;
 } History;
 typedef struct {
+    Transfer transfer;
     History history;
     Deck deck;
     Song song;
@@ -242,6 +244,8 @@ typedef struct {
     char message[96];
 } UI;
 
+void transfer_toggle(UI *u);
+void transfer_jobs(UI *u);
 void deck_open(UI *u);
 void deck_action(UI *u, int action);
 void deck_update(UI *u);
@@ -329,7 +333,7 @@ bool history_reserves(const History *h, int slot);
 size_t history_bytes(const History *h);
 size_t history_limit(void);
 void ui_history(UI *u, bool redo);
-static inline int menu_rows(const UI *u) { return menu_pages(u)+MENU_ITEMS>20 ? 11 : 10; }
+static inline int menu_rows(const UI *u) { int n=menu_pages(u)+MENU_ITEMS; return n>22 ? 12 : n>20 ? 11 : 10; }
 void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);

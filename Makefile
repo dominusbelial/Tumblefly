@@ -12,7 +12,7 @@ $(OUT): $(APP) $(HEADERS) Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -o $@ $(APP) -lSDL2 -lm
 
 .PHONY: test sanitize
-test: pack-check
+test: pack-check transfer-test
 	sh tests/mixer.sh
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
@@ -56,6 +56,14 @@ test: pack-check
 	$(CC) $(CFLAGS) $(WARN) -o build/auto-sample tests/auto_sample.c src/ui/my_sounds.c $(ENGINE) -lm
 	./build/auto-sample
 
+TRANSFER_SRC = src/ui/http.c src/ui/transfer.c src/ui/qr.c src/ui/my_sounds.c
+.PHONY: transfer-test
+transfer-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -Wl,--wrap=fstatvfs -o build/transfer-test tests/transfer.c $(TRANSFER_SRC) $(ENGINE) -pthread -lm
+	./build/transfer-test
+	python3 tests/transfer.py
+
 # GCC 10 libasan can crash before main with a randomized PIE load address.
 # Keep release builds PIE. The sanitizer targets share a fixed test image.
 SANFLAGS = -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie
@@ -80,7 +88,7 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly build/ui-fixture/songs/
-	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
@@ -94,7 +102,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages

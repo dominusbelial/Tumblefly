@@ -2761,7 +2761,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
     const char *items[]={u->writer ? "STOP REC WAV" : "REC JAM WAV","INPUT",
                          u->keys ? "LEAVE KEYS" : "KEYS",u->notes ? "END NOTES" : "RECORD NOTES",
                          "UNDO NOTE TAKE","LOAD SONG","SAVE SONG","NEW SONG","EXPORT",
-                         u->simple ? "MODE: SIMPLE" : "MODE: ADVANCED","BUTTON SETUP","QUIT"};
+                         u->simple ? "MODE: SIMPLE" : "MODE: ADVANCED","BUTTON SETUP","TRANSFER","QUIT"};
     if (small_ui(u)) { small_overlay(u,r,items); return; }
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r,3,8,17,194);
@@ -2774,7 +2774,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         text(r,125,117,4,MINT,"PAGE MENU");
         for (int i=0; i<n; i++) {
             int rows=menu_rows(u);
-            int x=120+406*(i/rows), y=182+(rows==11 ? 41 : 44)*(i%rows);
+            int x=120+406*(i/rows), y=182+(rows==12 ? 37 : rows==11 ? 41 : 44)*(i%rows);
             char buf[32];
             const char *name=menu_label(u,i,items,buf);
             if (i==u->item) rect(r,x-8,y-8,390,37,MINT);
@@ -3052,6 +3052,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
         else hint_line(r,small,0,"D-PAD",u->menu==PAGES ? "MOVE" : "SLOT","A","CHOOSE","B","CLOSE",NULL);
         if (u->menu==PAGES && u->history.count && u->item>=menu_pages(u)-2 && u->item<menu_pages(u))
             hint_line(r,small,1,"MENU+LEFT","UNDO","MENU+RIGHT","REDO",NULL);
+        else if (u->menu==PAGES && u->item==menu_pages(u)+TRANSFER)
+            hint_line(r,small,1,"A","WI-FI FILE TRANSFER","Y","HELP",NULL);
         else if (u->menu==PAGES && u->item==menu_pages(u)+SETUP)
             hint_line(r,small,1,"A","BUTTONS / STICKS","Y","HELP",NULL);
         else if (u->menu==PAGES && (u->item==HOME || (u->simple && (u->item==SIMPLE_SONG || u->item==SAMPLE_PAGE))))
@@ -3316,6 +3318,13 @@ static void click_icon(SDL_Renderer *r, int x, int y, int z) {
 
 #include "looper_draw.h"
 
+static void wifi_badge(const UI *u, SDL_Renderer *r) {
+    if (!atomic_load(&u->transfer.running) || u->transfer.open) return;
+    int x=small_ui(u) ? 509 : 950;
+    rect(r,x,0,60,18,MINT);
+    text(r,x+6,2,2,BG,"WIFI");
+}
+
 static void hint_bar(const UI *u, SDL_Renderer *r) {
     scene_header(u,r);
     bool small=small_ui(u);
@@ -3350,6 +3359,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         rect(r,x,y,small ? 111 : 104,small ? 21 : 37,GOLD);
         text(r,x+(small ? 32 : 15),y+(small ? 4 : 7),small ? 2 : 3,BG,"FILL");
     }
+    wifi_badge(u,r);
     if (u->menu==CONFIRM_CLEAR || u->song_end) {
         rect(r,0,small ? 419 : 678,small ? 640 : 1024,small ? 61 : 90,0x080e19);
         if (u->menu==CONFIRM_CLEAR) {
@@ -4033,9 +4043,69 @@ static void step_page(const UI *u, SDL_Renderer *r) {
     hint_bar(u,r);
 }
 
+static void transfer_page(const UI *u, SDL_Renderer *r) {
+    const Transfer *t=&u->transfer;
+    bool small=small_ui(u), on=atomic_load(&t->running);
+    int width=small ? 640 : 1024, x=small ? 20 : 40, z=small ? 2 : 3;
+    ui_canvas(r,small);
+    color(r,BG);
+    SDL_RenderClear(r);
+    text(r,x,small ? 18 : 30,z+2,TEXT,"WI-FI TRANSFER");
+    text(r,width-28*z,small ? 24 : 40,z,on ? MINT : MUTED,"%s",on ? "ON" : "OFF");
+    rect(r,x,small ? 64 : 100,width-2*x,2,LINE);
+    if (t->help) {
+        const char *lines[]={
+            "USE ONLY ON TRUSTED HOME WI-FI.",
+            "HTTP IS UNENCRYPTED. KEEP THE PIN PRIVATE.",
+            "A STARTS OR STOPS THE SERVER.",
+            "SCAN THE CODE OR OPEN THE URL AND ENTER PIN.",
+            "TAP FILES TO DOWNLOAD. DROP OR PICK TO SEND.",
+            "SAMPLES / PCM16 WAV UP TO 8 MIB TO PLAY.",
+            "SONGS / 01-16.TFLY     MY SOUNDS / TFS",
+            "B LEAVES TRANSFER RUNNING IN THE BACKGROUND.",
+            "STOPS AFTER 15 MIN IDLE OR ON EXIT."
+        };
+        for (int i=0; i<9; i++) text(r,x,(small ? 91 : 148)+i*(small ? 34 : 54),z,i<2 ? GOLD : TEXT,"%s",lines[i]);
+    } else if (on) {
+        int cell=small ? 6 : 10, left=width-x-37*cell, top=small ? 129 : 205;
+        text(r,x,small ? 85 : 135,z+1,MINT,"%s",t->url);
+        rect(r,left,top,37*cell,37*cell,0xffffff);
+        SDL_Rect dots[QR_SIDE*QR_SIDE];
+        int n=0;
+        for (int j=0; j<QR_SIDE; j++) for (int i=0; i<QR_SIDE; i++) if (t->qr[j][i])
+            dots[n++]=(SDL_Rect){left+(i+4)*cell,top+(j+4)*cell,cell,cell};
+        color(r,0);
+        SDL_RenderFillRects(r,dots,n);
+        text(r,x,top+cell,z,MUTED,"SIX-DIGIT PIN");
+        text(r,x,top+6*cell,cell,GOLD,"%s",t->pin);
+        text(r,x,top+18*cell,z+1,TEXT,"CLIENTS  %d",atomic_load(&t->clients));
+        text(r,x,top+26*cell,z,MUTED,"LAST ACTION");
+        text(r,x,top+31*cell,z,TEXT,"%.*s",small ? 29 : 30,t->last);
+        text(r,x,small ? 378 : 613,z,GOLD,"TRUSTED WI-FI ONLY  /  UNENCRYPTED HTTP");
+    } else {
+        text(r,x,small ? 105 : 175,z+1,MINT,"A   START SERVER");
+        text(r,x,small ? 170 : 271,z,TEXT,"JOIN THE SAME HOME WI-FI ON BOTH DEVICES.");
+        text(r,x,small ? 205 : 327,z,TEXT,"SCAN THE CODE OR ENTER THE URL AND PIN.");
+        text(r,x,small ? 240 : 383,z,TEXT,"STOPS AFTER 15 MIN IDLE OR ON EXIT.");
+        text(r,x,small ? 300 : 480,z,GOLD,"TRUSTED WI-FI ONLY  /  UNENCRYPTED HTTP");
+        text(r,x,small ? 362 : 580,z,MUTED,"%.44s",t->last);
+    }
+    if (u->lead) { hint_bar(u,r); return; }
+    rect(r,0,small ? 419 : 678,width,small ? 61 : 90,0x080e19);
+    if (t->help) hint_line(r,small,0,"Y / B","CLOSE HELP",NULL);
+    else hint_line(r,small,0,"A",on ? "STOP SERVER" : "START SERVER","B",on ? "BACKGROUND" : "BACK","Y","HELP",NULL);
+    hint_line(r,small,1,"START",u->playing ? "STOP SONG" : "PLAY SONG","MENU+START",u->writer ? "STOP REC" : "JAM REC",NULL);
+}
+
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
+    if (u->transfer.open && !u->deck.prompt) {
+        transfer_page(u,r);
+        SDL_RenderPresent(r);
+        return;
+    }
     if (u->deck.open || u->deck.prompt) {
         deck_draw(u,r);
+        wifi_badge(u,r);
         if ((u->lead || u->held[MENU]) && !u->deck.prompt) hint_bar(u,r);
         SDL_RenderPresent(r);
         return;

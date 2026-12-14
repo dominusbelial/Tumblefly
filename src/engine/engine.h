@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdio.h>
 #include "midi.h"
 #include "tuning.h"
 
@@ -260,6 +261,8 @@ extern const Step empty_step;
 static inline bool track_enabled(const Song *s, int t) { return (s->enabled & (1<<t))!=0; }
 bool track_has_notes(const Song *s, int t);
 void song_init(Song *s);
+// Both stream readers close f. A NULL output requests validation only.
+bool song_read(Song *s, FILE *f, char *error, size_t size);
 bool song_load(Song *s, const char *path, char *error, size_t size);
 bool song_save(const Song *s, const char *path);
 
@@ -293,7 +296,10 @@ void map_scan(Bank *b, const char *dir);
 
 bool pack_load(Bank *bank, const char *base);
 bool song_needs_pack(const Song *song);
+int bank_number(const char *file);
+bool bank_save_slots(const Bank *bank, const char *dir);
 bool bank_load(Bank *bank, const char *dir, const Song *song);
+bool sample_read(Sample *out, FILE *f);
 bool sample_load(Sample *out, const char *path);
 bool sample_save(const Sample *s, const char *path);
 void bank_free(Bank *bank);

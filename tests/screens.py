@@ -15,7 +15,7 @@ normal = {
     "play": "66fe2b2c91fb8c8276b5d4f7effb1c2b0cab9945be1e44928ee5bb2bd413692d",
     "sound": "28ada535c1bf3cec5589a5f7e18740dc4b1f91d923622802720265c252e8386e",
     "simple-song": "a45782a0d6fc3c7a9d7b76da6cca555877248f2dd94b83152eae6b9734795533",
-    "menu": "91ccb33224ca384c6ea0bc39159716316411e45923c0241d04a1ae4595777edf",
+    "menu": "ee84a5f28b3a38fb433e8c7b6436a1a6cb2d2fb437fb629d4ed89508a601b834",
     "scale-simple": "77a8b61c82b66751758b309b6aa078a2cfc4df815650e7700a05936d13f83335",
     "sample-edit": "8f1a487a0141d2ae3e5c357d8042ae3d3638480c1cd6339a6249544115727730",
     "midi-out": "d21faa4d22538abaf532265de73c4cfbb9cadfb602936ae3b98ac02adf5aeb30",
@@ -26,7 +26,8 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("simple-pump", "pump-key", "comp-presets", "sidechain", "compressor",
+pages = ("transfer", "transfer-off", "transfer-help", "transfer-background",
+             "simple-pump", "pump-key", "comp-presets", "sidechain", "compressor",
              "step-sound", "step-simple", "step-condition", "step-help", "step-advanced", "step-phrase", "fill", "fill-advanced",
              "undo-menu", "redo-menu", "undo-edit", "redo-edit", "undo-shortcuts",
              "looper-help", "looper-map", "looper-count", "looper-record", "looper-dub", "looper-play",

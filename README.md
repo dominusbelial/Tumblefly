@@ -150,7 +150,7 @@ build/desktop/tumblefly
 ```
 
 Press **Start** (Enter) to play. Tap **Menu** (Esc) for pages, songs, export,
-button and stick setup and the Simple/Advanced switch. Hold Menu for one second to quit.
+[Wi-Fi file transfer](#wi-fi-file-transfer), button and stick setup and the Simple/Advanced switch. Hold Menu for one second to quit.
 The x86-64 build uses the host SDL2 runtime. Use `--joystick` to enable joystick input on desktop.
 The handheld build enables it by default.
 
@@ -1098,6 +1098,46 @@ and 10. Learn the actual layout on your device. Axes already bound
 as buttons remain buttons. Without a map the original raw axis 0
 sweep stays available when unassigned.
 
+## Wi-Fi file transfer
+
+**Use only on a trusted home network.** Plain HTTP sends the PIN, session
+cookie and files without encryption. Anyone who can see the QR code can
+sign in. Keep the screen private and stop the server when you're done.
+
+1. Connect the handheld and phone or computer to the same home network.
+   In Simple or Advanced choose **Menu → Transfer**. Press **A** to start.
+   If there's no private IPv4 address, check Wi-Fi and try again.
+2. Scan the QR code, or open the complete address including the port in a
+   browser and enter the six-digit PIN. Five wrong attempts lock new
+   logins for one minute. A fresh start changes the PIN and ends old sessions.
+3. Choose a folder. Tap a file to download it. To upload, use the file
+   picker or drop files into a writable folder. Watch the progress bar.
+   **Replace?** asks before overwriting an existing file. Cancel keeps
+   the original. There's no delete action. Use Refresh to see new recordings.
+4. **B** returns to music. **WIFI** in the header means the server is
+   still running. **Start** plays or stops the song, **Menu + Start**
+   toggles jam REC and **Y** opens Transfer help. Reopen **Menu → Transfer**
+   and press **A** to stop. Transfer always starts off and stops automatically
+   on exit or after 15 minutes without an active request. An idle browser
+   tab can count as a client without keeping the server on.
+
+| Browser folder | What you can transfer |
+| --- | --- |
+| Exports and jams | Download finished `exports/*.wav`, including stems and `jam-NNNN.wav`. Finish REC or export before downloading. |
+| Samples | Download or upload `.wav` in `samples/`. Use PCM16 mono or stereo. New playable samples appear in LIBRARY after any open picker or sample job finishes. |
+| Songs | Download or upload `.tfly` in `songs/`. Use `01.tfly` through `16.tfly` for the song picker. Loading is manual. Tumblefly writes `autosave.tfly` on exit. |
+| My Sounds | Download or upload `.tfs` in `sounds/`. Give each patch a unique display name. Transfer its sample files separately and keep their slots. |
+| Instruments | Open an instrument folder to download its manifest and WAVs. Install complete folders by card. ZIP uploads are unsupported. |
+
+Uploads are limited to 200 MiB per file and require an additional 1 MiB
+of free space. The existing playback limits still apply. WAVs over 8 MiB
+are stored only. A full bank or a slot already assigned to another file
+can also prevent live installation. Use a new descriptive filename for a
+new recording. Replacing a sample can change every song that uses it.
+My Sounds accepts up to 128 patches of 4 KiB each. Transfer slows file
+I/O during playback and recording. It uses no cloud service or external
+page resources.
+
 ## Record a performance
 
 These menu actions work in Simple and Advanced. Up/down steps through the
@@ -1821,7 +1861,7 @@ Place WAV files in the data folder under `samples/`. Slots `00.wav` and `01.wav`
 reserved for factory sounds. User slots are `02.wav` through `3F.wav` in hex.
 Other WAV filenames are assigned free slots at startup. Keep `slots.cfg`
 with those files to preserve assignments and `names.cfg` to preserve labels.
-Restart to reload the bank. Each file may be up to 8 MiB, little-endian RIFF/WAVE, integer
+Restart after copying by card. [Wi-Fi uploads](#wi-fi-file-transfer) refresh the library while running. Each playable file may be up to 8 MiB, little-endian RIFF/WAVE, integer
 PCM format 1, 16-bit mono or stereo, up to 384 kHz. By default samples play once at their native pitch
 on C4 and use linear interpolation for rate and note changes. Missing or rejected slots are
 silent and marked MISSING on sample instruments.

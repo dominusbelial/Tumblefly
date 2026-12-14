@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#define _POSIX_C_SOURCE 200809L
 #include "presets.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -281,6 +282,12 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
 bool song_load(Song *s, const char *path, char *error, size_t size) {
     FILE *f = fopen(path,"rb");
     if (!f) { snprintf(error,size,"%s",strerror(errno)); return false; }
+    return song_read(s,f,error,size);
+}
+
+// The transfer worker validates a private, already opened file. Consume the
+// stream and allow validation without a second copy of the decoded song.
+bool song_read(Song *s, FILE *f, char *error, size_t size) {
     Song *tmp=malloc(sizeof *tmp), *part=NULL;
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
@@ -304,28 +311,28 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         }
         if (c==EOF && !len) break;
         buf[len]=0;
-        char *key=strtok(buf," \t\r");
+        char *cursor, *key=strtok_r(buf," \t\r",&cursor);
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
-        if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
+        if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
-            device=strtok(NULL," \t\r");
+            device=strtok_r(NULL," \t\r",&cursor);
             if (!device || strlen(device)>=MIDI_ID ||
                 device[strspn(device,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")]) goto bad;
         }
         char *folder=NULL;
         if (!detail && !strcmp(key,"#tf-map")) {
-            folder=strtok(NULL," \t\r");
+            folder=strtok_r(NULL," \t\r",&cursor);
             if (!folder) goto bad;
             for (char *p=folder; *p; p++) if (*p=='_') *p=' ';
             if (!map_name(folder)) goto bad;
         }
         int v[PARAMS+1], n=0;
-        for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
+        for (char *p=strtok_r(NULL," \t\r",&cursor); p; p=strtok_r(NULL," \t\r",&cursor)) {
             char *tail;
             long x=strtol(p,&tail,10);
             if (*tail || x < -100 || x > (!strcmp(key,"slices") ? WAV_LIMIT/2 : 2160000) || n==PARAMS+1) goto bad;
@@ -519,7 +526,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         for (int t=0; t<TRACKS; t++)
             if (tmp->source[t].param[SOURCE_TYPE] || track_has_notes(tmp,t)) tmp->enabled|=1<<t;
     }
-    *s=*tmp;
+    if (s) *s=*tmp;
     free(tmp); free(part);
     return true;
 bad:

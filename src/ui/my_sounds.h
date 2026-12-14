@@ -18,6 +18,7 @@ typedef struct {
     unsigned serial;
 } MySounds;
 
+bool sound_read(MySound *sound, const char *file, int fd);
 void sounds_scan(MySounds *list);
 int sound_find(const MySounds *list, const char *name);
 void sound_suggest(const MySounds *list, const char *base, char name[NAME_LEN+1]);

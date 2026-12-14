@@ -117,14 +117,20 @@ static bool number(char **cursor, int *value) {
 }
 
 static bool read_sound(MySound *sound, const char *file) {
-    char data[FILE_LIMIT+1], path[280];
+    char path[280];
     snprintf(path,sizeof path,"sounds/%s",file);
     int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if (fd<0) return false;
+    bool ok=sound_read(sound,file,fd);
+    close(fd);
+    return ok;
+}
+
+bool sound_read(MySound *sound, const char *file, int fd) {
+    char data[FILE_LIMIT+1];
     struct stat st;
     bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=FILE_LIMIT;
     ssize_t size=ok ? read(fd,data,sizeof data) : -1;
-    close(fd);
     if (size<=0 || size!=st.st_size || memchr(data,0,size)) return false;
     data[size]=0;
     char *s=data;

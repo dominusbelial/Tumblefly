@@ -3,6 +3,7 @@
 #include "presets.h"
 #include <math.h>
 #include <dirent.h>
+#include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +11,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-static int canonical(const char *file) {
+int bank_number(const char *file) {
     unsigned slot;
     char name[16];
     if (sscanf(file,"%2x",&slot)!=1 || slot>=SAMPLES) return EMPTY;
@@ -39,9 +40,8 @@ static bool load(Bank *b, int slot, const char *dir, const char *file) {
 // Numbered files take precedence. Keep arbitrary WAV names in place, with
 // stable slot assignments across additions, deletions and offline exports.
 bool bank_load(Bank *b, const char *dir, const Song *song) {
-    char path[4096], temp[4096], mapped[SAMPLES][256]={0};
-    if (snprintf(path,sizeof path,"%s/slots.cfg",dir)>=(int)sizeof path ||
-        snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
+    char path[4096], mapped[SAMPLES][256]={0};
+    if (snprintf(path,sizeof path,"%s/slots.cfg",dir)>=(int)sizeof path) return false;
     struct dirent **files;
     int n=scandir(dir,&files,wav,alphasort);
     if (n<0) return errno==ENOENT;
@@ -60,7 +60,7 @@ bool bank_load(Bank *b, const char *dir, const Song *song) {
     for (int pass=0; pass<3; pass++) for (int i=0; i<n; i++) {
         if (!files[i]) continue;
         const char *file=files[i]->d_name;
-        int slot=canonical(file);
+        int slot=bank_number(file);
         if (pass==0 && slot==EMPTY) continue;
         if (pass==1) {
             for (slot=2; slot<SAMPLES; slot++) if (!strcmp(mapped[slot],file)) break;
@@ -76,10 +76,18 @@ bool bank_load(Bank *b, const char *dir, const Song *song) {
         files[i]=NULL;
     }
     free(files);
-    if (!changed) return true;
-    f=fopen(temp,"w");
-    if (!f) return false;
-    for (int i=2; i<SAMPLES; i++) if (b->file[i][0] && canonical(b->file[i])==EMPTY)
+    return !changed || bank_save_slots(b,dir);
+}
+
+bool bank_save_slots(const Bank *b, const char *dir) {
+    char path[4096], temp[4096];
+    if (snprintf(path,sizeof path,"%s/slots.cfg",dir)>=(int)sizeof path ||
+        snprintf(temp,sizeof temp,"%s/.slots-XXXXXX",dir)>=(int)sizeof temp) return false;
+    int fd=mkstemp(temp);
+    if (fd<0) return false;
+    FILE *f=fdopen(fd,"w");
+    if (!f) { close(fd); remove(temp); return false; }
+    for (int i=2; i<SAMPLES; i++) if (b->file[i][0] && bank_number(b->file[i])==EMPTY)
         fprintf(f,"%02X %s\n",i,b->file[i]);
     bool ok=!ferror(f);
     if (!fclose(f) && ok && !rename(temp,path)) return true;

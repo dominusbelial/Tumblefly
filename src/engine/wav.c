@@ -15,12 +15,17 @@ static unsigned read32(const unsigned char *b) {
 bool sample_load(Sample *out, const char *path) {
     FILE *f=fopen(path,"rb");
     if (!f) return false;
+    return sample_read(out,f);
+}
+
+// A NULL destination checks the complete chunk layout without loading PCM.
+bool sample_read(Sample *out, FILE *f) {
     unsigned char b[16];
     Sample s={0};
     bool ok=false;
     if (fseek(f,0,SEEK_END)) goto done;
     long length=ftell(f);
-    if (length<44 || length>WAV_LIMIT || fseek(f,0,SEEK_SET)) goto done;
+    if (length<44 || (out && length>WAV_LIMIT) || length>UINT32_MAX || fseek(f,0,SEEK_SET)) goto done;
     if (fread(b,1,12,f)!=12 || memcmp(b,"RIFF",4) || memcmp(b+8,"WAVE",4) ||
         read32(b+4)!=(unsigned)length-8) goto done;
     unsigned left=(unsigned)length-12;
@@ -39,17 +44,20 @@ bool sample_load(Sample *out, const char *path) {
             s.rate=(int)rate;
             len-=16;
         } else if (!memcmp(b,"data",4)) {
-            if (!s.rate || s.pcm || !len || len%(2*s.channels)) goto done;
+            if (!s.rate || s.frames || !len || len%(2*s.channels)) goto done;
             s.frames=len/(2*s.channels);
-            s.pcm=malloc(len);
-            if (!s.pcm || fread(s.pcm,1,len,f)!=len) goto done;
-            for (unsigned i=0; i<len/2; i++)
-                s.pcm[i]=(int16_t)read16((unsigned char *)(s.pcm+i));
-            len=0;
+            if (out) {
+                s.pcm=malloc(len);
+                if (!s.pcm || fread(s.pcm,1,len,f)!=len) goto done;
+                for (unsigned i=0; i<len/2; i++)
+                    s.pcm[i]=(int16_t)read16((unsigned char *)(s.pcm+i));
+                len=0;
+            }
         }
         if (fseek(f,len+(len&1),SEEK_CUR)) goto done;
     }
-    if (s.pcm) { free(out->pcm); *out=s; ok=true; }
+    ok=s.frames>0;
+    if (ok && out) { free(out->pcm); *out=s; }
 done:
     if (!ok) free(s.pcm);
     fclose(f);

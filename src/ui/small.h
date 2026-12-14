@@ -279,7 +279,7 @@ static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
     if (u->menu==PAGES) {
         int pages=menu_pages(u);
         for (int i=0; i<pages+MENU_ITEMS; i++) {
-            int rows=menu_rows(u), dy=rows==11 ? 33 : 36;
+            int rows=menu_rows(u), dy=rows==12 ? 30 : rows==11 ? 33 : 36;
             int x=12+i/rows*312, y=48+i%rows*dy;
             char buf[32];
             const char *name=menu_label(u,i,items,buf);

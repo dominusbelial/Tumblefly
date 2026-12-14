@@ -774,7 +774,7 @@ static void direction(UI *u, int action) {
 }
 
 bool stick_home(const UI *u) {
-    return !u->picker && !u->keys && !u->input_page && u->simple && u->page==HOME && !u->menu && !u->job.pending;
+    return !u->transfer.open && !u->picker && !u->keys && !u->input_page && u->simple && u->page==HOME && !u->menu && !u->job.pending;
 }
 
 static void controls(UI *u) {
@@ -997,7 +997,11 @@ static void toggle_mute(UI *u) {
 
 static void menu_action(UI *u, int action) {
     int pages=menu_pages(u), n=pages+MENU_ITEMS;
-    if (u->menu==PAGES && action==HELP) {
+    if (u->menu==PAGES && action==HELP && u->item==pages+TRANSFER) {
+        u->menu=CLOSED;
+        u->transfer.open=u->transfer.help=true;
+        transition(u);
+    } else if (u->menu==PAGES && action==HELP) {
         u->menu=CLOSED;
         u->picker=PAGE_HELP;
         u->pick=u->item==pages+SETUP || u->item==pages+INPUT_PAGE ||
@@ -1076,6 +1080,7 @@ static void menu_action(UI *u, int action) {
             break;
         case MODE: switch_mode(u); break;
         case SETUP: u->picker=SETUP_PICKER; u->pick=SETUP_BUTTONS; break;
+        case TRANSFER: u->transfer.open=true; u->transfer.help=false; break;
         case QUIT: ui_request_quit(u); break;
         }
     }
@@ -2468,6 +2473,24 @@ void ui_action(UI *u, int action, bool down) {
         }
         return;
     }
+    if (u->transfer.open) {
+        if (action==MENU) {
+            if (down) u->menu_since=now;
+            else if (!consumed) { u->transfer.open=false; transition(u); }
+        } else if (down) {
+            u->consumed[action]=true;
+            if (action==HELP) u->transfer.help=!u->transfer.help;
+            else if (action==CLEAR) {
+                if (u->transfer.help) u->transfer.help=false;
+                else { u->transfer.open=false; transition(u); }
+            } else if (action==EDIT && !u->transfer.help) transfer_toggle(u);
+            else if (action==START && ui_room(u)) {
+                if (u->held[MENU]) { u->consumed[MENU]=true; ui_jam(u); }
+                else transport(u);
+            }
+        }
+        return;
+    }
     // Menu is a modifier even in pickers. Defer their back action until
     // release, leaving the existing Menu + L/R virtual sticks in control.
     if (action==MENU && consumed) return;
@@ -2725,6 +2748,7 @@ void ui_update(UI *u) {
         if (s->available || s->seen) stick_tick(u);
     }
     if (!u->picker && u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) ui_request_quit(u);
+    if (u->transfer.open) return;
     if (!u->picker && !u->keys && !u->input_page && !u->simple && !u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) ui_request_quit(u);
