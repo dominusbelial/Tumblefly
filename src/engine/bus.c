@@ -75,7 +75,7 @@ void performance_tick(Engine *e) {
         Performance p=step_move(e);
         if (e->arranged) {
             const Arrangement *a=&e->song.arrangement;
-            const SongScene *c=&a->scene[a->order[e->slot]];
+            const SongScene *c=&a->scene[e->letter];
             p.mute^=e->scene_mute;
             int bars=c->bars ? c->bars : e->offline;
             // Brake for the final quarter note of the outgoing bar.

@@ -48,6 +48,7 @@ void scene_restore(Song *s, const SceneState *a, bool sounds, int transpose) {
 int scene_add(Song *s, int mute) {
     Arrangement *a=&s->arrangement;
     if (a->count==SCENES || a->length==ORDER_SLOTS) return EMPTY;
+    if (!a->length) a->loop=1;
     int id=a->count++;
     SongScene *c=&a->scene[id];
     *c=(SongScene){.bars=4,.fade=1,.mute=mute&s->enabled};
@@ -108,11 +109,12 @@ uint64_t arrangement_frames(const Song *s, int *bars, bool whole) {
 
 static SongScene *current(Engine *e) {
     Arrangement *a=&e->song.arrangement;
-    return &a->scene[a->order[e->slot]];
+    return &a->scene[e->letter];
 }
 
 static void enter(Engine *e, int slot) {
     e->slot=slot;
+    e->letter=e->song.arrangement.order[slot];
     e->queued=EMPTY;
     e->revision++;
     e->refresh_sends=true;

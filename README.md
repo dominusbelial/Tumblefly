@@ -185,15 +185,16 @@ ShellCheck and binutils to assemble and test all three ZIPs in `build/`.
 A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
 and any buttons you hold. On NORMAL, tap **L / R** (Q / E) to cycle PLAY, SOUND, SONG and SAMPLE.
 Tap **Menu** to choose a page or an action. Use the D-pad to move, A to choose,
-and B to close. With the page menu open, **Y** shows two help screens.
-Use left/right to switch between **Play and Song** and **Sample and Setup**.
+and B to close. With the page menu open, **Y** shows help.
+Use left/right for **Play and Song**, **Sample and Setup**, **Sounds**
+and **Arrangement**.
 B or Y returns to the same menu row. **Mode** changes the interface while keeping the same song and
 transport. The app remembers this choice in `settings.cfg` in the data folder.
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
 | D-pad | Arrows | Move between visible tiles. Up from the top opens [Scene](#arrange-a-song). |
-| A | Z | Toggle mute until the next stop, or activate ADD TRACK |
+| A | Z | Toggle mute (saved to the current scene in an arrangement), or activate ADD TRACK |
 | X | C | Open the source picker for this track |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
@@ -333,8 +334,25 @@ or to write individual notes, use Menu → Mode to switch to Advanced.
 Try a chorus lift on the demo. Press **A** on **SONG → Arrange**,
 then **X** to capture A. Press **Y** to repeat it and **X** to capture B.
 Move down to **Lift** and press right twice. **Start** plays A, A, then
-B two semitones higher. Set **End** to Loop to repeat the order.
+B two semitones higher. New arrangements **Loop**. Set **End** to
+**Stop** for one pass. Loading or adding to a saved order keeps its End.
 In Advanced, open the same editor with **Select + A** on Song.
+
+**Why did the song stop?** Check the header in either layout. **SCENE A
+3/4** means bar three of four in A. **ENDS NEXT BAR** and **ENDS THIS BAR**
+warn of a scheduled stop at the end of the last block. A queued jump
+shows **NEXT** instead. **SONG END** stays until the next button press.
+Press **Start** on PLAY to replay from the first block.
+
+**Return to the ordinary loop.** On SONG, the Arrange row shows how
+many scene letters you have and whether the order loops or stops.
+Select it to check for **OFF**. Press **X** there, or open Arrange and
+press **up** from the timeline to reach **Clear Arrangement**, then
+press **A**. In the confirmation, **A** clears all scenes and blocks,
+**B** cancels. Clearing keeps the displayed sounds, settings, patterns
+and shared effects, releases mutes and solos, and removes scene transitions
+and Tracker transposition. The displayed key stays. Playback restarts
+at the top if it was running. A stopped song stays stopped.
 
 | Arrange | Action |
 | --- | --- |
@@ -344,27 +362,41 @@ In Advanced, open the same editor with **Select + A** on Song.
 | X | Capture a new scene and append it to the order. Up to 16 scenes and 48 blocks. |
 | Select + X | Replace the selected letter's snapshot with the current mix. This resets Lift because the current key already includes it. |
 | Y | Insert another occurrence of this letter after the cursor. All occurrences share one scene. |
-| Select + Y while stopped | Remove the selected block. Removing a letter's last block frees that scene and closes the gap in the lettering. Removing the final block clears the arrangement. |
+| Select + Y while stopped | Remove the selected block. Removing a letter's last block frees that scene and closes the gap in the lettering. Removing the final block asks for confirmation. |
 | A on the timeline | While stopped, recall the complete snapshot for editing. During play, cue this block for the next bar. |
 | Start, B / Menu | Start or stop playback, or leave the editor. Save the song to keep the arrangement. |
 
 **Live cues.** On PLAY, press **up from a top-row tile** to open Scene.
 The next block is highlighted. Pick a block and press **A** to jump on the
 next downbeat. A new cue replaces a pending one. The order continues
-from the selected block. **X** captures the live mix here too. Transient
-mute and solo changes last until the next scene. Stop returns to the
-pre-play settings. To keep a live change, capture or update before stopping.
+from the selected block. **X** captures the live mix here too. A first
+capture during ordinary playback cues the new order at the next bar.
 
-**What a scene remembers.** Each capture stores enabled tracks, audible
-mutes (including solo exclusions), levels, delay and room sends, BPM,
-key, scale, [tuning and A4](#choose-a-tuning), chord progression, track harmony and arpeggiators. It includes the whole
-Rhythm page, including meter, grouping, swing grid, accents, click, speed,
-swing overrides and humanize. **Sounds → Previous** uses the preceding
-sources and instruments, starting with the song's own settings. Switch to
-**Captured** to recall the saved sources, seed, instrument bank, pads and
-slice maps. This includes all LOOP choices, even inactive ones. Sample
-audio stays in the bank. Patterns, modulation routes, master FX controls
-and performance automation are shared across scenes.
+**Where edits go.** During playback, edit the letter in the header.
+When stopped, edit the block under the timeline cursor, initially the
+first block. Manual Stop returns to that selection. A natural end selects
+the final block. Every occurrence of a letter shares its edits. The first
+change to each letter shows **SAVED TO SCENE A** (or its letter).
+This updates the scene in memory. **Save Song** writes the song to disk.
+Menu → Undo Note Take restores patterns and links only.
+
+| Scope | Settings |
+| --- | --- |
+| Each letter | Enabled tracks, mute mask, track volumes, Echo and Space sends, target BPM, root, scale, tuning including A4 and Scala degrees, chord progression, Follow, Harmony, Role, Octave and all arpeggiator settings. |
+| Rhythm in each letter | Meter, grouping, swing, swing grid, downbeat, backbeat and offbeat accents, click, and each track's speed, swing override, timing and velocity variation. |
+| Sounds in each letter | Seed, every source and patch choice, all generator parameters including Life cells, Rain stones and Rings, every LOOP setting, the entire instrument bank including preset parameters, filters, zones, sample references and slice maps, and pad counts and assignments. |
+| Arrange settings | Each letter has length, exit, fade, ramp, Lift and Sounds. The order of blocks and End belong to the arrangement. Editing Key on SONG accounts for Lift. If the target key cannot fit before Lift, the editor folds Lift into Key and resets Lift. |
+| Shared across the song | Tracker rows, chains, phrases and note takes, modulation routes, LFOs, master FX, MIDI routes and clock, pad CC, performance automation, recorded stick moves and export settings. Sample audio stays in the bank. |
+
+**Sounds → Previous** inherits the last playing sounds, starting with the
+base song. Stopped editing follows the order from the beginning. Use
+**A** on a stopped block to recall its full stored snapshot. Editing a
+source, patch, seed or pad mapping makes the current sounds **Captured**
+for this letter, so they survive the next entrance. Other edits leave
+Previous intact. Change Sounds back to Previous to resume inheritance.
+Solo, held FX and stick gestures are performance controls. Capture folds
+audible solo exclusions into the mute mask. During an automation pass,
+mute and solo gestures remain performance controls.
 
 **Timing.** Length is 1–64 bars or Hold. Hold repeats until you cue a block.
 Each entrance starts the tracker, generator clocks, clips and progression
@@ -559,8 +591,8 @@ layout, Phrase Lock and chord shapes. A4 defines the reference grid.
 The song root takes its frequency from that grid and anchors the table.
 For example, in C just major at A4 = 440, C4 is about 261.63 Hz and
 E4 is exactly 5/4 of that. A played A may differ from the grid A.
-A change applies to new attacks. Capture or update a scene to keep live
-edits made during arranged playback.
+A change applies to new attacks. During arranged playback, tuning edits
+update the playing letter. Arrange → Scale targets the selected block.
 
 | Tuning | Intervals from the tonic |
 | --- | --- |
@@ -1310,7 +1342,8 @@ Use left/right while help is open to change help screens.
 Moves latch on sixteenths. Hold repeat through a full subdivision to capture the
 slice at the next matching grid line, then keep holding to repeat it. The sweep uses
 left stick X or unassigned raw axis 0 with a centre dead zone. Multiple solo tracks can sound
-together. Mute wins and the toggles reset on transport stop.
+together. Mute wins. In an arrangement, ordinary mute changes update the
+playing scene. Live solo clears at the next scene change.
 
 - **Select + down on FX** starts a replacement automation pass from the top. Stop
   with Start or let one order cycle finish. Save the song to keep the pass. Record

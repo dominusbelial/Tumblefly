@@ -261,7 +261,7 @@ static void commit(UI *u) {
         if (patch!=EMPTY) {
             int *p=u->song.instrument[patch].param;
             p[TYPE]=SAMPLE; p[SLOT]=id; p[ATTACK]=p[DECAY]=0; p[SUSTAIN]=100;
-            enqueue(u->queue,(Command){.type=SYNC},&u->song);
+            ui_sync(u);
             u->last_patch=patch;
             u->last_slot=id;
         }
@@ -543,7 +543,7 @@ static void assign(UI *u) {
     library_hear(u,false);
     u->octave=0;
     u->cursor[PATCH]=u->sound_row=0;
-    enqueue(u->queue,(Command){.type=SYNC},&u->song);
+    ui_sync(u);
     ui_route(u);
     char msg[64];
     snprintf(msg,sizeof msg,"REC %s on T%d - Menu Keys to play",a->entry[a->slot].name,t+1);

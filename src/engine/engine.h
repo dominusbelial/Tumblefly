@@ -550,7 +550,7 @@ typedef struct Engine {
     NoteWave *borrowed;
     SceneState original;
     unsigned revision;
-    int slot, queued, scene_mute, transpose, from_bpm, ramp_ticks;
+    int slot, letter, queued, scene_mute, transpose, from_bpm, ramp_ticks;
     uint64_t fade_units;
     bool arranged, offline, finished, refresh_sends;
 

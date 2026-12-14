@@ -37,7 +37,7 @@ typedef struct {
 enum { MIDI_MODE_ROW, MIDI_DEVICE_ROW, MIDI_CHANNEL_ROW, MIDI_PROGRAM_ROW,
        MIDI_DELAY_ROW, MIDI_CLOCK_ROW, MIDI_THRU_ROW, MIDI_ROWS };
 enum { TIMELINE, PART_ROW, DURATION_ROW, EXIT_ROW, FADE_ROW, RAMP_ROW, LIFT_ROW, ROOT_ROW,
-       MODE_ROW, SOUNDS_ROW, END_ROW, ARRANGE_ROWS };
+       MODE_ROW, SOUNDS_ROW, END_ROW, CLEAR_ROW, ARRANGE_ROWS };
 enum { METER_ROW, GROUP_ROW, SWING_ROW, GRID_ROW, DOWNBEAT_ROW, BACKBEAT_ROW, OFFBEAT_ROW,
        CLICK_ROW, RATE_ROW, OVERRIDE_ROW, TIMING_ROW, VELOCITY_ROW, RHYTHM_ROWS };
 enum { SCALE_GROUPS=6 };
@@ -53,7 +53,7 @@ static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS+
 enum { LOOP_SAMPLE_ROW=3, LOOP_LENGTH_ROW=7 };
 
 void harmony_change(Harmony *h, int row, int d, bool reset);
-enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE };
+enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE, CONFIRM_CLEAR };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
        START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
@@ -160,8 +160,10 @@ typedef struct {
     int picker, pick, chord, rhythm_track, category;
     TuningList tunings;
     int block, arrange_row;
-    bool in_scene;
-    SceneState base;
+    bool in_scene, song_end;
+    int letter, notified, saved_letter;
+    Uint32 saved_until;
+    SceneState base, displayed;
     int page, sound_row, song_row, time_unit, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;
@@ -236,6 +238,8 @@ void ui_message(UI *u, const char *msg);
 bool ui_room(UI *u);
 void ui_export(UI *u);
 void ui_restore_base(UI *u);
+void ui_select_scene(UI *u);
+void ui_sync(UI *u);
 void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);

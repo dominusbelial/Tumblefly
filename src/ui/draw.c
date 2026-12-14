@@ -1419,10 +1419,10 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) 
         "START / SELECT      MUTE / SOLO TRACK",
         "PLAY MENU+Y         STICKS / MOVES / HELP",
         "EXPORT START        WRITE WAV FILES",
-        "SCORE MODE          TIME + TEMPO RANGE",
+        "SCENE EDITS         SAVED TO CURRENT LETTER",
         "SONG SELECT+A       ARRANGE / X CAPTURE",
         "PLAY UP AT TOP      SCENE / A QUEUE",
-        "ARRANGE Y           REPEAT / SELECT+Y CUT"
+        "ARRANGE UP          CLEAR / A CONFIRM"
     };
     static const char *const lines[]={
         "MENU                PAGES / SONGS / MODE",
@@ -1995,11 +1995,6 @@ static void simple_header(const UI *u, SDL_Renderer *r) {
             const Arpeggiator *a=u->song.arpeg+u->track;
             text(r,661,47,2,GOLD,"ARPEG %s  %d%%",arpeg_rates[arpeg_rate(a,v)],arpeg_gate(a,v));
         } else text(r,661,47,2,GOLD,"%+3d %+3d  %+3d %+3d",pad_axis(v,0),pad_axis(v,1),pad_axis(v,2),pad_axis(v,3));
-    } else if (page==HOME && u->playing && u->in_scene) {
-        const Arrangement *a=&u->song.arrangement;
-        text(r,661,34,2,MINT,"SCENE %c  BAR %d",'A'+a->order[u->live.slot],u->live.bar+1);
-        if (u->live.queued>=0) text(r,661,56,2,GOLD,"NEXT %c",'A'+a->order[u->live.queued]);
-        else text(r,661,56,2,TEXT,"%d BPM",u->live.position>>16);
     } else if (page==HOME && u->song.progression.count) {
         int i=u->playing && (unsigned)u->live.chord<(unsigned)u->song.progression.count ? u->live.chord : 0;
         char name[32];
@@ -2096,7 +2091,12 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
             case SCALE_ROW: snprintf(buf,sizeof buf,"%s",degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name); break;
-            case ARRANGE_ROW: snprintf(buf,sizeof buf,"%d SCENES",s->arrangement.count); break;
+            case ARRANGE_ROW: {
+                const Arrangement *a=&s->arrangement;
+                if (!a->length) snprintf(buf,sizeof buf,"%s",u->song_row==i ? "OFF" : "0 SCENES");
+                else snprintf(buf,sizeof buf,"%d SCENE%s / %s",a->count,a->count==1 ? "" : "S",a->loop ? "LOOP" : "STOP");
+                break;
+            }
             case RHYTHM_ROW: snprintf(buf,sizeof buf,"%s   %d%%",meters[s->rhythm.meter].name,s->rhythm.swing); break;
             case CHORDS_ROW: harmony_value(u,HARMONY_ROWS,buf); break;
             case CHOOSE:
@@ -2558,6 +2558,12 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             text(r,x+10,y,3,i==u->item ? BG : tint,"%s",name);
             if (i==u->item) text(r,x+350,y,3,BG,">");
         }
+    } else if (u->menu==CONFIRM_CLEAR) {
+        rect(r,124,218,776,244,GOLD);
+        rect(r,128,222,768,236,BG);
+        text(r,182,260,5,TEXT,"CLEAR ARRANGEMENT?");
+        text(r,182,339,3,GOLD,"REMOVE ALL SCENES AND BLOCKS.");
+        text(r,182,390,3,TEXT,"KEEP THIS MIX AS A NORMAL LOOP.");
     } else if (u->menu==CONFIRM_REMOVE) {
         rect(r,124,218,776,244,MINT);
         rect(r,128,222,768,236,BG);
@@ -2628,7 +2634,7 @@ static void hint_line(SDL_Renderer *r, bool small, int line, const char *key, ..
     va_end(args);
 }
 
-static void hint_bar(const UI *u, SDL_Renderer *r) {
+static void hints(const UI *u, SDL_Renderer *r) {
     bool small=small_ui(u);
     rect(r,0,small ? 419 : 678,small ? 640 : 1024,small ? 61 : 90,0x080e19);
     rect(r,0,small ? 419 : 678,small ? 640 : 1024,2,LINE);
@@ -2741,7 +2747,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         const char *verb=!row ? (u->playing ? "QUEUE" : "RECALL") :
             row==SOUNDS_ROW || row==END_ROW ? "SWITCH" :
             row==PART_ROW || row==EXIT_ROW || row==MODE_ROW ? "PICK" : NULL;
-        if (verb) hint_line(r,small,0,"PAD","ROW / EDIT","A",verb,"X","CAPTURE","Y","REPEAT","B","BACK",NULL);
+        if (row==CLEAR_ROW) hint_line(r,small,0,"A","CLEAR ARRANGEMENT","B","BACK",NULL);
+        else if (verb) hint_line(r,small,0,"PAD","ROW / EDIT","A",verb,"X","CAPTURE","Y","REPEAT","B","BACK",NULL);
         else hint_line(r,small,0,"PAD","ROW / EDIT","X","CAPTURE","Y","REPEAT","B","BACK",NULL);
         hint_line(r,small,1,"SELECT + Y","REMOVE","SELECT + X","UPDATE","L/R","BLOCK","START",start,NULL);
     } else if (u->picker==LIVE_SCENE) {
@@ -2861,6 +2868,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
         if (u->page==SIMPLE_SONG && u->song_row==MIDI_OUT_ROW)
             hint_line(r,small,0,"UP / DOWN","ROW","A","MIDI OUT","B","PLAY PAGE",NULL);
+        else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW && u->song.arrangement.length)
+            hint_line(r,small,0,"A","ARRANGE","X","CLEAR ARRANGEMENT","B","BACK",NULL);
         else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW)
             hint_line(r,small,0,"UP / DOWN","ROW","A","ARRANGE","B","PLAY PAGE",NULL);
         else if (u->page==SIMPLE_SONG && u->song_row==TARGET_TIME && u->song.arrangement.length)
@@ -2948,6 +2957,72 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     } else {
         hint_line(r,small,0,"D-PAD",move,"A","HOLD EDIT","B",clear,"X",x_action,"Y","HELP",NULL);
         hint_line(r,small,1,"L/R","PAGE","SELECT","SHORTCUTS","START",screen==EXPORT ? "EXPORT" : start,"MENU","PAGES / HOLD QUIT",NULL);
+    }
+}
+
+// Both layouts use the same bar and end logic, including modal editors.
+// Keep Hold and a queued escape from the final bar out of the countdown.
+static void scene_header(const UI *u, SDL_Renderer *r) {
+    const Arrangement *a=&u->song.arrangement;
+    if (!a->length) return;
+    bool small=small_ui(u);
+    bool running=u->playing && !u->looping && u->live.transport==u->queue->requested &&
+                 (unsigned)u->live.slot<(unsigned)a->length;
+    int id=u->letter, bars=a->scene[id].bars;
+    int bar=running ? u->live.bar+1 : 1;
+    if (bars && bar>bars) bar=bars;
+    bool cue=running && (unsigned)u->live.queued<(unsigned)a->length;
+    bool ending=running && !cue && !a->loop && bars && u->live.slot==a->length-1 && bar>=bars-1;
+    char label[32], status[32];
+    if (!running) snprintf(label,sizeof label,"SCENE %c  %s",'A'+id,u->looping ? "PHR" : u->playing ? "CUE" : "EDIT");
+    else if (!bars) snprintf(label,sizeof label,"SCENE %c HOLD",'A'+id);
+    else snprintf(label,sizeof label,"SCENE %c %d/%d",'A'+id,bar,bars);
+    if (cue) snprintf(status,sizeof status,"NEXT %c",'A'+a->order[u->live.queued]);
+    else if (ending) snprintf(status,sizeof status,"%s",bar==bars ? "ENDS THIS BAR" : "ENDS NEXT BAR");
+    else snprintf(status,sizeof status,"%s",a->loop ? "LOOP" : "END STOP");
+    int ink=ending ? GOLD : MINT;
+    bool rec=u->writer || u->notes || (!u->input_page && atomic_load(&u->queue->input.state));
+    if (u->picker>=STICK_EDITOR || (!small && rec)) {
+        // Full-screen pickers and recording banners have their own titles.
+        int x=(small ? 628 : 998)-12*(int)(strlen(label)+strlen(status)+2);
+        if (!small && rec) rect(r,x,0,998-x,16,BG);
+        text(r,x,small ? 1 : 2,2,ink,"%s  %s",label,status);
+    } else if (small && rec) {
+        // The recording time and drop counter occupy the centre.
+        text(r,14,21,2,ink,"%s %s",label+6,ending ? (bar==bars ? "ENDS NOW" : "ENDS NEXT") : status);
+    } else if (small) {
+        rect(r,262,1,225,36,BG);
+        text(r,266,3,2,ink,"%s",label);
+        text(r,266,21,2,ending ? GOLD : TEXT,"%s",status);
+        if (!ending) text(r,376,21,2,MUTED,"%d BPM",running ? (int)(u->live.position>>16) : u->song.bpm);
+    } else {
+        int x=u->picker ? 645 : 24;
+        rect(r,x-5,14,u->picker ? 247 : 190,50,BG);
+        text(r,x,18,2,ink,"%s",label);
+        text(r,x,45,2,ending ? GOLD : TEXT,"%s",status);
+        if (u->picker && !ending)
+            text(r,x+119,45,2,MUTED,"%d BPM",running ? (int)(u->live.position>>16) : u->song.bpm);
+    }
+}
+
+static void hint_bar(const UI *u, SDL_Renderer *r) {
+    scene_header(u,r);
+    bool small=small_ui(u);
+    if (u->menu==CONFIRM_CLEAR || u->song_end) {
+        rect(r,0,small ? 419 : 678,small ? 640 : 1024,small ? 61 : 90,0x080e19);
+        if (u->menu==CONFIRM_CLEAR) {
+            hint_line(r,small,0,"A","CLEAR ARRANGEMENT","B","CANCEL",NULL);
+            text(r,small ? 12 : 24,small ? 458 : 735,2,GOLD,"CURRENT SOUNDS AND PATTERNS STAY");
+        } else {
+            text(r,small ? 12 : 24,small ? 428 : 692,small ? 2 : 3,GOLD,"SONG END  /  PRESS START ON PLAY TO REPLAY");
+            text(r,small ? 12 : 24,small ? 457 : 735,2,TEXT,"SONG > ARRANGE  /  X TO CLEAR ARRANGEMENT");
+        }
+        return;
+    }
+    hints(u,r);
+    if (!u->menu && u->saved_until && !SDL_TICKS_PASSED(SDL_GetTicks(),u->saved_until)) {
+        rect(r,0,small ? 450 : 725,small ? 640 : 1024,small ? 30 : 43,0x080e19);
+        text(r,small ? 12 : 24,small ? 458 : 733,small ? 2 : 3,GOLD,"SAVED TO SCENE %c",'A'+u->saved_letter);
     }
 }
 
@@ -3053,7 +3128,7 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
         snprintf(value[MODE_ROW],24,"%s",degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name);
         snprintf(value[SOUNDS_ROW],24,"%s",c->sounds ? "CAPTURED" : "PREVIOUS");
         snprintf(value[END_ROW],24,"%s",a->loop ? "LOOP" : "STOP");
-        for (int i=1; i<ARRANGE_ROWS; i++) {
+        for (int i=1; i<CLEAR_ROW; i++) {
             int x=26+(i>5)*493, y=253+(i-1)%5*61;
             bool active=u->arrange_row==i;
             rect(r,x,y,480,53,active ? MINT : PANEL);
@@ -3061,16 +3136,20 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
             int size=strlen(value[i])>14 ? 2 : 3;
             text(r,x+459-6*size*strlen(value[i]),y+17,size,active ? BG : MINT,"%s",value[i]);
         }
-        text(r,28,579,3,GOLD,"%c   %d BPM   %s   SWING %d%%   %d CHORDS",'A'+id,s->bpm,
-             meters[s->rhythm.meter].name,s->rhythm.swing,s->progression.count);
+        bool clear=u->arrange_row==CLEAR_ROW;
+        rect(r,519,558,480,53,clear ? GOLD : PANEL);
+        text(r,536,575,3,clear ? BG : GOLD,"CLEAR ARRANGEMENT      >");
+        text(r,28,579,3,GOLD,"%c   %d BPM   %s   %d%%",'A'+id,s->bpm,
+             meters[s->rhythm.meter].name,s->rhythm.swing);
     }
     const char *tip[]={"EDITING A SCENE CHANGES ALL ITS BLOCKS","A PICKS A SCENE FOR THIS BLOCK",
         "HOLD WAITS FOR A LIVE CUE. EXPORT PLAYS ONE BAR.","A PICKS HOW THIS SCENE ENDS",
         "FADE LENGTH USES THE NEXT SCENE METER","RAMP FROM THE LAST TEMPO TO THIS SCENE",
         "TRANSPOSE IN SEMITONES","SET THE SCENE ROOT BEFORE LIFT","A PICKS THE SCALE",
-        "CAPTURED RESTORES SOURCES, PATCHES AND SEED","LOOP REPEATS THE ENTIRE ORDER"};
+        "CAPTURED RESTORES SOURCES, PATCHES AND SEED","LOOP REPEATS THE ENTIRE ORDER",
+        "KEEP THIS MIX AND RETURN TO A NORMAL LOOP"};
     const char *line=live ? u->playing ? "A QUEUES THIS BLOCK FOR THE NEXT BAR" : "A RECALLS ALL CAPTURED SETTINGS" : tip[u->arrange_row];
-    if (!SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) line=u->message;
+    if (u->arrange_row!=CLEAR_ROW && !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) line=u->message;
     text(r,28,634,3,MUTED,"%.53s",line);
 }
 
@@ -3241,7 +3320,7 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
     if (u->picker==PAGE_HELP) {
         static const char *const music[]={
             "SIMPLE PLAY    A MUTE / X SOURCE / Y SOUND",
-            "TOP ROW UP     LIVE SCENES",
+            "TOP ROW UP     LIVE SCENES / SEE HELP 4",
             "HOLD L / R     REPEAT / FILTER WITH D-PAD",
             "HOLD B / SELECT    TAPE STOP / DELAY THROW",
             "MENU + L / R   D-PAD FOR FILTER / SPACE",
@@ -3290,9 +3369,26 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "ANALOG   GLIDE IN MS     CHIP   PULSE DUTY",
             "PATCH    A ON TYPE FOR ENGINES / X PRESETS"
         };
-        const char *const *lines=u->pick==2 ? sounds : u->pick ? tools : music;
-        text(r,x,x,z+1,MINT,"%s",u->pick==2 ? "HELP  3/3   SOUNDS" :
-             u->pick ? "HELP  2/3   SAMPLE AND SETUP" : "HELP  1/3   PLAY AND SONG");
+        static const char *const arrangement[]={
+            "SONG / ARRANGE    A OPEN     X CLEAR ALL",
+            "ADVANCED SONG     SELECT + A TO ARRANGE",
+            "X CAPTURE   Y REPEAT   SELECT + Y REMOVE",
+            "LEFT / RIGHT ON TIMELINE OR L/R   BLOCK",
+            "A STOPPED   RECALL ALL CAPTURED SETTINGS",
+            "A PLAYING   CUE A BLOCK FOR THE NEXT BAR",
+            "EDITS SAVE TO THE PLAYING SCENE LETTER",
+            "STOPPED     EDIT THE SELECTED BLOCK",
+            "SOUND EDITS SWITCH PREVIOUS TO CAPTURED",
+            "ALL USES OF A LETTER SHARE ITS EDITS",
+            "NEW ORDERS LOOP   END STOP PLAYS ONCE",
+            "ENDS THIS BAR    START TO REPLAY AT END",
+            "UP FROM TIMELINE   CLEAR ARRANGEMENT",
+            "A CONFIRMS AND KEEPS THE MIX   B CANCELS",
+            "SAVE THE SONG TO KEEP CHANGES ON DISK"
+        };
+        const char *const *lines=u->pick==3 ? arrangement : u->pick==2 ? sounds : u->pick ? tools : music;
+        text(r,x,x,z+1,MINT,"%s",u->pick==3 ? "HELP  4/4   ARRANGEMENT" : u->pick==2 ? "HELP  3/4   SOUNDS" :
+             u->pick ? "HELP  2/4   SAMPLE AND SETUP" : "HELP  1/4   PLAY AND SONG");
         for (int i=0; i<15; i++)
             text(r,x,top-4+i*(small ? 22 : 36),z,i==0 || i==10 ? GOLD : TEXT,"%s",lines[i]);
     } else if (u->picker==BUTTON_CONFIRM) {
@@ -3534,7 +3630,7 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->help) help(r,u->help_fx,u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP,u->screen==BUS,false);
     else if (u->menu) overlay(u,r);
     else if ((!u->input_page || !u->sampler.work.thread) && !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) {
-        int y=u->simple || u->keys || u->input_page || u->writer || u->notes ? 642 : 28;
+        int y=u->simple || u->keys || u->input_page || u->writer || u->notes || u->song.arrangement.length ? 642 : 28;
         rect(r,16,y-7,992,42,BG);
         text(r,32,y,3,GOLD,"%.*s",y==28 ? 47 : 53,u->message);
     } else if (u->keys || (!u->input_page && u->simple && u->page==HOME)) {

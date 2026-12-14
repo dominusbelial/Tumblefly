@@ -35,6 +35,27 @@ static SongScene *add(int bars) {
     return c;
 }
 
+static void end_mode(void) {
+    song_init(&song);
+    add(1);
+    assert(song.arrangement.loop);
+    start(&e,&outgoing);
+    advance(&e,96001);
+    assert(e.playing && e.revision==2 && !e.finished);
+    song.arrangement.loop=0;
+    add(1);
+    assert(!song.arrangement.loop);
+    char error[96];
+    assert(song_save(&song,"build/stop.tfly"));
+    assert(song_load(&loaded,"build/stop.tfly",error,sizeof error));
+    assert(!memcmp(&song,&loaded,sizeof song));
+    song=loaded;
+    start(&e,&outgoing);
+    advance(&e,192001);
+    assert(e.finished && !e.playing);
+    puts("First capture loops, appending and reloading keep Stop");
+}
+
 static void boundaries(void) {
     for (int m=0; m<METERS; m++) {
         song_init(&song);
@@ -53,6 +74,7 @@ static void boundaries(void) {
         song.scale=MAJOR;
         SongScene *b=add(2);
         b->transpose=2;
+        song.arrangement.loop=0;
         start(&e,&outgoing);
         int end=(units+136)/137;
         advance(&e,end);
@@ -97,6 +119,7 @@ static void ramp(void) {
     song.bpm=96;
     SongScene *c=add(1);
     c->ramp=1;
+    song.arrangement.loop=0;
     start(&e,&outgoing);
     advance(&e,90000);
     assert(!e.bus.active.flags);
@@ -267,6 +290,7 @@ static void fade(void) {
 }
 
 int main(void) {
+    end_mode();
     boundaries();
     ramp();
     format();

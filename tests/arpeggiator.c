@@ -273,6 +273,7 @@ static void scenes(void) {
     s.arrangement.scene[1].transpose=2;
     s.arrangement.scene[1].ramp=1;
     s.arrangement.scene[1].bars=1;
+    s.arrangement.loop=0;
     char error[128];
     assert(song_save(&s,"build/arpeg.tfly") && song_load(&loaded,"build/arpeg.tfly",error,sizeof error));
     assert(!memcmp(&s,&loaded,sizeof s));

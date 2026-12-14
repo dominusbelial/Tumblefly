@@ -8,7 +8,10 @@ static void centre(SDL_Renderer *r, int x, int y, int scale, int ink, const char
 static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
     rect(r,0,0,640,44,BG);
     rect(r,12,39,616,2,LINE);
-    text(r,14,9,3,MINT,"%s",title);
+    if (u->song.arrangement.length && (u->writer || u->notes ||
+        (!u->input_page && atomic_load(&u->queue->input.state))))
+        text(r,14,3,2,MINT,"%s",title);
+    else text(r,14,9,3,MINT,"%s",title);
     const Jam *j=&u->queue->jam;
     int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
     if (u->writer) {
@@ -102,10 +105,6 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         text(r,14,394,2,GOLD,"REPEAT %s  FILTER %+d  %s %s",div[fx.repeat],fx.sweep,
              fx.flags&TAPE_STOP ? "TAPE STOP" : "",fx.flags&THROW ? "THROW" : "");
         return;
-    } else if (u->in_scene && u->playing && u->live.slot>=0) {
-        const Arrangement *a=&u->song.arrangement;
-        text(r,14,394,2,GOLD,"SCENE %c  BAR %d",'A'+a->order[u->live.slot],u->live.bar+1);
-        if (u->live.queued>=0) text(r,220,394,2,MINT,"NEXT %c",'A'+a->order[u->live.queued]);
     } else if (u->song.progression.count) {
         char name[32];
         int i=u->playing && (unsigned)u->live.chord<(unsigned)u->song.progression.count ? u->live.chord : 0;
@@ -280,6 +279,12 @@ static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
     }
     rect(r,19,126,602,190,MINT);
     rect(r,22,129,596,184,BG);
+    if (u->menu==CONFIRM_CLEAR) {
+        text(r,48,155,4,TEXT,"CLEAR ARRANGEMENT?");
+        text(r,48,222,2,GOLD,"REMOVE ALL SCENES AND BLOCKS.");
+        text(r,48,265,2,TEXT,"KEEP THIS MIX AS A NORMAL LOOP.");
+        return;
+    }
     if (u->menu==CONFIRM_REMOVE) {
         text(r,49,167,4,TEXT,"REMOVE TRACK %d?",u->track+1);
         text(r,49,252,2,GOLD,"KEEPS NOTES. ADD TRACK BRINGS IT BACK");

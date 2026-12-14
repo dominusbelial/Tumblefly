@@ -73,6 +73,7 @@ void ui_export(UI *u) {
     u->mute=u->solo=0;
     atomic_store(&u->queue->controls,0);
     u->preview_track=EMPTY;
+    ui_select_scene(u);
     j->pending=true;
     if (j->plan.score) printf("Score: %d BPM, %d bars, %.6f s tail\n",j->plan.bpm,j->plan.bars,
         j->plan.frames/(double)j->plan.rate-j->plan.music/(double)RATE);
@@ -116,7 +117,7 @@ void ui_jobs(UI *u) {
         if (q->pass.count || u->sticks.take) {
             u->sticks.point=0;
             u->song.automation=q->pass;
-            enqueue(q,(Command){.type=SYNC},&u->song);
+            ui_sync(u);
             ui_message(u,full ? "FX take full" : "FX take saved in song");
         }
         u->sticks.take=0;

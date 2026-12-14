@@ -10,13 +10,18 @@
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
 enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE };
-typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
+typedef struct {
+    int type, track, row, phrase, note, instrument, level, length;
+    unsigned id;
+    Sample sample;
+    int scene; // Edited letter + 1, zero for ordinary commands
+} Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
 typedef struct {
     unsigned position;
     unsigned revision, transport;
-    int slot, queued, bar;
+    int slot, letter, queued, bar;
     bool finished;
     uint64_t frame;
     Scene scene[TRACKS];
@@ -47,7 +52,7 @@ typedef struct {
     Snapshot live[CAPACITY];
     Recording result;
     Engine audition; // Private sequencer and voice pool for a single candidate.
-    bool preview_scale;
+    bool preview_scale, pending_end;
     uint64_t preview[TRACKS];
     Engine outgoing;
     unsigned published, started; // Audio-owned
@@ -84,8 +89,13 @@ static inline void publish(Queue *q, Engine *e) {
         r->length=0;
         atomic_store_explicit(&q->ready,1,memory_order_release);
     }
-    if (e->arranged && e->revision!=q->published)
+    if (e->arranged && e->revision!=q->published) {
+        q->preview_scale=false;
         atomic_fetch_and(&q->controls,(1u<<MUTE_SHIFT)-1);
+    }
+    // A full visual ring can outlast the engine's finished flag if a
+    // subsequent edit stops the tail. Deliver the end on the next frame.
+    if (e->finished) q->pending_end=true;
     unsigned i=atomic_load_explicit(&q->write,memory_order_relaxed), next=(i+1)%CAPACITY;
     if (next==atomic_load_explicit(&q->read,memory_order_acquire)) return;
     Snapshot *s=&q->live[i];
@@ -94,8 +104,10 @@ static inline void publish(Queue *q, Engine *e) {
     s->revision=e->revision;
     s->transport=q->started;
     s->slot=e->arranged ? e->slot : EMPTY;
+    s->letter=e->letter;
     s->queued=e->queued;
-    s->finished=e->finished;
+    s->finished=q->pending_end;
+    q->pending_end=false;
     s->bar=e->arranged ? e->tempo_clock/bar_units(&e->song) : 0;
     if (e->arranged && e->revision!=q->published) {
         scene_capture(&q->state[i],&e->song);
@@ -127,13 +139,13 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     unsigned i=atomic_load_explicit(&q->head,memory_order_relaxed);
     unsigned next=(i+1)%CAPACITY;
     if (next==atomic_load_explicit(&q->tail,memory_order_acquire)) return false;
+    if (cmd.type==SET_SCALE || cmd.type==PREVIEW_SCALE) cmd.id=q->editor_revision;
     if (cmd.type==PLAY || cmd.type==WRITE_FX) cmd.id=++q->requested;
     if (!s) {
         if (cmd.type==SYNC || cmd.type==SET_ORDER) return false;
     } else if (cmd.type==SYNC) {
         cmd.id=q->editor_revision;
-        // Ordinary track edits need only the base song. Arrangement
-        // records travel on SET_ORDER and on a full song replacement.
+        // Arranged edits publish live parameters and their saved scene together.
         if (!s->arrangement.length) {
             memcpy(&q->snapshot[i],s,offsetof(Song,arrangement));
             q->snapshot[i].arrangement.length=0;
@@ -199,20 +211,34 @@ static inline void process_commands(Queue *q, Engine *e) {
         case PREVIEW_SCALE: case SET_SCALE:
             // Leave sounding voices and the sequencer untouched.
             q->preview_scale=c.type==PREVIEW_SCALE;
-            e->song.scale=c.row;
+            if (!e->arranged || c.id==e->revision) e->song.scale=c.row;
             break;
         case QUEUE_SCENE: scene_queue(e,c.row); break;
         case SET_ORDER:
+            // Repeating a block earlier in the order moves the active
+            // and cued positions one place to the right.
+            if (c.row>0) {
+                if (e->slot>=c.row) e->slot++;
+                if (e->queued>=c.row) e->queued++;
+            }
             e->song.arrangement=q->snapshot[i].arrangement;
+            if (e->arranged && c.scene==e->letter+1)
+                e->scene_mute=e->song.arrangement.scene[e->letter].mute;
             break;
         case SYNC: {
             if (e->finished) engine_stop(e);
-            // A GUI edit produced before the audio thread crossed a bar
-            // must not replace the newly selected scene with stale settings.
+            // If the audio clock crossed a bar, preserve the new live
+            // mix. A repeat of the edited letter still owns the edit,
+            // including any change from Previous to Captured.
             if (e->arranged && c.id!=e->revision) {
+                Song *next=&q->snapshot[i];
                 SceneState current;
                 scene_capture(&current,&e->song);
-                scene_restore(&q->snapshot[i],&current,true,0);
+                scene_restore(next,&current,true,0);
+                if (c.scene==e->letter+1) {
+                    SongScene *part=&next->arrangement.scene[e->letter];
+                    scene_restore(next,&part->state,part->sounds,part->transpose);
+                }
             }
             int scale=e->song.scale;
             bool reseed=e->song.seed!=q->snapshot[i].seed;
@@ -252,6 +278,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             break;
         }
         case PLAY:
+            q->pending_end=false;
             q->started=c.id;
             engine_play(e,c.row,c.track,c.phrase);
             for (int t=0; t<TRACKS; t++) q->preview[t]=0;
@@ -270,6 +297,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             }
             break;
         case WRITE_FX:
+            q->pending_end=false;
             q->started=c.id;
             engine_play(e,0,0,EMPTY);
             e->writing=true;

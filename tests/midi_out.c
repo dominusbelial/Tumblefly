@@ -78,6 +78,7 @@ static void stops(void) {
     e.song.midi_clock=1;
     assert(scene_add(&e.song,0)==0);
     e.song.arrangement.scene[0].bars=1;
+    e.song.arrangement.loop=0;
     engine_play(&e,0,0,EMPTY);
     note_on(&e,0,68,0,70);
     render(2*RATE+1);

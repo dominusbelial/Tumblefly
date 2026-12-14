@@ -74,6 +74,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     atomic_init(&q->stopped,0);
     atomic_init(&u->job.progress,0);
     pack_warning(u);
+    ui_select_scene(u);
 }
 
 void ui_message(UI *u, const char *msg) {
@@ -81,7 +82,7 @@ void ui_message(UI *u, const char *msg) {
     u->message_until=SDL_GetTicks()+3200;
 }
 
-// Each input action needs at most two commands. Leave room for a key-up.
+// Reserve room for a transport change, snapshot and key-up.
 // Only the audio consumer can change the available space between these calls.
 bool ui_room(UI *u) {
     Queue *q=u->queue;
@@ -91,10 +92,109 @@ bool ui_room(UI *u) {
     return false;
 }
 
+// A scene is a working view of the song. Keep the pre-play mix separate
+// for Previous inheritance, tempo ramps, save, export and autosave.
+static void controls(UI *u);
+static void scene_cursor(UI *u);
+static void show_scene(UI *u, int slot, bool recall) {
+    Song *s=&u->song;
+    Arrangement *a=&s->arrangement;
+    if (!u->in_scene) scene_capture(&u->base,s);
+    u->in_scene=true;
+    u->letter=a->order[slot];
+    SongScene *c=&a->scene[u->letter];
+    // Resolve Previous from the beginning of the order while stopped.
+    // Live entry uses the actual predecessor, including manual cues.
+    if (!recall && !c->sounds) {
+        const SceneState *sounds=&u->base;
+        for (int i=slot-1; i>=0; i--) {
+            const SongScene *prev=&a->scene[a->order[i]];
+            if (prev->sounds) { sounds=&prev->state; break; }
+        }
+        scene_restore(s,sounds,true,0);
+    }
+    scene_restore(s,&c->state,recall || c->sounds,c->transpose);
+    scene_capture(&u->displayed,s);
+    u->mute=u->playing ? 0 : c->mute;
+    u->solo=0;
+    controls(u);
+    scene_cursor(u);
+}
+
+void ui_select_scene(UI *u) {
+    if (u->playing || !u->song.arrangement.length) return;
+    show_scene(u,u->block,false);
+    enqueue(u->queue,(Command){.type=SYNC},&u->song);
+}
+
+static void saved_scene(UI *u, int id) {
+    if (u->notified&(1<<id)) return;
+    u->notified|=1<<id;
+    u->saved_letter=id;
+    u->saved_until=SDL_GetTicks()+1800;
+}
+
+// Merge edits against the displayed mix, never against the stored scene.
+// In particular, a change to a send must neither capture inherited sounds
+// nor overwrite a key or tuning just edited directly on the timeline.
+static int save_edits(UI *u) {
+    if (!u->in_scene) return 0;
+    SongScene *c=&u->song.arrangement.scene[u->letter];
+    SceneState *dst=&c->state, *old=&u->displayed;
+    SceneState now={0};
+    scene_capture(&now,&u->song);
+    bool changed=false;
+#define UPDATE(field) do { if (memcmp(&now.field,&old->field,sizeof now.field)) { \
+    memcpy(&dst->field,&now.field,sizeof now.field); changed=true; } } while (0)
+    UPDATE(bpm);
+    UPDATE(scale);
+    UPDATE(tuning);
+    UPDATE(enabled);
+    UPDATE(volume);
+    UPDATE(send);
+    UPDATE(rhythm);
+    UPDATE(feel);
+    UPDATE(progression);
+    UPDATE(harmony);
+    UPDATE(arpeg);
+#undef UPDATE
+    if (old->root!=now.root) {
+        dst->root=now.root-c->transpose;
+        // At the MIDI limits a lift can no longer express the chosen
+        // octave. Keep the requested tonic and fold in the lift.
+        if (dst->root<0 || dst->root>127) { dst->root=now.root; c->transpose=0; }
+        changed=true;
+    }
+    // Source through pad_count form one inheritance unit in SceneState.
+    size_t offset=offsetof(SceneState,source), bytes=sizeof now-offset;
+    if (now.seed!=old->seed || memcmp((char *)&now+offset,(char *)old+offset,bytes)) {
+        c->sounds=1;
+        dst->seed=now.seed;
+        memcpy((char *)dst+offset,(char *)&now+offset,bytes);
+        changed=true;
+    }
+    if (!changed) return 0;
+    *old=now;
+    saved_scene(u,u->letter);
+    return u->letter+1;
+}
+
+void ui_sync(UI *u) {
+    enqueue(u->queue,(Command){.type=SYNC,.scene=save_edits(u)},&u->song);
+}
+
 static void send_command(UI *u, Command c) {
     // A fast turn may traverse several detents in one control update.
     // Publish just the final song snapshot instead of one per detent.
     if (u->sticks.turning && c.type==SYNC) { u->sticks.sync=true; return; }
+    if (c.type==SYNC) { ui_sync(u); return; }
+    if ((c.type==PLAY && c.phrase==EMPTY) || c.type==WRITE_FX) {
+        if (u->in_scene) {
+            ui_restore_base(u);
+            enqueue(u->queue,(Command){.type=SYNC},&u->song);
+        }
+        if (u->song.arrangement.length) show_scene(u,0,false);
+    }
     enqueue(u->queue,c,&u->song);
 }
 
@@ -110,7 +210,7 @@ static void scene_cursor(UI *u) {
     if (u->cursor[SOURCE]>=source_rows(type)+source_extra(type)+2) u->cursor[SOURCE]=0;
     if (u->cursor[PATCH]>=patch_rows(u->song.instrument[selected_instrument(u)].param[TYPE]))
         u->cursor[PATCH]=0;
-    u->chord=0;
+    if (u->chord>=u->song.progression.count) u->chord=0;
     u->drawing=false;
     ui_route(u);
 }
@@ -134,14 +234,25 @@ void ui_receive(UI *u) {
             if (!u->in_scene) scene_capture(&u->base,&u->song);
             u->in_scene=true;
             u->mute=u->solo=0;
-            scene_restore(&u->song,&q->state[i],true,0);
+            u->letter=s->letter;
+            const SongScene *c=&u->song.arrangement.scene[u->letter];
+            // A repeat can already be in the return ring when the edit
+            // is made. Use the UI's latest snapshot for owned fields.
+            if (!c->sounds) scene_restore(&u->song,&q->state[i],true,0);
+            scene_restore(&u->song,&c->state,c->sounds,c->transpose);
+            scene_capture(&u->displayed,&u->song);
             scene_cursor(u);
         }
         q->editor_revision=s->revision;
         if (s->finished && u->playing && s->transport==q->requested) {
             stick_reset(u);
             u->playing=u->recording=false;
-            ui_restore_base(u);
+            u->song_end=true;
+            u->saved_until=0;
+            u->block=s->slot!=EMPTY ? s->slot : u->song.arrangement.length-1;
+            u->mute=u->song.arrangement.scene[u->letter].mute;
+            u->solo=0;
+            controls(u);
         }
         for (int t=0; t<TRACKS; t++) {
             int bit=1<<t;
@@ -197,7 +308,7 @@ static void stop(UI *u) {
     send_command(u,(Command){.type=STOP});
     u->playing=u->looping=u->recording=false;
     u->preview_track=-1;
-    // Mutes and solos stay set across stop/start; only performance holds are released.
+    ui_select_scene(u);
     atomic_store(&u->queue->controls,(u->mute<<MUTE_SHIFT)|(u->solo<<SOLO_SHIFT));
 }
 
@@ -226,17 +337,20 @@ static void file_action(UI *u, bool save) {
             else { song_init(&u->song); u->song.enabled=1; }
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
         u->in_scene=false;
+        u->notified=u->saved_until=0;
         u->block=u->arrange_row=0;
         stop(u);
-        u->mute=u->solo=0; // a different song starts with every track audible
-        atomic_store(&u->queue->controls,0);
+        if (!u->in_scene) {
+            u->mute=u->solo=0;
+            atomic_store(&u->queue->controls,0);
+        }
         undo_free(&u->undo);
         u->keys=u->input_page=false;
         u->take_id++;
         u->last_patch=EMPTY;
         u->drawing=false;
         u->lane=u->cursor[SOURCE]=0;
-        send_command(u,(Command){.type=SYNC});
+        if (!u->in_scene) send_command(u,(Command){.type=SYNC});
         u->screen=SONG;
         u->cursor[CHAIN]=u->cursor[PHRASE]=u->cursor[PATCH]=u->track=u->column=0;
         u->page=HOME;
@@ -334,8 +448,6 @@ static void record(UI *u) {
     send_command(u,(Command){.type=RECORD,.track=u->track,.length=u->length,.id=++u->take_id});
     ui_message(u,"Recording to free phrases");
 }
-
-static void controls(UI *u);
 
 static bool can_remove(UI *u) {
     if (u->add_tile || !track_enabled(&u->song,u->track)) {
@@ -740,6 +852,37 @@ int menu_pages(const UI *u) {
     return u->simple ? SIMPLE_ITEMS : EXPORT+1;
 }
 
+// Commit the mix on screen as the ordinary song. STOP releases the
+// engine's private base before SYNC, even for a pending scene cue.
+static void clear_arrangement(UI *u) {
+    bool resume=u->playing;
+    u->in_scene=false;
+    u->block=u->arrange_row=u->notified=u->saved_until=0;
+    memset(&u->song.arrangement,0,sizeof(Arrangement));
+    u->mute=u->solo=0;
+    u->picker=NO_PICKER;
+    stop(u);
+    ui_sync(u);
+    if (resume) {
+        u->playing=true;
+        send_command(u,(Command){.type=PLAY,.phrase=EMPTY});
+    }
+    ui_message(u,"Arrangement cleared - normal loop");
+}
+
+static void toggle_mute(UI *u) {
+    if (!u->in_scene || u->writing || u->looping) {
+        u->mute^=1<<u->track;
+        return;
+    }
+    if (!ui_room(u)) return;
+    SongScene *c=&u->song.arrangement.scene[u->letter];
+    c->mute^=1<<u->track;
+    if (!u->playing || (u->live.slot==EMPTY && u->live.transport==u->queue->requested)) u->mute=c->mute;
+    saved_scene(u,u->letter);
+    send_command(u,(Command){.type=SET_ORDER,.scene=u->letter+1});
+}
+
 static void menu_action(UI *u, int action) {
     int pages=menu_pages(u), n=pages+MENU_ITEMS;
     if (u->menu==PAGES && action==HELP) {
@@ -768,6 +911,7 @@ static void menu_action(UI *u, int action) {
         transition(u);
         if (menu==LOAD_SLOT) u->menu=CONFIRM_LOAD;
         else if (menu==SAVE_SLOT) u->menu=CONFIRM_SAVE;
+        else if (menu==CONFIRM_CLEAR) clear_arrangement(u);
         else if (menu==CONFIRM_REMOVE) {
             u->picker=NO_PICKER;
             page(u,u->simple ? HOME : SOURCE);
@@ -1148,7 +1292,7 @@ static void rhythm_action(UI *u, int action) {
 static void open_arrange(UI *u, bool live) {
     int n=u->song.arrangement.length;
     u->picker=live ? LIVE_SCENE : ARRANGE_EDITOR;
-    if (live && n) u->block=(u->playing ? u->live.slot+1 : 0)%n;
+    if (live && n && u->playing) u->block=(u->live.slot+1)%n;
     if (u->block>=n) u->block=0;
     u->arrange_row=TIMELINE;
     u->message_until=0;
@@ -1160,7 +1304,6 @@ static void remove_block(Arrangement *a, int pos) {
     a->length--;
     memmove(a->order+pos,a->order+pos+1,(a->length-pos)*sizeof(int));
     a->order[a->length]=0;
-    if (!a->length) { memset(a,0,sizeof *a); return; }
     for (int i=0; i<a->length; i++) if (a->order[i]==id) return;
     // Removing the last occurrence frees the letter for a new capture.
     a->count--;
@@ -1171,13 +1314,18 @@ static void remove_block(Arrangement *a, int pos) {
 
 static void arrange_action(UI *u, int action) {
     Arrangement *a=&u->song.arrangement;
-    int n=a->length, i=u->block, row=u->arrange_row;
+    int n=a->length, i=u->block, row=u->arrange_row, inserted=0;
     SongScene *c=n ? &a->scene[a->order[i]] : NULL;
     int d=action==UP || action==LEFT ? -1 : 1;
     bool live=u->picker==LIVE_SCENE, select=u->held[NAV] && !u->consumed[NAV];
     if (action==START) { transport(u); return; }
     if (action==CLEAR || action==MENU) {
         u->picker=live || u->picker==ARRANGE_EDITOR ? NO_PICKER : ARRANGE_EDITOR;
+        transition(u);
+        return;
+    }
+    if (u->picker==ARRANGE_EDITOR && row==CLEAR_ROW && action==EDIT && n) {
+        u->menu=CONFIRM_CLEAR;
         transition(u);
         return;
     }
@@ -1219,23 +1367,26 @@ static void arrange_action(UI *u, int action) {
     else if (action==HELP && !live) {
         if (select) {
             if (u->playing) { ui_message(u,"Stop before removing a block"); return; }
+            if (n==1) { u->menu=CONFIRM_CLEAR; transition(u); return; }
+            int count=a->count, id=a->order[i];
             remove_block(a,i);
+            if (a->count<count) {
+                int mask=(1<<id)-1;
+                u->notified=(u->notified&mask)|((u->notified>>1)&~mask);
+                u->saved_until=0;
+            }
             if (i && i>=a->length) u->block--;
             u->arrange_row=TIMELINE;
         } else {
             if (n==ORDER_SLOTS) { ui_message(u,"Order full"); return; }
             memmove(a->order+i+1,a->order+i,(n-i)*sizeof(int));
             a->length++;
-            u->block++;
+            inserted=++u->block;
         }
     } else if (action==EDIT && (live || row==TIMELINE)) {
         if (u->playing) send_command(u,(Command){.type=QUEUE_SCENE,.row=i});
         else {
-            scene_restore(&u->song,&c->state,true,c->transpose);
-            u->mute=c->mute;
-            u->solo=0;
-            controls(u);
-            scene_cursor(u);
+            show_scene(u,i,true);
             send_command(u,(Command){.type=SYNC});
             ui_message(u,"Snapshot recalled");
         }
@@ -1248,6 +1399,7 @@ static void arrange_action(UI *u, int action) {
         if (action==L) d=-1;
         if (live && action<=DOWN && n>8) d*=8;
         u->block=(i+n+d)%n;
+        ui_select_scene(u);
         return;
     } else if (!live && (action==LEFT || action==RIGHT || action==EDIT)) {
         if (row==PART_ROW || row==EXIT_ROW || row==MODE_ROW) {
@@ -1267,7 +1419,19 @@ static void arrange_action(UI *u, int action) {
         else if (row==RAMP_ROW) c->ramp=bound(c->ramp+d,0,TRANSITION_BARS);
         else if (row==LIFT_ROW) c->transpose=bound(c->transpose+d,-12,12);
     } else return;
-    send_command(u,(Command){.type=SET_ORDER});
+    if (!n && u->playing) {
+        // A first capture during ordinary playback starts on the next
+        // bar. Until then the same mix is already in the editor.
+        scene_capture(&u->base,&u->song);
+        u->displayed=u->base;
+        u->in_scene=true;
+        u->letter=0;
+    }
+    if (!u->playing) ui_select_scene(u);
+    else {
+        send_command(u,(Command){.type=SET_ORDER,.row=inserted});
+        if (!n && !u->looping) send_command(u,(Command){.type=QUEUE_SCENE,.row=0});
+    }
 }
 
 static void tuning_action(UI *u, int action) {
@@ -1305,7 +1469,8 @@ static void tuning_action(UI *u, int action) {
             *dest=list->current;
             dest->hz=list->hz;
         } else *dest=tuning_builtin(u->pick,list->hz);
-        send_command(u,(Command){.type=state ? SET_ORDER : SYNC});
+        if (state && u->in_scene && !u->playing) ui_select_scene(u);
+        else send_command(u,(Command){.type=state ? SET_ORDER : SYNC});
         u->picker=state ? ARRANGE_EDITOR : NO_PICKER;
         transition(u);
     }
@@ -1413,7 +1578,6 @@ static void stick_panel(UI *u, int action) {
     }
     if (action==AUDITION && !select) {
         if (u->notes || u->writing || u->capture || u->recording || !track_enabled(&u->song,t)) return;
-        ui_restore_base(u);
         u->playing=u->writing=true;
         u->looping=false;
         u->preview_track=EMPTY;
@@ -1469,7 +1633,7 @@ static void stick_panel(UI *u, int action) {
 static void setup_action(UI *u, int action) {
     bool back=action==CLEAR || action==MENU;
     if (u->picker==PAGE_HELP) {
-        if (action<=RIGHT) u->pick=(u->pick+(action==UP || action==LEFT ? 2 : 1))%3;
+        if (action<=RIGHT) u->pick=(u->pick+(action==UP || action==LEFT ? 3 : 1))%4;
         if (!back && action!=HELP) return;
     } else if (u->picker==BUTTON_CONFIRM) {
         if (!back && action!=EDIT) return;
@@ -1695,6 +1859,7 @@ static void picker_action(UI *u, int action) {
             if (action==EDIT) u->song.scale=u->pick;
             if (action==EDIT || (u->playing && u->prefs.preview))
                 send_command(u,(Command){.type=SET_SCALE,.row=u->song.scale});
+            if (action==EDIT && u->in_scene) ui_sync(u);
             u->picker=NO_PICKER;
             transition(u);
             return;
@@ -1819,10 +1984,14 @@ static void simple_action(UI *u, int action) {
             }
             return;
         }
-        if (action==EDIT) u->mute^=1<<u->track;
+        if (action==EDIT) toggle_mute(u);
         if (action==AUDITION) open_picker(u);
         if (action==HELP) { u->sound_row=type==LOOP ? CATEGORY : PRESET; page(u,SOUND); }
         controls(u);
+    } else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW &&
+               action==AUDITION && u->song.arrangement.length) {
+        u->menu=CONFIRM_CLEAR;
+        transition(u);
     } else if (u->page==SIMPLE_SONG && action==EDIT) {
         if (u->song_row==SCALE_ROW) open_scales(u);
         if (u->song_row==MIDI_OUT_ROW) open_midi(u);
@@ -1868,6 +2037,7 @@ void stick_edit(UI *u, int action, int detents) {
 
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
+    if (down) u->song_end=false;
     Uint32 now=SDL_GetTicks();
     u->held[action]=down;
     bool consumed=u->consumed[action];
@@ -1977,7 +2147,7 @@ void ui_action(UI *u, int action, bool down) {
     if (u->layer) {
         if (action==AUDITION && !down) u->layer=false;
         if (down && track_enabled(&u->song,u->track)) {
-            if (action==START) u->mute^=1<<u->track;
+            if (action==START) toggle_mute(u);
             if (action==NAV) u->solo^=1<<u->track;
         }
         u->consumed[action]=down;
