@@ -163,6 +163,7 @@ static int wave_slot(Engine *e, const Voice *v) {
 }
 
 static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
+    e->bus.master.attacks|=1u<<t;
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
     if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
@@ -1209,7 +1210,7 @@ void engine_tail(Engine *e) {
 static bool quiet(const Engine *e) {
     const Bus *b=&e->bus;
     const Master *m=&b->master;
-    if (m->smooth || m->compression || m->reduction || m->depth) return false;
+    if (m->comp.reduction || m->pump || m->smooth || m->compression || m->reduction || m->depth) return false;
     if (m->eq && (m->low[0] || m->low[1] || m->high[0] || m->high[1])) return false;
     if (e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
         b->mix[1] || b->mix[2] || b->mix[3] || b->active.flags ||
@@ -1371,7 +1372,10 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
 
 // Run the outgoing scene on its old clock until the crossfade ends.
 // Its dry stems join the incoming stems before the single master bus.
-void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
+uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned trigger) {
+    // The old clock can cross several note boundaries inside one incoming span.
+    uint64_t hits=0;
+    e->bus.master.attacks=0;
     for (int i=0; i<n;) {
         bool boundary=e->clock>=PERIOD;
         if (boundary) { e->clock-=PERIOD; tick(e); }
@@ -1381,6 +1385,8 @@ void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
         if (e->frame>=e->next_note) pending_notes(e);
         generator_frame(e,boundary);
         if (e->arpeggios) arpeg_frame(e);
+        if (e->bus.master.attacks&trigger) hits|=UINT64_C(1)<<i;
+        e->bus.master.attacks=0;
         int count=span(e,n-i);
         for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
             float (*a)[2]=stem[t]+i;
@@ -1400,6 +1406,7 @@ void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
         e->clock+=count*e->bpm;
         i+=count;
     }
+    return hits;
 }
 
 static void click_start(Engine *e, int step) {

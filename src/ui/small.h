@@ -435,7 +435,8 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     const TuningList *list=&u->tunings;
     const int *p=u->song.source[u->track].param;
     const Instrument *a=&u->song.instrument[p[PATCH_ID]];
-    int kind=u->picker, row=u->cursor[BUS], n=0, current=EMPTY;
+    int kind=u->picker, row=fx_picker_row(u), n=0, current=EMPTY;
+    bool comp=row==FX_BASE+COMP_ON, pump=row==FX_BASE+PUMP_KEY;
     bool time=row==DELAY_TIME, verb=row==FX_BASE+REVERB;
     int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
     switch (kind) {
@@ -454,9 +455,9 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     case LENGTH_PICKER: n=8; current=(p[L_LENGTH]+1)%8; break;
     case SLICE_PICKER: n=1+a->slices.count; current=-p[L_START]; break;
     case FX_PICKER:
-        n=time ? SDL_arraysize(division_name) : verb ? 2 : PULSE_KEY+1;
-        current=fx_choice(&u->song,row);
-        text(r,15,52,3,GOLD,"%s",time ? "DELAY TIME" : verb ? "REVERB" : "DUCK TRIGGER");
+        n=time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
+        current=comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
+        text(r,15,52,3,GOLD,"%s",time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
         break;
     }
     int first=u->pick>4 ? u->pick-4 : 0;
@@ -481,14 +482,16 @@ static void small_list(const UI *u, SDL_Renderer *r) {
             strcpy(label,i<f ? tuning_name[i] : "SCALA");
             snprintf(value,sizeof value,"%.29s",i<f ? tuning_info[i] : list->file[i-f]);
         } else if (kind==FX_PICKER) {
-            strcpy(label,time ? division_name[i] : verb ? verb_name[i] : key_name[i]);
+            strcpy(label,time ? division_name[i] : verb ? verb_name[i] : comp ? comp_name[i] : key_name[i]);
             if (time) {
                 static const int units[]={6,9,12,3,2,4,8,0};
                 double ms=units[i] ? 5000.*units[i]/bpm : u->song.fx[FREE_MS];
                 snprintf(value,sizeof value,"%.1F MS %s",ms,i==7 ? "FIXED" : "SYNC");
-            } else if (verb) strcpy(value,i ? "WIDE TAIL" : "COMPACT");
+            } else if (comp) strcpy(value,comp_info[i]);
+            else if (verb) strcpy(value,i ? "WIDE TAIL" : "COMPACT");
             else strcpy(value,!i ? "NO DUCKING" : i==PULSE_KEY ? "QUARTER NOTES" :
-                        track_enabled(&u->song,i-1) ? "TRACK LEVEL" : "TRACK OFF");
+                        !track_enabled(&u->song,i-1) ? "TRACK OFF" :
+                        pump && !u->song.fx[PUMP_MODE] ? "NOTE ON" : "TRACK LEVEL");
         }
         if (now) strcat(value," NOW");
         compact_row(r,80+37*(i-first),34,3,i==u->pick,label,value);
@@ -575,11 +578,14 @@ static void small_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     else if (u->simple) {
         simple_page(u,r);
         title=simple_tabs[u->page];
+    } else if (u->screen==BUS && u->cursor[BUS]>=FX_BASE+COMP_ON && !u->layer && !u->capture) {
+        bus_page(u,r,true);
+        title=tabs[BUS];
     } else {
         ui_canvas(r,false);
         if (u->screen==MATRIX) matrix(u,r);
         else if (u->screen==SOURCE) source(u,r);
-        else if (u->screen==BUS) bus_page(u,r);
+        else if (u->screen==BUS) bus_page(u,r,false);
         else if (u->screen==EXPORT) export_page(u,r);
         else sidebar(u,r,pos);
         ui_canvas(r,true);

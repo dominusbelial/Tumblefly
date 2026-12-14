@@ -1126,6 +1126,10 @@ static void performance(const UI *u, SDL_Renderer *r, int x, int y) {
 
 static const char *const division_name[]={"1/8","1/8 DOT","1/4","1/16","1/16 T","1/8 T","1/4 T","FREE MS"};
 static const char *const verb_name[]={"ROOM","HALL"};
+static const char *const comp_name[]={"OFF","GLUE","PUNCH","LOUD","CUSTOM"};
+static const char *const comp_info[]={"BYPASS","2:1 / GENTLE BLEND","4:1 / LET ATTACKS THROUGH","8:1 / FAST AND DENSE"};
+static const char *const pump_time[]={"FREE MS","1/16","1/8","1/4","1/2"};
+static const char *const pump_curve[]={"LINEAR","FAST","SLOW"};
 static const char *const key_name[]={"OFF","T1","T2","T3","T4","T5","T6","T7","T8","PULSE"};
 
 static void gm_program(char *buf, size_t size, int pc) {
@@ -1252,15 +1256,18 @@ static void midi_page(const UI *u, SDL_Renderer *r) {
 }
 
 static void fx_picker(const UI *u, SDL_Renderer *r) {
-    int row=u->cursor[BUS], current=fx_choice(&u->song,row);
+    int row=fx_picker_row(u);
+    bool comp=row==FX_BASE+COMP_ON, pump=row==FX_BASE+PUMP_KEY;
+    int current=comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
     bool time=row==DELAY_TIME, verb=row==FX_BASE+REVERB;
-    int n=time ? SDL_arraysize(division_name) : verb ? 2 : PULSE_KEY+1;
-    const char *const *name=time ? division_name : verb ? verb_name : key_name;
+    int n=time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
+    const char *const *name=time ? division_name : verb ? verb_name : comp ? comp_name : key_name;
     int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
     color(r,BG);
     SDL_RenderClear(r);
-    text(r,32,25,5,TEXT,"%s",time ? "DELAY TIME" : verb ? "REVERB" : "DUCK TRIGGER");
+    text(r,32,25,5,TEXT,"%s",time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
     text(r,48,97,3,MUTED,"%s",time ? "T = TRIPLET    DOT = DOTTED" :
+         comp ? "STEREO MIX / AUTO MAKEUP" : pump ? "THE TRIGGER KEEPS ITS LEVEL" :
          verb ? "USE REVERB SEND AND DECAY ON MIX" : "SET AMOUNT AND TURN ON DUCK FOR EACH TARGET");
     for (int i=0; i<n; i++) {
         int y=150+51*i, ink=u->pick==i ? BG : TEXT;
@@ -1270,34 +1277,41 @@ static void fx_picker(const UI *u, SDL_Renderer *r) {
             static const int units[]={6,9,12,3,2,4,8,0};
             double ms=units[i] ? 5000.*units[i]/bpm : u->song.fx[FREE_MS];
             text(r,307,y+12,3,ink,"%6.1F MS   %s",ms,i==7 ? "FIXED" : "SYNC");
+        } else if (comp) {
+            text(r,260,y+12,3,ink,"%s",comp_info[i]);
         } else if (verb) {
             text(r,260,y+12,3,ink,"%s",i ? "WIDE TAIL / SIZE AND DAMPING" : "COMPACT / LIGHTER ON CPU");
         } else {
             text(r,260,y+12,3,ink,"%s",!i ? "NO DUCKING" : i==PULSE_KEY ? "SILENT QUARTER NOTES" :
-                 track_enabled(&u->song,i-1) ? "FOLLOW TRACK LEVEL" : "TRACK OFF");
+                 !track_enabled(&u->song,i-1) ? "TRACK OFF" :
+                 pump && !u->song.fx[PUMP_MODE] ? "NOTE ON" : "FOLLOW TRACK LEVEL");
         }
         if (i==current) text(r,879,y+12,3,u->pick==i ? BG : GOLD,"NOW");
     }
 }
 
-static void bus_page(const UI *u, SDL_Renderer *r) {
+static void bus_page(const UI *u, SDL_Renderer *r, bool compact) {
     static const char *const labels[BUS_ROWS]={
         "DELAY TIME","FEEDBACK","TONE","DELAY OUT","DECAY","REVERB OUT","FILTER",
         "TO DELAY","TO REVERB","TAPE BARS",
         "FREE TIME","PING-PONG","REVERB","HALL SIZE","PRE-DELAY","DAMPING",
         "DUCK TRIGGER","AMOUNT","ATTACK","RELEASE","DUCK TRACK",
-        "GLUE","LIMITER","WARMTH","LOW","MID","HIGH"
+        "GLUE","LIMITER","WARMTH","LOW","MID","HIGH",
+        "COMPRESSOR","AMOUNT","RATIO","ATTACK","RELEASE","MAKEUP","AUTO MAKEUP",
+        "PUMP","TRIGGER","MODE","DUCK TRACK","DEPTH","RELEASE","FREE TIME","CURVE"
     };
     const Song *s=&u->song;
     int row=u->cursor[BUS];
-    int page=row<SPACE_ROW ? 0 : row<DYNAMICS_ROW ? 1 : 2;
-    const int first[]={0,SPACE_ROW,DYNAMICS_ROW,BUS_ROWS};
-    const char *title[]={"MIX","SPACE","DYNAMICS"};
-    rect(r,26,86,468,574,PANEL);
-    for (int i=0; i<3; i++) {
-        int x=51+126*i;
-        text(r,x,111,3,i==page ? MINT : MUTED,"%s",title[i]);
-        if (i==page) rect(r,x,141,strlen(title[i])*18,3,MINT);
+    const int first[]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON,BUS_ROWS};
+    const char *title[]={"MIX","SPACE","DYNAMICS","COMP","PUMP"};
+    int page=0;
+    while (row>=first[page+1]) page++;
+    if (!compact) rect(r,26,86,468,574,PANEL);
+    for (int i=0,x=compact ? 20 : 52; i<5; i++) {
+        int w=strlen(title[i])*12;
+        text(r,x,compact ? 53 : 116,2,i==page ? MINT : MUTED,"%s",title[i]);
+        if (i==page) rect(r,x,compact ? 71 : 141,w,3,MINT);
+        x+=w+(compact ? 45 : 30);
     }
     for (int i=first[page]; i<first[page+1]; i++) {
         int y=169+40*(i-first[page]);
@@ -1310,14 +1324,26 @@ static void bus_page(const UI *u, SDL_Renderer *r) {
         if (i==DELAY_TIME) snprintf(buf,sizeof buf,"%s",division_name[fx_choice(s,i)]);
         else if (i==FILTER && v) snprintf(buf,sizeof buf,"%s %d",v<0 ? "LP" : "HP",abs(v));
         else if (i==FX_BASE+REVERB) snprintf(buf,sizeof buf,"%s",verb_name[v]);
-        else if (i==FX_BASE+DUCK_KEY) snprintf(buf,sizeof buf,"%s",key_name[v]);
+        else if (i==FX_BASE+DUCK_KEY || i==FX_BASE+PUMP_KEY) snprintf(buf,sizeof buf,"%s",key_name[v]);
         else if (i==FX_BASE+DUCK_MASK) snprintf(buf,sizeof buf,"T%d %s",u->track+1,v&(1<<u->track) ? "ON" : "OFF");
-        else if (i==FX_BASE+PING_PONG || i==FX_BASE+LIMITER) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
-        else if (i>=FX_BASE+EQ_LOW) snprintf(buf,sizeof buf,"%+d DB",v);
+        else if (k==PUMP_MASK) snprintf(buf,sizeof buf,"T%d %s",u->track+1,
+            s->fx[PUMP_KEY]==u->track+1 ? "KEY" : v&(1<<u->track) ? "ON" : "OFF");
+        else if (k==PUMP_MODE) strcpy(buf,v ? "AUDIO" : "NOTE");
+        else if (k==PUMP_TIME) strcpy(buf,pump_time[v]);
+        else if (k==PUMP_CURVE) strcpy(buf,pump_curve[v]);
+        else if (k==COMP_RATIO) snprintf(buf,sizeof buf,"%d:1",2<<v);
+        else if (k==COMP_AMOUNT) snprintf(buf,sizeof buf,"%d DB",-v);
+        else if (k==COMP_ATTACK || k==COMP_RELEASE || k==PUMP_MS) snprintf(buf,sizeof buf,"%d MS",v);
+        else if (k==COMP_ON || k==COMP_AUTO || k==PUMP_ON || k==PING_PONG || k==LIMITER) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
+        else if ((k>=EQ_LOW && k<=EQ_HIGH) || k==COMP_MAKEUP) snprintf(buf,sizeof buf,"%+d DB",v);
         else if (i==SPACE_ROW || i==FX_BASE+PRE_DELAY || i==FX_BASE+DUCK_ATTACK || i==FX_BASE+DUCK_RELEASE)
             snprintf(buf,sizeof buf,"%d MS",v);
         else if (i==TAPE_LENGTH || i==FILTER) snprintf(buf,sizeof buf,"%d",v);
         else snprintf(buf,sizeof buf,"%d%%",v);
+        if (compact) {
+            compact_row(r,80+36*(i-first[page]),33,3,row==i,labels[i],buf);
+            continue;
+        }
         if (i==SEND_DELAY) text(r,52,y-47,3,MINT,"TRACK %d",u->track+1);
         if (i==FX_BASE+GLUE) rect(r,52,y-23,415,2,LINE);
         text(r,52,y,3,TEXT,"%s",labels[i]);
@@ -1329,6 +1355,27 @@ static void bus_page(const UI *u, SDL_Renderer *r) {
         text(r,52,553,3,MINT,"DECAY %d%%",s->bus[ROOM_DECAY]);
         text(r,52,598,2,MUTED,"SIZE PRE-DELAY AND DAMPING USE HALL");
     }
+    if (page==3) {
+        float db=u->live.reduction>0 ? -20*log10f(fmaxf(0.001f,1-u->live.reduction)) : 0;
+        int x=compact ? 20 : 52, y=compact ? 378 : 524, w=compact ? 600 : 412;
+        text(r,x,compact ? 343 : 480,3,MINT,"REDUCTION  %4.1F DB",db);
+        rect(r,x,y,w,18,LINE);
+        rect(r,x,y,(int)(w*fminf(db/24,1)),18,GOLD);
+        if (compact) text(r,20,401,2,MUTED,"0           6           12          18          24");
+        else {
+            text(r,52,558,2,MUTED,"0       6       12      18      24");
+            text(r,52,595,2,TEXT,"%s",s->fx[COMP_AUTO] ? "AUTO REPLACES MANUAL MAKEUP" : "AMOUNT SETS THE THRESHOLD");
+        }
+    } else if (page==4) {
+        text(r,compact ? 22 : 52,compact ? 380 : 510,3,MINT,"TARGETS");
+        for (int t=0; t<TRACKS; t++) {
+            int ink=t+1==s->fx[PUMP_KEY] ? GOLD : s->fx[PUMP_MASK]&(1<<t) ? MINT : DIM;
+            text(r,compact ? 180+t*56 : 52+t*52,compact ? 380 : 553,3,ink,"T%d",t+1);
+        }
+        if (!compact) text(r,52,595,2,TEXT,"%s",!s->fx[PUMP_KEY] ? "A ON TRIGGER TO CHOOSE A TRACK" :
+             s->fx[PUMP_MODE] ? "GOLD KEY / FOLLOW AUDIO PEAKS" : "GOLD KEY / FOLLOW NOTE ONS");
+    }
+    if (compact) return;
     text(r,52,628,2,GOLD,"UP / DOWN   %d / %d   %d BPM",row+1,BUS_ROWS,
          u->playing ? (int)(u->live.position>>16) : s->bpm);
     rect(r,512,86,486,327,PANEL);
@@ -1387,7 +1434,7 @@ static void export_page(const UI *u, SDL_Renderer *r) {
 
 static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) {
     static const char *const master[]={
-        "UP / DOWN           MIX / SPACE / DYNAMICS",
+        "UP / DOWN           MOVE THROUGH FX",
         "LEFT / RIGHT        CHANGE TRACK",
         "A + D-PAD           EDIT / UP DOWN COARSE",
         "B                   RESET FIELD",
@@ -1395,15 +1442,15 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) 
         "A ON DELAY TIME     NOTE OR FREE MS",
         "SPACE               FREE TIME / PING-PONG",
         "A ON REVERB         ROOM OR HALL",
-        "HALL                SIZE PRE-DELAY DAMP",
-        "MIX DECAY           LENGTH OF BOTH TAILS",
-        "A ON DUCK TRIGGER   TRACK OR SILENT PULSE",
-        "AMOUNT              SET DEPTH ABOVE ZERO",
+        "DYNAMICS            DUCK / EQ / LIMITER",
+        "COMP AMOUNT         LOWER THRESHOLD",
+        "RATIO               2:1 / 4:1 / 8:1",
+        "AUTO                SET MAKEUP FOR ME",
+        "PUMP TRIGGER        A TO PICK A TRACK",
+        "NOTE                INCLUDES MIDI ONLY",
+        "AUDIO               FOLLOW TRACK PEAKS",
         "DUCK TRACK          A + RIGHT TO OPT IN",
-        "GLUE                COMPRESS THE MIX",
-        "LIMITER             PEAK LIMIT AT 95%",
-        "WARMTH              TAPE SATURATION",
-        "LOW MID HIGH        MASTER EQ IN DB",
+        "RELEASE             BEAT LENGTH OR FREE MS",
         "HOLD X              LIVE PERFORMANCE",
         "LEFT / RIGHT HERE   PERFORMANCE HELP"
     };
@@ -2128,15 +2175,22 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             simple_row(r,small,i-top,155+(i-top)*56,u->sound_row==i,label[i+(i>=EXTRA ? 3*(type-1) : 0)],buf);
         }
     } else {
-        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG",s->arrangement.length ? "EXPORT SONG" : "EXPORT TIME","ARRANGE","RHYTHM","MIDI OUT"};
+        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","CHOOSE SONG","SAVE SONG",s->arrangement.length ? "EXPORT SONG" : "EXPORT TIME","PUMP","COMPRESSOR","ARRANGE","RHYTHM","MIDI OUT"};
         const char *units[]={"SECONDS","HUNDREDTHS","MINUTES"};
         if (small) text(r,16,51,3,MINT,"SONG SETTINGS");
         else text(r,36,103,4,MINT,"SONG SETTINGS");
-        for (int i=0; i<SONG_ROWS; i++) {
-            // The export instructions and progress occupy the last line.
-            if (i==MIDI_OUT_ROW && (u->song_row==TARGET_TIME || u->job.pending)) break;
+        bool exporting=u->song_row==TARGET_TIME || u->job.pending;
+        int top=u->song_row>9 ? u->song_row-9 : 0;
+        for (int i=top, line=0; i<SONG_ROWS && line<10; i++) {
+            // Keep the original export summary and leave its bottom line free.
+            if (exporting && (i==PUMP_ROW || i==COMP_ROW || i==MIDI_OUT_ROW)) continue;
             int v=s->output[CENTISECONDS];
             switch (i) {
+            case PUMP_ROW:
+                snprintf(buf,sizeof buf,"%s %s %d%%",s->fx[PUMP_ON] ? "ON" : "OFF",
+                         s->fx[PUMP_KEY] ? key_name[s->fx[PUMP_KEY]] : "--",s->fx[PUMP_DEPTH]);
+                break;
+            case COMP_ROW: strcpy(buf,comp_name[compressor_preset(s)]); break;
             case MIDI_OUT_ROW: snprintf(buf,sizeof buf,"TRACK %d",u->track+1); break;
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
@@ -2159,8 +2213,9 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                 else snprintf(buf,sizeof buf,"%d:%02d.%02d",v/6000,v/100%60,v%100);
                 break;
             }
-            if (small && i==MIDI_OUT_ROW) compact_row(r,388,29,3,u->song_row==i,label[i],buf);
-            else simple_row(r,small,i,149+50*i,u->song_row==i,label[i],buf);
+            if (small && line==9) compact_row(r,388,29,3,u->song_row==i,label[i],buf);
+            else simple_row(r,small,line,149+50*line,u->song_row==i,label[i],buf);
+            line++;
         }
         if (small) {
             if (u->job.pending) text(r,16,395,2,GOLD,"EXPORTING  %d%%",atomic_load(&u->job.progress));
@@ -3086,6 +3141,10 @@ static void hints(const UI *u, SDL_Renderer *r) {
         const char *label=u->page!=SOUND || u->sound_row>PRESET ? "CHANGE" : u->sound_row==CATEGORY ? "CATEGORY" : "PRESET";
         if (u->page==SIMPLE_SONG && u->song_row==TEMPO_ROW)
             hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","BPM","X","TAP TEMPO","B","BACK",NULL);
+        else if (u->page==SIMPLE_SONG && u->song_row==PUMP_ROW)
+            hint_line(r,small,0,"A","PUMP ON/OFF","LEFT/RIGHT","DEPTH","X","TRIGGER",NULL);
+        else if (u->page==SIMPLE_SONG && u->song_row==COMP_ROW)
+            hint_line(r,small,0,"A","COMP PRESETS","LEFT/RIGHT","CHANGE","B","BACK",NULL);
         else if (u->page==SIMPLE_SONG && u->song_row==MIDI_OUT_ROW)
             hint_line(r,small,0,"UP / DOWN","ROW","A","MIDI OUT","B","PLAY PAGE",NULL);
         else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW && u->song.arrangement.length)
@@ -3153,9 +3212,15 @@ static void hints(const UI *u, SDL_Renderer *r) {
     } else if (screen==BUS && fx_list(u->cursor[BUS])) {
         hint_line(r,small,0,"A","PICK","A + LEFT / RIGHT","CHANGE","D-PAD","ROW / TRACK","X","HOLD FX",NULL);
         hint_line(r,small,1,"L/R","PAGE","B","RESET","SELECT","SHORTCUTS","START",start,"Y","HELP",NULL);
-    } else if (screen==BUS && u->cursor[BUS]==FX_BASE+DUCK_MASK) {
+    } else if (screen==BUS && (u->cursor[BUS]==FX_BASE+DUCK_MASK || u->cursor[BUS]==FX_BASE+PUMP_MASK)) {
         hint_line(r,small,0,"LEFT / RIGHT","TRACK","A + LEFT","DUCK OFF","A + RIGHT","DUCK ON",NULL);
         hint_line(r,small,1,"UP / DOWN","ROW","X","HOLD FX","START",start,"Y","HELP",NULL);
+    } else if (screen==BUS && u->cursor[BUS]>=FX_BASE+COMP_ON) {
+        int k=u->cursor[BUS]-FX_BASE;
+        const char *what=k==COMP_AMOUNT ? "THRESHOLD" : k==PUMP_TIME ? "BEAT OR MS" :
+            k==COMP_AUTO ? "AUTO MAKEUP" : k==PUMP_MODE ? "NOTE / AUDIO" : "CHANGE";
+        hint_line(r,small,0,"UP/DOWN","ROW","A + D-PAD",what,"B","RESET",NULL);
+        hint_line(r,small,1,"LEFT/RIGHT","TRACK","X","HOLD FX","START",start,"Y","HELP",NULL);
     } else if (screen==SOURCE && arpeg_row(source_type,u->cursor[SOURCE],false)) {
         hint_line(r,small,0,"A","ARPEGGIATOR","D-PAD","ROW / TRACK","Y","HELP",NULL);
         hint_line(r,small,1,"START",start,"MENU","PAGES",NULL);
@@ -3639,7 +3704,7 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "SCALE          A FOR LIST / THEN X TUNING",
             "MIDI OUT       SONG A / ADVANCED SELECT+X",
             "MENU+LEFT UNDO      MENU+RIGHT REDO",
-            "SONG           A ON CHORDS, RHYTHM, ARRANGE",
+            "SONG   A COMP PRESETS / A PUMP / X TRIGGER",
             "MENU+UP METRONOME   MENU+DOWN TAP TEMPO"
         };
         static const char *const tools[]={
@@ -4054,7 +4119,7 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
         }
         if (u->screen==MATRIX) matrix(u,r);
         else if (u->screen==SOURCE) source(u,r);
-        else if (u->screen==BUS) bus_page(u,r);
+        else if (u->screen==BUS) bus_page(u,r,false);
         else if (u->screen==EXPORT) export_page(u,r);
         else sidebar(u,r,pos);
     }

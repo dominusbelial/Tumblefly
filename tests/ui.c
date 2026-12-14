@@ -285,6 +285,10 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.screen=BUS; u.cursor[BUS]=FEEDBACK;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.cursor[BUS]=FX_BASE+COMP_AMOUNT;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.cursor[BUS]=FX_BASE+PUMP_MASK;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.cursor[BUS]=SEND_DELAY;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.screen=EXPORT; u.cursor[EXPORT]=CENTISECONDS;
@@ -322,6 +326,11 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     u.page=SIMPLE_SONG; u.song_row=SCALE_ROW;
     CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT); tap(&u,EDIT));
     CHECK_EDIT(tap(&u,EDIT); tap(&u,AUDITION); tap(&u,DOWN); tap(&u,EDIT));
+    u.song_row=PUMP_ROW;
+    CHECK_EDIT(tap(&u,EDIT));
+    CHECK_EDIT(tap(&u,RIGHT));
+    u.song_row=COMP_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,DOWN); tap(&u,EDIT));
     u.song_row=CHORDS_ROW;
     CHECK_EDIT(tap(&u,EDIT); tap(&u,HELP));
     u.song_row=RHYTHM_ROW;
@@ -1599,7 +1608,9 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(a->length==2 && a->count==1);
     chord(&u,NAV,HELP);
     assert(a->length==1);
-    press(&u,CLEAR); press(&u,UP); press(&u,START);
+    press(&u,CLEAR);
+    for (int i=ARRANGE_ROW; i>TARGET_TIME; i--) press(&u,UP);
+    press(&u,START);
     assert(u.job.pending && u.job.plan.arranged && u.job.plan.music==42000);
     play_blocks(&u,&e,1);
     ui_finish(&u);
@@ -1738,22 +1749,56 @@ static void master_test(SDL_Surface *s, SDL_Renderer *r) {
         if (fx_list(i)) {
             press(&u,EDIT);
             assert(u.picker==FX_PICKER);
-            press(&u,k==REVERB ? DOWN : UP);
-            capture(&u,s,r,k==REVERB ? "../fx-reverb.bmp" : "../fx-key.bmp");
+            press(&u,k==DUCK_KEY ? UP : DOWN);
+            capture(&u,s,r,k==REVERB ? "../fx-reverb.bmp" : k==PUMP_KEY ? "../pump-key.bmp" : "../fx-key.bmp");
             press(&u,EDIT);
         } else chord(&u,EDIT,k>=EQ_LOW || k==DUCK_MASK ? RIGHT : UP);
         play_blocks(&u,&e,1);
         assert(e.song.fx[k]==u.song.fx[k] && e.song.fx[k]!=default_fx[k]);
         if (k==HALL_DAMP) capture(&u,s,r,"../fx-space.bmp");
-        if (k==DUCK_MASK) assert(e.song.fx[k]==2);
+        if (k==COMP_AUTO) {
+            for (int j=0; j<4; j++) note_on(&e,0,60,0,100);
+            play_blocks(&u,&e,10);
+            assert(u.live.reduction>0);
+            capture(&u,s,r,"../compressor.bmp");
+        }
+        if (k==DUCK_MASK || k==PUMP_MASK) assert(e.song.fx[k]==2);
+        if (k==PUMP_MASK) {
+            press(&u,RIGHT); chord(&u,EDIT,RIGHT);
+            assert(u.song.fx[k]==6);
+            press(&u,LEFT);
+        }
+        if (k==PUMP_CURVE) capture(&u,s,r,"../sidechain.bmp");
     }
     assert(e.song.fx[REVERB]==HALL && e.song.fx[DUCK_KEY]==PULSE_KEY);
-    for (int i=EQ_HIGH; i>DUCK_MASK; i--) press(&u,UP);
+    for (int i=FX_FIELDS-1; i>DUCK_MASK; i--) press(&u,UP);
     capture(&u,s,r,"../fx-dynamics.bmp");
     press(&u,CLEAR);
     assert(!u.song.fx[DUCK_MASK]);
     press(&u,START);
     play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,SIMPLE_SONG);
+    u.song_row=PUMP_ROW;
+    press(&u,EDIT);
+    assert(!u.song.fx[PUMP_ON]);
+    press(&u,EDIT); press(&u,RIGHT);
+    assert(u.song.fx[PUMP_ON] && u.song.fx[PUMP_DEPTH]==56 && u.song.fx[PUMP_MASK]==6);
+    press(&u,AUDITION); press(&u,RIGHT); press(&u,CLEAR);
+    assert(!u.picker && u.song.fx[PUMP_KEY]==1);
+    press(&u,DOWN); press(&u,EDIT);
+    assert(u.picker==FX_PICKER && !u.pick);
+    press(&u,DOWN); press(&u,DOWN);
+    capture(&u,s,r,"../comp-presets.bmp");
+    press(&u,EDIT);
+    assert(compressor_preset(&u.song)==2);
+    press(&u,RIGHT); assert(compressor_preset(&u.song)==3);
+    press(&u,RIGHT); assert(!u.song.fx[COMP_ON]);
+    press(&u,RIGHT); assert(compressor_preset(&u.song)==1);
+    press(&u,UP);
+    play_blocks(&u,&e,1);
+    assert(!memcmp(e.song.fx,u.song.fx,sizeof e.song.fx));
+    capture(&u,s,r,"../simple-pump.bmp");
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));

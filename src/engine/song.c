@@ -86,11 +86,16 @@ const int default_lfo[LFO_FIELDS]={LFO_SINE,100,0};
 
 const int bus_min[]={0,0,0,0,0,0,-100}, bus_max[]={2,95,100,100,100,100,100};
 const int default_bus[]={1,42,65,40,60,32,0};
-const int fx_min[FX_FIELDS]={ [FREE_MS]=1,[DUCK_RELEASE]=10,[EQ_LOW]=-12,-12,-12 };
+const int fx_min[FX_FIELDS]={ [FREE_MS]=1,[DUCK_RELEASE]=10,[EQ_LOW]=-12,-12,-12,
+                              [COMP_ATTACK]=1,[COMP_RELEASE]=10,[PUMP_MS]=10 };
 const int fx_max[FX_FIELDS]={D_MS,1500,1,HALL,100,200,100,
-                             PULSE_KEY,100,100,2000,TRACK_MASK,100,1,100,12,12,12};
+                             PULSE_KEY,100,100,2000,TRACK_MASK,100,1,100,12,12,12,
+                             1,36,2,100,2000,18,1,
+                             1,TRACKS,PUMP_AUDIO,TRACK_MASK,100,PUMP_2,3000,PUMP_SLOW};
 const int default_fx[FX_FIELDS]={ [FREE_MS]=375,[HALL_SIZE]=65,[PRE_DELAY]=16,[HALL_DAMP]=45,
-                                  [DUCK_ATTACK]=5,[DUCK_RELEASE]=250 };
+                                  [DUCK_ATTACK]=5,[DUCK_RELEASE]=250,
+                                  [COMP_AMOUNT]=12,[COMP_ATTACK]=10,[COMP_RELEASE]=150,
+                                  [PUMP_DEPTH]=50,[PUMP_TIME]=PUMP_8,[PUMP_MS]=250 };
 const int output_min[]={0,1,1,0,0,0,40,40}, output_max[]={SCORE,20000,2160000,1,1,1,300,300};
 const int default_output[]={WHOLE_SONG,8,15740,0,0,0,100,125};
 
@@ -283,7 +288,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     unsigned tuned=0;
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
-    bool fx=false, scene_mix=false, scene_key=false, order=false;
+    bool fx=false, dynamics=false, scene_mix=false, scene_key=false, order=false;
     uint64_t patches=0, sounds[SCENES+1]={0};
     int line=0, version=0;
     bool have_key=false, mix=false, end=false, enabled=false;
@@ -303,7 +308,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
@@ -473,9 +478,13 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             clock=true;
             tmp->midi_clock=v[0];
         } else if (!strcmp(key,"#tf-fx")) {
-            if (fx || n!=FX_FIELDS || !valid(v,fx_min,fx_max,n)) goto bad;
+            if (fx || n!=COMP_ON || !valid(v,fx_min,fx_max,n)) goto bad;
             fx=true;
-            memcpy(tmp->fx,v,sizeof tmp->fx);
+            memcpy(tmp->fx,v,n*sizeof(int));
+        } else if (!strcmp(key,"#tf-dynamics")) {
+            if (dynamics || n!=FX_FIELDS-COMP_ON || !valid(v,fx_min+COMP_ON,fx_max+COMP_ON,n)) goto bad;
+            dynamics=true;
+            memcpy(tmp->fx+COMP_ON,v,n*sizeof(int));
         } else if (!strcmp(key,"enabled")) {
             if (version<4 || enabled || n!=1 || (unsigned)v[0]>TRACK_MASK) goto bad;
             enabled=true;
@@ -552,9 +561,13 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
         if (s->midi_clock) fprintf(f,"#tf-clock 1\n");
         fprintf(f,"enabled %d\nbus",s->enabled);
         for (int i=0; i<BUS_FIELDS; i++) fprintf(f," %d",s->bus[i]);
-        if (memcmp(s->fx,default_fx,sizeof s->fx)) {
+        if (memcmp(s->fx,default_fx,COMP_ON*sizeof(int))) {
             fprintf(f,"\n#tf-fx");
-            for (int i=0; i<FX_FIELDS; i++) fprintf(f," %d",s->fx[i]);
+            for (int i=0; i<COMP_ON; i++) fprintf(f," %d",s->fx[i]);
+        }
+        if (memcmp(s->fx+COMP_ON,default_fx+COMP_ON,(FX_FIELDS-COMP_ON)*sizeof(int))) {
+            fprintf(f,"\n#tf-dynamics");
+            for (int i=COMP_ON; i<FX_FIELDS; i++) fprintf(f," %d",s->fx[i]);
         }
         fprintf(f,"\nexport");
         for (int i=0; i<EXPORT_FIELDS; i++) fprintf(f," %d",s->output[i]);

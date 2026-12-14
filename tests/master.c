@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/engine/engine.h"
+#include "../src/platform/queue.h"
+#include <unistd.h>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -287,6 +288,204 @@ static void arrangement(void) {
     puts("Shared FX on FADE, 120-180 BPM, single-frame vs block, unchanged key and ducked stem passed");
 }
 
+static void compressor(void) {
+    float y[2];
+    song_init(&s);
+    s.enabled=1;
+    s.fx[COMP_ON]=1;
+    s.fx[COMP_ATTACK]=5;
+    s.fx[COMP_RELEASE]=75;
+    const float level[]={0.05f,0.25f,0.4f,0.7f,1};
+    for (int r=0; r<3; r++) for (int j=0; j<5; j++) {
+        s.fx[COMP_RATIO]=r;
+        engine_init(&e,&s,NULL);
+        double x=level[j], threshold=pow(10,-12./20);
+        double gain=x>threshold ? pow(threshold/x,1-1./(2<<r)) : 1;
+        for (int i=1; i<=4800; i++) {
+            e.stem[0][0]=-x/2;
+            e.stem[0][1]=x;
+            bus_frame(&e,y);
+            if (i==240) assert(fabs(e.bus.master.comp.reduction-(1-gain)*(1-exp(-1)))<1e-5);
+        }
+        assert(y[0]==-y[1]/2 && fabs(y[1]-gain*x)<1e-5);
+        for (int i=1; i<=3600; i++) {
+            e.stem[0][0]=e.stem[0][1]=0;
+            bus_frame(&e,y);
+            assert(!y[0] && !y[1]);
+        }
+        assert(fabs(e.bus.master.comp.reduction-(1-gain)*exp(-1))<3e-5);
+    }
+    for (int i=0; i<120000; i++) {
+        bus_frame(&e,y);
+        assert(!y[0] && !y[1] && fpclassify(e.bus.master.comp.reduction)!=FP_SUBNORMAL);
+    }
+    assert(!e.bus.master.comp.reduction);
+    s.fx[COMP_MAKEUP]=6;
+    engine_init(&e,&s,NULL);
+    e.stem[0][0]=.1f;
+    bus_frame(&e,y);
+    assert(fabs(y[0]-.1*pow(10,.3))<1e-6);
+    e.song.fx[COMP_AUTO]=1;
+    float last=y[0];
+    for (int i=0; i<319; i++) {
+        bus_frame(&e,y);
+        assert(fabsf(y[0]-last)<.001f);
+        last=y[0];
+    }
+    assert(fabs(y[0]-.1*pow(10,5.25/20))<1e-6);
+    e.song.fx[COMP_ON]=0;
+    for (int i=0; i<256; i++) {
+        bus_frame(&e,y);
+        assert(fabsf(y[0]-last)<.001f);
+        last=y[0];
+    }
+    assert(y[0]==.1f);
+    puts("Compressor curves, stereo link, attack, release, silence, manual / auto makeup and bypass passed");
+}
+
+static void pump(void) {
+    float y[2];
+    song_init(&s);
+    s.enabled=15;
+    int *f=s.fx;
+    f[PUMP_ON]=1; f[PUMP_KEY]=3; f[PUMP_MASK]=7; f[PUMP_DEPTH]=80;
+    int bpm[]={40,93,120,177,300};
+    for (int j=0; j<5; j++) for (int k=0; k<=PUMP_2; k++) {
+        s.bpm=bpm[j];
+        f[PUMP_TIME]=k;
+        f[PUMP_CURVE]=j%3;
+        engine_init(&e,&s,NULL);
+        double duration=k ? (double)(STEP_UNITS<<(k-1))/s.bpm : RATE*.25;
+        for (int i=-1; i<=ceil(duration); i++) {
+            if (!i) note_on(&e,2,60,0,100);
+            for (int t=0; t<4; t++) e.stem[t][0]=.1f;
+            bus_frame(&e,y);
+            double d=i<0 ? 0 : fmax(0,1-i/duration);
+            if (j%3==PUMP_FAST) d*=d;
+            if (j%3==PUMP_SLOW) d*=2-d;
+            assert(fabs(e.stem[0][0]-.1*(1-.8*d))<1e-6);
+            assert(e.stem[0][0]==e.stem[1][0] && e.stem[2][0]==.1f && e.stem[3][0]==.1f);
+        }
+    }
+    f[PUMP_MODE]=PUMP_AUDIO;
+    engine_init(&e,&s,NULL);
+    e.stem[2][1]=-.25f; e.stem[1][1]=.25f;
+    bus_frame(&e,y);
+    assert(e.stem[2][1]==-.25f && fabsf(e.stem[1][1]-.05f)<1e-6f);
+    s.midi[2].mode=OUT_MIDI;
+    s.bpm=120;
+    s.chain[0][0]=s.order[0][2]=0;
+    s.phrase[0][1][0]=(Step){{60,0,100}};
+    s.rule[0][1][0].hits=2;
+    f[PUMP_TIME]=PUMP_16;
+    for (int audio=0; audio<=1; audio++) {
+        f[PUMP_MODE]=audio;
+        engine_init(&e,&s,NULL);
+        engine_play(&e,0,0,EMPTY);
+        float block[512];
+        for (int i=0; i<6000; i+=250) engine_render(&e,block,250);
+        assert(!e.bus.master.pump);
+        for (int i=0; i<=9000; i++) {
+            engine_render(&e,y,1);
+            assert(!y[0] && !y[1]);
+            int age=i<3000 ? i : i-3000;
+            assert(fabs(e.bus.master.pump-(audio ? 0 : fmax(0,1-(age+1)/6000.)))<1e-8);
+        }
+    }
+    puts("Pump depth, three curves, release at five tempos, audio key and MIDI-only ratchets passed");
+}
+
+// Only the outgoing scene still has a trigger track. Its second hit
+// falls between incoming span boundaries during a tempo ramp.
+static void pump_fade(void) {
+    song_init(&s);
+    s.bpm=120;
+    s.enabled=3;
+    s.order[0][0]=s.chain[0][0]=0;
+    s.order[0][1]=s.chain[1][0]=1;
+    s.phrase[0][1][0]=(Step){{48,0,90}};
+    s.phrase[1][0][0]=(Step){{60,0,100}};
+    s.instrument[0].param[SUSTAIN]=100;
+    s.fx[PUMP_ON]=s.fx[PUMP_KEY]=s.fx[COMP_ON]=1;
+    s.fx[PUMP_DEPTH]=100;
+    s.fx[PUMP_MASK]=2;
+    assert(scene_add(&s,0)==0);
+    s.arrangement.scene[0].bars=1;
+    s.arrangement.scene[0].transition=SCENE_FADE;
+    s.enabled=2;
+    s.bpm=180;
+    assert(scene_add(&s,0)==1);
+    s.arrangement.scene[1].ramp=1;
+    for (int mode=0; mode<=1; mode++) {
+        s.fx[PUMP_MODE]=mode;
+        engine_init(&e,&s,NULL); engine_init(&old,&s,NULL); e.outgoing=&old;
+        engine_init(&ref,&s,NULL); engine_init(&spare,&s,NULL); ref.outgoing=&spare;
+        engine_play(&e,0,0,EMPTY); engine_play(&ref,0,0,EMPTY);
+        bool hit=false;
+        for (int i=0; i<108000; i+=253) {
+            float x[506], y[506];
+            engine_render(&e,x,253);
+            for (int j=0; j<253; j++) {
+                engine_render(&ref,y+2*j,1);
+                if (i+j==102000 && !mode) {
+                    assert(ref.bus.master.pump>.99 && !ref.stem[1][0] && !ref.stem[1][1]);
+                }
+            }
+            assert(!memcmp(x,y,sizeof x));
+            if (e.fade_units && e.bus.master.pump>.1) hit=true;
+        }
+        assert(hit);
+    }
+    puts("Outgoing Note and Audio pump during tempo ramp, 253 vs single frames passed");
+}
+
+static void recordings(void) {
+    static Queue q;
+    static int16_t tape[2*RATE*2];
+    song_init(&s);
+    s.enabled=3;
+    s.bpm=120;
+    s.chain[0][0]=s.order[0][0]=s.order[0][1]=0;
+    for (int i=0; i<STEPS; i+=4) s.phrase[0][i][0]=(Step){{57,0,95}};
+    s.instrument[0].param[SUSTAIN]=100;
+    s.fx[PUMP_KEY]=1; s.fx[PUMP_MASK]=3; s.fx[PUMP_DEPTH]=90;
+    s.fx[COMP_AMOUNT]=24; s.fx[COMP_AUTO]=1;
+    Plan p={.frames=2*RATE,.bits=16,.rate=RATE,.stems=true};
+    Sample mix[3]={0}, key[3]={0}, pad[3]={0};
+    assert(!chdir("build"));
+    for (int i=0; i<3; i++) {
+        s.fx[PUMP_ON]=i>0;
+        s.fx[COMP_ON]=i==2;
+        engine_init(&e,&s,NULL);
+        assert(export_wav(&e,"pump.wav",&p,NULL,NULL));
+        assert(sample_load(&mix[i],"pump.wav") && sample_load(&key[i],"pump-T1.wav") && sample_load(&pad[i],"pump-T2.wav"));
+        if (i) {
+            assert(!memcmp(key[i].pcm,key[0].pcm,sizeof tape));
+            assert(memcmp(mix[i].pcm,mix[i-1].pcm,sizeof tape));
+            assert(!!memcmp(pad[i].pcm,pad[i-1].pcm,sizeof tape)==(i==1));
+        }
+    }
+    assert(song_save(&s,"pump.tfly"));
+    engine_play(&e,0,0,EMPTY);
+    tape_arm(&e,tape,1);
+    assert(jam_begin(&q.jam));
+    for (int i=0; i<2*RATE; i+=BLOCK) {
+        float out[2*BLOCK];
+        render_block(&q,&e,out,BLOCK);
+    }
+    atomic_store(&q.jam.enabled,0);
+    assert(jam_end(&q.jam) && !atomic_load(&q.jam.drops));
+    Sample jam={0};
+    assert(sample_load(&jam,q.jam.path) && jam.frames==2*RATE);
+    assert(atomic_load(&q.tape_ready) && q.tape.done && q.tape.frames==2*RATE);
+    assert(!memcmp(tape,mix[2].pcm,sizeof tape) && !memcmp(jam.pcm,tape,sizeof tape));
+    free(jam.pcm);
+    remove(q.jam.path);
+    for (int i=0; i<3; i++) { free(mix[i].pcm); free(key[i].pcm); free(pad[i].pcm); }
+    assert(!chdir(".."));
+    puts("Pump stems, compressor master, offline WAV vs Jam REC and tape resample PCM passed");
+}
+
 static void format(void) {
     char err[96];
     song_init(&s);
@@ -295,20 +494,23 @@ static void format(void) {
     assert(song_save(&s,"build/fx-bound.tfly"));
     assert(song_load(&loaded,"build/fx-bound.tfly",err,sizeof err));
     assert(!memcmp(&s,&loaded,sizeof s));
-    for (int i=0; i<FX_FIELDS+2; i++) {
-        FILE *f=fopen("build/fx-bad.tfly","w");
-        assert(f);
-        fputs("TUMBLEFLY 7\nmix 120 80 80 80 80 80 80 80 80\nkey 50 3 1\n",f);
-        for (int j=0; j<1+(i==FX_FIELDS+1); j++) {
-            fputs("#tf-fx",f);
-            for (int k=0; k<FX_FIELDS-(i==FX_FIELDS); k++)
-                fprintf(f," %d",i==k ? fx_max[k]+1 : s.fx[k]);
-            fputc('\n',f);
+    for (int part=0; part<2; part++) {
+        int start=part ? COMP_ON : 0, end=part ? FX_FIELDS : COMP_ON;
+        for (int i=start; i<end+2; i++) {
+            FILE *f=fopen("build/fx-bad.tfly","w");
+            assert(f);
+            fputs("TUMBLEFLY 7\nmix 120 80 80 80 80 80 80 80 80\nkey 50 3 1\n",f);
+            for (int j=0; j<1+(i==end+1); j++) {
+                fputs(part ? "#tf-dynamics" : "#tf-fx",f);
+                for (int k=start; k<end-(i==end); k++)
+                    fprintf(f," %d",i==k ? fx_max[k]+1 : s.fx[k]);
+                fputc('\n',f);
+            }
+            fputs("end\n",f);
+            fclose(f);
+            assert(!song_load(&loaded,"build/fx-bad.tfly",err,sizeof err));
+            assert(!memcmp(&s,&loaded,sizeof s));
         }
-        fputs("end\n",f);
-        fclose(f);
-        assert(!song_load(&loaded,"build/fx-bad.tfly",err,sizeof err));
-        assert(!memcmp(&s,&loaded,sizeof s));
     }
     puts("FX record extremes, invalid values, width, duplicate and transactional load passed");
 }
@@ -320,5 +522,9 @@ int main(void) {
     duck();
     dynamics();
     arrangement();
+    compressor();
+    pump();
+    pump_fade();
+    recordings();
     format();
 }

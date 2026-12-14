@@ -33,7 +33,7 @@ typedef struct {
     bool finished;
     uint64_t frame;
     Scene scene[TRACKS];
-    float input[INPUTS], peak[TRACKS], cpu;
+    float input[INPUTS], peak[TRACKS], cpu, reduction;
     int recorded, captured, chord, bar_step, remaining;
     unsigned local[TRACKS], phase[TRACKS];
     Performance fx;
@@ -131,6 +131,7 @@ static inline void publish(Queue *q, Engine *e) {
     s->bar_step=e->bar_step;
     s->cpu=q->cpu;
     s->fx=e->bus.active;
+    s->reduction=e->bus.master.comp.reduction*e->bus.master.comp.mix;
     s->captured=e->tape.frames;
     s->recorded=r->length ? r->count : 0;
     for (int t=0; t<TRACKS; t++) {

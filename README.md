@@ -384,7 +384,8 @@ and a three-ring bass line. Save
 your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
-slot and export time. **A** opens [Arrange](#arrange-a-song), [Rhythm](#set-the-rhythm)
+slot and export time. [Pump and Compressor](#make-the-pads-breathe) follow
+Export Time. **A** opens [Arrange](#arrange-a-song), [Rhythm](#set-the-rhythm)
 or [MIDI OUT](#play-an-external-instrument) on the corresponding row.
 From Tempo, press up once for MIDI OUT. The export instructions use that
 line while Export Time or Export Song is selected. Press A on a song or
@@ -394,6 +395,31 @@ and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
+
+### Make the pads breathe
+
+Try a kick on T1 every quarter note, a long chord on T2 and bass on T3.
+Start playback, open **SONG** and move down to **Pump**. Both Pump and
+Compressor start off.
+
+1. Press **A** on Pump. With no trigger chosen, this picks the first
+   enabled track. **X** lets you choose another kick track. Pick with
+   the D-pad, confirm with **A** or cancel with **B**.
+2. Use **left/right** to change Depth in five-point steps. At 50% the
+   chord and bass drop to half level on each kick. At 120 BPM they
+   return to full level over an eighth note, 250 ms. Tap **A** to
+   compare with Pump off. With no targets set, switching on in Simple
+   selects all tracks. The trigger always keeps its level.
+3. Move down to **Compressor** and press **A** for the presets. Try
+   **Glue** to bring the mix together, **Punch** to let the start of
+   each hit through, or **Loud** for stronger compression. Each sets
+   Auto makeup. Left/right also cycles presets. **Off** bypasses the
+   compressor. **Custom** means the settings were edited in Advanced.
+
+To leave the bass alone, go to **Advanced → FX → Pump → Duck Track**,
+select T3 with left/right and press **A + left**. Simple keeps your
+track choices, mode, curve and timing. Save the song to keep these
+settings. **Menu + left/right** undoes or redoes edits.
 
 ### My Sounds
 
@@ -1583,10 +1609,10 @@ under a different name to reopen the demo.
 ### Master effects
 
 In Advanced, open **Menu → FX** or press **Select + down** on Song.
-Move **up/down** through Mix, Space and Dynamics. Up from the first row
+Move **up/down** through Mix, Space, Dynamics, Comp and Pump. Up from the first row
 wraps to the last. **Left/right** selects a track. Hold **A** and use
 left/right for fine changes or up/down for larger steps. **B** resets
-the selected field. Tap **A** on Delay Time, Reverb or Duck Trigger to
+the selected field. Tap **A** on Delay Time, Reverb or either trigger to
 open a list. Use the D-pad, then **A** to accept or **B / Menu** to
 cancel. **Start** plays or stops. **Y** opens help.
 
@@ -1626,6 +1652,38 @@ adds tape-style soft saturation. Limiter caps sample peaks at 95% of
 full scale with linked stereo gain. With Limiter off, the original
 soft clipper still catches peaks. Sample library playback and input
 monitoring join after the song master.
+
+**Comp.** Turn Compressor on and watch the reduction meter as you
+raise Amount. This lowers the threshold from 0 to −36 dBFS. Above it,
+each 2, 4 or 8 dB of input increase gives 1 dB at the output, according
+to Ratio. Attack (1–100 ms) and Release (10–2000 ms) set how quickly
+gain changes. The louder channel drives both sides. Makeup adds 0–18 dB.
+Auto replaces that gain with half the predicted reduction at full scale.
+The meter shows compression before makeup. This processor follows
+Warmth and precedes the limiter or soft clipper. The original Dynamics
+Glue control stays independent of the Compressor preset named Glue.
+
+**Pump.** Set Pump to On and tap **A** on Trigger to choose T1–T8.
+On Duck Track use left/right to select a target, **A + right** to
+include it and **A + left** to exclude it. Repeat for each target.
+Gold marks the trigger and mint marks the tracks that duck. Choose
+Off on Trigger for no key. If you start in Advanced, choose at least
+one target and raise Depth above zero.
+
+- **Note** reaches the selected depth on each note-on, including
+  rolls, muted notes and MIDI-only tracks. A silent kick can drive the
+  mix. The trigger track must be enabled. **Audio** follows the stereo
+  peak of the unmuted track, including LOOP audio. A peak of 0.25
+  reaches full depth. A sustained signal can hold the mix down.
+- **Depth** sets the maximum drop from 0 to 100%. **Release** follows
+  the tempo at 1/16, 1/8, 1/4 or 1/2, or choose Free MS and set
+  Free Time to 10–3000 ms. **Linear** recovers evenly. **Fast** brings
+  the sound back sooner and **Slow** holds it down longer.
+- Pump and Dynamics ducking are independent. A track selected for
+  both receives both gain changes. The trigger exemption applies to
+  each effect's own key. These controls affect the internal mix only.
+  Offline WAV, Jam REC and master resampling include Pump and Compressor.
+  Track stems include Pump and bypass Compressor.
 
 All scenes share these settings, including Duck Track choices. Each
 scene keeps its own sends and tempo. During Fade both sets of tracks
@@ -1744,9 +1802,9 @@ the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
 `--stems` writes one dry file per enabled track, keeping its number.
 For example, T1 and T3 produce `-T1.wav` and `-T3.wav`. All files share
 one render pass, clock, sample rate, length and any final fade. Tracks include
-patch processing, level, pan, mute, solo and any per-track ducking. They
+patch processing, level, pan, mute, solo and any per-track ducking including Pump. They
 are tapped before sends, master filter, performance processing, EQ, Glue,
-Warmth and limiting. For a clean sum leave master effects neutral, sends
+Warmth, Compressor and limiting. For a clean sum leave master effects neutral, sends
 off and levels below the soft clipper knee (0.75). Hot individual tracks can exceed integer PCM headroom.
 
 The sequencer advances six ticks per step, four steps per quarter note. An integer accumulator carries
@@ -1903,6 +1961,18 @@ eighth, 2 quarter), and drops the extra settings on resave.
 | Reverb, Size, Pre-Delay, Damping | 0 Room / 1 Hall, 0–100%, 0–200 ms, 0–100% | `0 65 16 45` |
 | Trigger, Amount, Attack, Release, Duck Track mask | 0 Off / 1–8 track / 9 Pulse, 0–100%, 0–100 ms, 10–2000 ms, 0–255 with T1 in bit 0 | `0 0 5 250 0` |
 | Glue, Limiter, Warmth, Low, Mid, High | 0–100%, 0/1, 0–100%, then three gains from −12 to +12 dB | `0 0 0 0 0 0` |
+
+A separate optional `#tf-dynamics` comment in v7/v8 stores the following
+15 integers in order. At defaults the line is omitted. Older readers
+skip it and discard these controls on resave. The original 18-field
+`#tf-fx` record is unchanged.
+
+| Fields in order | Values | Defaults |
+| --- | --- | --- |
+| Compressor, Amount, Ratio | 0/1, 0–36 dB below full scale, 0/1/2 for 2:1/4:1/8:1 | `0 12 0` |
+| Attack, Release, Makeup, Auto | 1–100 ms, 10–2000 ms, 0–18 dB, 0/1 | `10 150 0 0` |
+| Pump, Trigger, Mode, Duck Track mask | 0/1, 0 Off or track 1–8, 0 Note / 1 Audio, 0–255 with T1 in bit 0 | `0 0 0 0` |
+| Depth, Release, Free Time, Curve | 0–100%, 0 Free MS or 1–4 for 1/16 through 1/2, 10–3000 ms, 0 Linear / 1 Fast / 2 Slow | `50 2 250 0` |
 
 An arrangement adds these optional comment records before `end`. Readers
 that predate scenes skip them and play the base song. Saving with those

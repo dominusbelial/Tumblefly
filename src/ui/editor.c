@@ -560,7 +560,8 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (y>=SPACE_ROW) {
             int i=y-FX_BASE;
             v=&u->song.fx[i];
-            if (i==DUCK_MASK) {
+            if (i==DUCK_MASK || i==PUMP_MASK) {
+                if (i==PUMP_MASK && u->track+1==u->song.fx[PUMP_KEY]) return;
                 if (reset || d<0) *v&=~(1<<u->track);
                 else *v|=1<<u->track;
                 send_command(u,(Command){.type=SYNC});
@@ -2157,8 +2158,8 @@ static void picker_action(UI *u, int action) {
     }
     if (u->picker>=MIDI_EDITOR && u->picker<=MIDI_HELP) { midi_action(u,action); return; }
     if (u->picker==FX_PICKER) {
-        int row=u->cursor[BUS];
-        int count=row==DELAY_TIME ? 3+D_MS : fx_max[row-FX_BASE]+1;
+        int row=fx_picker_row(u);
+        int count=row==DELAY_TIME ? 3+D_MS : row==FX_BASE+COMP_ON ? COMP_PRESETS : fx_max[row-FX_BASE]+1;
         if (action<=RIGHT) {
             int d=action==LEFT || action==UP ? -1 : 1;
             u->pick=(u->pick+count+d)%count;
@@ -2166,7 +2167,11 @@ static void picker_action(UI *u, int action) {
         else if (action==EDIT || action==CLEAR || action==MENU) {
             if (action==EDIT) {
                 if (row==DELAY_TIME) delay_choice(&u->song,u->pick);
-                else u->song.fx[row-FX_BASE]=u->pick;
+                else if (row==FX_BASE+COMP_ON) set_compressor(&u->song,u->pick);
+                else {
+                    u->song.fx[row-FX_BASE]=u->pick;
+                    if (u->simple && !u->pick) u->song.fx[PUMP_ON]=0;
+                }
                 send_command(u,(Command){.type=SYNC});
             }
             u->picker=NO_PICKER;
@@ -2334,6 +2339,20 @@ static void simple_action(UI *u, int action) {
         if (action==AUDITION) open_picker(u);
         if (action==HELP) { u->sound_row=type==LOOP ? CATEGORY : PRESET; page(u,SOUND); }
         controls(u);
+    } else if (u->page==SIMPLE_SONG && ((u->song_row==PUMP_ROW && action==AUDITION) ||
+               (u->song_row==COMP_ROW && action==EDIT))) {
+        u->picker=FX_PICKER;
+        u->pick=u->song_row==COMP_ROW ? compressor_preset(&u->song)%COMP_PRESETS : u->song.fx[PUMP_KEY];
+        transition(u);
+    } else if (u->page==SIMPLE_SONG && u->song_row==PUMP_ROW && action==EDIT) {
+        int *f=u->song.fx;
+        if (!f[PUMP_KEY]) {
+            for (int t=0; t<TRACKS; t++) if (track_enabled(&u->song,t)) { f[PUMP_KEY]=t+1; break; }
+            if (!f[PUMP_KEY]) { ui_message(u,"Add a track first"); return; }
+        }
+        f[PUMP_ON]=!f[PUMP_ON];
+        if (f[PUMP_ON] && !f[PUMP_MASK]) f[PUMP_MASK]=TRACK_MASK;
+        send_command(u,(Command){.type=SYNC});
     } else if (u->page==SIMPLE_SONG && u->song_row==ARRANGE_ROW &&
                action==AUDITION && u->song.arrangement.length) {
         u->menu=CONFIRM_CLEAR;

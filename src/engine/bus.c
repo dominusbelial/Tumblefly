@@ -278,6 +278,43 @@ static void master(Engine *e, float *echo, float *verb, float *out) {
     perform(e,out);
 }
 
+// Audio detection taps the two scenes before either ducking stage. This
+// avoids a feedback loop even if the two keys are each other's targets.
+static bool audio_key(const Engine *e, int t) {
+    const Performance *p=&e->bus.active;
+    int bit=1<<t;
+    return track_enabled(&e->song,t) && !((p->mute|e->pending)&bit) && (!p->solo || p->solo&bit) &&
+           (e->song.midi[t].mode!=OUT_MIDI || e->song.source[t].param[SOURCE_TYPE]==LOOP);
+}
+
+static void pump_block(Engine *e, float stem[][CONTROL][2], Engine *o, float old[][CONTROL][2],
+                       const float *fade, uint64_t hits, float *gain, int n) {
+    Master *m=&e->bus.master;
+    const int *fx=m->setting;
+    int t=fx[PUMP_KEY]-1, time=fx[PUMP_TIME];
+    double step=time ? (double)e->bpm/(STEP_UNITS<<(time-1)) : 1000./(RATE*fx[PUMP_MS]);
+    float (*key)[2]=NULL, (*prev)[2]=NULL;
+    if (fx[PUMP_MODE]==PUMP_AUDIO) {
+        if (audio_key(e,t)) key=stem ? stem[t] : &e->stem[t];
+        if (o && audio_key(o,t)) prev=old[t];
+        hits=0;
+    }
+    for (int i=0; i<n; i++) {
+        float hit=(hits>>i)&1;
+        if (key || prev) for (int c=0; c<2; c++) {
+            float x=key ? key[i][c] : 0;
+            if (o) x=x*fade[i]+(prev ? prev[i][c]*(1-fade[i]) : 0);
+            if (4*fabsf(x)>hit) hit=bound(4*fabsf(x),0,1);
+        }
+        if (hit>m->pump) m->pump=hit;
+        float d=m->pump;
+        if (fx[PUMP_CURVE]==PUMP_FAST) d*=d;
+        if (fx[PUMP_CURVE]==PUMP_SLOW) d*=2-d;
+        gain[i]=1-fx[PUMP_DEPTH]*0.01f*d;
+        m->pump=m->pump>step ? m->pump-step : 0;
+    }
+}
+
 // Inputs span at most one control interval. Accumulate in track order
 // and still run time-dependent FX in frame order. Keep the final dry
 // frame for stem export and the track-removal fade.
@@ -294,9 +331,14 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     }
     Engine *o=e->fade_units ? e->outgoing : NULL;
     float old[TRACKS][CONTROL][2], gain[CONTROL]={0};
+    const int *fx=b->master.setting;
+    unsigned trigger=fx[PUMP_KEY] ? 1u<<(fx[PUMP_KEY]-1) : 0;
+    int targets=fx[PUMP_ON] && trigger && fx[PUMP_DEPTH] ? fx[PUMP_MASK]&~trigger : 0;
+    uint64_t hits=!!(b->master.attacks&trigger);
+    b->master.attacks=0;
     if (o) {
         o->fill=e->fill;
-        outgoing_block(o,old,n);
+        hits|=outgoing_block(o,old,n,trigger);
         double scale=1.0/e->fade_units;
         for (int i=0; i<n; i++) gain[i]=(e->tempo_clock+i*e->bpm)*scale;
     }
@@ -305,7 +347,9 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     memset(out,0,2*n*sizeof(float));
     memset(echo,0,n*sizeof *echo);
     memset(verb,0,n*sizeof *verb);
-    const int *fx=b->master.setting;
+    float pump[CONTROL]={0};
+    if (targets) pump_block(e,stem,o,old,gain,hits,pump,n);
+    else b->master.pump=0;
     int mask=fx[DUCK_KEY] && fx[DUCK_AMOUNT] ? fx[DUCK_MASK] : 0;
     int key=mask ? fx[DUCK_KEY]-1 : EMPTY;
     float duck[CONTROL];
@@ -338,6 +382,10 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
                 a[i][c]*=duck[i];
                 if (previous) old[t][i][c]*=duck[i];
             }
+        }
+        if (targets&bit) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
+            a[i][c]*=pump[i];
+            if (previous) old[t][i][c]*=pump[i];
         }
         if (o) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
             float x=a[i][c]*gain[i];

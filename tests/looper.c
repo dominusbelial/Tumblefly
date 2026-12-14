@@ -311,6 +311,19 @@ int main(void) {
     layers();
     midi();
     detect();
+    // Exercise the same callback guards on both sidechains and the master.
+    song_init(&s);
+    s.fx[COMP_ON]=s.fx[COMP_AUTO]=s.fx[PUMP_ON]=s.fx[PUMP_KEY]=1;
+    s.fx[PUMP_MASK]=TRACK_MASK;
+    for (int t=0; t<TRACKS; t++) s.order[0][t]=s.chain[0][0]=0;
+    s.phrase[0][0][0]=(Step){{60,0,100}};
+    for (int mode=0; mode<=1; mode++) {
+        s.fx[PUMP_MODE]=mode;
+        engine_init(&e,&s,NULL);
+        engine_play(&e,0,0,EMPTY);
+        run(2048,0);
+        assert(e.bus.master.pump>0 && e.bus.master.comp.reduction>0);
+    }
     free(loop.pool);
     puts("looper passed");
 }

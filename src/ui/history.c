@@ -123,6 +123,8 @@ static void describe(const UI *u, const Song *old, char label[EDIT_LABEL]) {
     else if (s->midi_clock!=old->midi_clock) name="MIDI CLOCK";
     else if (memcmp(s->midi,old->midi,sizeof s->midi)) track="MIDI ROUTE";
     else if (s->pad_cc!=old->pad_cc) name="MIDI CC";
+    else if (memcmp(s->fx+PUMP_ON,old->fx+PUMP_ON,(FX_FIELDS-PUMP_ON)*sizeof(int))) name="PUMP";
+    else if (memcmp(s->fx+COMP_ON,old->fx+COMP_ON,(PUMP_ON-COMP_ON)*sizeof(int))) name="COMPRESSOR";
     else if (memcmp(s->fx,old->fx,sizeof s->fx) || memcmp(s->bus,old->bus,sizeof s->bus)) name="MASTER FX";
     else if (memcmp(s->output,old->output,sizeof s->output)) name="EXPORT SETTINGS";
     else if (memcmp(s->mod,old->mod,sizeof s->mod) || memcmp(s->lfo,old->lfo,sizeof s->lfo)) name="MODULATION";

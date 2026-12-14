@@ -117,7 +117,12 @@ enum { DELAY_TIME, FEEDBACK, TONE, DELAY_MIX, ROOM_DECAY, ROOM_MIX, FILTER, BUS_
 // Extra song-wide settings. The three original divisions stay in bus[DELAY_TIME].
 enum { DELAY_MODE, FREE_MS, PING_PONG, REVERB, HALL_SIZE, PRE_DELAY, HALL_DAMP,
        DUCK_KEY, DUCK_AMOUNT, DUCK_ATTACK, DUCK_RELEASE, DUCK_MASK,
-       GLUE, LIMITER, WARMTH, EQ_LOW, EQ_MID, EQ_HIGH, FX_FIELDS };
+       GLUE, LIMITER, WARMTH, EQ_LOW, EQ_MID, EQ_HIGH,
+       COMP_ON, COMP_AMOUNT, COMP_RATIO, COMP_ATTACK, COMP_RELEASE, COMP_MAKEUP, COMP_AUTO,
+       PUMP_ON, PUMP_KEY, PUMP_MODE, PUMP_MASK, PUMP_DEPTH, PUMP_TIME, PUMP_MS, PUMP_CURVE, FX_FIELDS };
+enum { PUMP_NOTE, PUMP_AUDIO };
+enum { PUMP_LINEAR, PUMP_FAST, PUMP_SLOW };
+enum { PUMP_FREE, PUMP_16, PUMP_8, PUMP_4, PUMP_2 };
 enum { BUS_TIME, D16, D16T, D8T, D4T, D_MS };
 enum { ROOM, HALL };
 enum { PULSE_KEY=TRACKS+1 };
@@ -443,6 +448,14 @@ typedef struct {
     int length[8], write, pre_pos, predelay, size;
 } Hall;
 typedef struct {
+    double reduction;
+    float threshold, attack, release, makeup, target, mix;
+    int ramp;
+} Compressor;
+typedef struct {
+    Compressor comp;
+    double pump;
+    unsigned attacks;
     Hall hall;
     int setting[FX_FIELDS];
     float wet[2], previous[2];
@@ -662,7 +675,7 @@ void arrangement_start(Engine *e);
 void arrangement_tick(Engine *e);
 uint64_t arrangement_frames(const Song *s, int *bars, bool whole);
 void restart_tracks(Engine *e);
-void outgoing_block(Engine *e, float stem[][CONTROL][2], int n);
+uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned trigger);
 void note_on(Engine *e, int track, int note, int instrument, int level);
 void note_off(Engine *e, int track);
 void generate_note(Engine *e, int t, Step note, int stream);

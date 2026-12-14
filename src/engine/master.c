@@ -38,7 +38,22 @@ void master_controls(Bus *b, const int *fx) {
         m->attack=fx[DUCK_ATTACK] ? 1-expf(k/fx[DUCK_ATTACK]) : 1;
         m->release=1-expf(k/fx[DUCK_RELEASE]);
         m->eq=fx[EQ_LOW] || fx[EQ_MID] || fx[EQ_HIGH];
-        m->processing=m->eq || fx[GLUE] || fx[LIMITER] || fx[WARMTH];
+        if (!fx[PUMP_ON] || !fx[PUMP_DEPTH] || !fx[PUMP_MASK] ||
+            m->setting[PUMP_KEY]!=fx[PUMP_KEY] || m->setting[PUMP_MODE]!=fx[PUMP_MODE]) m->pump=0;
+        Compressor *c=&m->comp;
+        if (fx[COMP_ON]) {
+            c->threshold=exp2f(-fx[COMP_AMOUNT]*0.1660964f);
+            c->attack=1-expf(-1000.f/(RATE*fx[COMP_ATTACK]));
+            c->release=1-expf(-1000.f/(RATE*fx[COMP_RELEASE]));
+            // Auto restores half of the static reduction at full scale.
+            float db=fx[COMP_AUTO] ? 0.5f*fx[COMP_AMOUNT]*(1-1.f/(2<<fx[COMP_RATIO])) : fx[COMP_MAKEUP];
+            float target=exp2f(db*0.1660964f);
+            if (!c->mix) {
+                c->makeup=target;
+                if (!b->frames) c->mix=1;
+            }
+            if (target!=c->target) { c->target=target; c->ramp=256; }
+        }
         if (m->eq) {
             for (int i=0; i<3; i++) m->band[i]=exp2f(fx[EQ_LOW+i]*0.1660964f);
         } else m->low[0]=m->low[1]=m->high[0]=m->high[1]=0;
@@ -46,6 +61,7 @@ void master_controls(Bus *b, const int *fx) {
         if (!fx[LIMITER]) m->reduction=0;
         memcpy(m->setting,fx,sizeof m->setting);
     }
+    m->processing=m->eq || fx[GLUE] || fx[LIMITER] || fx[WARMTH] || fx[COMP_ON] || m->comp.mix;
     Hall *h=&m->hall;
     if (fx[REVERB]!=HALL) return;
     h->pole=0.04f+0.91f*fx[HALL_DAMP]*0.01f;
@@ -129,6 +145,30 @@ void duck_block(Engine *e, float key[][2], float *gain, int n) {
     }
 }
 
+// Feed-forward gain is (threshold / peak)^(1 - 1/ratio).
+// Successive square roots give all three ratios without a per-frame pow.
+static float compressor(Compressor *c, const int *fx, float level) {
+    float target=0;
+    if (level>c->threshold) {
+        float x=c->threshold/level;
+        float gain=sqrtf(x);
+        if (fx[COMP_RATIO]) gain=sqrtf(x*gain);
+        if (fx[COMP_RATIO]==2) gain=sqrtf(x*gain);
+        target=1-gain;
+    }
+    float k=target>c->reduction ? c->attack : c->release;
+    c->reduction+=k*(target-c->reduction);
+    if (c->reduction<1e-12) c->reduction=0;
+    if (c->ramp) {
+        c->makeup+=(c->target-c->makeup)/c->ramp;
+        c->ramp--;
+    }
+    if (fx[COMP_ON]) {
+        if (c->mix<1) c->mix+=1/256.f;
+    } else if ((c->mix-=1/256.f)==0) c->reduction=0;
+    return 1+c->mix*((1-c->reduction)*c->makeup-1);
+}
+
 // Complementary first-order splits near 200 Hz and 3.5 kHz. The three
 // bands reconstruct the input at unity gain. Dynamics link the channels.
 void output_block(Master *m, float *out, int n) {
@@ -152,6 +192,11 @@ void output_block(Master *m, float *out, int n) {
         if (drive) for (int c=0; c<2; c++) {
             float x=out[c];
             out[c]=x/sqrtf(1+drive*x*x);
+        }
+        if (fx[COMP_ON] || m->comp.mix) {
+            float gain=compressor(&m->comp,fx,peak(out));
+            out[0]*=gain;
+            out[1]*=gain;
         }
         if (fx[LIMITER]) {
             // Instant downward gain, 80 ms recovery. Clamp rounding at the ceiling.

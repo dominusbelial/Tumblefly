@@ -50,7 +50,7 @@ typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
-enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, ARRANGE_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
+enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, PUMP_ROW, COMP_ROW, ARRANGE_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
 static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? SETTINGS-L_LENGTH : type ? 3 : 0); }
 static inline int save_sound_row(int type) { return sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
@@ -145,7 +145,7 @@ enum { SEND_DELAY=BUS_FIELDS, SEND_ROOM, TAPE_LENGTH,
        FX_BASE=TAPE_LENGTH, SPACE_ROW=FX_BASE+FREE_MS, DYNAMICS_ROW=FX_BASE+DUCK_KEY,
        BUS_ROWS=FX_BASE+FX_FIELDS };
 static inline bool fx_list(int row) {
-    return row==DELAY_TIME || row==FX_BASE+REVERB || row==FX_BASE+DUCK_KEY;
+    return row==DELAY_TIME || row==FX_BASE+REVERB || row==FX_BASE+DUCK_KEY || row==FX_BASE+PUMP_KEY;
 }
 static inline int fx_choice(const Song *s, int row) {
     if (row!=DELAY_TIME) return s->fx[row-FX_BASE];
@@ -306,6 +306,12 @@ static inline int ring_field(int field) {
 }
 void ring_preset(int *p);
 int sound_field(int type, int row);
+enum { COMP_PRESETS=4 };
+int compressor_preset(const Song *s);
+void set_compressor(Song *s, int preset);
+static inline int fx_picker_row(const UI *u) {
+    return u->simple ? FX_BASE+(u->song_row==COMP_ROW ? COMP_ON : PUMP_KEY) : u->cursor[BUS];
+}
 bool simple_change(UI *u, int delta);
 void ui_message(UI *u, const char *msg);
 bool ui_room(UI *u);

@@ -427,11 +427,35 @@ void apply_sound(UI *u, Instrument *a, int category, int index) {
     }
 }
 
+// Off retains the last manual settings. Recognize presets by value so
+// advanced edits, undo and reload never leave a stale preset label.
+static const int compressor[COMP_PRESETS][PUMP_ON-COMP_ON]={
+    {0}, {1,12,0,10,150,0,1}, {1,16,1,30,100,0,1}, {1,20,2,2,80,0,1}
+};
+
+int compressor_preset(const Song *s) {
+    if (!s->fx[COMP_ON]) return 0;
+    for (int i=1; i<COMP_PRESETS; i++)
+        if (!memcmp(s->fx+COMP_ON,compressor[i],sizeof compressor[i])) return i;
+    return COMP_PRESETS;
+}
+
+void set_compressor(Song *s, int preset) {
+    if (!preset) s->fx[COMP_ON]=0;
+    else memcpy(s->fx+COMP_ON,compressor[preset],sizeof compressor[preset]);
+}
+
 bool simple_change(UI *u, int d) {
     Song *s=&u->song;
     int t=u->track, y=u->sound_row, *p=s->source[t].param;
     if (u->page==SIMPLE_SONG) {
         switch (u->song_row) {
+        case PUMP_ROW: s->fx[PUMP_DEPTH]=clamp(s->fx[PUMP_DEPTH]+5*d,0,100); break;
+        case COMP_ROW: {
+            int i=compressor_preset(s);
+            set_compressor(s,((i==COMP_PRESETS ? 0 : i)+d+COMP_PRESETS)%COMP_PRESETS);
+            break;
+        }
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
