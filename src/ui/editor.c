@@ -60,6 +60,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->save_slot=1;
     settings_load(u);
     library_init(u);
+    sounds_scan(&u->sounds);
     if (u->simple) select_visible(u);
     ui_route(u);
     q->bank=*bank;
@@ -338,6 +339,7 @@ static void file_action(UI *u, bool save) {
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
         u->in_scene=false;
         u->notified=u->saved_until=0;
+        memset(u->selection,0,sizeof u->selection);
         u->block=u->arrange_row=0;
         stop(u);
         if (!u->in_scene) {
@@ -485,6 +487,17 @@ static void delay_choice(Song *s, int choice) {
     if (choice<3) s->bus[DELAY_TIME]=choice;
 }
 
+// Preserve an identifiable factory name when the next edit will make
+// the instrument different from its original preset.
+static void before_patch_edit(UI *u, Instrument *a, int field) {
+    SoundSelection *sel=&u->selection[a-u->song.instrument];
+    if (field==TYPE || field==SLOT) *sel=(SoundSelection){0};
+    else if (!sel->id) {
+        int id=preset_id(a);
+        if (id!=EMPTY) sel->factory=id+1;
+    }
+}
+
 static void change(UI *u, int d, bool coarse, bool reset) {
     if ((u->screen==CHAIN && selected_chain(u)==EMPTY) ||
         (u->screen==PHRASE && selected_phrase(u)==EMPTY)) return;
@@ -613,6 +626,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
             ui_message(u,"Pack slots fixed - A on Type, X Presets");
             return;
         }
+        before_patch_edit(u,&u->song.instrument[selected_instrument(u)],y);
         if (y==TYPE) detach_pack(p);
         if (y==TYPE || y==SLOT || y==ZONES || y==LOOP_ON)
             u->song.instrument[selected_instrument(u)].slices=(SliceMap){0};
@@ -1677,7 +1691,11 @@ static void sound_picker(UI *u, int kind) {
     u->picker=kind;
     u->pick=0;
     if (kind==ENGINE_PICKER) u->pick=a->param[TYPE];
-    if (kind==PRESET_PICKER) {
+    int mine=my_sound_index(u,a);
+    if (kind==PRESET_PICKER && mine!=EMPTY) {
+        u->category=MY_SOUNDS;
+        u->pick=mine;
+    } else if (kind==PRESET_PICKER) {
         int cat=preset_category(a);
         u->category=cat>=categories(u->bank) ? CAT_KEYS : cat;
         int current=preset_id(a);
@@ -1686,6 +1704,62 @@ static void sound_picker(UI *u, int kind) {
             if (preset[i].category==u->category) u->pick++;
     }
     u->message_until=0;
+    transition(u);
+}
+
+static void sound_dialog(UI *u, int kind) {
+    Sampler *keys=&u->sampler;
+    if (kind==SAVE_SOUND) {
+        if (u->sounds.count==SOUND_LIMIT) { ui_message(u,SOUND_FULL); return; }
+        // Freeze the patch before entering a name, even across scene changes.
+        u->pending_slot=u->simple ? simple_patch(&u->song,u->track) : selected_instrument(u);
+        const Instrument *a=&u->song.instrument[u->pending_slot];
+        u->pending_sound=*a;
+        const SoundSelection *sel=&u->selection[u->pending_slot];
+        const char *base=preset_name(a);
+        if (sel->factory && preset[sel->factory-1].core[TYPE]==a->param[TYPE] && preset_id(a)==EMPTY)
+            base=preset[sel->factory-1].name;
+        for (int i=0; i<u->sounds.count; i++) {
+            const MySound *sound=&u->sounds.item[i];
+            if (sel->id==sound->id && a->param[TYPE]==sound->patch.param[TYPE]) base=sound->name;
+        }
+        sound_suggest(&u->sounds,base,keys->draft);
+    } else strcpy(keys->draft,u->sounds.item[u->pick].name);
+    keys->key=0;
+    u->picker=kind;
+    u->message_until=0;
+    transition(u);
+}
+
+static void sound_dialog_action(UI *u, int action) {
+    int kind=u->picker;
+    MySounds *list=&u->sounds;
+    char *name=u->sampler.draft;
+    if (action!=CLEAR && action!=MENU) {
+        const char *error;
+        if (kind==DELETE_SOUND) {
+            if (action!=EDIT) return;
+            error=sound_delete(list,u->pick);
+            if (!error && u->pick>=list->count) u->pick=0;
+        } else {
+            if (!name_action(&u->sampler,action)) return;
+            while (*name==' ') name++;
+            size_t n=strlen(name);
+            while (n && name[n-1]==' ') name[--n]=0;
+            if (kind==SAVE_SOUND) {
+                error=sound_save(list,name,&u->pending_sound,u->bank);
+                if (!error && !memcmp(&u->pending_sound,&u->song.instrument[u->pending_slot],sizeof(Instrument)))
+                    u->selection[u->pending_slot]=(SoundSelection){.id=list->serial};
+            } else {
+                error=sound_rename(list,u->pick,name);
+                if (!error) u->pick=sound_find(list,name);
+            }
+        }
+        if (error) { ui_message(u,error); return; }
+        ui_message(u,kind==SAVE_SOUND ? "Saved to My Sounds" :
+                     kind==RENAME_SOUND ? "Sound renamed" : "Sound deleted");
+    } else u->message_until=0;
+    u->picker=kind==SAVE_SOUND || !list->count ? NO_PICKER : PRESET_PICKER;
     transition(u);
 }
 
@@ -1729,6 +1803,7 @@ static void arpeg_action(UI *u, int action) {
 
 static void sound_action(UI *u, int action) {
     if (u->picker>=ARPEG_EDITOR) { arpeg_action(u,action); return; }
+    if (u->picker>=SAVE_SOUND) { sound_dialog_action(u,action); return; }
     int kind=u->picker, t=u->track;
     int id=u->simple ? simple_patch(&u->song,t) : selected_instrument(u);
     int type=u->song.instrument[id].param[TYPE];
@@ -1751,6 +1826,7 @@ static void sound_action(UI *u, int action) {
             Instrument *a=simple_editable(u,t,false);
             if (!a) return;
             int field=tone_field(type,u->pick);
+            before_patch_edit(u,a,field);
             int step=field==GLIDE ? 10 : param_max[field]>=100 ? 5 : 1;
             int n=a->param[field]+step*d;
             if (step==1) n=(n+param_max[field]+1)%(param_max[field]+1);
@@ -1762,12 +1838,18 @@ static void sound_action(UI *u, int action) {
     int list[ALL_PRESETS], count=TYPES;
     if (kind==PRESET_PICKER) {
         if (action==LEFT || action==RIGHT) {
-            int n=categories(u->bank), cat=(u->category+n+d)%n;
-            if (cat<CAT_808 || u->category<CAT_808) u->pick=0;
+            int cat=next_category(u,u->category,d,false);
+            if (cat<CAT_808 || u->category<CAT_808 || cat==MY_SOUNDS || u->category==MY_SOUNDS) u->pick=0;
             u->category=cat;
             return;
         }
-        count=preset_group(u->bank,u->category,list);
+        if (u->category==MY_SOUNDS) {
+            if (action==AUDITION || action==HELP) {
+                sound_dialog(u,action==AUDITION ? RENAME_SOUND : DELETE_SOUND);
+                return;
+            }
+            count=u->sounds.count;
+        } else count=preset_group(u->bank,u->category,list);
     }
     if (action<=RIGHT) {
         if (kind==ENGINE_PICKER && action<=DOWN) d*=4;
@@ -1776,16 +1858,13 @@ static void sound_action(UI *u, int action) {
         Instrument *a=u->simple ? simple_editable(u,t,false) : &u->song.instrument[id];
         if (a && kind==ENGINE_PICKER) {
             if (type!=u->pick) {
+                before_patch_edit(u,a,TYPE);
                 detach_pack(a->param);
                 a->slices=(SliceMap){0};
             }
             a->param[TYPE]=u->pick;
         } else if (a) {
-            load_preset(&u->song,t,a,list[u->pick]);
-            if (u->simple) {
-                u->song.pad_count[t]=0;
-                memset(u->song.pads[t],0,sizeof u->song.pads[t]);
-            }
+            apply_sound(u,a,u->category,u->category==MY_SOUNDS ? u->pick : list[u->pick]);
         }
         u->picker=NO_PICKER;
         if (a) send_command(u,(Command){.type=SYNC});
@@ -1956,7 +2035,9 @@ static void draw_action(UI *u, int action) {
 
 static void simple_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
-    if (u->page==SOUND && arpeg_row(type,u->sound_row,true) && action==EDIT)
+    if (u->page==SOUND && (action==HELP || (action==EDIT && u->sound_row==save_sound_row(type))))
+        sound_dialog(u,SAVE_SOUND);
+    else if (u->page==SOUND && arpeg_row(type,u->sound_row,true) && action==EDIT)
         sound_picker(u,ARPEG_EDITOR);
     else if (u->page==SOUND && u->sound_row==sound_rows(type)-1 && action==EDIT) open_rhythm(u,true);
     else if (u->page==SOUND && action==EDIT && u->sound_row==TONE_ROW)
@@ -2198,7 +2279,8 @@ void ui_action(UI *u, int action, bool down) {
     else if (!ui_room(u)) return;
     else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
-        if (action==AUDITION && u->screen==SONG) open_midi(u);
+        if (action==EDIT && u->screen==PATCH) sound_dialog(u,SAVE_SOUND);
+        else if (action==AUDITION && u->screen==SONG) open_midi(u);
         else if (action==EDIT && u->screen==SONG) open_arrange(u,false);
         else if (action==HELP || action==CLEAR) file_action(u,action==HELP);
         else if (action==AUDITION && u->screen==BUS && u->last_patch>=0 && track_enabled(&u->song,u->track)) {

@@ -57,7 +57,7 @@ Data goes to `$USERDATA_PATH/Tumblefly/` when NextUI provides it, otherwise to
 
 On PortMaster and NextUI the launcher copies missing factory songs and
 samples on startup. Both leave clock speed and mixer settings to the
-firmware. Each data folder holds `songs/`, `samples/`, `exports/`, local
+firmware. Each data folder holds `songs/`, `samples/`, `sounds/`, `exports/`, local
 settings, any manual button map and `log.txt`. On desktop the data folder
 defaults to the executable directory.
 
@@ -168,7 +168,7 @@ docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
 Rebuilding refreshes the shipped configuration, four songs and two samples. Keep custom bindings in
-`app/buttons.cfg` and use other sample slots for your own material. Numbered songs and autosave
+`app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
 ```sh
@@ -277,7 +277,8 @@ groups, up/down highlights a sound, **A** loads it and **B** cancels.
 Each entry shows its engine and filter. On SOUND itself, left/right on
 Category loads the first sound in a group and left/right on Preset steps
 through that group. Recordings joins this quick cycle when slots 02–3F
-contain takes. LOOP keeps its own sample picker.
+contain takes. [My Sounds](#my-sounds) appears after your first save.
+LOOP keeps its own sample picker.
 
 The groups are Bass, Lead, Pad, Keys, Pluck, Mallet, Drums, FX, Strings,
 Choir, Brass, Texture, Kit 808, Kit Room, Kit Lo-fi and Kit Glitch. Each
@@ -328,6 +329,40 @@ and scale on tracks 1–4. Tracks 5–8 start disabled.
 On Export Time, A cycles seconds, hundredths and minutes. Start
 scores a WAV to that length. B returns to PLAY. For more export options
 or to write individual notes, use Menu → Mode to switch to Advanced.
+
+### My Sounds
+
+1. On PLAY, select the track and press **Y** for SOUND. Tweak the sound,
+   then press **Y** again or choose **Save As My Sound** with **A**.
+   In Advanced, **Select + A** on Patch saves the displayed instrument.
+2. Keep the suggested numbered name with **Start**, or use the D-pad
+   and **A** to type. **X** erases, **Start** or **OK** saves and
+   **B** cancels. Use up to 12 letters, digits, spaces or dashes.
+   Pick a distinct name for each variation. The library holds 128 sounds.
+3. Open another song. Press **A** on SOUND → Preset or Category, or
+   **A** on Patch → Type followed by **X**. Move left/right to
+   **MY SOUNDS**, immediately left of Bass. Up/down browses by name.
+   **A** loads and **B** cancels. The SOUND Category and Preset rows
+   also let you step through your sounds with left/right.
+4. In the MY SOUNDS list, **X** renames the highlighted sound.
+   **Y** asks to delete it. **A** confirms and **B** cancels.
+   Deleting the last sound hides the category.
+
+A save captures the instrument when you open the name screen, including
+engine controls, filter, sample zones and slices. The destination track
+keeps its arpeggiator, source, LOOP timing, volume and sends. Simple
+changes the main sound and clears custom pad assignments. Advanced changes
+every use of the selected instrument. Songs keep their own copies.
+Renaming or deleting a sound leaves songs and WAV files alone.
+
+**PACK** entries need the [optional CC0 bank](#sound-pack). If it is
+missing, triangle tones play until you reinstall it and restart.
+For Sample and Granular sounds, keep the original WAVs and `slots.cfg`.
+A missing, renamed or replaced WAV in any active zone gives a warning and
+loads a Triangle instrument. LOOP needs sample audio, so the assigned LOOP
+patch stays in place in that case. Restore the files, restart and select
+the sound again to recover the original. Saving a song while using the
+Triangle replacement stores that replacement.
 
 ### Arrange a song
 
@@ -1104,7 +1139,7 @@ TYPE for the engine grid. Use the D-pad and **A** to pick an engine or
 **X** to open the preset browser. **A + left/right** still steps through
 engines. Up/down moves between envelope, cutoff, resonance, filter type
 and engine controls. Hold **X** on Patch to preview. Advanced edits affect
-every use of this instrument.
+every use of this instrument. **Select + A** saves a copy in [My Sounds](#my-sounds).
 
 **Filter** applies to all 20 engines and to LOOP. LP keeps frequencies
 below cutoff, HP keeps those above it, BP emphasizes a band around cutoff
@@ -1456,6 +1491,18 @@ Restart to reload the bank. Each file may be up to 8 MiB, little-endian RIFF/WAV
 PCM format 1, 16-bit mono or stereo, up to 384 kHz. By default samples play once at their native pitch
 on C4 and use linear interpolation for rate and note changes. Missing or rejected slots are
 silent and marked MISSING on sample instruments.
+
+### Saved sounds
+
+Back up the data folder’s `sounds/` alongside `samples/`. Each `.tfs` is a
+text file of at most 4096 bytes. The first two lines are `TFSOUND 1` and the
+uppercase display name. The `inst` line stores all 77 decimal instrument
+parameters in enum order. Pack slots start at 64. The `slices` line holds the
+count and, for a nonzero count, the frame boundaries. Each active non-pack
+sample zone has a `sample` line with decimal slot, eight-digit hexadecimal
+audio fingerprint and original filename. The last line is `end`.
+The app scans at startup and logs skipped files, including invalid files
+and duplicate names. Song playback never reads these files.
 
 ### Songs
 

@@ -2,6 +2,7 @@
 #ifndef TUMBLEFLY_UI_H
 #define TUMBLEFLY_UI_H
 #include "../platform/devices.h"
+#include "my_sounds.h"
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
@@ -14,6 +15,7 @@ enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
 enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
        ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
        SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR,
+       SAVE_SOUND, RENAME_SOUND, DELETE_SOUND,
        ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP };
 enum { A_MODE, A_INPUT, A_RATE, A_OCTAVES, A_GATE, A_LATCH, A_RETRIGGER, A_ACCENT, A_ROWS };
 enum { SETUP_BUTTONS, SETUP_STICKS, SETUP_BACK };
@@ -48,7 +50,8 @@ enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, ARRANGE_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
 static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? SETTINGS-L_LENGTH : type ? 3 : 0); }
-static inline int sound_rows(int type) { return 1+sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS+1); }
+static inline int save_sound_row(int type) { return sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
+static inline int sound_rows(int type) { return save_sound_row(type)+(type==LOOP ? 2 : 3); }
 static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS+1; }
 enum { LOOP_SAMPLE_ROW=3, LOOP_LENGTH_ROW=7 };
 
@@ -64,7 +67,7 @@ enum { TRIM_START, TRIM_END, ZOOM, NORMALISE, REVERSE, FADE_IN, FADE_OUT, FADE_M
        SLICE_MODE, SLICE_COUNT, SENSITIVITY_ROW, APPLY, EDIT_UNDO, EDIT_ROWS };
 enum { ONE_SHOT, PITCHED, LOOPED, GRAINS_MODE, SLICE_KEYS, USE_MODES };
 enum { USE_TYPE, USE_TRACK, USE_POS, USE_SIZE, USE_DENSITY, USE_ROWS };
-enum { THUMB=88, WAVE=480, NAME_LEN=12 };
+enum { THUMB=88, WAVE=480 };
 enum { INDEX_BANK, ANALYSE, TAKE_INPUT, TAKE_TAPE, DUPLICATE, PROCESS, CALIBRATE };
 typedef struct {
     char name[NAME_LEN+1];
@@ -140,6 +143,11 @@ typedef struct {
     bool pending;
 } ExportJob;
 typedef struct {
+    unsigned id;
+    int factory; // One-based preset before editing, for name suggestions.
+    bool fallback;
+} SoundSelection;
+typedef struct {
     Song song;
     Queue *queue;
     Bank *bank;
@@ -151,6 +159,10 @@ typedef struct {
     Preferences prefs;
     Sticks sticks;
     Sampler sampler;
+    MySounds sounds;
+    SoundSelection selection[INSTRUMENTS];
+    Instrument pending_sound;
+    int pending_slot;
     char midi_name[48];
     Undo undo;
     bool input_page, keys, notes;
@@ -200,6 +212,10 @@ void ui_record_finish(UI *u);
 bool input_label(const UI *u, char label[52]);
 const char *monitor_warning(const Sampler *a);
 extern const char keyboard[];
+bool name_action(Sampler *a, int action);
+int my_sound_index(const UI *u, const Instrument *a);
+int next_category(const UI *u, int cat, int d, bool recordings);
+void apply_sound(UI *u, Instrument *a, int category, int index);
 void library_init(UI *u);
 void library_open(UI *u, int panel);
 void library_select(UI *u, int slot);
@@ -269,7 +285,7 @@ int tone_field(int type, int row);
 int tone_rows(const UI *u, int type);
 int source_rows(int type);
 static inline bool arpeg_row(int type, int row, bool simple) {
-    return type!=LOOP && row==(simple ? sound_controls(type) : source_rows(type))+HARMONY_ROWS;
+    return type!=LOOP && row==(simple ? save_sound_row(type)+1 : source_rows(type)+HARMONY_ROWS);
 }
 int source_field(const UI *u, int y);
 int selected_chain(const UI *u);

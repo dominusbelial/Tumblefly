@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-const char keyboard[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
+const char keyboard[]=SOUND_KEYS;
 static int clamp(int x, int lo, int hi) { return x<lo ? lo : x>hi ? hi : x; }
 
 static void path_for(const Bank *b, int slot, char path[280]) {
@@ -404,13 +404,7 @@ static void remove_sample(UI *u) {
     if (save_names(u)) ui_message(u,"Deleted");
 }
 
-static void dialog(UI *u, int action) {
-    Sampler *a=&u->sampler;
-    if (action==CLEAR) { a->dialog=DIALOG_NONE; return; }
-    if (a->dialog==DELETE_SAMPLE) {
-        if (action==EDIT) { a->dialog=DIALOG_NONE; remove_sample(u); }
-        return;
-    }
+bool name_action(Sampler *a, int action) {
     int n=strlen(a->draft);
     if (action<=RIGHT) {
         const int step[]={-10,10,-1,1};
@@ -418,6 +412,22 @@ static void dialog(UI *u, int action) {
     } else if (action==AUDITION || (action==EDIT && a->key==38)) {
         if (n) a->draft[n-1]=0;
     } else if (action==START || (action==EDIT && a->key==39)) {
+        return true;
+    } else if (action==EDIT && n<NAME_LEN) {
+        a->draft[n]=keyboard[a->key];
+        a->draft[n+1]=0;
+    }
+    return false;
+}
+
+static void dialog(UI *u, int action) {
+    Sampler *a=&u->sampler;
+    if (action==CLEAR) { a->dialog=DIALOG_NONE; return; }
+    if (a->dialog==DELETE_SAMPLE) {
+        if (action==EDIT) { a->dialog=DIALOG_NONE; remove_sample(u); }
+        return;
+    }
+    if (name_action(a,action)) {
         if (!a->draft[strspn(a->draft," ")]) { ui_message(u,"Enter a name"); return; }
         Entry *e=&a->entry[a->slot];
         char old[NAME_LEN+1];
@@ -425,9 +435,6 @@ static void dialog(UI *u, int action) {
         strcpy(e->name,a->draft);
         if (save_names(u)) { a->dialog=DIALOG_NONE; ui_message(u,"Name saved"); }
         else strcpy(e->name,old);
-    } else if (action==EDIT && n<NAME_LEN) {
-        a->draft[n]=keyboard[a->key];
-        a->draft[n+1]=0;
     }
 }
 

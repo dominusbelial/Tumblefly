@@ -141,6 +141,7 @@ Instrument *simple_editable(UI *u, int t, bool fresh) {
         return NULL;
     }
     s->instrument[copy]=s->instrument[id];
+    u->selection[copy]=u->selection[id];
     for (int i=0; i<s->pad_count[t]; i++) if (s->pads[t][i]==id) s->pads[t][i]=copy;
     if (s->source[t].param[PATCH_ID]==id) s->source[t].param[PATCH_ID]=copy;
     return &s->instrument[copy];
@@ -345,6 +346,66 @@ void loop_change(UI *u, int field, int delta, bool reset) {
     if (field==L_START && p[field]<0) loop_change(u,L_END,0,false);
 }
 
+// Selection is UI state. Exact copies of factory sounds and two named
+// variations with identical parameters must still cycle independently.
+int my_sound_index(const UI *u, const Instrument *a) {
+    const SoundSelection *sel=&u->selection[a-u->song.instrument];
+    if (sel->id) for (int i=0; i<u->sounds.count; i++) {
+        const MySound *sound=&u->sounds.item[i];
+        if (sound->id!=sel->id) continue;
+        // Like preset_id, keep the selection across cutoff and filter changes.
+        Instrument expected=sel->fallback ? default_instrument : sound->patch;
+        if (sel->fallback) expected.param[TYPE]=TRIANGLE;
+        expected.param[CUTOFF]=a->param[CUTOFF];
+        expected.param[FILTER_TYPE]=a->param[FILTER_TYPE];
+        return memcmp(&expected,a,sizeof expected) ? EMPTY : i;
+    }
+    return EMPTY;
+}
+
+int next_category(const UI *u, int cat, int d, bool recordings) {
+    do cat=(cat+MY_SOUNDS+1+d)%(MY_SOUNDS+1);
+    while ((cat==CAT_LIVE && categories(u->bank)==CAT_LIVE) || (cat==RECORDINGS && !recordings) ||
+           (cat==MY_SOUNDS && !u->sounds.count));
+    return cat;
+}
+
+void apply_sound(UI *u, Instrument *a, int category, int index) {
+    Song *s=&u->song;
+    int t=u->track, slot=a-s->instrument;
+    SoundSelection *sel=&u->selection[slot];
+    u->message_until=0;
+    if (category==MY_SOUNDS) {
+        const MySound *sound=&u->sounds.item[index];
+        Instrument patch;
+        const char *warning=sound_load(sound,&patch,u->bank);
+        if (warning && patch.param[TYPE]==TRIANGLE && s->source[t].param[SOURCE_TYPE]==LOOP &&
+            s->source[t].param[PATCH_ID]==slot) {
+            ui_message(u,"Sample missing or changed - kept LOOP sound");
+            return;
+        }
+        *a=patch;
+        *sel=(SoundSelection){.id=sound->id,.fallback=warning && patch.param[TYPE]==TRIANGLE};
+        if (warning) ui_message(u,warning);
+    } else if (category==RECORDINGS) {
+        *sel=(SoundSelection){0};
+        // Generator notes are short. Play recordings whole at native pitch.
+        *a=preset_sound(OLD_KICK);
+        a->param[SLOT]=index+2;
+        a->param[TRACKING]=0;
+        a->param[RELEASE]=15;
+        a->param[ROOT_NOTE]=s->root+12>108 ? 108 : s->root+12;
+        a->slices=(SliceMap){1,{0,u->bank->slot[index+2].frames}};
+    } else {
+        *sel=(SoundSelection){.factory=index+1};
+        load_preset(s,t,a,index);
+    }
+    if (u->simple) {
+        s->pad_count[t]=0;
+        memset(s->pads[t],0,sizeof s->pads[t]);
+    }
+}
+
 bool simple_change(UI *u, int d) {
     Song *s=&u->song;
     int t=u->track, y=u->sound_row, *p=s->source[t].param;
@@ -364,7 +425,7 @@ bool simple_change(UI *u, int d) {
             break;
         }
         }
-    } else if (arpeg_row(p[SOURCE_TYPE],y,true) || y==sound_rows(p[SOURCE_TYPE])-1) return false;
+    } else if (y>=save_sound_row(p[SOURCE_TYPE])) return false;
     else if (p[SOURCE_TYPE]==LOOP && y>=EXTRA) {
         int field=L_LENGTH+y-EXTRA;
         loop_change(u,field,d*(field==L_START || field==L_END ? 10 : field==L_CHANCE ? 5 : 1),false);
@@ -379,33 +440,21 @@ bool simple_change(UI *u, int d) {
         Instrument *a=simple_editable(u,t,false);
         if (!a) return false;
         if (y<=PRESET) {
-            int cat=preset_category(a), i=preset_id(a);
+            int i=my_sound_index(u,a), cat=i==EMPTY ? preset_category(a) : MY_SOUNDS;
             bool recordings=false;
             if (u->bank) for (int j=2; j<SAMPLES; j++) if (u->bank->slot[j].pcm) recordings=true;
-            int groups=categories(u->bank), n=groups+recordings;
-            if (y==CATEGORY || (cat==RECORDINGS && !recordings) || (cat==CAT_LIVE && cat>=groups)) {
-                if (cat==RECORDINGS) cat=groups;
-                cat=(cat+d+n)%n;
-                if (cat==groups) cat=RECORDINGS;
+            if (y==CATEGORY || (cat==RECORDINGS && !recordings) || (cat==CAT_LIVE && categories(u->bank)==CAT_LIVE)) {
+                cat=next_category(u,cat,d,recordings);
                 i=EMPTY;
                 d=1;
             } else if (cat==RECORDINGS) i=a->param[SLOT]-2;
-            int count=cat==RECORDINGS ? SAMPLES-2 : u->bank && u->bank->pack ? ALL_PRESETS : PRESETS;
+            else if (cat!=MY_SOUNDS) i=preset_id(a);
+            int count=cat==MY_SOUNDS ? u->sounds.count : cat==RECORDINGS ? SAMPLES-2 :
+                      u->bank && u->bank->pack ? ALL_PRESETS : PRESETS;
             if (i==EMPTY && d<0) i=0;
             do i=(i+d+count)%count;
-            while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : preset[i].category!=cat);
-            if (cat==RECORDINGS) {
-                // Recordings play whole and at their recorded pitch (one-shot): generator notes are
-                // short, and a gated, transposed voice would only sound as a quiet sliver.
-                *a=preset_sound(OLD_KICK);
-                a->param[SLOT]=i+2;
-                a->param[TRACKING]=0;
-                a->param[RELEASE]=15;
-                a->param[ROOT_NOTE]=s->root+12>108 ? 108 : s->root+12;
-                a->slices=(SliceMap){1,{0,u->bank->slot[i+2].frames}};
-            } else load_preset(s,t,a,i);
-            s->pad_count[t]=0;
-            memset(s->pads[t],0,sizeof s->pads[t]);
+            while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : cat!=MY_SOUNDS && preset[i].category!=cat);
+            apply_sound(u,a,cat,i);
         } else {
             int hz=a->param[CUTOFF];
             a->param[CUTOFF]=clamp(hz+d*(hz/10+5),30,20000);

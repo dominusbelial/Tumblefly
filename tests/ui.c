@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#define _POSIX_C_SOURCE 200809L
 #include "../src/platform/setup.h"
 #include "../src/engine/presets.h"
 #include <assert.h>
@@ -339,7 +340,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,HELP);
     press(&u,UP);
     assert(u.sound_row==CATEGORY);
-    for (int j=0; j<HARMONY_ROWS+2; j++) press(&u,UP);
+    for (int j=0; j<HARMONY_ROWS+3; j++) press(&u,UP);
     press(&u,UP);
     press(&u,RIGHT);
     assert(u.song.source[0].param[DENSITY]==57);
@@ -778,7 +779,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
     press(&u,HELP);
-    for (int j=0; j<HARMONY_ROWS+4; j++) press(&u,UP);
+    for (int j=0; j<HARMONY_ROWS+5; j++) press(&u,UP);
     press(&u,RIGHT); press(&u,CLEAR);
     assert(u.song.source[0].param[GRAVITY]==p[GRAVITY]+50);
     choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
@@ -2304,6 +2305,160 @@ static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
     puts("Pack picker, missing warning, live kit and read-only slots passed");
 }
 
+static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static UI u;
+    static Engine e;
+    static Song song;
+    Bank bank={0};
+    song_init(&song);
+    song.enabled=1;
+    song.instrument[0]=preset_sound(SUN_BELL);
+    song.instrument[0].param[CUTOFF]=4100;
+    song.arpeg[0].mode=ARPEG_DOWN;
+    for (int t=0; t<TRACKS; t++) song.source[t].param[PATCH_ID]=t;
+    song.source[0].param[SOURCE_TYPE]=BUTTERFLY;
+    char dir[]="build/my-fixture-XXXXXX";
+    assert(mkdtemp(dir) && !chdir(dir));
+    assert(!pack_load(&bank,"."));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    press(&u,HELP); press(&u,EDIT);
+    assert(!u.sounds.count && u.category==CAT_MALLET);
+    for (int i=0; i<CAT_LIVE; i++) {
+        press(&u,RIGHT);
+        assert(u.category!=MY_SOUNDS);
+    }
+    press(&u,CLEAR);
+    for (int i=0; i<4; i++) press(&u,UP);
+    assert(u.sound_row==save_sound_row(BUTTERFLY));
+    capture(&u,s,r,"../my-save-row.bmp");
+    press(&u,EDIT);
+    assert(u.picker==SAVE_SOUND && !strcmp(u.sampler.draft,"SUN BELL 1"));
+    capture(&u,s,r,"../my-save.bmp");
+    press(&u,CLEAR);
+    assert(!u.picker && !u.sounds.count && access("sounds",F_OK));
+    press(&u,HELP);
+    u.song.instrument[0].param[CUTOFF]=3333; // Scene changed during typing.
+    press(&u,START);
+    assert(!u.playing && u.sounds.count==1 && u.sounds.item[0].patch.param[CUTOFF]==4100);
+    press(&u,HELP);
+    assert(!strcmp(u.sampler.draft,"SUN BELL 2"));
+    press(&u,AUDITION); press(&u,LEFT); press(&u,EDIT); // OK trims a trailing space
+    assert(!u.picker && u.sounds.count==2 && !strcmp(u.sounds.item[0].name,"SUN BELL"));
+    u.sound_row=PRESET;
+    u.message_until=0;
+    capture(&u,s,r,"../my-sound.bmp");
+    press(&u,RIGHT);
+    assert(u.song.instrument[0].param[CUTOFF]==4100 && u.song.arpeg[0].mode==ARPEG_DOWN);
+    press(&u,RIGHT);
+    assert(u.song.instrument[0].param[CUTOFF]==3333);
+    press(&u,UP); press(&u,RIGHT);
+    assert(preset_category(&u.song.instrument[0])==CAT_BASS);
+    press(&u,LEFT);
+    assert(my_sound_index(&u,&u.song.instrument[0])==0);
+    press(&u,EDIT);
+    assert(u.category==MY_SOUNDS && !u.pick);
+    press(&u,AUDITION);
+    assert(u.picker==RENAME_SOUND);
+    capture(&u,s,r,"../my-rename.bmp");
+    press(&u,AUDITION); press(&u,CLEAR);
+    assert(!strcmp(u.sounds.item[0].name,"SUN BELL"));
+    press(&u,AUDITION);
+    for (int i=0; i<8; i++) press(&u,AUDITION);
+    press(&u,START);
+    assert(u.picker==RENAME_SOUND && strstr(u.message,"Enter"));
+    press(&u,EDIT); press(&u,START);
+    assert(u.picker==PRESET_PICKER && !strcmp(u.sounds.item[0].name,"A"));
+    press(&u,DOWN); press(&u,AUDITION);
+    strcpy(u.sampler.draft,"A");
+    press(&u,START);
+    assert(u.picker==RENAME_SOUND && strstr(u.message,"already"));
+    strcpy(u.sampler.draft,"DEEP BELL");
+    press(&u,START);
+    press(&u,HELP);
+    assert(u.picker==DELETE_SOUND);
+    capture(&u,s,r,"../my-delete.bmp");
+    press(&u,CLEAR);
+    assert(u.sounds.count==2 && u.pick==1);
+    press(&u,EDIT);
+    play_blocks(&u,&e,1);
+    assert(!memcmp(e.song.instrument,song.instrument,sizeof song.instrument));
+    choose(&u,menu_pages(&u)+MODE); choose(&u,PATCH);
+    assert(!u.simple && !selected_instrument(&u));
+    apply_sound(&u,&u.song.instrument[0],CAT_MALLET,SUN_BELL);
+    press(&u,DOWN);
+    chord(&u,EDIT,RIGHT);
+    chord(&u,NAV,EDIT);
+    assert(u.picker==SAVE_SOUND && !strcmp(u.sampler.draft,"SUN BELL 1"));
+    press(&u,CLEAR); press(&u,UP);
+    apply_sound(&u,&u.song.instrument[0],CAT_STRINGS,PRESETS);
+    capture(&u,s,r,"../my-patch.bmp");
+    chord(&u,NAV,EDIT);
+    assert(u.picker==SAVE_SOUND);
+    strcpy(u.sampler.draft,"BRASS");
+    press(&u,START);
+    assert(!u.picker && u.sounds.count==3);
+    Instrument rec=preset_sound(OLD_KICK);
+    rec.param[SLOT]=2;
+    bank.slot[2]=bank.slot[SAMPLES];
+    assert(!sound_save(&u.sounds,"FIELD TAKE",&rec,&bank));
+    bank.slot[2]=(Sample){0};
+    sounds_scan(&u.sounds);
+    assert(u.sounds.count==4 && sound_find(&u.sounds,"DEEP BELL")==2);
+    apply_sound(&u,&u.song.instrument[0],CAT_BASS,REED);
+    press(&u,EDIT); press(&u,AUDITION); press(&u,LEFT);
+    assert(u.category==MY_SOUNDS && !u.pick);
+    press(&u,DOWN);
+    bank.pack=true;
+    capture(&u,s,r,"../my-pack-ready.bmp");
+    bank.pack=false;
+    capture(&u,s,r,"../my-picker.bmp");
+    press(&u,EDIT);
+    assert(strstr(u.message,"PACK MISSING") && u.song.instrument[0].param[SLOT]==SAMPLES);
+    capture(&u,s,r,"../my-pack-warning.bmp");
+    press(&u,EDIT); press(&u,AUDITION); press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+    assert(strstr(u.message,"SAMPLE MISSING") && u.song.instrument[0].param[TYPE]==TRIANGLE);
+    capture(&u,s,r,"../my-sample-warning.bmp");
+    press(&u,EDIT); press(&u,AUDITION);
+    assert(u.category==MY_SOUNDS && u.pick==3);
+    press(&u,CLEAR);
+    u.song.source[0].param[SOURCE_TYPE]=LOOP;
+    u.song.instrument[0]=preset_sound(OLD_KICK);
+    apply_sound(&u,&u.song.instrument[0],MY_SOUNDS,3);
+    assert(strstr(u.message,"kept LOOP") && u.song.instrument[0].param[TYPE]==SAMPLE);
+    u.song.source[0].param[SOURCE_TYPE]=BUTTERFLY;
+    apply_sound(&u,&u.song.instrument[0],MY_SOUNDS,3);
+    press(&u,EDIT); press(&u,AUDITION);
+    while (u.sounds.count) { press(&u,HELP); press(&u,EDIT); }
+    assert(!u.picker && u.song.instrument[0].param[TYPE]==TRIANGLE);
+    press(&u,EDIT); press(&u,AUDITION);
+    for (int i=0; i<CAT_LIVE; i++) {
+        press(&u,RIGHT);
+        assert(u.category!=MY_SOUNDS);
+    }
+    press(&u,CLEAR);
+    for (int i=0; i<SOUND_LIMIT; i++) {
+        char name[24];
+        snprintf(name,sizeof name,"SOUND %03d",i);
+        assert(!sound_save(&u.sounds,name,&default_instrument,&bank));
+    }
+    chord(&u,NAV,EDIT);
+    assert(!u.picker && strstr(u.message,"128"));
+    capture(&u,s,r,"../my-limit.bmp");
+    press(&u,EDIT); press(&u,AUDITION);
+    while (u.category!=MY_SOUNDS) press(&u,LEFT);
+    press(&u,UP);
+    assert(u.pick==127);
+    capture(&u,s,r,"../my-full.bmp");
+    press(&u,CLEAR);
+    while (u.sounds.count) assert(!sound_delete(&u.sounds,0));
+    assert(!rmdir("sounds"));
+    remove("settings.cfg");
+    assert(!chdir("../..") && !rmdir(dir));
+    puts("My Sounds: Simple and Advanced save, name, picker, cycle, rename, delete, missing media and full bank passed");
+}
+
 static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
     static Queue q;
@@ -3386,6 +3541,7 @@ int main(void) {
     mic_test(s,r);
     sample_section(s,r);
     simple_audit(r);
+    my_sounds(s,r);
     sound_pack(s,r);
     cc0_pack(s,r);
     tools_song(s,r);

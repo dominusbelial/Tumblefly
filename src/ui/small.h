@@ -192,6 +192,18 @@ static void small_library(const UI *u, SDL_Renderer *r) {
     }
 }
 
+static void small_name(const Sampler *a, SDL_Renderer *r, const char *title) {
+    text(r,18,99,3,TEXT,"%s",title);
+    text(r,18,144,4,MINT,"%s",a->draft);
+    rect(r,18+24*strlen(a->draft),178,21,3,GOLD);
+    for (int i=0; i<40; i++) {
+        int x=12+i%10*62, y=200+i/10*54, ink=i==a->key ? BG : i>=36 ? GOLD : TEXT;
+        rect(r,x,y,59,49,i==a->key ? MINT : LINE);
+        if (i==36 || i>=38) centre(r,x+30,y+18,2,ink,i==36 ? "SPC" : i==38 ? "DEL" : "OK");
+        else text(r,x+20,y+11,4,ink,"%c",keyboard[i]);
+    }
+}
+
 static void small_sample(const UI *u, SDL_Renderer *r) {
     const Sampler *a=&u->sampler;
     const char *panels[]={"RECORD","LIBRARY","EDIT","USE"};
@@ -203,15 +215,7 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
         text(r,38,231,2,GOLD,"THIS REMOVES THE WAV FROM THE BANK.");
         text(r,38,265,2,TEXT,"OTHER SAVED SONGS MAY USE THIS FILE.");
     } else if (a->dialog==RENAME) {
-        text(r,18,99,3,TEXT,"RENAME");
-        text(r,18,144,4,MINT,"%s",a->draft);
-        rect(r,18+24*strlen(a->draft),178,21,3,GOLD);
-        for (int i=0; i<40; i++) {
-            int x=12+i%10*62, y=200+i/10*54, ink=i==a->key ? BG : i>=36 ? GOLD : TEXT;
-            rect(r,x,y,59,49,i==a->key ? MINT : LINE);
-            if (i==36 || i>=38) centre(r,x+30,y+18,2,ink,i==36 ? "SPC" : i==38 ? "DEL" : "OK");
-            else text(r,x+20,y+11,4,ink,"%c",keyboard[i]);
-        }
+        small_name(a,r,"RENAME");
     } else if (a->panel==REC_PANEL) record_panel(u,r);
     else if (a->slot==EMPTY) centre(r,320,220,3,MUTED,"EMPTY BANK / RECORD A TAKE");
     else if (a->panel==LIB_PANEL) small_library(u,r);
