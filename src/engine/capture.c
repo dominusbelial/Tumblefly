@@ -79,6 +79,17 @@ void capture_arm(Capture *c, int16_t *pcm, int seconds, int threshold, int beats
 static float bound(float x) { return x>1 ? 1 : x< -1 ? -1 : x; }
 
 void capture_feed(Capture *c, const float *src, int frames) {
+    InputStream *stream=c->stream;
+    if (stream) {
+        unsigned write=atomic_load(&stream->head);
+        if (write-atomic_load(&stream->tail)+(unsigned)frames>STREAM_FRAMES)
+            atomic_store(&stream->overflow,1);
+        else {
+            for (int i=0; i<frames; i++) for (int k=0; k<2; k++)
+                stream->pcm[2*((write+i)%STREAM_FRAMES)+k]=(int16_t)(bound(src[2*i+k])*32767);
+            atomic_store(&stream->head,write+frames);
+        }
+    }
     unsigned head=atomic_load(&c->head), tail=atomic_load(&c->tail);
     unsigned state=atomic_load(&c->state), mode=atomic_load(&c->mode);
     float peak[2]={0}, g=capture_multiplier(c);

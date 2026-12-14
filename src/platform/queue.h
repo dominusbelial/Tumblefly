@@ -9,11 +9,12 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
     unsigned id;
     Sample sample;
+    KeyMap *map;
     int scene; // Edited letter + 1, zero for ordinary commands
 } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
@@ -321,6 +322,11 @@ static inline void process_commands(Queue *q, Engine *e) {
                 q->listen.stage=HOLD;
             }
             atomic_store(&q->listening,c.instrument+1);
+            break;
+        case INSTALL_MAP:
+            q->bank.map[q->bank.maps++]=c.map;
+            q->bank.bytes+=c.map->bytes;
+            e->bank=&q->bank;
             break;
         case INSTALL:
             q->bank.slot[c.instrument]=c.sample;

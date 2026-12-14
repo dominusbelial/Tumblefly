@@ -39,7 +39,9 @@ void sound_suggest(const MySounds *list, const char *base, char name[NAME_LEN+1]
     }
 }
 
-static int zones(const int *p) {
+static int zones(const Instrument *a) {
+    if (*a->folder) return 0;
+    const int *p=a->param;
     if (p[SLOT]>=SAMPLES) return 0; // Read-only pack, no user files.
     return p[TYPE]==SAMPLE ? p[ZONES] : p[TYPE]==GRANULAR;
 }
@@ -47,6 +49,8 @@ static int zones(const int *p) {
 static bool valid_patch(const Instrument *a) {
     const int *p=a->param;
     const SliceMap *m=&a->slices;
+    if (*a->folder && (!map_name(a->folder) || p[TYPE]!=SAMPLE || p[ZONES]!=1 ||
+        p[SLOT] || p[LOOP_ON] || m->count)) return false;
     int pack=pack_preset(p[SLOT]);
     if (pack!=EMPTY && (p[TYPE]!=SAMPLE || p[ZONES]!=preset_sound(pack).param[ZONES] || m->count)) return false;
     for (int i=0; i<PARAMS; i++) {
@@ -84,8 +88,9 @@ static void sample_file(const Bank *b, int slot, char file[256]) {
 
 const char *sound_load(const MySound *sound, Instrument *a, const Bank *bank) {
     *a=sound->patch;
+    if (*a->folder && map_find(bank,a->folder)==EMPTY) return "INSTRUMENT MISSING - USING TRIANGLE";
     if (a->param[SLOT]>=SAMPLES && !bank->pack) return "CC0 PACK MISSING - USING TRIANGLE TONES";
-    for (int z=0; z<zones(a->param); z++) {
+    for (int z=0; z<zones(a); z++) {
         int slot=a->param[zone_slot(z)];
         const Sample *s=&bank->slot[slot];
         char file[256];
@@ -123,7 +128,8 @@ static bool read_sound(MySound *sound, const char *file) {
     if (size<=0 || size!=st.st_size || memchr(data,0,size)) return false;
     data[size]=0;
     char *s=data;
-    if (strncmp(s,"TFSOUND 1\n",10)) return false;
+    bool v2=!strncmp(s,"TFSOUND 2\n",10);
+    if (!v2 && strncmp(s,"TFSOUND 1\n",10)) return false;
     s+=10;
     char *end=strchr(s,'\n');
     if (!end) return false;
@@ -141,8 +147,15 @@ static bool read_sound(MySound *sound, const char *file) {
     SliceMap *m=&a->slices;
     if (!number(&s,&m->count) || (unsigned)m->count>SLICES) return false;
     if (m->count) for (int i=0; i<=m->count; i++) if (!number(&s,&m->frame[i])) return false;
+    if (v2 && !strncmp(s,"\nfolder ",8)) {
+        s+=8;
+        end=strchr(s,'\n');
+        if (!end || end==s || end-s>MAP_NAME) return false;
+        memcpy(a->folder,s,end-s);
+        s=end;
+    }
     if (!valid_patch(a)) return false;
-    for (int z=0; z<zones(a->param); z++) {
+    for (int z=0; z<zones(a); z++) {
         if (strncmp(s,"\nsample",7)) return false;
         s+=7;
         int slot;
@@ -197,12 +210,13 @@ static bool write_sound(const MySound *sound) {
     FILE *f=fdopen(fd,"w");
     if (!f) { close(fd); unlink(tmp); return false; }
     const Instrument *a=&sound->patch;
-    fprintf(f,"TFSOUND 1\n%s\ninst",sound->name);
+    fprintf(f,"TFSOUND %d\n%s\ninst",*a->folder ? 2 : 1,sound->name);
     for (int i=0; i<PARAMS; i++) fprintf(f," %d",a->param[i]);
     fprintf(f,"\nslices %d",a->slices.count);
     if (a->slices.count)
         for (int i=0; i<=a->slices.count; i++) fprintf(f," %d",a->slices.frame[i]);
-    for (int z=0; z<zones(a->param); z++)
+    if (*a->folder) fprintf(f,"\nfolder %s",a->folder);
+    for (int z=0; z<zones(a); z++)
         fprintf(f,"\nsample %d %08x %s",a->param[zone_slot(z)],sound->sample[z].hash,sound->sample[z].file);
     fprintf(f,"\nend\n");
     bool ok=!ferror(f) && !fflush(f) && !fsync(fd);
@@ -218,7 +232,7 @@ const char *sound_save(MySounds *list, const char *name, const Instrument *a, co
     if (!valid_patch(a)) return "Invalid instrument";
     MySound sound={.patch=*a};
     strcpy(sound.name,name);
-    for (int z=0; z<zones(a->param); z++) {
+    for (int z=0; z<zones(a); z++) {
         int slot=a->param[zone_slot(z)];
         const Sample *s=&bank->slot[slot];
         if (!s->pcm) return "Cannot save - sample missing";

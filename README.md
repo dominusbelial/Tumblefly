@@ -357,7 +357,8 @@ Renaming or deleting a sound leaves songs and WAV files alone.
 
 **PACK** entries need the [optional CC0 bank](#sound-pack). If it is
 missing, triangle tones play until you reinstall it and restart.
-For Sample and Granular sounds, keep the original WAVs and `slots.cfg`.
+**AUTO** entries depend on a named [instrument folder](#sample-your-keyboard).
+For ordinary Sample and Granular sounds, keep the original WAVs and `slots.cfg`.
 A missing, renamed or replaced WAV in any active zone gives a warning and
 loads a Triangle instrument. LOOP needs sample audio, so the assigned LOOP
 patch stays in place in that case. Restore the files, restart and select
@@ -982,7 +983,7 @@ you hear and what reaches a jam recording.
   checks the entire take for the file. Two active sides or two quiet sides
   keep stereo. Left and Right force one side. Stereo keeps both. Mono
   takes save as one-channel WAVs and play centred.
-- **Input Gain** adjusts the take, meter and monitor from −24 to +12 dB.
+- **Input Gain** adjusts the take, meter and monitor from −24 to +24 dB.
   For **Auto Level**, press A and make the loudest sound you expect for
   three seconds. X cancels. The result targets −6 dBFS within the gain
   range. Silence leaves the gain unchanged. If **CLIP** lights up, reduce
@@ -1049,6 +1050,60 @@ generator, Keys, MIDI or Tracker to play it. Save the song to retain it.
 | Looped | Pitched playback from the beginning, then repeat between the edit markers with a short crossfade. |
 | Granular | Adjust position, size in milliseconds and density. |
 | Slices | Chromatic hits from C3 (MIDI 48), repeating beyond the mapped notes. Keys uses L for the first eight and R for the next eight. |
+
+## Sample your keyboard
+
+Connect a keyboard that accepts MIDI and sends USB audio, or connect its
+line output to an audio input. Choose the sound on the keyboard, lift the
+pedal and stop song playback. Try a short range first, such as C4–C5.
+
+1. Open **Menu → Input** in either mode. On **SAMPLE → RECORD**, press
+   **Select + X** or move up from Record to **Auto-Sample** and press **A**.
+   **Y** opens help. Monitoring switches off.
+2. Check **MIDI Out** and **Audio In**. Tumblefly tries to match the card
+   name and otherwise prefers a USB input. For the Roland FP-60X look for
+   **PIANO.0** and **Roland Digital Piano, USB Audio**. Choose the receiving
+   channel, initially 1. The song's routing stays unchanged. Use **A** for
+   lists, up/down to browse, left/right to jump, **A** to choose and **B**
+   to go back. Reopen a list after connecting a device.
+3. Move up/down through the settings and left/right to adjust them.
+   **A** on Low Key or High Key opens a note list with octave jumps.
+   Steps of 3, 4 or 6 semitones include both endpoints. The default
+   A0–C8 by minor thirds gives 30 keys. Choose one velocity (90), two
+   (55 and 115) or three (40, 80 and 120).
+4. Set **Hold** (0.5–10 seconds) and **Tail** (0–5 seconds after release).
+   For piano start with 3 and 1.5 seconds. Leave **Sustain Loop** off
+   for piano or turn it on for steady sounds such as organ. The default
+   single layer takes about 2 minutes 19 seconds and 25 MiB. Three layers
+   need about 7 minutes and 74 MiB. Extra silence waits and saving add time.
+5. Press **A** on **Name** to change the suggested folder name. Use the
+   D-pad, **A** to type, **X** to erase and **Start** to accept. Press
+   **Start** from setup or **A** on Auto-Sample to begin. Keep the room
+   quiet for microphone capture. Watch the input bars, current key and
+   velocity. **B cancels the run and discards all takes.** The app sends
+   note-off, releases sustain and sends All Notes Off. A physically
+   disconnected instrument may need its own reset.
+6. After saving, return to **SOUND → Preset → INSTRUMENTS** and choose
+   the name. In Advanced use **A** on Patch → Type and **X** for presets.
+   Use an internal audio track to hear it. Save the song or use
+   [Save As My Sound](#my-sounds) for a variation. LOOP uses individual
+   WAVs and keeps its own picker.
+
+AUTO-SAMPLE records raw stereo, independent of the ordinary Record gain,
+channel mode and start threshold. It waits for quiet, aligns attacks with
+5 ms of pre-roll and sets **one gain for the entire instrument** from its
+loudest peak. This lifts quiet USB audio while retaining differences
+between notes and velocities. If you see CLIP, lower the source level.
+For a missing note check the keyboard range, receiving channel, input
+selection and level. A failed run leaves no playable partial instrument.
+
+Keep the complete `instruments/<name>/` folder in the data directory with
+your songs and saved sounds. The app loads up to 32 instruments and
+128 MiB of instrument PCM at startup. No recording slots are used.
+The closest key and velocity layer play across the keyboard. Tone,
+envelope and tracking remain editable. **NO INSTR** means a folder is
+missing, incomplete or over the bank limit. A triangle plays in its place.
+Saving keeps the folder reference. Restore the folder and restart.
 
 ## Advanced controls
 
@@ -1492,15 +1547,30 @@ PCM format 1, 16-bit mono or stereo, up to 384 kHz. By default samples play once
 on C4 and use linear interpolation for rate and note changes. Missing or rejected slots are
 silent and marked MISSING on sample instruments.
 
+### Instrument folders
+
+Each folder name uses 1–12 uppercase letters, digits, spaces or dashes,
+with no leading or trailing space. The text file `manifest` begins with
+`TFMAP 1`, then a line with the number of keys (1–44) and layers (1–3).
+Each remaining line gives four decimal numbers separated by single spaces.
+They are the MIDI key, velocity, loop start and exclusive loop end in
+frames. Two zero points disable looping. Rows ascend by key, then by
+velocity, with the same ordered velocities at every key. Each row names a
+PCM16 WAV implicitly, for example `060-080.wav` for key 60 at velocity 80.
+Generated files are 48 kHz stereo. Keep all the files together.
+
 ### Saved sounds
 
 Back up the data folder’s `sounds/` alongside `samples/`. Each `.tfs` is a
-text file of at most 4096 bytes. The first two lines are `TFSOUND 1` and the
+text file of at most 4096 bytes. The first line is `TFSOUND 1` for ordinary
+patches or `TFSOUND 2` for instrument folders. The second line is the
 uppercase display name. The `inst` line stores all 77 decimal instrument
 parameters in enum order. Pack slots start at 64. The `slices` line holds the
 count and, for a nonzero count, the frame boundaries. Each active non-pack
 sample zone has a `sample` line with decimal slot, eight-digit hexadecimal
-audio fingerprint and original filename. The last line is `end`.
+audio fingerprint and original filename. A folder patch has a single
+`folder NAME` line in place of sample references. The last line is `end`.
+Both versions load. Earlier builds skip version 2.
 The app scans at startup and logs skipped files, including invalid files
 and duplicate names. Song playback never reads these files.
 
@@ -1546,6 +1616,12 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+The optional v7/v8 comment `#tf-map NAME scene instrument` follows the
+instrument and any `#tf-sound` tag. Underscores encode spaces in the
+folder name. Scene −1 means the song. Other values identify the current
+zero-based scene. Older readers use the Triangle fallback and lose
+the reference on resave.
 
 The optional v7/v8 comment `#tf-pack scene instrument first` follows the
 instrument and any `#tf-sound` tag. Scene −1 denotes the song. Other values

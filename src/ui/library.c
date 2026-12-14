@@ -90,7 +90,7 @@ static void usage(UI *u) {
     for (int i=0; i<SAMPLES; i++) u->sampler.entry[i].tracks=0;
     for (int i=0; i<INSTRUMENTS; i++) {
         const int *p=s->instrument[i].param;
-        if (uses_sample(p[TYPE])) for (int z=0; z<(p[TYPE]==SAMPLE ? p[ZONES] : 1); z++)
+        if (!*s->instrument[i].folder && uses_sample(p[TYPE])) for (int z=0; z<(p[TYPE]==SAMPLE ? p[ZONES] : 1); z++)
             u->sampler.entry[p[zone_slot(z)]].tracks|=owners[i];
     }
 }

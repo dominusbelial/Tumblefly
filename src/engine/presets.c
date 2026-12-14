@@ -3,7 +3,7 @@
 #include <string.h>
 
 const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX",
-    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Live","Recordings","MY SOUNDS"};
+    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
 
 // The common patch controls are followed by the engine's own controls,
 // in PATCH order. Unused controls keep the defaults when switching types.
@@ -219,6 +219,7 @@ int preset_id(const Instrument *inst) {
 }
 
 int preset_category(const Instrument *inst) {
+    if (*inst->folder) return CAT_MAPS;
     int id=preset_id(inst), t=inst->param[TYPE];
     if (id!=EMPTY) return preset[id].category;
     if (uses_sample(t) && inst->param[SLOT]>=2) return RECORDINGS;

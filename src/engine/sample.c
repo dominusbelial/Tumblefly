@@ -5,6 +5,26 @@
 void sample_start(const Bank *bank, Voice *v) {
     const int *p=v->patch.param;
     SampleVoice *a=&v->sample;
+    if (*v->patch.folder) {
+        int id=map_find(bank,v->patch.folder);
+        if (id==EMPTY) {
+            v->patch.param[TYPE]=TRIANGLE;
+            return;
+        }
+        const KeyMap *m=bank->map[id];
+        int z=0, l=0, velocity=(v->level*127+50)/100;
+        while (z+1<m->roots && 2*v->note>=m->key[z]+m->key[z+1]) z++;
+        while (l+1<m->layers && 2*velocity>=m->velocity[l]+m->velocity[l+1]) l++;
+        const Region *r=&m->region[z][l];
+        a->slot=EMPTY;
+        a->root=m->key[z];
+        a->region=&r->sample;
+        a->start=r->start;
+        a->end=r->end;
+        a->fade=(a->end-a->start)/4;
+        if (a->fade>r->sample.rate/50) a->fade=r->sample.rate/50;
+        return;
+    }
     int z=sample_zone(p,v->note);
     a->slot=p[zone_slot(z)];
     a->root=p[zone_slot(z)+1];
@@ -32,7 +52,7 @@ static float read_pcm(const Sample *s, int i, int ch, float frac) {
 
 int sample_frame(const Bank *bank, Voice *v, float *out) {
     const SampleVoice *a=&v->sample;
-    const Sample *s=bank ? &bank->slot[a->slot] : NULL;
+    const Sample *s=a->region ? a->region : bank ? &bank->slot[a->slot] : NULL;
     if (!s || v->position>=s->frames || (a->stop && v->position>=a->stop)) { v->stage=IDLE; return 0; }
     int i=(int)v->position;
     float frac=i+1==a->stop ? 0 : v->position-i;

@@ -2,6 +2,7 @@
 #ifndef TUMBLEFLY_DEVICES_H
 #define TUMBLEFLY_DEVICES_H
 #include "queue.h"
+#include "../engine/auto_sample.h"
 #include <SDL2/SDL.h>
 
 enum { MIDI_LEAD=5, MIDI_MAX_DELAY=100 };
@@ -13,11 +14,18 @@ typedef struct {
     MidiList list;
     MidiDelay delay[MIDI_PORTS];
     atomic_int rescan;
+    // Worker -> MIDI writer, independent of the audio callback's SPSC queue.
+    struct {
+        char id[MIDI_ID];
+        int channel, note, velocity;
+        atomic_int request, lost;
+    } sampling;
     SDL_mutex *lock;
     Queue *queue;
     atomic_int channel, stop;
     char name[48];
 } MidiDevice;
+bool midi_sample(MidiDevice *d, int command, int note, int velocity);
 int midi_writer(void *data);
 void midi_exit_handlers(void);
 static inline uint64_t midi_ns(uint64_t ticks, uint64_t hz) {

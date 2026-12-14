@@ -144,7 +144,7 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
     const Sample *s=e->bank ? &e->bank->slot[v[SLOT]] : NULL;
     memset(out,0,n*sizeof *out);
     scene->loop.audible=false;
-    if (!s || !s->pcm || !uses_sample(v[TYPE])) {
+    if (*a->folder || !s || !s->pcm || !uses_sample(v[TYPE])) {
         l->bpm=0;
         l->start=e->tempo_clock;
         return;

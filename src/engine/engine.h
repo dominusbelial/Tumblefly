@@ -148,7 +148,8 @@ typedef struct {
 } TrackPad;
 typedef struct { int field[FIELDS]; } Step;
 typedef struct { int count, frame[SLICES+1]; } SliceMap;
-typedef struct { int param[PARAMS]; SliceMap slices; } Instrument;
+enum { MAP_NAME=12, MAP_LIMIT=32, MAP_ROOTS=44, MAP_LAYERS=3, MAP_BYTES=128*1024*1024 };
+typedef struct { int param[PARAMS]; SliceMap slices; char folder[16]; } Instrument;
 typedef struct { int param[SETTINGS]; uint8_t cells[STEPS], stone[STONES]; } Source;
 void pond_layout(Source *src);
 bool euclidean_hit(int step, int n, int k, int rotation);
@@ -254,7 +255,26 @@ bool song_save(const Song *s, const char *path);
 typedef struct { int rate, channels, frames; int16_t *pcm; } Sample;
 // The library owns slots 00..3F. Only the startup loader writes the upper bank.
 enum { PACK_SAMPLES=75, BANK_SLOTS=SAMPLES+PACK_SAMPLES };
-typedef struct { Sample slot[BANK_SLOTS]; char file[SAMPLES][256]; bool pack; } Bank;
+typedef struct { Sample sample; int start, end; } Region;
+typedef struct {
+    char name[MAP_NAME+1];
+    int roots, layers, bytes, key[MAP_ROOTS], velocity[MAP_LAYERS];
+    Region region[MAP_ROOTS][MAP_LAYERS];
+} KeyMap;
+typedef struct {
+    Sample slot[BANK_SLOTS];
+    char file[SAMPLES][256];
+    bool pack;
+    int maps, bytes;
+    KeyMap *map[MAP_LIMIT];
+} Bank;
+bool map_name(const char *name);
+int map_find(const Bank *b, const char *name);
+const char *map_missing(const Bank *b, const Song *s);
+Instrument map_patch(const KeyMap *m);
+void map_free(KeyMap *m);
+void map_scan(Bank *b, const char *dir);
+
 bool pack_load(Bank *bank, const char *base);
 bool song_needs_pack(const Song *song);
 bool bank_load(Bank *bank, const char *dir, const Song *song);
@@ -354,6 +374,7 @@ typedef struct {
 } DrumVoice;
 typedef struct {
     int start, end, fade, slot, root, stop;
+    const Sample *region;
 } SampleVoice;
 enum { GRAINS=3 };
 typedef struct {

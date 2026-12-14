@@ -32,7 +32,7 @@ static void tune(Engine *e, int t, Voice *v) {
         else key=tuned+v->pitch/100.;
     }
     if (p[TYPE]==SAMPLE) {
-        int rate=e->bank ? e->bank->slot[v->sample.slot].rate : 0;
+        int rate=v->sample.region ? v->sample.region->rate : e->bank ? e->bank->slot[v->sample.slot].rate : 0;
         key+=(v->note-v->sample.root)*(p[TRACKING]-100)/100.;
         v->base=exp2((key-v->sample.root)/12)*rate/RATE;
     } else if (p[TYPE]==GRANULAR) {

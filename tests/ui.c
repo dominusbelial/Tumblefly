@@ -2305,6 +2305,140 @@ static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
     puts("Pack picker, missing warning, live kit and read-only slots passed");
 }
 
+static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    static Song song;
+    Bank bank={0};
+    char dir[]="build/auto-ui-XXXXXX";
+    assert(mkdtemp(dir) && !chdir(dir));
+    song_init(&song);
+    song.enabled=1;
+    song.source[0].param[SOURCE_TYPE]=BUTTERFLY;
+    song.instrument[0]=preset_sound(REED);
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    Sampler *s=&u.sampler;
+    AutoSampler *a=&u.automatic;
+    assert(!SDL_InitSubSystem(SDL_INIT_AUDIO));
+    press(&u,L);
+    assert(u.input_page && s->device);
+    SDL_PauseAudioDevice(s->device,1);
+    u.ports=(MidiList){2,{{"Piano.0","midiC1D0",true,false},{"Keys.0","midiC2D0",true,false}}};
+    chord(&u,NAV,AUDITION);
+    AutoPlan *p=&a->job.plan;
+    assert(s->dialog==AUTO_SETUP && auto_roots(p)==30 && !strcmp(a->port,"Piano.0"));
+    strcpy(s->name,"Roland Digital Piano, USB Audio");
+    s->meter[0]=.42f;
+    s->meter[1]=.38f;
+    capture(&u,surface,r,"../auto-setup.bmp");
+    press(&u,HELP);
+    capture(&u,surface,r,"../auto-help.bmp");
+    press(&u,CLEAR);
+    press(&u,EDIT);
+    capture(&u,surface,r,"../auto-ports.bmp");
+    press(&u,DOWN); press(&u,EDIT);
+    assert(!strcmp(a->port,"Keys.0"));
+    press(&u,DOWN); press(&u,EDIT);
+    assert(s->dialog==AUTO_LIST && a->count);
+    capture(&u,surface,r,"../auto-input.bmp");
+    press(&u,EDIT);
+    SDL_PauseAudioDevice(s->device,1);
+    press(&u,DOWN); press(&u,EDIT);
+    capture(&u,surface,r,"../auto-channel.bmp");
+    press(&u,DOWN); press(&u,EDIT);
+    assert(a->channel==2);
+    press(&u,DOWN); press(&u,EDIT);
+    capture(&u,surface,r,"../auto-keys.bmp");
+    press(&u,RIGHT); press(&u,EDIT);
+    assert(p->low==33);
+    press(&u,DOWN); press(&u,LEFT);
+    assert(p->high==107);
+    press(&u,DOWN); press(&u,RIGHT); press(&u,RIGHT);
+    assert(p->step==6);
+    press(&u,DOWN); press(&u,LEFT);
+    assert(p->layers==3);
+    capture(&u,surface,r,"../auto-timing.bmp");
+    press(&u,DOWN); press(&u,LEFT);
+    press(&u,DOWN); press(&u,RIGHT);
+    press(&u,DOWN); press(&u,EDIT);
+    assert(p->hold==29 && p->tail==16 && p->loop);
+    press(&u,DOWN); press(&u,EDIT);
+    press(&u,AUDITION); press(&u,EDIT);
+    capture(&u,surface,r,"../auto-name.bmp");
+    press(&u,START);
+    assert(!strcmp(p->name,"KEYS A"));
+    press(&u,CLEAR); press(&u,UP);
+    assert(s->row==AUTO_SAMPLE_ROW);
+    strcpy(u.prefs.device,s->name);
+    capture(&u,surface,r,"../auto-row.bmp");
+    press(&u,EDIT);
+    // Exercise the real worker, raw writer, capture callback and queue.
+    // The dummy device is paused. The test supplies each block by hand.
+    const char *file="midiC2D0";
+    FILE *f=fopen(file,"wb");
+    assert(f && !fclose(f) && midi_start(&u.midi,&q,0));
+    for (int i=0; i<500 && u.ports.count!=1; i++) { ui_receive(&u); SDL_Delay(2); }
+    assert(u.ports.count==1);
+    strcpy(a->port,u.ports.port[0].id);
+    p->low=p->high=60;
+    p->layers=1; p->hold=5; p->tail=1;
+    for (int run=0; run<3; run++) {
+        press(&u,START);
+        assert(s->dialog==AUTO_RUN && q.input.stream);
+        bool hit=false;
+        for (int i=0; i<1500 && a->thread; i++) {
+            float src[2*BLOCK]={0};
+            int phase=atomic_load(&a->job.phase);
+            if (phase==AUTO_HOLD) {
+                if (!hit && run==0 && atomic_load(&a->job.progress)>RATE/5) {
+                    capture(&u,surface,r,"../auto-progress.bmp");
+                    press(&u,CLEAR);
+                } else if (!hit && run==2) sampler_disconnect(&u);
+                if (run || atomic_load(&a->job.cancel)) hit=true;
+                for (int k=0; k<2*BLOCK; k++) src[k]=.12f*sinf(.04f*(k/2));
+            }
+            if (s->device) capture_callback(&q.input,(Uint8 *)src,sizeof src);
+            SDL_Delay(2);
+            ui_receive(&u);
+        }
+        assert(hit && !a->thread && !q.input.stream && bank.maps==(run>0));
+        const unsigned char expected[]={0xb1,64,0,0x91,60,90,0x81,60,0,0xb1,64,0,0xb1,123,0};
+        unsigned char data[sizeof expected];
+        f=fopen(file,"rb");
+        assert(f && fread(data,1,sizeof data,f)==sizeof data && !memcmp(data,expected,sizeof data) && !fclose(f));
+    }
+    midi_stop(&u.midi);
+    process_commands(&q,&e);
+    assert(q.bank.maps==1 && q.bank.map[0]==bank.map[0] && !bank.slot[2].pcm);
+    press(&u,CLEAR); press(&u,CLEAR);
+    press(&u,HELP); press(&u,EDIT);
+    assert(u.picker==PRESET_PICKER && u.category==CAT_BASS);
+    press(&u,LEFT);
+    assert(u.category==CAT_MAPS);
+    capture(&u,surface,r,"../auto-picker.bmp");
+    press(&u,EDIT);
+    int slot=simple_patch(&u.song,0);
+    assert(!strcmp(u.song.instrument[slot].folder,"KEYS A"));
+    press(&u,HELP); press(&u,START);
+    assert(u.sounds.count==1 && !strcmp(u.sounds.item[0].patch.folder,"KEYS A"));
+    u.message_until=0;
+    u.sound_row=PRESET;
+    press(&u,EDIT);
+    capture(&u,surface,r,"../auto-sound.bmp");
+    press(&u,CLEAR);
+    press(&u,CLEAR);
+    process_commands(&q,&e);
+    song=u.song;
+    bank_free(&bank);
+    ui_init(&u,&q,&bank,&song);
+    assert(strstr(u.message,"Missing KEYS A"));
+    capture(&u,surface,r,"../auto-missing.bmp");
+    assert(!chdir("../.."));
+    puts("Auto-sample setup, device lists, cancel, save, disconnect, CC123, picker and My Sounds passed");
+}
+
 static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static UI u;
@@ -3541,6 +3675,7 @@ int main(void) {
     mic_test(s,r);
     sample_section(s,r);
     simple_audit(r);
+    auto_sampler(s,r);
     my_sounds(s,r);
     sound_pack(s,r);
     cc0_pack(s,r);

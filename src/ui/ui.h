@@ -59,10 +59,19 @@ void harmony_change(Harmony *h, int row, int d, bool reset);
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE, CONFIRM_CLEAR };
 enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
-       START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, INPUT_ROWS };
+       START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, AUTO_SAMPLE_ROW, INPUT_ROWS };
 enum { REC_PANEL, LIB_PANEL, EDIT_PANEL, USE_PANEL, PANELS };
 enum { LIB_PLAY, LIB_RENAME, LIB_COPY, LIB_DELETE, LIB_ACTIONS };
-enum { DIALOG_NONE, RENAME, DELETE_SAMPLE };
+enum { DIALOG_NONE, RENAME, DELETE_SAMPLE, AUTO_SETUP, AUTO_LIST, AUTO_NAME, AUTO_HELP, AUTO_RUN };
+enum { AS_PORT, AS_INPUT, AS_CHANNEL, AS_LOW, AS_HIGH, AS_STEP, AS_LAYERS, AS_HOLD,
+       AS_TAIL, AS_LOOP, AS_NAME, AS_GO, AS_ROWS };
+typedef struct {
+    AutoJob job;
+    SDL_Thread *thread;
+    InputStream stream;
+    char port[MIDI_ID], list[16][256];
+    int channel, row, pick, count;
+} AutoSampler;
 enum { TRIM_START, TRIM_END, ZOOM, NORMALISE, REVERSE, FADE_IN, FADE_OUT, FADE_MS, EDIT_DB,
        SLICE_MODE, SLICE_COUNT, SENSITIVITY_ROW, APPLY, EDIT_UNDO, EDIT_ROWS };
 enum { ONE_SHOT, PITCHED, LOOPED, GRAINS_MODE, SLICE_KEYS, USE_MODES };
@@ -159,6 +168,7 @@ typedef struct {
     Preferences prefs;
     Sticks sticks;
     Sampler sampler;
+    AutoSampler automatic;
     MySounds sounds;
     SoundSelection selection[INSTRUMENTS];
     Instrument pending_sound;
@@ -225,6 +235,9 @@ void library_hear(UI *u, bool play);
 void sample_jobs(UI *u);
 void sample_finish(UI *u);
 void sample_take(UI *u, int kind);
+void auto_open(UI *u);
+void auto_action(UI *u, int action);
+void auto_jobs(UI *u);
 void sampler_jobs(UI *u);
 void sampler_disconnect(UI *u);
 void ui_input_action(UI *u, int action);

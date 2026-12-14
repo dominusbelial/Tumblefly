@@ -23,7 +23,13 @@ bool jam_end(Jam *j);
 enum { INPUT_AUTO, INPUT_LEFT, INPUT_RIGHT, INPUT_STEREO };
 enum { MIN_DB=-24, MAX_DB=24, LEVEL_SECONDS=3 }; // +24 dB lets quiet line sources (USB piano peaks ~-22 dBFS) reach -6
 enum { CAP_IDLE, CAP_ARMED, CAP_STOP, CAP_DONE };
+enum { STREAM_FRAMES=16384 };
 typedef struct {
+    atomic_uint head, tail, overflow;
+    int16_t pcm[2*STREAM_FRAMES];
+} InputStream;
+typedef struct {
+    InputStream *stream; // Set/cleared with the capture device paused or locked.
     atomic_uint gain, peak[2], head, tail, state, progress, remaining;
     atomic_uint mode, detected, duck;
     _Atomic float input_gain;

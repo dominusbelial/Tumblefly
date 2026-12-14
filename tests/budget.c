@@ -5,6 +5,7 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <assert.h>
+#include <stdlib.h>
 #include <math.h>
 #include <stdio.h>
 #include <time.h>
@@ -288,7 +289,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int pass=0; pass<12; pass++) {
+    for (int pass=0; pass<13; pass++) {
         if (pass==10 && !bank.pack) continue;
         if (pass>=8) full_fx(&s);
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
@@ -349,6 +350,33 @@ int main(void) {
                 s.instrument[1].param[GRAIN_MS]=10;
                 s.instrument[1].param[GRAIN_DENSITY]=100;
                 s.instrument[1].param[SUSTAIN]=100;
+            }
+            if (pass==12) {
+                // Same full motion stress as the pack, with 90 stereo regions.
+                KeyMap *map=calloc(1,sizeof *map);
+                assert(map);
+                strcpy(map->name,"PIANO");
+                bank.map[bank.maps++]=map;
+                map->roots=30;
+                map->layers=3;
+                for (int z=0; z<30; z++) for (int l=0; l<3; l++) {
+                    map->key[z]=21+3*z;
+                    map->velocity[l]=40*(1+l);
+                    Region *r=&map->region[z][l];
+                    r->sample=(Sample){RATE,2,RATE,malloc(4*RATE)};
+                    assert(r->sample.pcm);
+                    for (int k=0; k<2*RATE; k++)
+                        r->sample.pcm[k]=4000*(l+1)*sin(.02*(k/2)*(1+z*.1));
+                    r->start=RATE/3;
+                    r->end=RATE*4/5;
+                }
+                heavy=SAMPLE;
+                for (int t=0; t<TRACKS; t++) {
+                    s.arpeg[t]=default_arpeg;
+                    s.source[t].param[PATCH_ID]=t;
+                    s.instrument[t]=map_patch(map);
+                    s.instrument[t].param[RELEASE]=3000;
+                }
             }
             if (pass==10) {
                 heavy=SAMPLE;
@@ -411,6 +439,7 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
+        if (pass==12) printf("Auto piano + ");
         if (pass==10) printf("CC0 pack + ");
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");

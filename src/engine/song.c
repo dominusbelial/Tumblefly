@@ -32,6 +32,7 @@ int sample_zone(const int *p, int note) {
 
 bool instrument_reserved(const Instrument *bank, int slot) {
     for (int i=0; i<INSTRUMENTS; i++) {
+        if (*bank[i].folder) continue;
         const int *p=bank[i].param;
         if (p[TYPE]==GRANULAR && p[SLOT]==slot) return true;
         if (p[TYPE]==SAMPLE) for (int z=0; z<p[ZONES]; z++)
@@ -256,7 +257,7 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         a->move[a->count++]=(Move){v[0],{v[1],v[2],v[3],v[4],v[5]}};
     } else if (version>=8 && !strcmp(key,"slices") && n>=3 && n<=SLICES+2 && (unsigned)v[0]<INSTRUMENTS) {
         Instrument *a=&s->instrument[v[0]];
-        if (a->param[SLOT]>=SAMPLES || a->slices.count || a->param[TYPE]!=SAMPLE || a->param[LOOP_ON] || a->param[ZONES]!=1) return false;
+        if (*a->folder || a->param[SLOT]>=SAMPLES || a->slices.count || a->param[TYPE]!=SAMPLE || a->param[LOOP_ON] || a->param[ZONES]!=1) return false;
         for (int i=1; i<n; i++)
             if (v[i]<0 || v[i]>(WAV_LIMIT-44)/2 || (i>1 && v[i]<=v[i-1])) return false;
         a->slices.count=n-2;
@@ -303,13 +304,20 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
             device=strtok(NULL," \t\r");
             if (!device || strlen(device)>=MIDI_ID ||
                 device[strspn(device,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")]) goto bad;
+        }
+        char *folder=NULL;
+        if (!detail && !strcmp(key,"#tf-map")) {
+            folder=strtok(NULL," \t\r");
+            if (!folder) goto bad;
+            for (char *p=folder; *p; p++) if (*p=='_') *p=' ';
+            if (!map_name(folder)) goto bad;
         }
         int v[PARAMS+1], n=0;
         for (char *p=strtok(NULL," \t\r"); p; p=strtok(NULL," \t\r")) {
@@ -365,14 +373,20 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
                 part->enabled=v[7];
             }
-        } else if (!strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
-            if (n<3 || v[0]<-1 || v[0]>=a->count || (unsigned)v[1]>=INSTRUMENTS) goto bad;
+        } else if (folder || !strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
+            if ((folder ? n!=2 : n<3) || v[0]<-1 || v[0]>=a->count || (unsigned)v[1]>=INSTRUMENTS) goto bad;
             int scene=v[0], id=v[1];
             uint64_t bit=UINT64_C(1)<<id;
             if (scene<0 ? !instruments[id] : order || scene!=a->count-1 || !(patches&bit)) goto bad;
             Instrument *inst=&(scene<0 ? tmp : part)->instrument[id];
             int *p=inst->param;
-            if (p[SLOT]>=SAMPLES) goto bad; // pack must be last, once
+            if (*inst->folder || p[SLOT]>=SAMPLES) goto bad;
+            if (folder) {
+                if (p[TYPE]!=TRIANGLE || inst->slices.count || p[ZONES]!=1 || p[SLOT] || p[LOOP_ON]) goto bad;
+                strcpy(inst->folder,folder);
+                p[TYPE]=SAMPLE;
+                continue;
+            }
             if (!strcmp(key,"#tf-pack")) {
                 int index=pack_preset(SAMPLES+v[2]);
                 if (n!=3 || index==EMPTY || p[TYPE]!=TRIANGLE || inst->slices.count) goto bad;
@@ -572,7 +586,8 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
         fprintf(f,"%sinst %d",prefix,i);
         // Keep the 58-field record readable by earlier v7/v8 builds.
         static const int fallback[]={SUPERSAW,ORGAN,TRIANGLE,MALLET,SAW,PULSE};
-        bool pack=p[SLOT]>=SAMPLES;
+        const char *folder=s->instrument[i].folder;
+        bool pack=p[SLOT]>=SAMPLES || *folder;
         int type=pack ? TRIANGLE : p[TYPE];
         if (type>=ENSEMBLE && type<TYPES) type=fallback[type-ENSEMBLE];
         fprintf(f," %d",type);
@@ -590,7 +605,11 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             fprintf(f,"\n#tf-sound %d %d %d",scene,i,pack ? TRIANGLE : p[TYPE]);
             for (int j=FILTER_TYPE; j<PARAMS; j++) fprintf(f," %d",p[j]);
         }
-        if (pack) fprintf(f,"\n#tf-pack %d %d %d",scene,i,p[SLOT]-SAMPLES);
+        if (*folder) {
+            fprintf(f,"\n#tf-map ");
+            for (; *folder; folder++) fputc(*folder==' ' ? '_' : *folder,f);
+            fprintf(f," %d %d",scene,i);
+        } else if (pack) fprintf(f,"\n#tf-pack %d %d %d",scene,i,p[SLOT]-SAMPLES);
         fprintf(f,"\n");
     }
 }

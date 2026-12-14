@@ -79,7 +79,7 @@ void sampler_jobs(UI *u) {
     bool master=a->resample && u->input_page && a->panel==REC_PANEL;
     atomic_store(&u->queue->meter_master,master);
     int mode=master ? INPUT_STEREO : u->prefs.mode;
-    float gain=master ? 1 : capture_multiplier(c);
+    float gain=master || a->dialog>=AUTO_SETUP ? 1 : capture_multiplier(c);
     for (int k=0; k<2; k++) {
         unsigned raw=atomic_exchange(&c->peak[k],0);
         if (master) raw=atomic_exchange(&u->queue->master[k],0);
@@ -142,6 +142,7 @@ void ui_input_action(UI *u, int action) {
     Sampler *a=&u->sampler;
     Preferences *p=&u->prefs;
     int d=action==LEFT || action==UP ? -1 : 1;
+    if (a->dialog>=AUTO_SETUP) { auto_action(u,action); return; }
     if (a->dialog) { library_action(u,action); return; }
     if (a->work.thread && (a->work.kind!=ANALYSE || action>RIGHT)) return;
     if (atomic_load(&u->queue->input.state) || u->capture) {
@@ -157,6 +158,10 @@ void ui_input_action(UI *u, int action) {
         return;
     }
     if (a->panel!=REC_PANEL) { library_action(u,action); return; }
+    if ((action==AUDITION && u->held[NAV]) || (action==EDIT && a->row==AUTO_SAMPLE_ROW)) {
+        auto_open(u);
+        return;
+    }
     if (action==HELP && a->slot>=0) { library_open(u,EDIT_PANEL); return; }
     if (action==AUDITION || (action==EDIT && a->row==RECORD_KEY)) {
         if (a->resample) { if (ui_room(u)) ui_tape(u); }

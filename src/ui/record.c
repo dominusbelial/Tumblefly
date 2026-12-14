@@ -211,11 +211,13 @@ void ui_record_jobs(UI *u) {
         atomic_store(&q->notes_ready,0);
     }
     sampler_jobs(u);
+    auto_jobs(u);
     ui_route(u);
 }
 
 void ui_record_finish(UI *u) {
     if (u->writer) ui_jam(u);
+    auto_jobs(u);
     midi_stop(&u->midi);
     sampler_disconnect(u);
     Capture *c=&u->queue->input;

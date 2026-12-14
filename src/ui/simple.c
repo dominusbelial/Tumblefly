@@ -4,6 +4,7 @@
 #include <string.h>
 
 const char *preset_name(const Instrument *inst) {
+    if (*inst->folder) return inst->folder;
     int id=preset_id(inst);
     if (id==EMPTY && inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=2) {
         static char name[16];
@@ -366,7 +367,7 @@ int my_sound_index(const UI *u, const Instrument *a) {
 int next_category(const UI *u, int cat, int d, bool recordings) {
     do cat=(cat+MY_SOUNDS+1+d)%(MY_SOUNDS+1);
     while ((cat==CAT_LIVE && categories(u->bank)==CAT_LIVE) || (cat==RECORDINGS && !recordings) ||
-           (cat==MY_SOUNDS && !u->sounds.count));
+           (cat==CAT_MAPS && (!u->bank || !u->bank->maps)) || (cat==MY_SOUNDS && !u->sounds.count));
     return cat;
 }
 
@@ -375,7 +376,19 @@ void apply_sound(UI *u, Instrument *a, int category, int index) {
     int t=u->track, slot=a-s->instrument;
     SoundSelection *sel=&u->selection[slot];
     u->message_until=0;
-    if (category==MY_SOUNDS) {
+    if (category==CAT_MAPS || (category==MY_SOUNDS && *u->sounds.item[index].patch.folder)) {
+        for (int i=0; i<TRACKS; i++) {
+            const int *p=s->source[i].param;
+            if (p[SOURCE_TYPE]==LOOP && p[PATCH_ID]==slot) {
+                ui_message(u,"LOOP needs a single WAV");
+                return;
+            }
+        }
+    }
+    if (category==CAT_MAPS) {
+        *sel=(SoundSelection){0};
+        *a=map_patch(u->bank->map[index]);
+    } else if (category==MY_SOUNDS) {
         const MySound *sound=&u->sounds.item[index];
         Instrument patch;
         const char *warning=sound_load(sound,&patch,u->bank);
@@ -443,17 +456,18 @@ bool simple_change(UI *u, int d) {
             int i=my_sound_index(u,a), cat=i==EMPTY ? preset_category(a) : MY_SOUNDS;
             bool recordings=false;
             if (u->bank) for (int j=2; j<SAMPLES; j++) if (u->bank->slot[j].pcm) recordings=true;
-            if (y==CATEGORY || (cat==RECORDINGS && !recordings) || (cat==CAT_LIVE && categories(u->bank)==CAT_LIVE)) {
+            if (y==CATEGORY || (cat==CAT_MAPS && !u->bank->maps) || (cat==RECORDINGS && !recordings) || (cat==CAT_LIVE && categories(u->bank)==CAT_LIVE)) {
                 cat=next_category(u,cat,d,recordings);
                 i=EMPTY;
                 d=1;
             } else if (cat==RECORDINGS) i=a->param[SLOT]-2;
+            else if (cat==CAT_MAPS) i=map_find(u->bank,a->folder);
             else if (cat!=MY_SOUNDS) i=preset_id(a);
-            int count=cat==MY_SOUNDS ? u->sounds.count : cat==RECORDINGS ? SAMPLES-2 :
+            int count=cat==CAT_MAPS ? u->bank->maps : cat==MY_SOUNDS ? u->sounds.count : cat==RECORDINGS ? SAMPLES-2 :
                       u->bank && u->bank->pack ? ALL_PRESETS : PRESETS;
             if (i==EMPTY && d<0) i=0;
             do i=(i+d+count)%count;
-            while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : cat!=MY_SOUNDS && preset[i].category!=cat);
+            while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : cat<CAT_MAPS && preset[i].category!=cat);
             apply_sound(u,a,cat,i);
         } else {
             int hz=a->param[CUTOFF];

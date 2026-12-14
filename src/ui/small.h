@@ -64,7 +64,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         bool idle=!type && !role && !arpeg_enabled(&u->song,t) && !track_has_notes(&u->song,t);
         const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
         bool pack=a->param[SLOT]>=SAMPLES && !u->bank->pack;
-        bool missing=pack || (uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm);
+        bool missing=pack || (uses_sample(a->param[TYPE]) && (*a->folder ? map_find(u->bank,a->folder)==EMPTY : !u->bank->slot[a->param[SLOT]].pcm));
         if (muted) tint=MUTED;
         rect(r,x+11,y+10,45,31,tint);
         text(r,x+17,y+15,3,BG,"T%d",t+1);
@@ -73,7 +73,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         int size=strlen(label)>8 ? 2 : 3;
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
         if (strlen(label)>12) text(r,x+13,y+78,2,TEXT,"%s",label+12);
-        const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? pack ? "NO PACK" : "NO SAMPLE" :
+        const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? pack ? "NO PACK" : *a->folder ? "NO INSTR" : "NO SAMPLE" :
             fx.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] : "ON";
         text(r,x+13,y+102,strlen(status)>8 ? 2 : 3,missing ? GOLD : tint,"%s",status);
         draw[i]=!muted && !idle && !missing;
@@ -208,7 +208,9 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
     const Sampler *a=&u->sampler;
     const char *panels[]={"RECORD","LIBRARY","EDIT","USE"};
     small_tabs(r,panels,PANELS,a->panel,45,MINT);
-    if (a->dialog==DELETE_SAMPLE) {
+    if (a->dialog==AUTO_NAME) small_name(a,r,"INSTRUMENT NAME");
+    else if (a->dialog>=AUTO_SETUP) auto_panel(u,r);
+    else if (a->dialog==DELETE_SAMPLE) {
         rect(r,14,140,612,188,0xff6372);
         rect(r,17,143,606,182,PANEL);
         text(r,38,171,3,TEXT,"DELETE REC %s?",a->entry[a->slot].name);

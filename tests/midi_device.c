@@ -164,6 +164,25 @@ static void jitter(void) {
            N,late[99],late[189],late[199]);
 }
 
+static void sampling(void) {
+    strcpy(d.sampling.id,"Piano.0");
+    d.sampling.channel=4;
+    for (int run=0; run<2; run++) {
+        assert(midi_sample(&d,MIDI_CLAIM,0,0));
+        EXPECT(0xb4,64,0);
+        atomic_store(&fault,-1);
+        assert(midi_sample(&d,MIDI_ATTACK,69,80));
+        EXPECT(0x94,69,80);
+        atomic_store(&fault,run ? ENODEV : EAGAIN);
+        assert(midi_sample(&d,MIDI_RELEASE,69,0)==!run);
+        if (run) EXPECT(0xb4,64,0,0x84,69,0,0xb4,123,0);
+        else EXPECT(0x84,69,0);
+        assert(midi_sample(&d,MIDI_FINISH,0,0)==!run);
+        if (!run) EXPECT(0xb4,64,0,0xb4,123,0);
+    }
+    puts("Auto-sample PTY short writes, EAGAIN, lost output and emergency note cleanup passed");
+}
+
 static void held(void) {
     note_on(&e,0,70,0,100);
     render(1);
@@ -187,6 +206,7 @@ int main(void) {
     unlink(node);
     assert(!symlink(ptsname(master),node));
     start();
+    sampling();
     duplex();
     recover();
     jitter();

@@ -214,11 +214,83 @@ static void schedule(MidiDevice *d, Port *ports, const MidiPacket *msg) {
     }
 }
 
+bool midi_sample(MidiDevice *d, int command, int note, int velocity) {
+    if (!d->writer || atomic_load(&d->stop)) return false;
+    d->sampling.note=note;
+    d->sampling.velocity=velocity;
+    atomic_store(&d->sampling.request,command+1);
+    while (atomic_load(&d->sampling.request)) {
+        if (atomic_load(&d->stop)) return false;
+        SDL_Delay(1);
+    }
+    return !atomic_load(&d->sampling.lost);
+}
+
+// The writer remains the sole owner of the raw port and the emergency
+// note ledger. Hold the connection through silence and tail checks too.
+static void sample_request(MidiDevice *d, Port *ports, int *owned) {
+    int cmd=atomic_load(&d->sampling.request)-1;
+    if (*owned>=0 && !ports[*owned].info.open) atomic_store(&d->sampling.lost,1);
+    if (cmd<0) return;
+    int ch=d->sampling.channel;
+    if (cmd==MIDI_CLAIM) {
+        atomic_store(&d->sampling.lost,1);
+        for (int i=0; i<MIDI_PORTS; i++) {
+            Port *p=ports+i;
+            if (!*p->info.id || strcmp(p->info.id,d->sampling.id)) continue;
+            disconnect(p,wire+i);
+            int fd=open(p->path,O_WRONLY|O_NONBLOCK|O_CLOEXEC);
+            if (fd<0) break;
+            atomic_store(&wire[i].handle,fd+1);
+            p->info.open=true;
+            p->info.failed=false;
+            *owned=i;
+            atomic_store(&d->sampling.lost,0);
+            publish_ports(d,ports);
+            break;
+        }
+    }
+    int i=*owned;
+    if (i>=0 && !atomic_load(&d->sampling.lost)) {
+        Port *p=ports+i;
+        // Clear a latched pedal before recording. Use the regular retry
+        // path for CC123 too, with emergency cleanup on a failed write.
+        MidiPacket msg={.byte={0xb0+ch,64,0}};
+        if (cmd==MIDI_ATTACK || cmd==MIDI_RELEASE) {
+            msg.byte[0]=(cmd==MIDI_ATTACK ? 0x90 : 0x80)+ch;
+            msg.byte[1]=d->sampling.note;
+            msg.byte[2]=d->sampling.velocity;
+        }
+        p->packet[p->head++%PENDING]=msg;
+        if (cmd==MIDI_FINISH) {
+            msg.byte[1]=123;
+            p->packet[p->head++%PENDING]=msg;
+        }
+        uint64_t hz=SDL_GetPerformanceFrequency();
+        while (p->head!=p->tail) {
+            if (!transmit(p,wire+i,midi_ns(SDL_GetPerformanceCounter(),hz))) {
+                disconnect(p,wire+i);
+                atomic_store(&d->sampling.lost,1);
+                break;
+            }
+            if (p->head!=p->tail) SDL_Delay(1);
+        }
+        if (cmd==MIDI_FINISH) disconnect(p,wire+i);
+    }
+    if (cmd==MIDI_FINISH && i>=0) {
+        *owned=EMPTY;
+        publish_ports(d,ports);
+        reconnect(&d->queue->output,d->sampling.id);
+    }
+    atomic_store(&d->sampling.request,0);
+}
+
 int midi_writer(void *data) {
     MidiDevice *d=data;
     MidiOut *m=&d->queue->output;
     Port *ports=calloc(MIDI_PORTS,sizeof *ports);
-    if (!ports) return 1;
+    if (!ports) { atomic_store(&d->stop,1); return 1; }
+    int owned=EMPTY;
     uint64_t hz=SDL_GetPerformanceFrequency(), next=0;
     while (!atomic_load(&d->stop)) {
         uint64_t now=midi_ns(SDL_GetPerformanceCounter(),hz);
@@ -234,7 +306,11 @@ int midi_writer(void *data) {
             atomic_store(&m->panic,0);
         }
         unsigned tail=atomic_load(&m->tail), end=atomic_load(&m->head);
-        while (tail!=end) schedule(d,ports,&m->packet[tail++%MIDI_CAPACITY]);
+        sample_request(d,ports,&owned);
+        while (tail!=end) {
+            const MidiPacket *msg=&m->packet[tail++%MIDI_CAPACITY];
+            if (owned<0 || strcmp(msg->device,d->sampling.id)) schedule(d,ports,msg);
+        }
         atomic_store(&m->tail,tail);
         long sleep_ns=4000000;
         now=midi_ns(SDL_GetPerformanceCounter(),hz);
@@ -251,7 +327,7 @@ int midi_writer(void *data) {
                 uint64_t due=p->packet[p->tail%PENDING].ns;
                 uint64_t left=due>now ? due-now : 400000;
                 if (left<(unsigned long)sleep_ns) sleep_ns=left;
-            } else if (!atomic_load(&wire[i].channels) && !atomic_load(&wire[i].clock)) {
+            } else if (i!=owned && !atomic_load(&wire[i].channels) && !atomic_load(&wire[i].clock)) {
                 disconnect(p,wire+i);
                 publish_ports(d,ports);
             }

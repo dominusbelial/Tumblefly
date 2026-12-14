@@ -97,6 +97,9 @@ int main(int argc, char **argv) {
     char dir[4096];
     if (snprintf(dir,sizeof dir,"%s/samples",offline ? data : ".")>=(int)sizeof dir || !bank_load(&bank,dir,&song))
         fprintf(stderr,"Could not read bank or persist sample slots\n");
+    if (snprintf(dir,sizeof dir,"%s/instruments",offline ? data : ".")<(int)sizeof dir) map_scan(&bank,dir);
+    const char *missing=map_missing(&bank,&song);
+    if (missing) fprintf(stderr,"Missing instrument: %s. Using triangle. Restore instruments/%s and restart.\n",missing,missing);
     if (!pack_load(&bank,base) && song_needs_pack(&song))
         fprintf(stderr,"CC0 sound pack missing or incomplete. Using triangle tones. Install Tumblefly-SoundPack-CC0.zip beside the app and restart.\n");
     status=offline ? offline_render(argc,argv,&song,&bank) : run_app(&song,&bank,demo,joystick,setup);
