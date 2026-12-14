@@ -28,7 +28,7 @@ static void publish_pad(UI *u, int t, unsigned word) {
 
 void stick_leave(UI *u) {
     Sticks *s=&u->sticks;
-    s->direction=s->combo=0;
+    s->direction=s->combo=s->linger=0;
     s->knob=(Encoder){0};
     for (int i=0; i<4; i++) {
         s->virtual[i]=s->smooth[i]=0;
@@ -38,8 +38,7 @@ void stick_leave(UI *u) {
         unsigned v=s->word[t];
         if (!(v&PAD_LEFT)) {
             v&=~0x3fffu;
-            if (!(v&PAD_RIGHT) || u->song.source[t].param[SOURCE_TYPE]<BOUNCING_BALL)
-                v&=~PAD_STEER;
+            if (!(v&PAD_RIGHT)) v&=~PAD_STEER;
         }
         if (!(v&PAD_RIGHT)) v&=~(0x3fffu<<14);
         publish_pad(u,t,v);
@@ -49,6 +48,14 @@ void stick_leave(UI *u) {
 void stick_reset(UI *u) {
     stick_leave(u);
     for (int t=0; t<TRACKS; t++) publish_pad(u,t,0);
+}
+
+void stick_mode(UI *u) {
+    u->prefs.steer=!u->prefs.steer;
+    unsigned v=u->sticks.word[u->track];
+    if (v) publish_pad(u,u->track,u->prefs.steer ? v|PAD_STEER : v&~PAD_STEER);
+    u->sticks.linger=0;
+    settings_save(u);
 }
 
 void stick_click(UI *u, int side) {
@@ -61,7 +68,7 @@ void stick_click(UI *u, int side) {
             s->virtual[j]=0;
             s->smooth[j]=pad_axis(v,j)/(float)PAD_RANGE;
         }
-    } else if (!side && u->prefs.steer) v|=PAD_STEER;
+    } else if (u->prefs.steer) v|=PAD_STEER;
     publish_pad(u,u->track,v^flag);
 }
 
@@ -105,13 +112,20 @@ void stick_tick(UI *u) {
             if (fabsf(s->smooth[i])<0.001f) s->smooth[i]=0;
             v=pad_set(v,i,lroundf(PAD_RANGE*s->smooth[i]));
         }
-        if (!(v&PAD_LEFT)) {
+        if (!(v&(PAD_LEFT|PAD_RIGHT))) {
             v&=~PAD_STEER;
-            bool right=u->song.source[t].param[SOURCE_TYPE]>=BOUNCING_BALL &&
-                       !arpeg_enabled(&u->song,t) && (v&(0x3fffu<<14));
-            if (((v&0x3fff) || right) && u->prefs.steer) v|=PAD_STEER;
+            if (v && u->prefs.steer) v|=PAD_STEER;
         }
-        if (v!=s->word[t]) publish_pad(u,t,v);
+        if (s->linger) s->linger--;
+        if (v!=s->word[t]) {
+            int change=0;
+            for (int i=0; i<4; i++) {
+                int delta=abs(pad_axis(v,i))-abs(pad_axis(s->word[t],i));
+                if (delta>change) { change=delta; s->last_axis=i; }
+            }
+            if (change) { s->gesture=v; s->linger=42; }
+            publish_pad(u,t,v);
+        }
         return;
     }
     // Navigation repeats like the D-pad without taking ownership of its
@@ -128,4 +142,119 @@ void stick_tick(UI *u) {
     if ((u->history.gesture==TURN_GESTURE && !s->knob.tracking) ||
         (u->history.gesture>=MOVE_GESTURE && !d)) u->history.join=false;
     if (steps) stick_edit(u,steps>0 ? RIGHT : LEFT,abs(steps));
+}
+
+// Keep the four axes in pad_axis order. The later models share one
+// destination between pads. The earlier tools have two independent pairs.
+#define P(label) {label,-100,100,PAD_PERCENT,false}
+#define D(label,n) {label,-n,n,PAD_STEPS,false}
+#define F(label) {label,-100,100,PAD_PERCENT,true}
+#define BOTH(x,y) {"STEER",{x,y,x,y}}
+static const StickMap fx_map={"FX",{P("CUTOFF"),P("RESONANCE"),P("ECHO"),P("REVERB")}};
+static const StickMap steer_maps[SOURCES]={
+    [PHRASE_SOURCE]={"STEER",{D("STEPS",7),P("THIN/FILL"),D("OCTAVE",2),P("VELOCITY")}},
+    [TUMBLER]={"STEER",{P("TILT X"),P("TILT Y"),P("SPIN"),P("GRAVITY")}},
+    [BUTTERFLY]={"STEER",{P("CHAOS"),P("SPEED"),D("OCTAVE",2),P("VELOCITY")}},
+    [ORRERY]={"STEER",{P("PACE"),P("FINE PACE"),D("OCTAVE",2),P("VELOCITY")}},
+    [FIREFLIES]={"STEER",{P("COUPLING"),P("FLASH RATE"),D("OCTAVE",2),P("VELOCITY")}},
+    [LIFE]={"STEER",{P("PLANT X"),P("PLANT Y"),P("ROW"),D("PAINT",8)}},
+    [PENDULUMS]={"STEER",{P("SWING"),P("STRIKE"),D("SPREAD",3),P("THIN")}},
+    [DOUBLE_PENDULUM]={"STEER",{P("INNER"),P("OUTER"),P("DAMPING"),P("VELOCITY")}},
+    [RAIN]={"STEER",{P("WIND X"),P("WIND Y"),P("RIPPLE"),P("DROPS")}},
+    [SWARM]={"STEER",{P("TARGET X"),P("TARGET Y"),P("COHESION"),P("SPEED")}},
+    [RINGS]={"STEER",{P("ROTATE"),P("FINE TURN"),P("HITS"),P("CHANCE")}},
+    [LOOP]={"STEER",{{"SCRUB",-50,50,PAD_PERCENT,false},{"REPEAT",4,32,PAD_REPEAT,false},
+                     {"SLICE",1,SLICES,PAD_SLICE,false},P("CUTOFF")}},
+    [BOUNCING_BALL]=BOTH(P("AIM"),F("THROW")),
+    [LOGISTIC]={"STEER",{{"R",2800,4000,PAD_R,false},{"-",0,0,PAD_IDLE,false},
+                         {"R",2800,4000,PAD_R,false},{"-",0,0,PAD_IDLE,false}}},
+    [AUTOMATON]=BOTH(P("FLIP"),P("CENTRE")),
+    [SPRING_CHAIN]=BOTH(P("AIM"),F("PLUCK")),
+    [MAGNET_PENDULUM]=BOTH(F("NUDGE"),F("NUDGE")),
+    [SANDPILE]=BOTH(P("DROP X"),P("DROP Y")),
+    [PREDATOR_PREY]=BOTH(F("ADD POP"),F("ADD POP")),
+    [MARKOV]=BOTH(F("SURPRISE"),F("SURPRISE"))
+};
+#undef BOTH
+#undef F
+#undef D
+#undef P
+
+StickMap stick_map(const UI *u, int t, bool steer, bool legacy) {
+    int type=u->song.source[t].param[SOURCE_TYPE];
+    StickMap m=steer ? steer_maps[type] : fx_map;
+    if (steer && legacy && type<BOUNCING_BALL) {
+        m.axis[2]=fx_map.axis[2];
+        m.axis[3]=fx_map.axis[3];
+        if (!type || type==LOOP)
+            m.axis[0]=m.axis[1]=(StickAxis){"OLD TAKE",0,0,PAD_IDLE,false};
+    }
+    if (arpeg_enabled(&u->song,t)) {
+        m.axis[2]=(StickAxis){"RATE",0,ARPEG_RATES-1,PAD_RATE,false};
+        m.axis[3]=(StickAxis){"GATE",1,100,PAD_GATE,false};
+    }
+    return m;
+}
+
+unsigned pad_display(const UI *u, int t) {
+    return u->playing ? u->live.pad[t] : u->sticks.word[t];
+}
+
+bool stick_steer(const UI *u, int t) {
+    unsigned v=u->sticks.word[t] ? u->sticks.word[t] : pad_display(u,t);
+    return v ? !!(v&PAD_STEER) : u->prefs.steer;
+}
+
+void stick_readout(const UI *u, char out[32]) {
+    int t=u->track;
+    const Sticks *s=&u->sticks;
+    const int *p=u->song.source[t].param;
+    unsigned v=s->word[t] ? s->word[t] : pad_display(u,t);
+    bool steer=stick_steer(u,t);
+    bool legacy=!s->word[t] && !u->writing && (u->song.automation.legacy_pads&(1<<t));
+    StickMap m=stick_map(u,t,steer,legacy);
+    out[0]=0;
+    if (!(v&0xfffffff) && s->linger && steer==!!(s->gesture&PAD_STEER)) v=s->gesture;
+    if (!(v&0xfffffff)) return;
+    if (steer && !u->playing) { snprintf(out,32,"PLAY TO STEER"); return; }
+    int i=s->last_axis;
+    if (!s->word[t] || !pad_axis(v,i)) {
+        i=0;
+        for (int j=1; j<4; j++) if (abs(pad_axis(v,j))>abs(pad_axis(v,i))) i=j;
+    }
+    if (steer && p[SOURCE_TYPE]>=BOUNCING_BALL && !arpeg_enabled(&u->song,t) &&
+        (v&(0x3fffu<<14))) i=abs(pad_axis(v,2))>abs(pad_axis(v,3)) ? 2 : 3;
+    if (steer && m.axis[1].flick && u->live.pushed[t] && (i<2 || !arpeg_enabled(&u->song,t))) {
+        snprintf(out,32,"CENTRE TO REARM");
+        return;
+    }
+    const StickAxis *a=m.axis+i;
+    int x=pad_axis(v,i);
+    float f=x/(float)PAD_RANGE;
+    if (a->flick) {
+        const char *name=a->name;
+        if (p[SOURCE_TYPE]==PREDATOR_PREY) name=x>0 ? "ADD PREY" : "ADD PREDATOR";
+        if (p[SOURCE_TYPE]==BOUNCING_BALL && x>0) name="DOWN TO THROW";
+        snprintf(out,32,"%s",name);
+    } else if (a->unit==PAD_R) {
+        int r=p[MAP_R];
+        snprintf(out,32,"R %.3f",(r+f*(x<0 ? r-a->min : a->max-r))*.001);
+    } else if (a->unit==PAD_IDLE) snprintf(out,32,"%s",p[SOURCE_TYPE]==LOGISTIC ? "LEFT/RIGHT FOR R" : "OLD TAKE");
+    else if (a->unit==PAD_REPEAT) {
+        int n=loop_repeat(x);
+        if (n) snprintf(out,32,"REPEAT 1/%d",n);
+        else snprintf(out,32,"REPEAT OFF");
+    } else if (a->unit==PAD_SLICE) {
+        const Instrument *patch=u->song.instrument+p[PATCH_ID];
+        const Sample *sample=u->bank->slot+patch->param[SLOT];
+        int first,limit;
+        loop_region(patch,p,sample->frames,&first,&limit);
+        int n=loop_cuts(&patch->slices,first,limit,NULL);
+        int slice=loop_slice(x,n ? n : 8);
+        if (slice) snprintf(out,32,"SLICE %d",slice);
+        else snprintf(out,32,"SLICE OFF");
+    } else if (a->unit==PAD_RATE || a->unit==PAD_GATE) {
+        const Arpeggiator *arp=u->song.arpeg+t;
+        snprintf(out,32,"%s  GATE %d%%",arpeg_rates[arpeg_rate(arp,v)],arpeg_gate(arp,v));
+    } else snprintf(out,32,"%s %+ld%s",a->name,lroundf(f*a->max),a->unit==PAD_PERCENT ? "%" : "");
 }

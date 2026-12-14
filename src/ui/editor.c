@@ -1755,11 +1755,6 @@ static void midi_action(UI *u, int action) {
     }
 }
 
-static void stick_mode(UI *u) {
-    u->prefs.steer=!u->prefs.steer;
-    settings_save(u);
-}
-
 static void stick_panel(UI *u, int action) {
     Sticks *s=&u->sticks;
     int t=u->track, row=u->pick;
@@ -1827,6 +1822,7 @@ static void stick_panel(UI *u, int action) {
             }
         }
     } else if (select && action==AUDITION && !u->writing) {
+        u->song.automation.legacy_pads&=~(1u<<t);
         memset(lane,0,sizeof *lane);
         s->point=0;
     } else return;

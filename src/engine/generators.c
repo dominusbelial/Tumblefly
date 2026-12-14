@@ -199,6 +199,8 @@ static void physics(Engine *e, int t) {
     const double dt=1.0/480;
     double spin=limit(p[SPIN]+40*e->mod[t][MOD_SPIN],-40,40)/10;
     double gravity=limit(p[GRAVITY]+2500*e->mod[t][MOD_GRAVITY],0,2500);
+    if (e->pad[t].rx) spin=limit(spin+4*e->pad[t].rx,-4,4);
+    if (e->pad[t].ry) gravity=limit(gravity+1600*e->pad[t].ry,0,2500);
     s->angle+=spin*dt;
     s->sides=p[N_SIDES];
     while (s->count<p[N_BALLS]) {

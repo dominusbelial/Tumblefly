@@ -339,7 +339,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
-            strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -522,11 +522,15 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             MidiRoute *r=&tmp->midi[v[0]];
             r->mode=v[1]; r->channel=v[2]; r->program=v[3];
             if (strcmp(device,"-")) strcpy(r->device,device);
-        } else if (!strcmp(key,"#tf-pad")) {
+        } else if (!strcmp(key,"#tf-pad") || !strcmp(key,"#tf-pad2")) {
             if (n!=7 || (unsigned)v[0]>=TRACKS || (unsigned)v[1]>=MAX_STEPS*TICKS ||
                 (unsigned)v[6]>7) goto bad;
             PadLane *lane=&tmp->automation.lane[v[0]];
             if (lane->count==MOVES || (lane->count && lane->point[lane->count-1].tick>=v[1])) goto bad;
+            unsigned bit=1u<<v[0];
+            bool legacy=!strcmp(key,"#tf-pad");
+            if (lane->count && legacy!=!!(tmp->automation.legacy_pads&bit)) goto bad;
+            if (legacy) tmp->automation.legacy_pads|=bit;
             unsigned word=(unsigned)v[6]<<28;
             for (int j=0; j<4; j++) {
                 if (abs(v[j+2])>PAD_RANGE) goto bad;
@@ -645,7 +649,7 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             const PadLane *lane=&s->automation.lane[t];
             for (int i=0; i<lane->count; i++) {
                 PadMove m=lane->point[i];
-                fprintf(f,"#tf-pad %d %d",t,m.tick);
+                fprintf(f,"#tf-pad%s %d %d",s->automation.legacy_pads&(1u<<t) ? "" : "2",t,m.tick);
                 for (int j=0; j<4; j++) fprintf(f," %d",pad_axis(m.word,j));
                 fprintf(f," %u\n",m.word>>28);
             }

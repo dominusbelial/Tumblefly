@@ -24,10 +24,9 @@ static void chain(Engine *e, int t, double dt, float *out) {
     const int *p=e->song.source[t].param;
     const TrackPad *pad=e->pad+t;
     int n=p[MASSES];
-    if (fabsf(pad->y)>.22f && !g->pushed) {
+    if (pad_flick(e,t,fabsf(pad->y)>.22f,fabsf(pad->y)<.08f)) {
         pluck(g,1+(int)((pad->x+1)*.5*(n-.001)),pad->y>0 ? 1 : -1);
-        g->pushed=true;
-    } else if (fabsf(pad->y)<.08f) g->pushed=false;
+    }
 
     // Velocity Verlet in wave-time units. Even at 4x, h <= .288
     // (stability limit 1). Fixed boundary samples never move.
@@ -105,13 +104,13 @@ static void magnet(Engine *e, int t, double dt, float *out) {
     const TrackPad *pad=e->pad+t;
     if (s->magnet.settled && --s->magnet.settled==0) release(g);
     MagnetBob z=s->magnet.bob;
-    if (!g->pushed && (fabsf(pad->x)>.2f || fabsf(pad->y)>.2f)) {
+    if (pad_flick(e,t,fabsf(pad->x)>.2f || fabsf(pad->y)>.2f,
+                  fabsf(pad->x)<.07f && fabsf(pad->y)<.07f)) {
         double k=2.5/sqrt(pad->x*pad->x+pad->y*pad->y);
         z.vx+=k*pad->x;
         z.vy+=k*pad->y;
-        g->pushed=true;
         s->magnet.settled=g->simulation=0;
-    } else if (fabsf(pad->x)<.07f && fabsf(pad->y)<.07f) g->pushed=false;
+    }
 
     double pull=.95+.035*p[MAGNET_PULL], drag=.15+.024*p[MAGNET_DRAG];
     MagnetBob a=derivative(s,z,pull,drag);

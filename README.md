@@ -1056,42 +1056,76 @@ the point or hold to travel. Release the shoulder to spring back.
 To release a latch later, enter the same combo and tap A again.
 On desktop, use Esc for Menu, Q / E for L / R, Z for A, C for X and H for Y.
 
-The pads offset the playing track's own sound and sends. They leave the
-patch, other tracks and shared echo feedback settings alone. Raise the
-delay and reverb returns on FX to hear the sends. Holding **R alone**
-still sweeps the master filter with the left stick or D-pad. **L alone**
-still repeats.
+The selected track and its **FX** or **STEER** mode appear in the header.
+Each PLAY tile shows its own mode, including latched and recorded moves.
+**Menu + X** switches modes. FX is the initial setting. The preference
+lives in `settings.cfg`. A signed percentage shows how far a control is
+pushed from its saved setting. It leaves the patch and song settings intact.
+For a track-specific guide, press **Menu + Y** and then **Y**.
 
-**Steer** is a local preference in `settings.cfg`, initially off.
-The left pad now steers the selected generator during playback. Returning
-to centre removes the force. The simulation continues from wherever it
-has reached. Tracker and LOOP have no generator to steer.
-On Bouncing Ball, Logistic Map, 1D Automaton, Spring Chain, Magnet
-Pendulum, Sandpile, Predator-Prey and Markov Learner you can also steer with the
-**right stick** or **Menu + R** and the D-pad. The right pad takes priority
-while in use. If the arpeggiator is on, the right pad still sets rate and
-gate, so steer with the left pad. Other sources keep their usual right-pad sends.
+| FX mode | Left X / Y | Right X / Y |
+| --- | --- | --- |
+| All sources, including Tracker and LOOP | Cutoff / Resonance | Echo send / Reverb send |
+| Active arpeggiator | Cutoff / Resonance | Rate / Gate |
 
-| Generator | What changes |
-| --- | --- |
-| Tumbler | Tilt gravity across the polygon |
-| Swarm | Move the flock's target |
-| Butterfly | Change chaos horizontally and speed vertically |
-| Rain | Blow new drops toward one side of the pond |
-| Pendulums | Push or soften the swing and its strikes |
-| Double Pendulum | Apply torque to the two arms |
-| Orrery | Shorten or stretch the next pickup intervals |
-| Fireflies | Change coupling and the flash rate |
-| Life | Plant three cells at the pad position on each local step |
-| Rings | Rotate the patterns by a fraction of each ring's length |
-| Bouncing Ball | Aim left/right, then push down to throw one ball harder. Release before throwing again |
-| Logistic Map | Sweep R smoothly toward 2.8 on the left or 4.0 on the right |
-| 1D Automaton | Flip one cell per generation at the horizontal position. Push up or down to flip the middle cell |
-| Spring Chain | Aim left/right, then push up or down to pluck that mass. Return to the horizontal axis to rearm |
-| Magnet Pendulum | Push in any direction to nudge the bob. Let go before the next nudge |
-| Sandpile | Hold over a cell to add four grains each local sixteenth. In Stick mode, use the chosen drop rate instead |
-| Predator-Prey | Right or up adds prey. Left or down adds predators. Centre to rearm |
-| Markov Learner | Push in any direction for Surprise, one local bar at maximum temperature. Centre to rearm |
+Right and up increase the values. A positive send gesture brings the
+corresponding shared return up to at least 35%. This lets a quick tap
+ring out even with the return at zero. Other sends to the same effect
+may become audible too. The boost fades after the first echo plus a
+quarter second, or after half a second for reverb. Feedback stays put.
+Holding **R alone** still sweeps the master filter with the left stick
+or D-pad. **L alone** still repeats.
+
+**Steer** acts while playing. If the display says **PLAY TO STEER**,
+press **Start**. Hold to keep applying a force, then centre to release.
+The simulation continues from its new state. Pitch, level and timing
+changes can wait for the next attack or pickup. With an active
+[arpeggiator](#arpeggiator), right X and Y always control rate and
+gate. LOOP plays audio and has no arpeggiator.
+
+| Steer source | Left X / Y | Right X / Y | What to try |
+| --- | --- | --- | --- |
+| Tracker | STEPS / THIN/FILL | OCTAVE / VELOCITY | Move up to repeat notes in gaps or down to thin attacks. Move horizontally for ±7 scale steps. |
+| Tumbler | TILT X / TILT Y | SPIN / GRAVITY | Tilt the field, reverse the polygon or pull the balls down harder. |
+| Butterfly | CHAOS / SPEED | OCTAVE / VELOCITY | Sweep the orbit and lift the melody and bass together. |
+| Orrery | PACE / FINE PACE | OCTAVE / VELOCITY | Shorten upcoming intervals and shift the register of the next pickups. |
+| Fireflies | COUPLING / FLASH RATE | OCTAVE / VELOCITY | Bring flashes together and accent their notes. |
+| Life | PLANT X / PLANT Y | ROW / PAINT | Plant a three-cell cluster. Choose a starting row and push up to paint or down to erase up to eight cells in the sounding column. |
+| Pendulums | SWING / STRIKE | SPREAD / THIN | Both left axes change swing and level. Adjust spacing by ±3 scale steps. Move vertically away from centre to hear fewer bobs. |
+| Double Pendulum | INNER / OUTER | DAMPING / VELOCITY | Twist the arms independently, then damp the motion or accent the crossings. |
+| Rain | WIND X / WIND Y | RIPPLE / DROPS | Blow new drops across the pond. Change wave speed and vary rainfall from dry to triple rate. |
+| Swarm | TARGET X / TARGET Y | COHESION / SPEED | Lead the flock, tighten the group and speed up zone crossings. |
+| Rings | ROTATE / FINE TURN | HITS / CHANCE | Rotate the patterns, add or remove hits and vary the probability across rings. |
+| LOOP | SCRUB / REPEAT | SLICE / CUTOFF | Shift the playhead, stutter on a beat division, jump to a cut or sweep the filter. |
+| Bouncing Ball | AIM / THROW | AIM / THROW | Aim across the balls and flick down to throw. |
+| Logistic Map | R / - | R / - | Sweep horizontally from 2.8 to 4.0. Centre returns to the saved R. |
+| 1D Automaton | FLIP / CENTRE | FLIP / CENTRE | Flip a cell each generation. Push straight up or down for the middle cell. |
+| Spring Chain | AIM / PLUCK | AIM / PLUCK | Aim across the masses and flick up or down. |
+| Magnet Pendulum | NUDGE / NUDGE | NUDGE / NUDGE | Flick in any direction. |
+| Sandpile | DROP X / DROP Y | DROP X / DROP Y | Add four grains each local step. Stick mode follows the selected drop rate. |
+| Predator-Prey | ADD POP / ADD POP | ADD POP / ADD POP | Flick right or up for prey, left or down for predators. |
+| Markov Learner | SURPRISE / SURPRISE | SURPRISE / SURPRISE | Flick for one local bar at maximum temperature. Play needs a learned phrase. |
+
+From Bouncing Ball through Markov the pads share an action. An active
+right pad wins. **CENTRE TO REARM** means the flick has fired. Release
+both steering axes fully before throwing, plucking, nudging, adding a
+population or triggering Surprise again. Release a latch first.
+
+**Tracker** samples the pads at each local step. A scale shift starts
+from the nearest scale note. Octave spans ±2 tuning periods on all
+tracks with this control. Velocity moves toward 1 or 100. Thinning keeps
+note-offs and tempo changes. Fill borrows the preceding attack and its
+instrument from the same phrase, wrapping around, and plays a one-step
+gate on a blank row. The song seed, phrase, pass, track and position
+determine the choices. The original notes stay intact.
+
+**LOOP** scrub offsets playback by up to half the region in either
+direction. Repeat selects 1/4, 1/8, off, 1/16 or 1/32 from bottom to top.
+Right X jumps across the clip's slice starts inside the region, or
+eight equal parts if there are no cuts. While moving the head, Stretch
+reads at the clip's natural tuned rate. The regular timeline keeps
+running underneath. Centre to return to it. Right Y changes cutoff so
+the rhythm of a held repeat stays locked to the song.
 
 **Edit pages.** Move the left stick like the D-pad in lists, menus and
 editors. Circle the right stick clockwise to increase the highlighted
@@ -2088,7 +2122,13 @@ slots and keeps the saved roots, splits, envelope, loop and filter. Earlier
 readers see a Triangle patch. Re-saving with one loses the pack selection.
 
 [Pad moves](#sticks-and-the-same-with-buttons) use optional v7/v8 comments.
-`#tf-pad track tick x y echo reverb flags` stores a complete point.
+`#tf-pad2 track tick lx ly rx ry flags` stores a complete new point.
+The original `#tf-pad` has the same fields. Its lanes retain their
+original sends, return levels, flick thresholds and Steer routing,
+including on resave. Editing a point preserves its lane format.
+Recording a replacement pass uses the new mapping for that lane.
+A single lane cannot mix the two tags. Older builds skip new lanes
+and can still play the rest of the song.
 Tracks run from 0 to 7 and ticks from 0 to 393215, strictly increasing
 per track, up to 1,024 points each. All axes are −63 to 63. Flag bits
 0 and 1 mark left and right latches and bit 2 selects steering.

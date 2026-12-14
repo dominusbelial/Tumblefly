@@ -7,6 +7,8 @@
 static Song song, loaded;
 static Engine e, ref, plain;
 static Queue q;
+static Bank bank;
+static int16_t clip[2*RATE];
 static float samples[2*RATE], replay[2*RATE];
 
 static unsigned xy(int x, int y, int echo, int room, unsigned flags) {
@@ -17,7 +19,7 @@ static unsigned xy(int x, int y, int echo, int room, unsigned flags) {
 }
 
 static void start(Engine *a, Song *s) {
-    engine_init(a,s,NULL);
+    engine_init(a,s,&bank);
     engine_play(a,0,0,EMPTY);
 }
 
@@ -98,7 +100,8 @@ static void takes(void) {
     engine_stop(&e);
     assert(e.pass.count==1 && e.pass.lane[0].point[0].word==(PAD_LEFT|50));
     const char *bad[]={"#tf-pad 8 0 0 0 0 0 1","#tf-pad 0 0 64 0 0 0 0","#tf-pad 0 0 0 0 0 0 8",
-        "#tf-pad 1 20 0 0 0 0 0\n#tf-pad 1 20 0 0 0 0 1","#tf-pad-cc 256","#tf-pad-cc 1\n#tf-pad-cc 1"};
+        "#tf-pad 1 20 0 0 0 0 0\n#tf-pad 1 20 0 0 0 0 1","#tf-pad2 0 0 0 0 0 64 4","#tf-pad2 0 0 0 0 0 0 4\n#tf-pad 0 3 0 0 0 0 4",
+        "#tf-pad-cc 256","#tf-pad-cc 1\n#tf-pad-cc 1"};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         FILE *f=fopen("build/bad-pad.tfly","w");
         assert(f);
@@ -111,11 +114,23 @@ static void takes(void) {
 }
 
 static void sources(int side) {
-    for (int type=side ? BOUNCING_BALL : TUMBLER; type<SOURCES; type++) {
-        if (type==LOOP) continue;
+    for (int type=0; type<SOURCES; type++) {
         song_init(&song);
         song.enabled=1;
         song.source[0].param[SOURCE_TYPE]=type;
+        if (!type) {
+            phrase();
+            song.enabled=1;
+            song.feel[0].speed=DOUBLE_RATE;
+        }
+        if (type==LOOP) {
+            song.instrument[0].param[TYPE]=SAMPLE;
+            song.instrument[0].param[SLOT]=0;
+            song.instrument[0].slices=(SliceMap){3,{0,8000,25000,RATE}};
+            song.source[0].param[L_FIT]=FIT_STRETCH;
+            for (int j=0; j<2*RATE; j++) clip[j]=16000*sin(j*.000002*j);
+            bank.slot[0]=(Sample){RATE,2,RATE,clip};
+        }
         if (type==MARKOV) {
             song.source[0].param[LEARN_MODE]=IMPROVISE;
             song.source[0].param[TEMPERATURE]=0;
@@ -132,10 +147,19 @@ static void sources(int side) {
             unsigned v=lane->point[j].word;
             lane->point[j].word=xy(0,0,pad_axis(v,0),pad_axis(v,1),PAD_STEER|(j==1 ? PAD_RIGHT : 0));
         }
-        start(&e,&song);
+        // Record the same gestures from the live mailbox and compare
+        // the monitored master and dry stems to split-block playback.
         start(&ref,&song);
+        loaded=song;
+        memset(&loaded.automation,0,sizeof loaded.automation);
+        start(&e,&loaded);
+        assert(enqueue(&q,(Command){.type=WRITE_FX,.length=1,.track=0},NULL));
         int changed=0;
         for (int i=0; i<600; i++) {
+            int tick=((317*i+316)/1000)%96;
+            unsigned word=lane->point[tick<20 ? 0 : tick<53 ? 1 : tick<74 ? 2 : 3].word;
+            atomic_store(&q.pad[0],i*317<96000 ? word : 0);
+            process_commands(&q,&e);
             engine_render(&e,samples,317);
             engine_render(&ref,replay,113);
             engine_render(&ref,replay+226,204);
@@ -146,6 +170,172 @@ static void sources(int side) {
         }
         printf("Steer %s source %d, %d/600 dry blocks differ from neutral\n",side ? "right" : "left",type,changed);
         assert(changed>0);
+        assert(e.pass.lane[0].count==4 && !memcmp(lane,&e.pass.lane[0],sizeof *lane));
+    }
+}
+
+static void move(Engine *a, unsigned word, int frames) {
+    a->pad[0].live=word;
+    a->pads_active=true;
+    engine_render(a,samples,frames);
+}
+
+static void clip_axes(void) {
+    song_init(&song);
+    song.enabled=1;
+    song.source[0].param[SOURCE_TYPE]=LOOP;
+    song.instrument[0].param[TYPE]=SAMPLE;
+    song.instrument[0].param[SLOT]=0;
+    song.instrument[0].param[CUTOFF]=8000;
+    song.instrument[0].slices=(SliceMap){3,{0,8000,25000,RATE}};
+    for (int k=0; k<4; k++) {
+        start(&e,&song);
+        start(&plain,&song);
+        move(&e,pad_set(PAD_STEER,k,k==3 ? -63 : 63),3500);
+        engine_render(&plain,replay,3500);
+        assert(memcmp(e.stem[0],plain.stem[0],sizeof e.stem[0]));
+        const LoopPlayer *l=e.player;
+        assert(l->position==plain.player[0].position && l->pass==plain.player[0].pass);
+        if (!k) assert(l->cursor==RATE/2+3500);
+        if (k==1) assert(l->repeat==32 && l->cursor==500);
+        if (k==2) assert(l->slice==3 && l->cursor==28500);
+        if (k==3) assert(e.mod[0][MOD_CUTOFF]<-.99f);
+        move(&e,0,5000);
+        assert(!l->repeat && !l->slice && !l->scrub && !l->blend);
+    }
+    song.instrument[0].slices=(SliceMap){0};
+    start(&e,&song);
+    move(&e,xy(0,0,63,0,PAD_STEER),500);
+    assert(e.player[0].slice==8 && e.player[0].cursor==42500);
+    assert(loop_repeat(-63)==4 && loop_repeat(-20)==8 && !loop_repeat(0) && loop_repeat(20)==16);
+}
+
+static void legacy_moves(void) {
+    // A v7 lane keeps its old routing, even next to a newly replaced lane.
+    phrase();
+    song.bus[DELAY_MIX]=song.bus[ROOM_MIX]=0;
+    song.automation.legacy_pads=3;
+    for (int t=0; t<2; t++)
+        song.automation.lane[t]=(PadLane){1,{{0,xy(63,63,63,63,PAD_STEER)}}};
+    start(&e,&song);
+    loaded=song;
+    memset(&loaded.automation,0,sizeof loaded.automation);
+    start(&plain,&loaded);
+    engine_render(&e,samples,RATE);
+    engine_render(&plain,replay,RATE);
+    assert(!memcmp(samples,replay,sizeof samples));
+    assert(!memcmp(e.stem,plain.stem,sizeof e.stem));
+    assert(e.bus.send[0][0]==1 && e.bus.send[0][1]==1);
+    assert(enqueue(&q,(Command){.type=WRITE_FX,.track=0,.length=1},NULL));
+    atomic_store(&q.pad[0],xy(0,0,63,63,PAD_STEER));
+    process_commands(&q,&e);
+    engine_render(&e,samples,7000);
+    assert(e.voice[0][0].note==72 && e.voice[1][0].note==48);
+    engine_stop(&e);
+    assert(e.pass.legacy_pads==2);
+    song.automation=e.pass;
+    assert(song_save(&song,"build/mixed-pads.tfly"));
+    char err[128];
+    assert(song_load(&loaded,"build/mixed-pads.tfly",err,sizeof err));
+    assert(!memcmp(&song,&loaded,sizeof song));
+    start(&ref,&loaded);
+    engine_render(&ref,replay,7000);
+    assert(!memcmp(samples,replay,14000*sizeof(float)));
+    atomic_store(&q.pad[0],0);
+}
+
+static void gestures(void) {
+    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV};
+    for (unsigned j=0; j<sizeof tool/sizeof *tool; j++) {
+        song_init(&song);
+        song.enabled=1;
+        song.source[0].param[SOURCE_TYPE]=tool[j];
+        start(&e,&song);
+        for (int side=0; side<2; side++) {
+            unsigned hit=side ? xy(0,0,32,-60,PAD_STEER) : xy(32,-60,0,0,PAD_STEER);
+            move(&e,hit,3000);
+            assert(e.generator[0].pushed);
+            // Keeping X aimed, dipping below threshold or reversing Y
+            // without a neutral sample must not give another impulse.
+            move(&e,side ? xy(0,0,32,0,PAD_STEER) : xy(32,0,0,0,PAD_STEER),3000);
+            assert(e.generator[0].pushed);
+            move(&e,xy(0,4,0,0,PAD_STEER),3000);
+            assert(e.generator[0].pushed);
+            move(&e,hit,3000);
+            assert(e.generator[0].pushed);
+            move(&e,0,3000);
+            assert(!e.generator[0].pushed);
+        }
+    }
+}
+
+static void tracker(void) {
+    phrase();
+    song.scale=MAJOR;
+    song.root=48;
+    assert(tracker_pitch(&song,48,xy(-9,0,0,0,0))==47);
+    assert(tracker_pitch(&song,48,xy(9,0,0,0,0))==50);
+    start(&e,&song);
+    move(&e,xy(9,63,32,63,PAD_STEER),1);
+    assert(e.voice[0][0].note==62 && e.voice[0][0].level==100);
+    engine_render(&e,samples,6000);
+    assert(e.rhythm[0].fill.field[NOTE]==48 && e.serial==3);
+    assert(!memcmp(&e.song,&song,sizeof song));
+    song.enabled=1;
+    start(&e,&song);
+    move(&e,xy(0,-63,0,0,PAD_STEER),12000);
+    assert(!e.serial);
+    unsigned masks[2]={0};
+    for (int j=0; j<2; j++) {
+        song.seed=j+1;
+        start(&e,&song);
+        for (int i=0; i<16; i++) {
+            move(&e,xy(0,32,0,0,PAD_STEER),6000);
+            if (e.rhythm[0].fill.field[NOTE]!=EMPTY) masks[j]|=1u<<i;
+        }
+    }
+    assert(masks[0] && masks[1] && masks[0]!=masks[1]);
+}
+
+static void returns(void) {
+    for (int j=0; j<2; j++) {
+        phrase();
+        song.bus[DELAY_MIX]=song.bus[ROOM_MIX]=0;
+        memset(song.send,0,sizeof song.send);
+        start(&plain,&song);
+        engine_render(&plain,replay,RATE);
+        PadLane *lane=song.automation.lane;
+        *lane=(PadLane){2,{{0,xy(0,0,j ? 0 : 63,j ? 63 : 0,0)},{4,0}}};
+        start(&e,&song);
+        engine_render(&e,samples,4000);
+        assert(e.bus.param[j ? ROOM_MIX : DELAY_MIX]>.3f && !e.bus.param[j ? DELAY_MIX : ROOM_MIX]);
+        engine_render(&e,samples+8000,RATE-4000);
+        assert(memcmp(samples,replay,sizeof samples));
+        assert(!memcmp(e.stem,plain.stem,sizeof e.stem));
+        assert(!e.bus.param[ROOM_MIX] && !e.bus.param[DELAY_MIX]);
+        song.automation.legacy_pads=1;
+        assert(song_save(&song,"build/old-pads.tfly"));
+        char err[128];
+        assert(song_load(&loaded,"build/old-pads.tfly",err,sizeof err));
+        assert(!memcmp(&loaded,&song,sizeof song));
+        start(&e,&loaded);
+        engine_render(&e,samples,RATE);
+        assert(!memcmp(samples,replay,sizeof samples));
+    }
+}
+
+static void arps(void) {
+    for (int type=0; type<SOURCES; type++) {
+        if (type==LOOP) continue; // Audio clips have no note arpeggiator.
+        phrase();
+        song.source[0].param[SOURCE_TYPE]=type;
+        song.arpeg[0].mode=ARPEG_UP;
+        start(&e,&song);
+        move(&e,xy(0,0,63,-63,PAD_STEER),6000);
+        unsigned v=e.pad[0].target;
+        assert(arpeg_rate(song.arpeg,v)==ARPEG_32T && arpeg_gate(song.arpeg,v)==1);
+        assert(!e.pad[0].x && !e.pad[0].y && !e.pad[0].rx && !e.pad[0].ry);
+        assert(!e.mod[0][MOD_DELAY_SEND] && !e.mod[0][MOD_ROOM_SEND]);
     }
 }
 
@@ -198,8 +388,14 @@ static void midi(int filter) {
 int main(void) {
     glide();
     takes();
+    gestures();
+    tracker();
+    returns();
+    arps();
     sources(0);
     sources(1);
+    clip_axes();
+    legacy_moves();
     scenes();
     for (int f=LP; f<FILTERS; f++) midi(f);
 }

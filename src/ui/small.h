@@ -11,7 +11,7 @@ static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
     if (u->song.arrangement.length && (u->writer || u->notes ||
         (!u->input_page && atomic_load(&u->queue->input.state))))
         text(r,14,3,2,MINT,"%s",title);
-    else text(r,14,9,3,MINT,"%s",title);
+    else text(r,14,9,strlen(title)>13 ? 2 : 3,MINT,"%s",title);
     const Jam *j=&u->queue->jam;
     int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
     if (u->writer) {
@@ -36,15 +36,11 @@ static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
 static void small_play(const UI *u, SDL_Renderer *r) {
     int tiles[TRACKS], n=simple_tiles(&u->song,tiles);
     int first=tile_position(u,tiles,n)/4*4;
-    char title[32];
+    char title[64];
     snprintf(title,sizeof title,"%s  %d/%d",u->keys ? "KEYS" : "PLAY",first/4+1,(n+3)/4);
-    unsigned v=pad_display(u,u->track);
-    if (!u->keys && (v || u->sticks.combo || u->prefs.steer || u->writing))
-        snprintf(title,sizeof title,"%s T%d %s",u->writing ? "REC" : "STICK",u->sticks.take ? u->sticks.take : u->track+1,
-                 (v&PAD_STEER) || (!(v&0x3fff) && u->prefs.steer) ? "STEER" : "FX");
-    if (!u->keys && arpeg_enabled(&u->song,u->track) && (v || u->sticks.combo==2)) {
-        const Arpeggiator *a=u->song.arpeg+u->track;
-        snprintf(title,sizeof title,"T%d %s %d%%",u->track+1,arpeg_rates[arpeg_rate(a,v)],arpeg_gate(a,v));
+    if (!u->keys && !u->add_tile) {
+        StickMap m=stick_map(u,u->track,stick_steer(u,u->track),false);
+        snprintf(title,sizeof title,"%s %d/%d T%d %s",u->writing ? "REC" : "PLAY",first/4+1,(n+3)/4,u->track+1,m.mode);
     }
     small_header(u,r,title);
     Performance fx=u->playing ? u->live.fx : (Performance){.mute=u->mute,.solo=u->solo};
@@ -60,6 +56,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
             continue;
         }
         int type=u->song.source[t].param[SOURCE_TYPE], bit=1<<t;
+        stick_badge(u,r,t,x+226,y+10);
         int role=type==LOOP ? ROLE_OFF : u->song.harmony[t].role;
         bool muted=(fx.mute&bit) || (fx.solo && !(fx.solo&bit));
         bool idle=!type && !role && !arpeg_enabled(&u->song,t) && !track_has_notes(&u->song,t);
@@ -69,7 +66,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         if (muted) tint=MUTED;
         rect(r,x+11,y+10,45,31,tint);
         text(r,x+17,y+15,3,BG,"T%d",t+1);
-        text(r,x+67,y+15,3,tint,"%s",idle ? "EMPTY" : sources[type]);
+        text(r,x+61,y+15,3,tint,"%s",idle ? "EMPTY" : sources[type]);
         const char *label=idle ? "X SOURCE" : sound_label(u,a);
         int size=strlen(label)>8 ? 2 : 3;
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
@@ -98,7 +95,11 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         tile_pads(u,r,tiles[first+i],174+312*(i%2),98+171*(i/2),42);
     if (u->effect[0]) fx.repeat=u->division;
     if (u->effect[1]) fx.sweep=u->filter ? u->filter : u->sweep;
-    if (u->keys) {
+    char readout[32];
+    stick_readout(u,readout);
+    if (!u->keys && !u->add_tile && *readout) {
+        text(r,14,394,2,GOLD,"%s",readout);
+    } else if (u->keys) {
         const Instrument *a=&u->song.instrument[simple_patch(&u->song,u->track)];
         if (a->slices.count>1) text(r,14,394,2,GOLD,"T%d  %d SLICES   BANK %d",u->track+1,a->slices.count,1+(u->octave>0));
         else text(r,14,394,2,GOLD,"T%d  OCT %+d  GRID %s",u->track+1,u->octave,grids[u->prefs.grid]);

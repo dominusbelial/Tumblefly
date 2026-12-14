@@ -266,6 +266,18 @@ static void life_step(Engine *e, int t) {
     g->steps++;
     s->column=local_step(e,t)%STEPS;
     s->sounding=0;
+    // Paint or erase a contiguous band in the column being played.
+    const TrackPad *pad=e->pad+t;
+    int width=lroundf(LIFE_ROWS*pad->ry);
+    if (width) {
+        int row=lroundf((1+pad->rx)*3.5f);
+        for (int i=0; i<(width<0 ? -width : width); i++) {
+            unsigned bit=1u<<((row+i)%LIFE_ROWS);
+            if (width>0) s->cells[s->column]|=bit;
+            else s->cells[s->column]&=~bit;
+        }
+        census(s);
+    }
     int remaining=p[NOTE_CAP];
     for (int j=0; j<LIFE_ROWS && remaining; j++) if (s->cells[s->column]&(1<<j)) {
         play(e,t,life_note(&e->song,j),88-j*4);

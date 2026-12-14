@@ -10,6 +10,12 @@ def chunk(name, data):
     return pack(">I", len(data)) + name + data + pack(">I", crc32(name + data))
 
 
+# Match the four display labels in source ID order against the playing guide.
+guide = Path("README.md").read_text().split("| Steer source |")[1].splitlines()[2:]
+for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines()):
+    assert axes in guide[row], (row, axes)
+
+
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL at 4d4ce6e.
 normal = {
     "play": "66fe2b2c91fb8c8276b5d4f7effb1c2b0cab9945be1e44928ee5bb2bd413692d",
@@ -26,7 +32,7 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("dialogue-play", "dialogue-picker", "predator", "markov", "sound-predator", "sound-markov",
+pages = ("stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "predator", "markov", "sound-predator", "sound-markov",
              "dialogue-help", "dialogue-mods", "forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
              "forces-picker-2", "forces-picker-3", "sound-spring", "sound-magnet", "sound-sandpile",
              "models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
@@ -84,7 +90,27 @@ for path in paths:
             rgb[c::3] = row[2-c::4]
         rows.append(0)
         rows.extend(rgb)
-    if path.stem in normal:
+    if path.stem in ("play", "small-play", "stick-stopped", "small-stick-stopped"):
+        # Every visible track has the appropriate solid badge border.
+        small = w == 640
+        steer = "stopped" in path.stem
+        ink = bytes.fromhex("ffc96a" if steer else "8cbaff")
+        for t in range(4):
+            x, y = (238+312*(t%2), 59+171*(t//2)) if small else (78+248*t, 311)
+            at = y*(1+3*w)+1+3*x
+            size = 70 if steer else 34
+            assert rows[at:at+3*size] == ink*size, (path, t)
+    if path.stem == "play":
+        # Check the entire composite, then the original PLAY golden. The five
+        # additions occupy flat backgrounds contiguous with the pixel at left.
+        assert sha256(rows).hexdigest() == "d7ed78ac85bef8e54cedef7652e6a19306814c6ecabb02c05805acfd4f176eac"
+        base = rows.copy()
+        for x, y, width, height in [(661, 62, 160, 14)] + [(78+248*i, 311, 34, 22) for i in range(4)]:
+            for line in range(y, y+height):
+                at = line*(1+3*w)+1+3*x
+                base[at:at+3*width] = rows[at-3:at]*width
+        assert sha256(base).hexdigest() == normal[path.stem], path
+    elif path.stem in normal:
         assert sha256(rows).hexdigest() == normal[path.stem], path
     if path.stem.startswith("small-"):
         assert (w, h) == (640, 480)

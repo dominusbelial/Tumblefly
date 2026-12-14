@@ -50,19 +50,97 @@ void pad_tick(Engine *e) {
     }
 }
 
-// Each pad overrides just its own recorded pair. The modulation mixer
-// slews the four FX destinations, then voices ramp coefficients per sample.
+// Resolve destinations independently. A live right pad must not turn a
+// recorded filter sweep into a steering force (or vice versa).
+enum { LEFT_PAIR=0x3fff|PAD_LEFT, RIGHT_PAIR=(0x3fff<<14)|PAD_RIGHT };
+static unsigned pair(unsigned recorded, unsigned live, unsigned mask) {
+    return live&mask ? live : recorded;
+}
+
+static bool legacy(const Engine *e, int t) {
+    return !recording(e,t) && (e->song.automation.legacy_pads&(1u<<t));
+}
+
+// Tracker attacks precede performance_tick and pad_tick. Read this edge's
+// quantized word here too, including the very first note and order wraps.
+unsigned tracker_pad(const Engine *e, int t, bool boundary) {
+    const PadLane *lane=&e->song.automation.lane[t];
+    unsigned live=e->pad[t].live, v=0;
+    if (recording(e,t) && !boundary) live=e->pad[t].playback;
+    if (e->borrowed) v=legacy(e,t) ? 0 : e->pad[t].playback;
+    else if (!recording(e,t) && lane->count && !legacy(e,t) && e->loop_phrase==EMPTY) {
+        int step=e->song_step;
+        if (boundary && !e->tick) {
+            step++;
+            if (!e->row && !e->chain_row && !e->step) step=0;
+        }
+        v=at_tick(lane,step*TICKS+e->tick);
+    }
+    unsigned l=pair(v,live,LEFT_PAIR), r=pair(v,live,RIGHT_PAIR);
+    return ((l&PAD_STEER) ? l&LEFT_PAIR : 0) |
+           ((r&PAD_STEER) && !arpeg_enabled(&e->song,t) ? r&RIGHT_PAIR : 0);
+}
+
+int steer_pitch(const Song *s, int note, int steps, int octaves) {
+    if (degree_mode(&s->tuning)) note+=steps;
+    else if (steps) {
+        const Scale *scale=&scales[s->scale];
+        note=snap_note(s,note);
+        int key=(note-s->root+144)%12, i=0;
+        while (i<scale->n && scale->semitone[i]!=key) i++;
+        int d=i+steps;
+        while (d<0) { d+=scale->n; note-=12; }
+        while (d>=scale->n) { d-=scale->n; note+=12; }
+        note+=scale->semitone[d]-key;
+    }
+    return wrap_note(s,note+octaves*s->tuning.n);
+}
+
+int tracker_pitch(const Song *s, int note, unsigned word) {
+    return steer_pitch(s,note,lroundf(7.f*pad_axis(word,0)/PAD_RANGE),
+                        lroundf(2.f*pad_axis(word,2)/PAD_RANGE));
+}
+
+int steer_level(int level, float y) {
+    return y ? level+lroundf(y*(y<0 ? level-1 : 100-level)) : level;
+}
+
+// Require an actual return, not a crossing of zero in the audio slew.
+// Original lanes retain each model's original release threshold.
+bool pad_flick(Engine *e, int t, bool push, bool release) {
+    TrackPad *p=e->pad+t;
+    Generator *g=e->generator+t;
+    unsigned axes=arpeg_enabled(&e->song,t) ? 0x3fff : 0xfffffff;
+    if (!p->legacy) release=(!(p->target&PAD_STEER) || !(p->target&axes)) && fabsf(p->x)<.07f && fabsf(p->y)<.07f;
+    bool fire=push && !g->pushed;
+    if (push) g->pushed=true;
+    else if (release) g->pushed=false;
+    return fire;
+}
+
+static float approach(float value, float target) {
+    value+=.125f*(target-value);
+    return fabsf(value)<.0001f ? 0 : value;
+}
+
 void pad_control(Engine *e, float sum[][DESTS]) {
-    const unsigned left=0x3fff|PAD_LEFT|PAD_STEER, right=(0x3fffu<<14)|PAD_RIGHT;
     e->pads_active=false;
     for (int t=0; t<TRACKS; t++) {
         TrackPad *p=&e->pad[t];
         unsigned v=p->playback, live=recording(e,t) ? 0 : p->live;
-        if (live&left) v=(v&right)|(live&left);
-        if (live&right) v=(v&left)|(live&right);
-        p->target=track_enabled(&e->song,t) ? v : 0;
+        if (!track_enabled(&e->song,t)) v=live=0;
+        unsigned l=pair(v,live,LEFT_PAIR), r=pair(v,live,RIGHT_PAIR);
+        bool old=legacy(e,t), arp=arpeg_enabled(&e->song,t);
+        int type=e->generator[t].scene.type;
+        bool shared=type>=BOUNCING_BALL;
+        bool left=l&PAD_STEER, old_right=old && !(live&RIGHT_PAIR);
+        bool right=(r&PAD_STEER) && !arp && (shared || !old_right);
+        p->target=(l&LEFT_PAIR)|(r&RIGHT_PAIR)|((live ? live : v)&PAD_STEER);
+        p->legacy=old && !live;
+        p->clip=type==LOOP ? ((left && (!old || (live&LEFT_PAIR)) ? l&LEFT_PAIR : 0) |
+                             (right ? r&RIGHT_PAIR : 0)) : 0;
+        p->assist[0]=p->assist[1]=false;
         // Clear the exponential tail before it reaches subnormal values.
-        // Only touch destinations this pad actually moved.
         for (unsigned mask=p->slew; mask; mask&=mask-1) {
             int i=__builtin_ctz(mask);
             if (fabsf(e->mod[t][i])<1e-7f) {
@@ -70,33 +148,32 @@ void pad_control(Engine *e, float sum[][DESTS]) {
                 p->slew&=~(1u<<i);
             }
         }
-        if (!p->target && !p->x && !p->y && !p->slew) continue;
+        if (!p->target && !p->x && !p->y && !p->rx && !p->ry && !p->slew) continue;
         e->pads_active=true;
-        v=p->target;
-        float x=pad_axis(v,0)/(float)PAD_RANGE, y=pad_axis(v,1)/(float)PAD_RANGE;
-        // The newer tools can also be played with the right pad.
-        // An active arpeggiator retains that pad for rate and gate.
-        bool steer_right=(v&PAD_STEER) && e->generator[t].scene.type>=BOUNCING_BALL &&
-                         !arpeg_enabled(&e->song,t) && (v&right);
-        if (steer_right) {
-            x=pad_axis(v,2)/(float)PAD_RANGE;
-            y=pad_axis(v,3)/(float)PAD_RANGE;
-        }
-        if (!(v&PAD_STEER)) {
+        float x=pad_axis(l,0)/(float)PAD_RANGE, y=pad_axis(l,1)/(float)PAD_RANGE;
+        float rx=pad_axis(r,2)/(float)PAD_RANGE, ry=pad_axis(r,3)/(float)PAD_RANGE;
+        if (!left) {
             sum[t][MOD_CUTOFF]=x;
             sum[t][MOD_RES]=y;
             if (x) p->slew|=1u<<MOD_CUTOFF;
             if (y) p->slew|=1u<<MOD_RES;
             x=y=0;
         }
-        p->x+=0.125f*(x-p->x);
-        p->y+=0.125f*(y-p->y);
-        if (fabsf(p->x)<0.0001f) p->x=0;
-        if (fabsf(p->y)<0.0001f) p->y=0;
-        if (steer_right || arpeg_enabled(&e->song,t)) continue;
-        sum[t][MOD_DELAY_SEND]=pad_axis(v,2)/(float)PAD_RANGE;
-        sum[t][MOD_ROOM_SEND]=pad_axis(v,3)/(float)PAD_RANGE;
-        if (sum[t][MOD_DELAY_SEND]) p->slew|=1u<<MOD_DELAY_SEND;
-        if (sum[t][MOD_ROOM_SEND]) p->slew|=1u<<MOD_ROOM_SEND;
+        if (right && shared && (r&RIGHT_PAIR)) { x=rx; y=ry; }
+        p->x=approach(p->x,x);
+        p->y=approach(p->y,y);
+        p->rx=approach(p->rx,right && !shared ? rx : 0);
+        p->ry=approach(p->ry,right && !shared ? ry : 0);
+        if (right && type==LOOP) {
+            sum[t][MOD_CUTOFF]+=ry;
+            if (ry) p->slew|=1u<<MOD_CUTOFF;
+        }
+        if (right || arp) continue;
+        sum[t][MOD_DELAY_SEND]=rx;
+        sum[t][MOD_ROOM_SEND]=ry;
+        if (rx) p->slew|=1u<<MOD_DELAY_SEND;
+        if (ry) p->slew|=1u<<MOD_ROOM_SEND;
+        p->assist[0]=!old_right && rx>0;
+        p->assist[1]=!old_right && ry>0;
     }
 }

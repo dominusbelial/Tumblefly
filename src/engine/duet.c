@@ -34,11 +34,10 @@ static void chase(Engine *e, int t, float *out) {
     z.y+=h*(k1.y+2*k2.y+2*k3.y+k4.y)/6;
     float x=e->pad[t].x, y=e->pad[t].y;
     float push=fabsf(x)>fabsf(y) ? x : y;
-    if (fabsf(push)>.2f && !g->pushed) {
+    if (pad_flick(e,t,fabsf(push)>.2f,fabsf(push)<=.2f)) {
         if (push>0) z.x+=.85;
         else z.y+=.85;
     }
-    g->pushed=fabsf(push)>.2f;
     s->chase.x=bounded(z.x);
     s->chase.y=bounded(z.y);
     out[PREY]=s->chase.x/(1+s->chase.x);
@@ -237,8 +236,7 @@ void duet_control(Engine *e, int t) {
     if (s->type==PREDATOR_PREY) chase(e,t,out);
     else {
         bool push=fabsf(e->pad[t].x)>.2f || fabsf(e->pad[t].y)>.2f;
-        if (push && !g->pushed) s->prediction.surprise=bar_steps(&e->song);
-        g->pushed=push;
+        if (pad_flick(e,t,push,!push)) s->prediction.surprise=bar_steps(&e->song);
         out[NOVELTY]=s->prediction.novelty;
         out[NOTE_DENSITY]=s->prediction.density;
     }

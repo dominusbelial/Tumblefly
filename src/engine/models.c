@@ -30,9 +30,9 @@ static void bounce(Engine *e, int t, float *out) {
     dt*=track_rate(&e->song,t)/(4.*p[DROP_HEIGHT]);
     const TrackPad *pad=e->pad+t;
     int target=unit(.5+.5*pad->x)*(p[BALL_COUNT]-.001);
-    bool push=pad->y<-.18f;
+    bool push=pad_flick(e,t,pad->y<-.18f,pad->y>=-.18f);
     for (int i=0; i<p[BALL_COUNT]; i++) {
-        if (push && !g->pushed && i==target && e->frame>=g->ready[i]) {
+        if (push && i==target && e->frame>=g->ready[i]) {
             // A downward throw also wakes a resting ball.
             if (g->bounce[i].resting) drop(g,i);
             g->bounce[i].speed=1.35;
@@ -76,7 +76,6 @@ static void bounce(Engine *e, int t, float *out) {
         s->y[i]=fmax(0,v*v-a*a);
         out[BALL_HEIGHT]=fmax(out[BALL_HEIGHT],unit(s->y[i]));
     }
-    g->pushed=push;
     out[IMPACT_SPEED]=g->energy;
     g->energy=fmaxf(0,g->energy-8.f*CONTROL/RATE);
 }

@@ -137,6 +137,16 @@ static void controls(Engine *e) {
         if (pad->ramp) memcpy(pad->previous,b->send[t],sizeof pad->previous);
         for (int j=0; j<2; j++)
             b->send[t][j]=bound(e->song.send[t][j]*0.01f+e->mod[t][MOD_DELAY_SEND+j],0,1);
+        // Hold through the first echo even for a quick tap. No song edit.
+        if (pad->assist[0]) b->return_hold[0]=tap+RATE/4;
+        if (pad->assist[1]) b->return_hold[1]=RATE/2;
+    }
+    for (int j=0; j<2; j++) if (b->return_hold[j]>0 || b->return_floor[j]) {
+        int mix=j ? ROOM_MIX : DELAY_MIX;
+        float *floor=b->return_floor+j;
+        *floor=bound(*floor+(b->return_hold[j]>0 ? .04f : -.004f),0,.35f);
+        b->return_hold[j]-=CONTROL;
+        if (b->param[mix]<*floor) b->param[mix]=*floor;
     }
 }
 

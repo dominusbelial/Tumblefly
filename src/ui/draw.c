@@ -14,7 +14,7 @@ enum { BG=0x101622, PANEL=0x1b2638, LINE=0x26354c, TEXT=0xe1eaf5,
 
 static const char *const arpeg_inputs[]={"KEYS / MIDI","HARMONY","GENERATOR"};
 static const char *const arpeg_modes[]={"OFF","UP","DOWN","UP-DOWN","DOWN-UP","RANDOM","AS PLAYED","CHORD"};
-static const char *const arpeg_rates[]={"1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32","1/32T"};
+const char *const arpeg_rates[ARPEG_RATES]={"1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32","1/32T"};
 static const char *const fx[]={"---","ARP","PIT","VOL","RTR","CUT","BPM","GAT"};
 static const char *const names[]={"TYPE","GAIN %","PAN","ATTACK MS","DECAY MS","SUSTAIN %",
     "RELEASE MS","CUTOFF HZ","RESONANCE","PULSE WIDTH","FM RATIO","FM INDEX","SAMPLE SLOT",
@@ -1500,7 +1500,7 @@ static void help(SDL_Renderer *r, bool second, int type, bool bus, bool small) {
         "PLAY           IMPROVISE FROM MEMORY",
         "LEARN+PLAY     PAUSE FOR A ONE-BAR REPLY",
         "GOLD BARS      LIKELY NEXT NOTES",
-        "STEER          ONE BAR OF SURPRISE",
+        "STEER          SURPRISE / CENTRE TO REARM",
         "X              CLEAR MARKOV MEMORY",
         "SELECT + DOWN  RECORD NEXT N STEPS",
         "MENU + LEFT / RIGHT   UNDO / REDO",
@@ -1514,10 +1514,10 @@ static void help(SDL_Renderer *r, bool second, int type, bool bus, bool small) {
         "B              RESET FIELD",
         "MENU + X       STEER ON PLAY",
         "MENU + R       STEER WITH D-PAD",
-        "SPRING         AIM THEN PLUCK UP OR DOWN",
+        "SPRING         PLUCK UP/DOWN / CENTRE TO REARM",
         "PLUCK RATE     MANUAL OR TEMPO SYNC",
         "PROBE          MASS FOR DISPLACEMENT MOD",
-        "MAGNET         NUDGE THEN LET GO",
+        "MAGNET         NUDGE / CENTRE TO REARM",
         "SETTLE         ACCENT AND RELEASE",
         "SANDPILE       STEER TO ADD FOUR GRAINS",
         "STICK MODE     ONLY DROP WHILE STEERING",
@@ -1535,7 +1535,7 @@ static void help(SDL_Renderer *r, bool second, int type, bool bus, bool small) {
         "B              RESET FIELD",
         "MENU + X       STEER ON PLAY",
         "MENU + R       STEER WITH D-PAD",
-        "BOUNCE         DOWN THROWS A BALL",
+        "BOUNCE         DOWN TO THROW / CENTRE TO REARM",
         "HEIGHT         1/16 OR 100 MS PER UNIT",
         "LOGISTIC       LEFT / RIGHT SWEEPS R",
         "RHYTHM / BOTH  RISING CROSSINGS ONLY",
@@ -2070,8 +2070,12 @@ static void tile_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy) {
     } else pattern(u,r,t,cx-72,cy,accent,u->playing ? (int)(u->live.local[t]&15) : EMPTY);
 }
 
-static unsigned pad_display(const UI *u, int t) {
-    return u->playing ? u->live.pad[t] : u->sticks.word[t];
+static void stick_badge(const UI *u, SDL_Renderer *r, int t, int x, int y) {
+    if (u->keys || u->menu) return;
+    bool steer=stick_steer(u,t);
+    StickMap m=stick_map(u,t,steer,false);
+    rect(r,x,y,12*strlen(m.mode)+10,22,steer ? GOLD : 0x8cbaff);
+    text(r,x+6,y+4,2,BG,"%s",m.mode);
 }
 
 // Keep the track name, level meter and status visible while performing.
@@ -2119,6 +2123,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         const char *label=sound_label(u,&u->song.instrument[simple_patch(&u->song,t)]);
         text(r,x+16,y+61,strlen(label)>11 ? 2 : 3,0x939aa6,"%s",label);
         text(r,x+60,y+142,4,0xbfc5cf,"MUTED");
+        stick_badge(u,r,t,x+150,y+219);
         return;
     }
     if (type==PHRASE_SOURCE && !arpeg_enabled(&u->song,t) && !u->song.harmony[t].role && !track_has_notes(&u->song,t)) {
@@ -2128,9 +2133,12 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         rect(r,x+13,y+13,45,35,LINE);
         text(r,x+19,y+20,3,MUTED,"T%d",t+1);
         text(r,x+65,y+20,3,MUTED,"EMPTY");
-        text(r,x+16,y+110,2,MUTED,"X  CHOOSE SOURCE");
-        text(r,x+16,y+140,2,MUTED,"OR RECORD NOTES");
+        if (!pad_display(u,t) && !(t==u->track && u->sticks.combo)) {
+            text(r,x+16,y+110,2,MUTED,"X  CHOOSE SOURCE");
+            text(r,x+16,y+140,2,MUTED,"OR RECORD NOTES");
+        }
         text(r,x+16,y+222,3,MUTED,"IDLE");
+        stick_badge(u,r,t,x+150,y+219);
         return;
     }
     rect(r,x,y,236,258,selected ? accent : LINE);
@@ -2153,17 +2161,21 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     int role=type==LOOP ? ROLE_OFF : u->song.harmony[t].role;
     const char *state=live.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] : type==MARKOV ? markov_status(p) : "ON";
     text(r,x+16,y+222,strlen(state)>4 ? 2 : 3,TEXT,"%s",state);
-    int bars=(int)(sqrtf(u->meter[t])*28);
+    int badge=strlen(state)>2 ? 96 : 56;
+    stick_badge(u,r,t,x+badge,y+219);
+    int start=u->keys || u->menu ? 96 : badge+(stick_steer(u,t) ? 76 : 40);
+    int count=(224-start)/8;
+    int bars=(int)(sqrtf(u->meter[t])*28*count/16);
     SDL_Rect bar[16];
-    for (int i=0; i<16; i++) bar[i]=(SDL_Rect){x+96+8*i,y+223,6,18};
-    if (bars>16) bars=16;
+    for (int i=0; i<count; i++) bar[i]=(SDL_Rect){x+start+8*i,y+223,6,18};
+    if (bars>count) bars=count;
     if (bars) {
         color(r,accent);
         SDL_RenderFillRects(r,bar,bars);
     }
-    if (bars<16) {
+    if (bars<count) {
         color(r,0x364963);
-        SDL_RenderFillRects(r,bar+bars,16-bars);
+        SDL_RenderFillRects(r,bar+bars,count-bars);
     }
 }
 
@@ -2208,14 +2220,14 @@ static void simple_header(const UI *u, SDL_Renderer *r) {
         if (i==page) rect(r,x,64,18*strlen(simple_tabs[i]),4,MINT);
     }
     dot(r,641,42,8,u->playing ? MINT : MUTED);
-    if (page==HOME && !u->keys && (pad_display(u,u->track) || u->sticks.combo || u->prefs.steer || u->writing)) {
-        unsigned v=pad_display(u,u->track);
-        text(r,661,19,2,MINT,"%s T%d %s",u->writing ? "REC" : "STICK",u->sticks.take ? u->sticks.take : u->track+1,
-             (v&PAD_STEER) || (!(v&0x3fff) && u->prefs.steer) ? "STEER" : "FX");
-        if (arpeg_enabled(&u->song,u->track)) {
-            const Arpeggiator *a=u->song.arpeg+u->track;
-            text(r,661,47,2,GOLD,"ARPEG %s  %d%%",arpeg_rates[arpeg_rate(a,v)],arpeg_gate(a,v));
-        } else text(r,661,47,2,GOLD,"%+3d %+3d  %+3d %+3d",pad_axis(v,0),pad_axis(v,1),pad_axis(v,2),pad_axis(v,3));
+    char readout[32]="";
+    if (page==HOME && !u->keys && !u->menu && !u->add_tile) {
+        stick_readout(u,readout);
+        StickMap m=stick_map(u,u->track,stick_steer(u,u->track),false);
+        text(r,661,62,2,MINT,"T%d %s  %s",u->track+1,m.mode,u->writing ? "REC MOVES" : "MENU+X");
+    }
+    if (*readout) {
+        text(r,661,30,2,GOLD,"%s",readout);
     } else if (page==HOME && u->song.progression.count) {
         int i=u->playing && (unsigned)u->live.chord<(unsigned)u->song.progression.count ? u->live.chord : 0;
         char name[32];
@@ -3006,11 +3018,17 @@ static void hints(const UI *u, SDL_Renderer *r) {
     int screen=u->screen;
     const char *move="MOVE", *clear="RESET";
     int source_type=u->song.source[u->track].param[SOURCE_TYPE];
-    const char *steer=source_type==BOUNCING_BALL ? "THROW" : source_type==LOGISTIC ? "SWEEP R" :
-        source_type==SPRING_CHAIN ? "PLUCK" : source_type==MAGNET_PENDULUM ? "NUDGE" :
-        source_type==PREDATOR_PREY ? "ADD POP" : source_type==MARKOV ? "SURPRISE" :
-        source_type==SANDPILE ? "DROP" : "FLIP";
-    bool right_model=source_type>=BOUNCING_BALL && u->prefs.steer;
+    bool steering=stick_steer(u,u->track);
+    StickMap map=stick_map(u,u->track,steering,u->playing && !u->sticks.word[u->track] &&
+                          !u->writing && (u->song.automation.legacy_pads&(1<<u->track)) && pad_display(u,u->track));
+    char axis[2][32];
+    for (int j=0; j<2; j++) {
+        const StickAxis *a=&map.axis[2*j];
+        if (a[1].unit==PAD_IDLE || !strcmp(a->name,a[1].name)) snprintf(axis[j],32,"%s",a->name);
+        else snprintf(axis[j],32,"%s/%s",a->name,a[1].name);
+    }
+    const StickAxis action=stick_map(u,u->track,true,false).axis[1];
+    const char *steer=source_type==SANDPILE ? "DROP" : action.name;
     const char *x_action=screen==BUS ? "HOLD FX" : "PREVIEW";
     if (screen==SOURCE || u->simple) {
         if (source_type==DOUBLE_PENDULUM) x_action="KICK";
@@ -3028,7 +3046,6 @@ static void hints(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    bool arpeg=arpeg_enabled(&u->song,u->track);
     if (u->lead) {
         hint_line(r,small,0,"B / START","CANCEL COUNT-IN",NULL);
         hint_line(r,small,1,"BEAT 1",u->lead==LEAD_PLAY ? "PLAYBACK STARTS" : "RECORDING STARTS",NULL);
@@ -3091,12 +3108,15 @@ static void hints(const UI *u, SDL_Renderer *r) {
         hint_line(r,small,0,"PAD","ROW / EDIT","X","REC MOVES","Y","HELP","B","BACK",NULL);
         hint_line(r,small,1,"SELECT + X","CLEAR MOVES","START",start,NULL);
     } else if (stick_home(u) && u->sticks.combo) {
-        hint_line(r,small,0,"PAD",u->sticks.combo==2 ? (arpeg ? "RATE / GATE" : right_model ? steer : "ECHO / REVERB") : u->prefs.steer ? "STEER" : "CUTOFF / RES","A","LATCH / RELEASE",NULL);
+        hint_line(r,small,0,"PAD",axis[u->sticks.combo-1],"A","LATCH / RELEASE",NULL);
         hint_line(r,small,1,"RELEASE",u->sticks.combo==2 ? "R TO CENTRE" : "L TO CENTRE","MENU + Y","MOVES",NULL);
     } else if (stick_home(u) && !u->add_tile && !u->held[L] && !u->held[R] &&
                (u->held[MENU] || u->sticks.word[u->track] || pad_display(u,u->track) || u->prefs.steer)) {
         if (u->held[MENU]) hint_line(r,small,0,"MENU+UP","METRONOME","MENU+DOWN","TAP TEMPO",NULL);
-        else hint_line(r,small,0,"LEFT",u->prefs.steer ? "STEER" : "FILTER","RIGHT",arpeg ? "RATE / GATE" : right_model ? steer : "SPACE","L3/R3","LATCH",NULL);
+        else if (map.axis[1].flick)
+            hint_line(r,small,0,"FLICK",map.axis[1].name,"RELEASE","CENTRE TO REARM",
+                      "RIGHT",arpeg_enabled(&u->song,u->track) ? "ARP" : "SAME",NULL);
+        else hint_line(r,small,0,"LEFT",axis[0],"RIGHT",axis[1],"L3/R3","LATCH",NULL);
         hint_line(r,small,1,"MENU+L/R","XY","MENU+X","MODE","MENU+Y","MOVES",NULL);
     } else if (u->sticks.available && u->sticks.knob.tracking && !u->layer && !u->keys && !u->menu && !u->help) {
         hint_line(r,small,0,"LEFT STICK","MOVE","TURN RIGHT STICK","EDIT",NULL);
@@ -3118,7 +3138,7 @@ static void hints(const UI *u, SDL_Renderer *r) {
         if (source_type>=SPRING_CHAIN && !u->add_tile)
             hint_line(r,true,1,"MENU+X","STEER","PAD",steer,"L/R",simple_tiles(&u->song,tiles)>4 ? "TRACK PAGE" : "TAB","MENU","PAGES",NULL);
         else hint_line(r,true,1,"L/R",simple_tiles(&u->song,tiles)>4 ? "TRACK PAGE" : "TAB",
-            "HOLD L/R","FX","UP","SCENE","MENU","PAGES",NULL);
+            "MENU+X","MODE","UP","SCENE","MENU","PAGES",NULL);
     } else if (u->picker==TUNING_PICKER) {
         hint_line(r,small,0,"UP/DOWN","TUNING","LEFT/RIGHT","1 HZ","L/R","PRESETS","X","RESET",NULL);
         hint_line(r,small,1,"A","APPLY","B / MENU","BACK","START",start,NULL);
@@ -3798,22 +3818,35 @@ static void stick_page(const UI *u, SDL_Renderer *r) {
         text(r,x,top+dy*5,z,TEXT,"RELEASE AFTER EACH MOVE");
         text(r,x,top+dy*6,z,MUTED,"BUTTON BINDINGS TAKE PRIORITY");
     } else if (u->picker==STICK_HELP) {
-        const char *lines[]={"PLAY    LEFT XY    CUTOFF / RESONANCE",
-                             "        RIGHT XY   ECHO / REVERB SEND",
-                             "MENU + X   SWITCH LEFT TO STEER OR FX",
+        int t=u->track;
+        StickMap m=stick_map(u,t,true,false);
+        const StickAxis *a=m.axis;
+        char left[56],right[56];
+        snprintf(left,sizeof left,"STEER T%d  LEFT   %s / %s",t+1,a[0].name,a[1].name);
+        snprintf(right,sizeof right,"          RIGHT  %s / %s",a[2].name,a[3].name);
+        StickMap fx=stick_map(u,t,false,false);
+        char filter[56],space[56];
+        snprintf(filter,sizeof filter,"FX LEFT    %s / %s",fx.axis[0].name,fx.axis[1].name);
+        snprintf(space,sizeof space,"FX RIGHT   %s / %s",fx.axis[2].name,fx.axis[3].name);
+        const char *lines[]={"MENU + X   FX / STEER ON PLAY",filter,space,left,right,
+                             a[1].flick ? "FLICK ONCE THEN CENTRE TO REARM" :
+                             "HOLD TO STEER / RELEASE TO CENTRE",
                              "MENU + L / R THEN D-PAD   MOVE LEFT / RIGHT",
                              "A WHILE HELD OR L3 / R3   LATCH / RELEASE",
-                             "RELEASE SHOULDER TO SPRING BACK",
-                             "X IN MOVES   REPLACE MOVES FROM THE TOP",
-                             "POINT   SIX TICKS PER STEP / GOLD IS HELD",
-                             "EDIT    LEFT MOVES / TURN RIGHT TO CHANGE"};
-        for (int i=0; i<9; i++) text(r,x,top+dy*i+6,z,i==2 || i==6 ? GOLD : TEXT,"%s",lines[i]);
+                             "X IN MOVES   REPLACE FROM TOP / START STOPS"};
+        for (int i=0; i<9; i++) text(r,x,top+dy*i+6,z,i==3 || i==4 ? GOLD : TEXT,"%s",lines[i]);
     } else {
         int t=u->track;
         const PadLane *lane=&u->song.automation.lane[t];
         PadMove m=lane->point[s->point];
-        const char *labels[]={"LEFT STICK","MIDI CC 74 / 71","POINT","LEFT X","LEFT Y","ECHO SEND","REVERB SEND","MOVE TYPE","LATCH"};
-        if (arpeg_enabled(&u->song,t)) { labels[ST_ECHO]="ARPEG RATE"; labels[ST_ROOM]="ARPEG GATE"; }
+        bool steer=lane->count ? !!(m.word&PAD_STEER) : u->prefs.steer;
+        StickMap map=stick_map(u,t,steer,lane->count && (u->song.automation.legacy_pads&(1<<t)));
+        const char *labels[]={"STICK MODE","MIDI CC 74 / 71","POINT","LEFT X","LEFT Y","RIGHT X","RIGHT Y","MOVE TYPE","LATCH"};
+        char axis[4][24];
+        for (int i=0; i<4; i++) {
+            snprintf(axis[i],24,"%s  %s",labels[ST_X+i],map.axis[i].name);
+            labels[ST_X+i]=axis[i];
+        }
         const char *hold[]={"OFF","LEFT","RIGHT","BOTH"};
         text(r,x+w-14*6*z,x,z,GOLD,"T%d %5d MOVES",t+1,lane->count);
         int width=small ? 364 : 564;
@@ -3833,7 +3866,7 @@ static void stick_page(const UI *u, SDL_Renderer *r) {
             text(r,x+width-12-6*z*strlen(buf),y+dy/4,z,focus ? BG : MINT,"%s",buf);
         }
         int col=x+width+16;
-        text(r,col,top+dy,z,TEXT,arpeg_enabled(&u->song,t) ? "LEFT     ARPEG" : "LEFT     SPACE");
+        text(r,col,top+dy,z,TEXT,"LEFT     RIGHT");
         pad_plot(r,col,top+dy*2,small ? 108 : 178,6,m.word);
         if (lane->count) {
             text(r,col,top+dy*6,z,GOLD,"STEP %d",1+m.tick/TICKS);

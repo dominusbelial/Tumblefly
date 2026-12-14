@@ -321,6 +321,15 @@ static void play_generated(Engine *e, int t, Step note, int stream) {
 
 void generate_note(Engine *e, int t, Step note, int stream) {
     if (!track_enabled(&e->song,t)) return;
+    const TrackPad *pad=e->pad+t;
+    if (pad->rx || pad->ry) {
+        int type=e->generator[t].scene.type;
+        if (type==BUTTERFLY || type==ORRERY || type==FIREFLIES) {
+            int shift=lroundf(2*pad->rx);
+            note.field[NOTE]=steer_pitch(&e->song,note.field[NOTE],0,shift);
+            note.field[LEVEL]=steer_level(note.field[LEVEL],pad->ry);
+        }
+    }
     // Capture the input to the arp, just like the live keyboard. Generator
     // gates are in local ticks, while note takes use master tempo units.
     NoteTake *a=e->take;
@@ -629,18 +638,48 @@ static bool accepts(const Engine *e, int t, int p, int step, int k, StepRule r) 
     }
 }
 
+// Draw independently of humanisation, rule chance and generator streams.
+// A fill borrows one real attack, never its effects, offsets or ratchets.
+static unsigned density_roll(const Engine *e, int t, int p, int step, int k) {
+    uint32_t seed=e->song.seed*0x9e3779b9u ^ e->passes[t][p]*0x85ebca6bu ^
+                  (((t*PHRASES+p)*STEPS+step)*(VOICES+1)+k)*0x27d4eb2du;
+    return random_word(&seed)%PAD_RANGE;
+}
+
+static void tracker_fill(Engine *e, int t, int p, int step, int density) {
+    if (density<=0 || (int)density_roll(e,t,p,step,VOICES)>=density) return;
+    for (int k=0; k<VOICES; k++) {
+        const int *f=e->song.phrase[p][step][k].field;
+        if (f[NOTE]!=EMPTY || f[FX]!=NONE) return;
+    }
+    for (int j=1; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
+        const int *f=e->song.phrase[p][(step+STEPS-j)%STEPS][k].field;
+        if ((unsigned)f[NOTE]<OFF) {
+            e->rhythm[t].fill=(Step){{f[NOTE],f[INSTRUMENT],f[LEVEL],GATE,TICKS}};
+            return;
+        }
+    }
+}
+
 // Fixed, latest-first list. Subdivide the interval left after a tick
 // offset in straight time, then map each deadline through swing and speed.
 static void plan_step(Engine *e, int t, int p, int step, int beat, bool roll) {
     TrackClock *c=e->rhythm+t;
     c->skip=c->repeats=0;
+    c->fill=empty_step;
     if (p==EMPTY) return;
     // A track enabled mid-phrase joins its first pass immediately.
     if (!step || !e->passes[t][p]) e->passes[t][p]++;
+    int density=pad_axis(c->steer,1);
+    if (density>0) tracker_fill(e,t,p,step,density);
     for (int k=0; k<VOICES; k++) {
         StepRule r=e->song.rule[p][step][k];
         if (r.condition && !accepts(e,t,p,step,k,r)) { c->skip|=1<<k; continue; }
         const int *f=e->song.phrase[p][step][k].field;
+        if (density<0 && (unsigned)f[NOTE]<OFF && (int)density_roll(e,t,p,step,k)<-density) {
+            c->skip|=1<<k;
+            continue;
+        }
         if (!roll || !r.hits || (unsigned)f[NOTE]>=OFF) continue;
         c->phrase=p;
         c->position=step;
@@ -660,13 +699,17 @@ static void plan_step(Engine *e, int t, int p, int step, int beat, bool roll) {
     }
 }
 
-static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat, int hit, int skip) {
+static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat, int hit, int skip, const Step *fill) {
     if (phrase==EMPTY && !tick && step==0) {
         end_layers(e,t,v,false);
         release(v);
     }
     const int *f=phrase==EMPTY || (skip&(1<<k)) ? empty_step.field : e->song.phrase[phrase][step][k].field;
     StepRule r=phrase==EMPTY ? (StepRule){0} : e->song.rule[phrase][step][k];
+    if (!tick && !k && !hit && fill && fill->field[NOTE]!=EMPTY && !(skip&1)) {
+        f=fill->field;
+        r=(StepRule){0};
+    }
     if (hit) {
         if ((unsigned)f[NOTE]>=OFF || hit>=r.hits) return;
         tick=f[OFFSET];
@@ -690,9 +733,12 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             note+=e->transpose;
             note=wrap_note(&e->song,note);
         }
+        unsigned steer=e->rhythm[t].steer;
+        if (steer) note=tracker_pitch(&e->song,note,steer);
         if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
         if (h->follow || h->role) note=follow_note(e,t,note);
         int level=velocity(e,t,f[LEVEL],beat);
+        if (steer) level=steer_level(level,pad_axis(steer,3)/(float)PAD_RANGE);
         if (r.hits && r.ramp) {
             int last=r.hits-1, i=r.ramp==RAMP_UP ? hit : last-hit;
             level=(level*(last+i)+last)/(2*last);
@@ -749,11 +795,11 @@ static bool role_tick(Engine *e, int t) {
     return h->role==ROLE_ROOT || h->role==ROLE_DRONE;
 }
 
-static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int tick, int beat, int skip) {
+static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int tick, int beat, int skip, const Step *fill) {
     for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (v->gate && !--v->gate) { end_layers(e,t,v,false); release(v); }
-        if (tracker) start_step(e,t,k,v,phrase,step,tick,beat,0,skip);
+        if (tracker) start_step(e,t,k,v,phrase,step,tick,beat,0,skip,fill);
         if (!v->stage) continue;
         int x=v->value & 255, delta=x>=128 ? x-256 : x;
         if (v->effect==CUT && tick==x) { end_layers(e,t,v,true); v->stage=IDLE; v->env=0; }
@@ -786,8 +832,8 @@ static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int
 }
 
 static void tracker_event(Engine *e, int t, const Delayed *a) {
-    if (a->hit) start_step(e,t,a->stream,&e->voice[t][a->stream],a->phrase,a->step,0,a->beat,a->hit,0);
-    else voice_tick(e,t,true,a->phrase,a->step,a->tick,a->beat,a->skip);
+    if (a->hit) start_step(e,t,a->stream,&e->voice[t][a->stream],a->phrase,a->step,0,a->beat,a->hit,0,NULL);
+    else voice_tick(e,t,true,a->phrase,a->step,a->tick,a->beat,a->skip,&a->note);
 }
 
 static void schedule(Engine *e, int t, Delayed event) {
@@ -862,7 +908,10 @@ static void tick_tracks(Engine *e, bool boundary) {
         int beat=e->bar_step;
         if (tracker && (e->independent&(1<<t)))
             beat=c->step*4/track_rate(&e->song,t)%bar_steps(&e->song);
-        if (tracker && !tick) plan_step(e,t,phrase,step,beat,!arpeg && !skip);
+        if (tracker && !tick) {
+            c->steer=tracker_pad(e,t,boundary);
+            plan_step(e,t,phrase,step,beat,!arpeg && !skip);
+        }
         if (arpeg) {
             arpeg_tick(e,t,phrase,step,tick);
             continue;
@@ -886,8 +935,8 @@ static void tick_tracks(Engine *e, bool boundary) {
                 c->rolling=c->repeats || (c->rolling && overlap);
                 if (c->rolling && overlap) c->delay=c->last_due-e->frame+1;
             }
-            schedule(e,t,(Delayed){.phrase=phrase,.step=step,.tick=tick,.beat=beat,.skip=c->skip});
-        } else voice_tick(e,t,tracker,phrase,step,tick,beat,c->skip);
+            schedule(e,t,(Delayed){.phrase=phrase,.step=step,.tick=tick,.beat=beat,.skip=c->skip,.note=c->fill});
+        } else voice_tick(e,t,tracker,phrase,step,tick,beat,c->skip,&c->fill);
     }
 }
 

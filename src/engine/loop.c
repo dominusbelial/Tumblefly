@@ -48,6 +48,20 @@ static inline float read_at(const Sample *s, int first, int len, double x, int c
     return a[0]+(float)(x-i)*(a[s->channels]-a[0]);
 }
 
+// Share the interpolation index and fraction across stereo channels.
+static inline void read_frame(const Sample *s, int first, int len, double x, float *frame) {
+    if (s->channels==2 && x<len-1) {
+        int i=(int)x;
+        const int16_t *a=s->pcm+2*(first+i);
+        float f=x-i;
+        frame[0]=a[0]+f*(a[2]-a[0]);
+        frame[1]=a[1]+f*(a[3]-a[1]);
+    } else {
+        frame[0]=read_at(s,first,len,x,0);
+        if (s->channels==2) frame[1]=read_at(s,first,len,x,1);
+    }
+}
+
 enum { OVERLAP=384, TAPS=16 };
 // Waveform-similarity overlap-add. Compare a sparse 8 ms excerpt of the
 // outgoing grain against candidates within 6 ms of the grid position.
@@ -134,6 +148,53 @@ static void begin_pass(Engine *e, int t, const Sample *s, uint64_t start, bool j
     e->generator[t].scene.loop.bars=bars;
 }
 
+int loop_cuts(const SliceMap *map, int first, int limit, int *cuts) {
+    int n=0;
+    for (int i=0; i<map->count; i++) {
+        int at=map->frame[i];
+        if (at<first || at>=limit) continue;
+        if (cuts) cuts[n]=at-first;
+        n++;
+    }
+    return n;
+}
+
+// Return a note denominator, or zero at rest. The separate performance
+// head never moves pass boundaries, skip decisions or the Stretch search.
+int loop_repeat(int y) {
+    return y<-33 ? 4 : y<-6 ? 8 : y>33 ? 32 : y>6 ? 16 : 0;
+}
+
+int loop_slice(int x, int count) {
+    if (x>=-6 && x<=6) return 0;
+    int bin=x<0 ? x+63 : x+50;
+    return 1+bin*count/114;
+}
+
+static void bridge(LoopPlayer *l) {
+    l->blend=96;
+    memcpy(l->seam,l->history[(l->write-1)&1023],sizeof l->seam);
+}
+
+static void clip_move(LoopPlayer *l, const SliceMap *map, unsigned word, uint64_t clock) {
+    int scrub=pad_axis(word,0), repeat=loop_repeat(pad_axis(word,1));
+    int len=l->limit-l->first, cuts[SLICES], n=0;
+    int x=pad_axis(word,2);
+    if (x) n=loop_cuts(map,l->first,l->limit,cuts);
+    int slice=loop_slice(x,n ? n : 8);
+    if (slice==l->slice && scrub==l->scrub && repeat==l->repeat) return;
+    double pos=l->position;
+    if (slice) pos=slice==l->slice ? l->cursor-l->scrub*(double)len/126 :
+                   n ? cuts[slice-1] : (slice-1)*len/8.;
+    pos+=scrub*(double)len/126;
+    l->anchor=l->cursor=fmod(pos+2.*len,len);
+    l->slice=slice;
+    l->scrub=scrub;
+    l->repeat=repeat;
+    if (repeat) l->until=clock+16*STEP_UNITS/repeat;
+    bridge(l);
+}
+
 // Fractional tick lengths (e.g. half a 7/8 bar at 4x) split locally.
 // The shortest possible pass is longer than an engine span.
 void loop_block(Engine *e, int t, float out[][2], int n) {
@@ -183,6 +244,7 @@ void loop_block(Engine *e, int t, float out[][2], int n) {
         l->meter=e->song.rhythm.meter; l->rate=rate;
         l->slot=v[SLOT]; l->first=first; l->limit=limit;
         l->fit=p[L_FIT]; l->mode=p[L_RESTART]; l->interval=p[L_BARS]; l->length=p[L_LENGTH];
+        l->scrub=l->slice=l->repeat=l->blend=0;
         l->done=l->started=false;
         l->pass=0;
         l->hop=1104+13*t; // stagger searches on simultaneous tracks
@@ -226,6 +288,9 @@ next_span:
     bool ending=!free_run && left<n+10*RATE/1000 &&
                 (l->mode==RESTART_ONCE || !plays(e,t,l->pass+1));
     bool pad=!free_run && l->fit==FIT_TRIM && len-l->position<=step*(left-1)+1e-6;
+    if (e->pad[t].clip || l->scrub || l->slice || l->repeat)
+        clip_move(l,&a->slices,e->pad[t].clip,clock);
+    bool moving=l->scrub || l->slice || l->repeat;
     for (int i=0; i<count; i++) {
         if (l->position>=len && (free_run || l->fit==FIT_REPITCH)) {
             if (free_run) {
@@ -235,7 +300,18 @@ next_span:
             l->position=fmod(l->position,len);
             crossfade(l,p[L_FADE]);
         }
-        if (l->audible && l->position<len) {
+        if (moving) {
+            if (l->repeat && clock+(uint64_t)i*e->bpm>=l->until) {
+                l->cursor=l->anchor;
+                l->until+=16*STEP_UNITS/l->repeat;
+                bridge(l);
+            }
+            if (l->cursor>=len) {
+                l->cursor=fmod(l->cursor,len);
+                bridge(l);
+            }
+        }
+        if (l->audible && (moving || l->position<len)) {
             if (stretch && l->age==l->hop) {
                 l->previous=l->grain;
                 l->grain=match(s,l,l->position,natural);
@@ -243,21 +319,26 @@ next_span:
             }
             float gain=1;
             if (ending) gain=fmin(1,(left-i)/l->fade);
-            if (pad)
+            if (pad && !moving)
                 gain=fmin(gain,(len-l->position)/(step*l->fade));
-            for (int c=0; c<s->channels; c++) {
-                float x=read_at(s,first,len,stretch ? l->grain : l->position,c);
-                if (stretch && l->previous>0 && l->age<OVERLAP) {
-                    float old=read_at(s,first,len,l->previous,c);
-                    x=old+(x-old)*(l->age/(float)OVERLAP);
-                }
-                out[i][c]=x*(gain/32768);
+            read_frame(s,first,len,moving ? l->cursor : stretch ? l->grain : l->position,out[i]);
+            if (!moving && stretch && l->previous>0 && l->age<OVERLAP) {
+                float old[2]={0};
+                read_frame(s,first,len,l->previous,old);
+                for (int c=0; c<s->channels; c++)
+                    out[i][c]=old[c]+(out[i][c]-old[c])*(l->age/(float)OVERLAP);
             }
+            for (int c=0; c<s->channels; c++) out[i][c]*=gain/32768;
             if (stretch) {
                 l->grain+=natural;
                 if (l->previous>0) l->previous+=natural;
                 l->age++;
             }
+        }
+        if (moving) l->cursor+=stretch ? natural : step;
+        if (l->blend) {
+            float w=--l->blend/96.f;
+            for (int c=0; c<s->channels; c++) out[i][c]+=w*(l->seam[c]-out[i][c]);
         }
         // Mirror the last few milliseconds into the incoming head. The
         // history is bounded and a new restart can interrupt a crossfade.
@@ -278,6 +359,6 @@ next_span:
         scene->loop.audible=false;
         goto next_span;
     }
-    scene->loop.head=(first+fmin(l->position,len))/s->frames;
-    scene->loop.audible=l->audible && l->position<len;
+    scene->loop.head=(first+fmin(moving ? l->cursor : l->position,len))/s->frames;
+    scene->loop.audible=l->audible && (moving || l->position<len);
 }

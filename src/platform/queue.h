@@ -38,6 +38,7 @@ typedef struct {
     unsigned local[TRACKS], phase[TRACKS];
     Performance fx;
     unsigned pad[TRACKS];
+    bool pushed[TRACKS];
 } Snapshot;
 typedef struct {
     unsigned epoch;
@@ -151,6 +152,7 @@ static inline void publish(Queue *q, Engine *e) {
         s->phase[t]=local ? c->step%bar_steps(&e->song) : (unsigned)e->bar_step;
         s->scene[t]=a && t==a->track ? a->generator[t].scene : e->generator[t].scene;
         s->pad[t]=e->pad[t].target;
+        s->pushed[t]=e->generator[t].pushed;
         s->peak[t]=e->peak[t];
         e->peak[t]=0;
     }
@@ -411,6 +413,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             if (c.length) {
                 e->write_track=c.track+1;
                 e->pass=e->song.automation;
+                e->pass.legacy_pads&=~(1u<<c.track);
                 memset(&e->pass.lane[c.track],0,sizeof(PadLane));
             } else memset(&e->pass,0,sizeof e->pass);
             break;

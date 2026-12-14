@@ -221,6 +221,7 @@ static void preserve(Engine *e) {
     memcpy(o->mod,e->mod,sizeof o->mod);
     memcpy(o->pad,e->pad,sizeof o->pad);
     o->pads_active=e->pads_active;
+    o->song.automation.legacy_pads=e->song.automation.legacy_pads;
     o->first_step=e->first_step;
     memcpy(o->bend,e->bend,sizeof o->bend);
     // Contiguous sequencer state, from bpm through the track deadlines.

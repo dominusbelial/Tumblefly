@@ -36,6 +36,8 @@ typedef struct {
     bool turning, sync;
     float virtual[4], smooth[4];
     unsigned word[TRACKS];
+    int last_axis, linger;
+    unsigned gesture;
     Encoder knob;
     Uint32 last, fraction;
 } Sticks;
@@ -341,6 +343,24 @@ void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);
 void ui_sweep(UI *u, int value);
+// Percent ranges describe the signed pad offset. Other units are
+// destination values or discrete offsets as indicated by the action.
+enum { PAD_PERCENT, PAD_STEPS, PAD_RATE, PAD_GATE, PAD_R, PAD_REPEAT, PAD_SLICE, PAD_IDLE };
+typedef struct {
+    const char *name;
+    int min, max, unit;
+    bool flick;
+} StickAxis;
+typedef struct {
+    const char *mode;
+    StickAxis axis[4];
+} StickMap;
+StickMap stick_map(const UI *u, int t, bool steer, bool legacy);
+unsigned pad_display(const UI *u, int t);
+bool stick_steer(const UI *u, int t);
+void stick_readout(const UI *u, char out[32]);
+extern const char *const arpeg_rates[ARPEG_RATES];
+void stick_mode(UI *u);
 void stick_reset(UI *u);
 void stick_leave(UI *u);
 void stick_tick(UI *u);

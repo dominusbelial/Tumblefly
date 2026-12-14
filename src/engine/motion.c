@@ -50,8 +50,13 @@ void wave_hits(Engine *e, int t) {
         Planet *a=&g->planet[i];
         if (e->tempo_clock>=a->next) {
             double cycle=(a->pulse%a->divisor)/(double)a->divisor;
-            strike(e,t,i*p[INTERVAL],20+80*amplitude(p,cycle,&e->pad[t]),EMPTY);
-            g->scene.glow[i]=1;
+            const TrackPad *pad=e->pad+t;
+            int spread=p[INTERVAL]+lroundf(3*pad->rx);
+            int degree=i*(spread<0 ? 0 : spread);
+            if (i<p[N_BOBS]-lroundf(fabsf(pad->ry)*(p[N_BOBS]-1))) {
+                strike(e,t,degree,20+80*amplitude(p,cycle,pad),EMPTY);
+                g->scene.glow[i]=1;
+            }
             a->pulse+=2;
             a->next=track_deadline(&e->song,t,(a->period*a->pulse+a->divisor-1)/a->divisor);
         }
@@ -109,6 +114,7 @@ static void double_pendulum(Engine *e, int t) {
     Generator *g=&e->generator[t];
     const int *p=e->song.source[t].param;
     double l=p[ARM_RATIO]*0.01,m=p[MASS_RATIO]*0.01,d=p[FRICTION]*0.004;
+    if (e->pad[t].rx) d=fmax(0,d+.8*e->pad[t].rx);
     for (int i=0; i<=g->scene.twin; i++) {
         DoubleBob z=g->scene.pair[i];
         if ((e->pad[t].x || e->pad[t].y) && bob_energy(z,p)<250) {
@@ -124,7 +130,7 @@ static void double_pendulum(Engine *e, int t) {
         int after=floor(z.b*12/TAU);
         if (before!=after && e->frame>=g->ready[i]) {
             int degree=((before>after ? before : after)+6)%12;
-            strike(e,t,degree,20+80*unit(fabs(z.v)/13),i);
+            strike(e,t,degree,steer_level(20+80*unit(fabs(z.v)/13),e->pad[t].ry),i);
             g->scene.glow[i]=1;
             g->ready[i]=e->frame+(RATE+p[NOTE_RATE]-1)/p[NOTE_RATE];
         }
@@ -168,6 +174,7 @@ static void ripples(Engine *e, int t) {
     const Source *src=&e->song.source[t];
     const int *p=src->param;
     double dr=(e->frame-g->last_clock)*(0.01/RATE)*p[RIPPLE_SPEED]*(track_rate(&e->song,t)*0.25);
+    if (e->pad[t].rx) dr*=1+.8*e->pad[t].rx;
     g->last_clock=e->frame;
     float energy=0;
     for (int i=0; i<s->count;) {
@@ -202,7 +209,9 @@ static void rain(Engine *e, int t) {
     Generator *g=&e->generator[t];
     const int *p=e->song.source[t].param;
     // Integrate intensity against independent unit exponential intervals.
-    g->wait-=(e->frame-g->last_clock)*(0.1/RATE)*p[DROP_RATE]*(track_rate(&e->song,t)*0.25);
+    double amount=(e->frame-g->last_clock)*(0.1/RATE)*p[DROP_RATE]*(track_rate(&e->song,t)*0.25);
+    if (e->pad[t].ry) amount*=1+e->pad[t].ry*(e->pad[t].ry>0 ? 2 : 1);
+    g->wait-=amount;
     while (g->wait<=0 && g->pending<DROPS) {
         g->wait-=log(uniform(g));
         g->pending++;
@@ -261,6 +270,8 @@ static void flock(Engine *e, int t) {
         ty=0.5f-0.5f*e->pad[t].y;
     }
     float cohesion=p[COHESION]*0.05f, speed=p[FLOCK_SPEED]*0.006f;
+    if (e->pad[t].rx) cohesion=fmaxf(0,cohesion+5*e->pad[t].rx);
+    if (e->pad[t].ry) speed*=1+.9f*e->pad[t].ry;
     for (int i=0; i<n; i++) {
         Boid *b=a+i;
         int old=b->y*p[BANDS];
@@ -292,7 +303,11 @@ static void rings(Engine *e, int t) {
             int n=r[R_STEPS], shift=lroundf(n*(0.5f*e->pad[t].x+0.25f*e->pad[t].y));
             rotation=(rotation+n+shift)%n;
         }
-        if (euclidean_hit(j,r[R_STEPS],r[R_HITS],rotation) && uniform(g)*100<r[PROBABILITY]) {
+        int hits=r[R_HITS]+lroundf(e->pad[t].rx*r[R_STEPS]);
+        if (hits<0) hits=0;
+        if (hits>r[R_STEPS]) hits=r[R_STEPS];
+        float chance=r[PROBABILITY]+100*e->pad[t].ry;
+        if (euclidean_hit(j,r[R_STEPS],hits,rotation) && uniform(g)*100<chance) {
             int level=r[VELOCITY]+(j==rotation ? r[ACCENT] : 0);
             strike(e,t,r[DEGREE],level>100 ? 100 : level,EMPTY);
             g->scene.glow[i]=1;

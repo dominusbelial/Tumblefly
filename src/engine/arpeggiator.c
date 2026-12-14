@@ -108,12 +108,15 @@ void arpeg_tick(Engine *e, int t, int phrase, int step, int tick) {
     ArpegState *p=e->arpeggio+t;
     if (p->input==ARPEG_HARMONY) return;
     const Step *row=phrase==EMPTY ? NULL : e->song.phrase[phrase][step];
+    const TrackClock *c=e->rhythm+t;
+    bool fill=row && !tick && c->fill.field[NOTE]!=EMPTY;
     for (int i=p->count-1; i>=0; i--) {
         ArpegKey *k=p->key+i;
         if (k->channel<LANE || !k->down) continue;
         bool end=k->ticks && !--k->ticks;
         if (k->channel==LANE) {
             const int *f=row && !(e->rhythm[t].skip&(1<<k->key)) ? row[k->key].field : empty_step.field;
+            if (fill && !k->key && !(c->skip&1)) end=true;
             if ((!row && !tick && !step) || (f[NOTE]==OFF && !tick) ||
                 ((unsigned)f[NOTE]<OFF && f[OFFSET]==tick)) end=true;
         }
@@ -121,12 +124,13 @@ void arpeg_tick(Engine *e, int t, int phrase, int step, int tick) {
     }
     if (row) for (int i=0; i<VOICES; i++) {
         if (e->rhythm[t].skip&(1<<i)) continue;
-        const int *f=row[i].field;
+        const int *f=fill && !i ? c->fill.field : row[i].field;
         if ((unsigned)f[NOTE]>=OFF || f[OFFSET]!=tick) continue;
         int note=f[NOTE], inst=f[INSTRUMENT];
         const Instrument *a=e->song.instrument+inst;
         if (e->transpose && !a->slices.count && a->param[TYPE]!=DRUM)
             note=wrap_note(&e->song,note+e->transpose);
+        if (c->steer) note=tracker_pitch(&e->song,note,c->steer);
         // Generator bins can reuse a lane while earlier pitches still
         // ring. Recreate that pool by pitch, just like a live collision.
         bool hit=p->input==ARPEG_GENERATOR;

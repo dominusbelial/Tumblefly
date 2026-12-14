@@ -162,7 +162,7 @@ enum { TAPE_STOP=1, CRUSH=2, THROW=4 };
 typedef struct { int repeat, flags, sweep, mute, solo; } Performance;
 typedef struct { int step; Performance fx; } Move;
 // One atomic word per track. Four signed 7-bit axes (-63..63), two
-// independent holds and the destination of the left pad.
+// independent holds and the mode of the gesture.
 enum { PAD_LEFT=1<<28, PAD_RIGHT=1<<29, PAD_STEER=1<<30, PAD_RANGE=63 };
 static inline int pad_axis(unsigned word, int i) {
     int v=(word>>(7*i))&127;
@@ -173,11 +173,12 @@ static inline unsigned pad_set(unsigned word, int i, int value) {
 }
 typedef struct { int tick; unsigned word; } PadMove;
 typedef struct { int count; PadMove point[MOVES]; } PadLane;
-typedef struct { int count; Move move[MOVES]; PadLane lane[TRACKS]; } Automation;
+typedef struct { int count; Move move[MOVES]; PadLane lane[TRACKS]; unsigned legacy_pads; } Automation;
 typedef struct {
-    unsigned live, playback, target, slew;
+    unsigned live, playback, target, slew, clip;
     float previous[2]; // previous send gains for interpolation
-    bool ramp;
+    bool ramp, legacy, assist[2];
+    float rx, ry;
     float x, y; // steering force, positive right and up
 } TrackPad;
 typedef struct { int field[FIELDS]; } Step;
@@ -553,6 +554,8 @@ typedef struct {
     int source_fade[TRACKS];
     float previous[TRACKS][2];
     float mute[TRACKS], mix[4], held[2], last[2], seam[2], lp, hp;
+    int return_hold[2];
+    float return_floor[2];
     float lp_target, hp_target, param[BUS_FIELDS], send[TRACKS][2];
     bool cross_repeat;
     unsigned frames;
@@ -596,6 +599,10 @@ typedef struct {
     bool started, done, audible;
     double position, speed, grain, previous;
     int age, hop, fade, cross, write;
+    int scrub, slice, repeat, blend;
+    double cursor, anchor;
+    uint64_t until;
+    float seam[2];
     float history[1024][2];
 } LoopPlayer;
 typedef struct {
@@ -607,6 +614,8 @@ typedef struct {
     Repeat repeat[3*VOICES];
     int repeats, phrase, position, beat, skip;
     bool rolling;
+    unsigned steer;
+    Step fill;
     int tick, row, pos;
     uint32_t random;
 } TrackClock;
@@ -767,7 +776,15 @@ void engine_render(Engine *e, float *out, size_t frames);
 int row_bars(const Song *s, int row);
 int song_bars(const Song *s);
 void performance_tick(Engine *e);
+int loop_repeat(int y);
+int loop_slice(int x, int count);
+int loop_cuts(const SliceMap *map, int first, int limit, int *cuts);
 void pad_tick(Engine *e);
+unsigned tracker_pad(const Engine *e, int t, bool boundary);
+int steer_pitch(const Song *song, int note, int steps, int octaves);
+int tracker_pitch(const Song *song, int note, unsigned word);
+int steer_level(int level, float y);
+bool pad_flick(Engine *e, int t, bool push, bool release);
 void pad_control(Engine *e, float sum[][DESTS]);
 void pad_finish(Engine *e);
 void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n);
