@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 out = Path("build")
 app = Path("app")
 binary = out / "Tumblefly/tumblefly"
-assets = ["songs/demo.tfly", "songs/motion.tfly", "songs/models.tfly", "songs/forces.tfly", "songs/sounds.tfly", "songs/tools.tfly",
+assets = ["songs/demo.tfly", "songs/motion.tfly", "songs/models.tfly", "songs/forces.tfly", "songs/dialogue.tfly", "songs/sounds.tfly", "songs/tools.tfly",
           "samples/00.wav", "samples/01.wav"]
 
 

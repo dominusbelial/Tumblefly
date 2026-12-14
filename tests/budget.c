@@ -289,7 +289,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<20; trial++) {
+    for (int trial=0; trial<21; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -401,7 +401,7 @@ int main(void) {
                 m[TARGET]=i%tracks; m[DEST]=i; m[AMOUNT]=40;
             }
         }
-        if (pass==17 || pass==18) {
+        if (pass>=17) {
             song_init(&s);
             full_fx(&s);
             s.enabled=TRACK_MASK;
@@ -419,6 +419,14 @@ int main(void) {
                 p[CELL_WIDTH]=32; p[CELL_CAP]=VOICES; p[CELL_RATE]=2;
                 s.send[t][0]=s.send[t][1]=100;
                 s.mod[t][FROM]=model_base(t)+2*(t%3)+t%2;
+                if (pass==19) {
+                    p[SOURCE_TYPE]=PREDATOR_PREY+t%2;
+                    p[BIRTH_RATE]=p[PREDATION]=p[CHASE_NOISE]=100; p[CHASE_BARS]=4;
+                    p[LEARN_MODE]=IMPROVISE; p[LEARN_WINDOW]=MEMORY_NOTES;
+                    if (t%2) for (int i=0; i<MEMORY_NOTES; i++)
+                        learn_note(s.source+t,(i*i+7*i)%25,1,64+i%64);
+                    s.mod[t][FROM]=duet_base(t)+2*(t%2)+t/2%2;
+                }
                 if (pass==18) {
                     p[SOURCE_TYPE]=SPRING_CHAIN+t%3;
                     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[PLUCK_RATE]=5;
@@ -525,7 +533,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass==18) printf("Forces + ");
+        if (pass==19) printf("Dialogue + ");
+        else if (pass==18) printf("Forces + ");
         else if (pass==17) printf("Models + ");
         else if (pass>=13) {
             assert(e.serial==32u*seconds*16*(pass==14 ? 4 : 1));

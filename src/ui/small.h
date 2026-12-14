@@ -75,7 +75,8 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
         if (strlen(label)>12) text(r,x+13,y+78,2,TEXT,"%s",label+12);
         const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? pack ? "NO PACK" : *a->folder ? "NO INSTR" : "NO SAMPLE" :
-            fx.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] : "ON";
+            fx.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] :
+            type==MARKOV ? markov_status(u->song.source[t].param) : "ON";
         text(r,x+13,y+102,strlen(status)>8 ? 2 : 3,missing ? GOLD : tint,"%s",status);
         draw[i]=!muted && !idle && !missing;
         if (draw[i]) {
@@ -305,7 +306,7 @@ static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
     bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
     int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
     text(r,49,150,4,TEXT,"%s",file==NEW_FILE ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
-    if (file && file<FORCES_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
+    if (file && file<DIALOGUE_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
     else text(r,49,207,5,MINT,"%s",file==NEW_FILE ? u->simple ? "STARTER SONG" : "BLANK SONG" : file_label(file,NULL,0));
     if (u->menu>=CONFIRM_NEW) text(r,40,269,3,GOLD,"%s",save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
 }
@@ -332,7 +333,10 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
         }
         const char *name=type==EMPTY ? "REMOVE TRACK" : type==SPRING_CHAIN ? "SPRING CHAIN" : sources[type];
         int size=strlen(name)>8 ? 2 : 3;
-        if (type==MAGNET_PENDULUM) {
+        if (type==PREDATOR_PREY || type==MARKOV) {
+            centre(r,x+75,y+112,2,sel ? BG : TEXT,type==MARKOV ? "MARKOV" : "PREDATOR");
+            centre(r,x+75,y+129,2,sel ? BG : TEXT,type==MARKOV ? "LEARNER" : "PREY");
+        } else if (type==MAGNET_PENDULUM) {
             centre(r,x+75,y+112,2,sel ? BG : TEXT,"MAGNET");
             centre(r,x+75,y+129,2,sel ? BG : TEXT,"PENDULUM");
         } else centre(r,x+75,y+110+(35-7*size)/2,size,sel ? BG : type==EMPTY ? ink : TEXT,name);

@@ -26,7 +26,8 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
+pages = ("dialogue-play", "dialogue-picker", "predator", "markov", "sound-predator", "sound-markov",
+             "dialogue-help", "dialogue-mods", "forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
              "forces-picker-2", "forces-picker-3", "sound-spring", "sound-magnet", "sound-sandpile",
              "models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
              "models-picker-1", "models-picker-2", "sound-bounce", "sound-logistic", "sound-automaton",

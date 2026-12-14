@@ -62,7 +62,7 @@ extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
-       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, SOURCES };
+       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -88,7 +88,11 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        ROW_LOW, ROW_HIGH,
        MASSES, SPRING_TENSION, SPRING_DAMP, PLUCK_POS, PLUCK_RATE, PROBE_POS,
        MAGNETS, MAGNET_PULL, MAGNET_DRAG, RELEASE_BARS,
-       GRID_SIZE, GRAIN_RATE, DROP_POS, GRAIN_CAP, GRAIN_MAP, SETTINGS };
+       GRID_SIZE, GRAIN_RATE, DROP_POS, GRAIN_CAP, GRAIN_MAP,
+       BIRTH_RATE, PREDATION, CHASE_BARS, BALANCE, CHASE_NOISE,
+       LEARN_MODE, CHAIN_ORDER, TEMPERATURE, LEARN_WINDOW, PLAY_DENSITY, PAUSE_BEATS, SETTINGS };
+enum { LISTEN, IMPROVISE, RESPOND };
+enum { MEMORY_NOTES=256, PLOT_POINTS=96, ROLL_NOTES=16 };
 enum { MAX_MASSES=24, MAX_MAGNETS=5, BOB_TRAIL=64, MAX_GRID=12, GRID_CELLS=MAX_GRID*MAX_GRID };
 enum { GRAIN_CENTRE, GRAIN_RANDOM, GRAIN_STICK };
 enum { GRAIN_ROWS, GRAIN_COLUMNS, GRAIN_DRUMS };
@@ -129,7 +133,9 @@ enum { IN_PHASE, MEAN_ANGLE, INNER_SIN, OUTER_SIN, INNER_SPEED, OUTER_SPEED, ENE
 enum { IMPACT_SPEED, BALL_HEIGHT, MAP_X, MAP_PARAMETER, CELL_DENSITY, CELL_CHANGE,
        MODEL_SIGNALS, FORCE_BASE=MODEL_BASE+TRACKS*MODEL_SIGNALS };
 enum { CHAIN_ENERGY, DISPLACEMENT, MAGNET_DISTANCE, BOB_SPEED, AVALANCHE, GRID_FILL,
-       FORCE_SIGNALS, INPUTS=FORCE_BASE+TRACKS*FORCE_SIGNALS };
+       FORCE_SIGNALS, DUET_BASE=FORCE_BASE+TRACKS*FORCE_SIGNALS };
+enum { PREY, PREDATORS, NOVELTY, NOTE_DENSITY, DUET_SIGNALS, INPUTS=DUET_BASE+TRACKS*DUET_SIGNALS };
+static inline int duet_base(int t) { return DUET_BASE+t*DUET_SIGNALS; }
 static inline int force_base(int t) { return FORCE_BASE+t*FORCE_SIGNALS; }
 static inline int model_base(int t) { return MODEL_BASE+t*MODEL_SIGNALS; }
 static inline int motion_base(int t) { return V6_INPUTS+t*MOTION_SIGNALS; }
@@ -182,7 +188,23 @@ static inline bool has_rule(StepRule r) { return r.hits || r.condition; }
 typedef struct { int count, frame[SLICES+1]; } SliceMap;
 enum { MAP_NAME=12, MAP_LIMIT=32, MAP_ROOTS=44, MAP_LAYERS=3, MAP_BYTES=128*1024*1024 };
 typedef struct { int param[PARAMS]; SliceMap slices; char folder[16]; } Instrument;
-typedef struct { int param[SETTINGS]; uint8_t cells[STEPS], stone[STONES]; } Source;
+// Ordered observations are a lossless representation of both transition
+// orders after quantization. Each word holds key offset, gap and dynamics.
+typedef struct { uint16_t count, note[MEMORY_NOTES]; } Memory;
+typedef struct {
+    int param[SETTINGS];
+    uint8_t cells[STEPS], stone[STONES];
+    Memory memory;
+} Source;
+void learn_note(Source *src, int offset, int steps, int velocity);
+void trim_memory(Source *src);
+typedef struct {
+    uint16_t roll[ROLL_NOTES];
+    uint8_t next[3];
+    int count, choices, surprise;
+    float novelty, density;
+} Prediction;
+void markov_view(const Source *src, Prediction *view);
 void pond_layout(Source *src);
 bool euclidean_hit(int step, int n, int k, int rotation);
 enum { SCENES=16, ORDER_SLOTS=48, SCENE_BARS=64, TRANSITION_BARS=16, TAIL_SECONDS=4 };
@@ -351,6 +373,12 @@ typedef struct {
             uint8_t sand[GRID_CELLS], flash[GRID_CELLS];
             int drop, grains, topples;
         } pile;
+        struct {
+            double x, y;
+            float plot[2][PLOT_POINTS];
+            int head, count;
+        } chase;
+        Prediction prediction;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -376,6 +404,12 @@ typedef struct {
     uint32_t flashes;
     unsigned steps, generation;
     union {
+        struct {
+            uint64_t last_call;
+            uint16_t hits;
+            int rest, reply;
+            bool waiting;
+        } learner;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];

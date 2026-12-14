@@ -64,7 +64,8 @@ const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
     [L_START]=-SLICES,1,0,1,0,1,0,1,0,
     [BALL_COUNT]=1,50,1,0,0,-100,2,-4, 0,0,0,0,
     [MAP_R]=2800,0,1,0,1,0, [CELL_RULE]=0,8,0,1,0,0,0, 0,0,
-    [MASSES]=6,1,1,0,0,0, [MAGNETS]=3,1,1,1, [GRID_SIZE]=6,0,0,1,0};
+    [MASSES]=6,1,1,0,0,0, [MAGNETS]=3,1,1,1, [GRID_SIZE]=6,0,0,1,0,
+    [BIRTH_RATE]=1,1,4,0,0, [LEARN_MODE]=LISTEN,1,0,16,0,1};
 const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
                                 45,30,2,4,100,1,1,
     PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
@@ -74,7 +75,8 @@ const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1
     [BALL_COUNT]=4,95,16,1,DROP_BAR,100,4,4, 24,24,24,24,
     [MAP_R]=4000,2,4,MAP_BOTH,99,1, [CELL_RULE]=255,32,2,VOICES,1,CELL_PREVIOUS,1, 65535,65535,
     [MASSES]=MAX_MASSES,100,100,100,5,100, [MAGNETS]=MAX_MAGNETS,100,100,8,
-    [GRID_SIZE]=MAX_GRID,2,GRAIN_STICK,VOICES,GRAIN_DRUMS};
+    [GRID_SIZE]=MAX_GRID,2,GRAIN_STICK,VOICES,GRAIN_DRUMS,
+    [BIRTH_RATE]=100,100,32,100,100, [LEARN_MODE]=RESPOND,2,100,MEMORY_NOTES,100,8};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
     3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
     [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
@@ -82,7 +84,8 @@ const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,10
     0,FIT_TRIM,0,1000,RESTART_LOOP,4,100,1,KEY_OFF,4,0,
     [BALL_COUNT]=2,76,3,1,DROP_BEAT,0,3,0, 0,2,4,7,
     [MAP_R]=3820,2,2,MAP_MELODY,60,0, [CELL_RULE]=30,16,1,3,1,CELL_RANDOM,0, 256,0,
-    [MASSES]=10,42,45,30,2,50, [MAGNETS]=3,60,10,2, [GRID_SIZE]=8,2,GRAIN_CENTRE,3,GRAIN_ROWS},
+    [MASSES]=10,42,45,30,2,50, [MAGNETS]=3,60,10,2, [GRID_SIZE]=8,2,GRAIN_CENTRE,3,GRAIN_ROWS,
+    [BIRTH_RATE]=50,50,8,50,0, [LEARN_MODE]=LISTEN,2,50,64,100,2},
     .stone={34,92,82,44,71,23,105,54}};
 
 void pond_layout(Source *src) {
@@ -289,6 +292,13 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
     return true;
 }
 
+// The end sentinels freeze the widths of the original extensions.
+static const int setting[]={BALL_COUNT,MASSES,BIRTH_RATE,SETTINGS};
+static const int kind[]={BOUNCING_BALL,SPRING_CHAIN,PREDATOR_PREY,SOURCES};
+static const int signal[]={MODEL_BASE,FORCE_BASE,DUET_BASE,INPUTS};
+static const char *const tag[]={"#tf-model","#tf-force","#tf-duet"};
+static const char *const route[]={"#tf-model-mod","#tf-force-mod","#tf-duet-mod"};
+
 bool song_load(Song *s, const char *path, char *error, size_t size) {
     FILE *f = fopen(path,"rb");
     if (!f) { snprintf(error,size,"%s",strerror(errno)); return false; }
@@ -302,7 +312,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
-    unsigned tuned=0, models[2][SCENES+1]={{0}}, model_mod=0;
+    unsigned tuned=0, models[3][SCENES+1]={{0}}, model_mod=0;
+    int expected[SCENES+1][TRACKS]={{0}};
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
     bool fx=false, dynamics=false, scene_mix=false, scene_key=false, order=false;
@@ -327,7 +338,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
-            strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
+            strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -431,24 +443,37 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (inst->slices.count && v[2]!=SAMPLE) goto bad;
             inst->param[TYPE]=v[2];
             memcpy(inst->param+FILTER_TYPE,v+3,(n-3)*sizeof(int));
-        } else if (!strcmp(key,"#tf-model") || !strcmp(key,"#tf-force")) {
-            bool force=!strcmp(key,"#tf-force");
-            int start=force ? MASSES : BALL_COUNT, end=force ? SETTINGS : MASSES;
-            int low=force ? SPRING_CHAIN : BOUNCING_BALL, high=force ? SOURCES : SPRING_CHAIN;
-            if (n!=3+end-start || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
+        } else if (!strcmp(key,"#tf-memory")) {
+            if (n<4 || n>35 || v[0]<-1 || v[0]>=a->count || (unsigned)v[1]>=TRACKS) goto bad;
+            Source *src=v[0]<0 ? tmp->source : a->scene[v[0]].state.source;
+            Memory *m=&src[v[1]].memory;
+            if (v[2]!=m->count || m->count+n-3>expected[v[0]+1][v[1]]) goto bad;
+            for (int i=3; i<n; i++) {
+                if ((unsigned)v[i]>65535 || (v[i]&255)==255) goto bad;
+                m->note[m->count++]=v[i];
+            }
+        } else if (!strcmp(key,tag[0]) || !strcmp(key,tag[1]) || !strcmp(key,tag[2])) {
+            int family=!strcmp(key,tag[0]) ? 0 : !strcmp(key,tag[1]) ? 1 : 2;
+            int start=setting[family], end=setting[family+1];
+            int low=kind[family], high=kind[family+1];
+            if (n!=3+end-start+(family==2) || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
                 (unsigned)v[1]>=TRACKS || (v[2] && (v[2]<low || v[2]>=high)) ||
-                !valid(v+3,source_min+start,source_max+start,n-3)) goto bad;
+                !valid(v+3,source_min+start,source_max+start,end-start)) goto bad;
             unsigned bit=1u<<v[1];
-            if (models[force][v[0]+1]&bit) goto bad;
-            models[force][v[0]+1]|=bit;
+            if (models[family][v[0]+1]&bit) goto bad;
+            models[family][v[0]+1]|=bit;
             Source *src=v[0]<0 ? tmp->source : a->scene[v[0]].state.source;
             int *p=src[v[1]].param;
             if (v[2] && p[SOURCE_TYPE]>=BOUNCING_BALL) goto bad;
             if (v[2]) p[SOURCE_TYPE]=v[2];
-            memcpy(p+start,v+3,(n-3)*sizeof(int));
-        } else if (!strcmp(key,"#tf-model-mod") || !strcmp(key,"#tf-force-mod")) {
-            bool force=!strcmp(key,"#tf-force-mod");
-            if (n!=1+ROUTE_FIELDS || (unsigned)v[0]>=MODS || v[1]<MODEL_BASE || (v[1]>=FORCE_BASE)!=force ||
+            memcpy(p+start,v+3,(end-start)*sizeof(int));
+            if (family==2) {
+                if (v[n-1]<0 || v[n-1]>p[LEARN_WINDOW]) goto bad;
+                expected[v[0]+1][v[1]]=v[n-1];
+            }
+        } else if (!strcmp(key,route[0]) || !strcmp(key,route[1]) || !strcmp(key,route[2])) {
+            int family=!strcmp(key,route[0]) ? 0 : !strcmp(key,route[1]) ? 1 : 2;
+            if (n!=1+ROUTE_FIELDS || (unsigned)v[0]>=MODS || v[1]<signal[family] || v[1]>=signal[family+1] ||
                 !valid(v+1,route_min,route_max,ROUTE_FIELDS) || (model_mod&(1u<<v[0]))) goto bad;
             model_mod|=1u<<v[0];
             memcpy(tmp->mod[v[0]],v+1,sizeof tmp->mod[0]);
@@ -551,6 +576,10 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         }
     }
     if ((part && !order) || (version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
+    for (int i=-1; i<a->count; i++) {
+        const Source *src=i<0 ? tmp->source : a->scene[i].state.source;
+        for (int t=0; t<TRACKS; t++) if (src[t].memory.count!=expected[i+1][t]) goto bad;
+    }
     if (enabled && tmp->enabled>=(1<<tracks)) goto bad;
     fclose(f);
     if (!enabled) {
@@ -702,7 +731,7 @@ bool song_save(const Song *s, const char *path) {
     for (int i=0; i<LFOS; i++)
         fprintf(f,"lfo %d %d %d %d\n",i,s->lfo[i][0],s->lfo[i][1],s->lfo[i][2]);
     for (int i=0; i<MODS; i++)
-        fprintf(f,"%s %d %d %d %d %d\n",s->mod[i][FROM]>=FORCE_BASE ? "#tf-force-mod" : s->mod[i][FROM]>=MODEL_BASE ? "#tf-model-mod" : "mod",i,s->mod[i][0],s->mod[i][1],s->mod[i][2],s->mod[i][3]);
+        fprintf(f,"%s %d %d %d %d %d\n",s->mod[i][FROM]>=DUET_BASE ? route[2] : s->mod[i][FROM]>=FORCE_BASE ? route[1] : s->mod[i][FROM]>=MODEL_BASE ? route[0] : "mod",i,s->mod[i][0],s->mod[i][1],s->mod[i][2],s->mod[i][3]);
     for (int i=0; i<ROWS; i++)
         for (int j=0; j<TRACKS; j++)
             if (s->order[i][j]!=EMPTY) fprintf(f,"order %d %d %d\n",i,j,s->order[i][j]);
@@ -742,13 +771,20 @@ bool song_save(const Song *s, const char *path) {
         for (int j=0; j<TRACKS; j++) {
             const Source *src=i<0 ? s->source : a->scene[i].state.source;
             const int *v=src[j].param;
-            for (int force=0; force<2; force++) {
-                int start=force ? MASSES : BALL_COUNT, end=force ? SETTINGS : MASSES;
-                int type=v[SOURCE_TYPE];
-                if (type<BOUNCING_BALL || (type>=SPRING_CHAIN)!=force) type=0;
-                if (!type && !memcmp(v+start,default_source.param+start,(end-start)*sizeof(int))) continue;
-                fprintf(f,"%s %d %d %d",force ? "#tf-force" : "#tf-model",i,j,type);
+            const Memory *m=&src[j].memory;
+            for (int family=0; family<3; family++) {
+                int start=setting[family], end=setting[family+1], type=v[SOURCE_TYPE];
+                if (type<kind[family] || type>=kind[family+1]) type=0;
+                if (!type && !(family==2 && m->count) &&
+                    !memcmp(v+start,default_source.param+start,(end-start)*sizeof(int))) continue;
+                fprintf(f,"%s %d %d %d",tag[family],i,j,type);
                 for (int k=start; k<end; k++) fprintf(f," %d",v[k]);
+                if (family==2) fprintf(f," %d",m->count);
+                fputc('\n',f);
+            }
+            for (int k=0; k<m->count && k<MEMORY_NOTES; k+=32) {
+                fprintf(f,"#tf-memory %d %d %d",i,j,k);
+                for (int l=k; l<k+32 && l<m->count; l++) fprintf(f," %u",m->note[l]);
                 fputc('\n',f);
             }
             if (src[j].param[L_LENGTH]==LENGTH_DETECT) fprintf(f,"#tf-detect %d %d\n",i,j);

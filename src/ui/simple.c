@@ -301,6 +301,13 @@ void simple_randomise(UI *u) {
         } else if (type==MAGNET_PENDULUM) {
             p[MAGNETS]=3+(p[MAGNETS]-3+1+roll%2)%3; p[MAGNET_PULL]=28+roll/5%70;
             p[MAGNET_DRAG]=5+roll/11%66; p[RELEASE_BARS]=1+roll/17%4;
+        } else if (type==PREDATOR_PREY) {
+            p[CHASE_BARS]=4+(p[CHASE_BARS]-4+1+roll%12)%13;
+            p[BIRTH_RATE]=25+roll/5%56; p[PREDATION]=25+roll/11%56;
+            p[BALANCE]=30+roll/7%41; p[CHASE_NOISE]=roll/13%38;
+        } else if (type==MARKOV) {
+            p[CHAIN_ORDER]=3-p[CHAIN_ORDER];
+            p[TEMPERATURE]=20+roll%56; p[PLAY_DENSITY]=65+roll/11%36;
         } else if (type==SANDPILE) {
             p[GRID_SIZE]=6+(p[GRID_SIZE]-6+1+roll%6)%7; p[GRAIN_RATE]=1+roll/7%2;
             p[DROP_POS]=roll/3%2; p[GRAIN_CAP]=1+roll/19%4;
@@ -344,7 +351,8 @@ int sound_field(int type, int row) {
                           [BOUNCING_BALL]={BALL_COUNT,RESTITUTION,DROP_HEIGHT},
                           {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP},
                           {MASSES,SPRING_TENSION,PLUCK_RATE},{MAGNETS,MAGNET_PULL,MAGNET_DRAG},
-                          {GRID_SIZE,GRAIN_RATE,GRAIN_CAP}};
+                          {GRID_SIZE,GRAIN_RATE,GRAIN_CAP},{BIRTH_RATE,CHASE_BARS,BALANCE},
+                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY}};
     return fields[type][row-EXTRA];
 }
 
@@ -547,6 +555,7 @@ bool simple_change(UI *u, int d) {
         if (field==START_ANGLE || field==ARM_RATIO || field==RIPPLE_SPEED ||
             field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) jump=5;
         if (field==SPRING_TENSION || field==MAGNET_PULL || field==MAGNET_DRAG) jump=5;
+        if (field==BIRTH_RATE || field==BALANCE || field==TEMPERATURE || field==PLAY_DENSITY) jump=5;
         if (field==MAP_R) jump=10;
         if (field>=R_STEPS && field<L_LENGTH) field+=ring_offset(p);
         int max=field==SELECT_RING ? p[N_RINGS] : ring_field(field)==R_HITS ?

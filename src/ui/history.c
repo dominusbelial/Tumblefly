@@ -11,12 +11,12 @@ typedef struct Change { uint16_t index; unsigned char data[CHUNK_BYTES]; } Chang
 _Static_assert(CHUNKS<=UINT16_MAX && SAMPLES<=64,"history index capacity");
 
 size_t history_limit(void) {
-    return sizeof(History)+sizeof(Song)+HISTORY_STEPS*CHUNKS*sizeof(Change);
+    return sizeof(History)+sizeof(Song)+HISTORY_STEPS*sizeof(Song);
 }
 
 size_t history_bytes(const History *h) {
     size_t bytes=sizeof *h+(h->current ? sizeof(Song) : 0);
-    for (int i=0; i<h->count; i++) bytes+=h->step[i].count*sizeof(Change);
+    for (int i=0; i<h->count; i++) bytes+=h->step[i].count ? h->step[i].count*sizeof(Change) : sizeof(Song);
     return bytes;
 }
 
@@ -75,6 +75,16 @@ static size_t width(size_t offset) {
 }
 
 static void exchange(Song *s, Edit *edit) {
+    // A dense edit holds a plain image (count zero). This keeps 100
+    // worst-case edits below the memory ceiling as sources grow.
+    if (!edit->count) {
+        Song *image=(Song *)edit->change;
+        for (size_t i=0; i<sizeof *s; i++) {
+            unsigned char *a=(unsigned char *)s+i, *b=(unsigned char *)image+i;
+            unsigned char c=*a; *a=*b; *b=c;
+        }
+        return;
+    }
     unsigned char tmp[CHUNK_BYTES];
     for (int i=0; i<edit->count; i++) {
         Change *c=edit->change+i;
@@ -196,7 +206,8 @@ static void record(UI *u, const char *name) {
         free(h->step[0].change);
         memmove(h->step,h->step+1,(--h->count)*sizeof(Edit));
     }
-    e.change=malloc(e.count*sizeof(Change));
+    if (e.count*sizeof(Change)>=sizeof(Song)) e.count=0;
+    e.change=malloc(e.count ? e.count*sizeof(Change) : sizeof(Song));
     if (!e.change) {
         discard(h,0);
         *old=*s;
@@ -205,6 +216,10 @@ static void record(UI *u, const char *name) {
     }
     e.scene=scene_change(&s->arrangement,&old->arrangement);
     e.samples=slots(old)|slots(s);
+    if (!e.count) {
+        memcpy(e.change,old,sizeof *old);
+        *old=*s;
+    }
     for (int j=0; j<e.count; j++) {
         Change *c=&e.change[j];
         c->index=changed[j];

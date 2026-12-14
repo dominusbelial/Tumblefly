@@ -150,7 +150,7 @@ static void measure_small(UI *u, Engine *e, const char *label) {
     ui_layout(u,r);
     assert(small_ui(u));
     int saved=u->track;
-    for (int page=0; page<(u->song.enabled==7 ? 1 : 2); page++) {
+    for (int page=0; page<(u->song.enabled==7 || u->song.enabled==3 ? 1 : 2); page++) {
         u->track=page*4;
         unsigned peak=0;
         clock_t cpu=0;
@@ -210,9 +210,9 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces"};
-    for (int j=0; j<6; j++) {
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue"};
+    for (int j=0; j<7; j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;
         history_free(&u.history);

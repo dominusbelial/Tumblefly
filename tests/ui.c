@@ -440,6 +440,10 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
         assert(history_bytes(h)<=history_limit());
     }
     assert(history_bytes(h)==history_limit() && history_limit()<110000000);
+    history_apply(&u,false);
+    assert(!u.song.bpm);
+    history_apply(&u,true);
+    assert(u.song.bpm==0x01010101);
     history_free(h);
     bank_free(&bank);
     remove("songs/01.tfly"); remove("before.tfly"); remove("after.tfly");
@@ -1003,7 +1007,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
-    assert(u.pick==11); press(&u,R); assert(u.pick==SOURCES);
+    assert(u.pick==11); press(&u,R); press(&u,RIGHT); assert(u.pick==SOURCES);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_REMOVE);
     capture(&u,s,r,"../picker-remove.bmp");
@@ -1023,8 +1027,9 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(!picker_remove(&u));
     press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==11);
     press(&u,DOWN); assert(u.pick==15);
+    press(&u,DOWN); assert(pick_order[u.pick]==MARKOV);
     press(&u,DOWN); assert(u.pick==3);
-    press(&u,UP); assert(u.pick==15);
+    press(&u,UP); assert(pick_order[u.pick]==MARKOV);
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
@@ -3561,6 +3566,151 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     puts("Tools menu, cycle, SOUND, advanced controls, scatter, Life drawing, Mods and Randomise passed");
 }
 
+static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    static Song song;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,menu_pages(&u)+LOAD_SONG);
+    for (int i=0; i<6; i++) press(&u,LEFT);
+    assert(u.choice==DIALOGUE_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==DIALOGUE_FILE && u.song.enabled==3 && song_bars(&u.song)==12);
+    press(&u,START);
+    assert(play_blocks(&u,&e,2515)>.01f);
+    u.message_until=0;
+    capture(&u,surface,r,"../dialogue-play.bmp");
+    press(&u,AUDITION);
+    assert(pick_order[u.pick]==PREDATOR_PREY);
+    press(&u,RIGHT);
+    assert(pick_order[u.pick]==MARKOV);
+    play_blocks(&u,&e,1);
+    assert(e.audition && u.live.scene[0].type==MARKOV);
+    capture(&u,surface,r,"../dialogue-picker.bmp");
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    for (int t=0; t<2; t++) {
+        if (t) press(&u,RIGHT);
+        int type=PREDATOR_PREY+t, *p=u.song.source[t].param;
+        assert(u.track==t && p[SOURCE_TYPE]==type);
+        press(&u,HELP);
+        for (int i=PRESET; i<EXTRA; i++) press(&u,DOWN);
+        u.message_until=0;
+        capture(&u,surface,r,t ? "../sound-markov.bmp" : "../sound-predator.bmp");
+        for (int i=EXTRA; i<EXTRA+3; i++) {
+            int f=sound_field(type,i), old=p[f];
+            press(&u,old==source_max[f] ? LEFT : RIGHT);
+            assert(p[f]!=old);
+            chord(&u,MENU,LEFT);
+            assert(p[f]==old);
+            play_blocks(&u,&e,1);
+            press(&u,DOWN);
+        }
+        press(&u,CLEAR);
+    }
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,SOURCE); press(&u,LEFT);
+    for (int t=0; t<2; t++) {
+        if (t) press(&u,RIGHT);
+        u.cursor[SOURCE]=8;
+        int type=PREDATOR_PREY+t, *p=u.song.source[t].param;
+        assert(u.track==t && p[SOURCE_TYPE]==type);
+        play_blocks(&u,&e,100);
+        for (int i=0; i<400 && u.live.scene[t].glow[0]<.7f; i++) play_blocks(&u,&e,1);
+        u.message_until=0;
+        capture(&u,surface,r,t ? "../markov.bmp" : "../predator.bmp");
+        for (int i=8; i<source_rows(type); i++) {
+            int f=source_field(&u,i), old=p[f];
+            assert(f==(t ? LEARN_MODE : BIRTH_RATE)+i-8);
+            chord(&u,EDIT,old==source_max[f] ? LEFT : RIGHT);
+            assert(p[f]!=old);
+            play_blocks(&u,&e,1);
+            chord(&u,MENU,LEFT);
+            assert(p[f]==old);
+            play_blocks(&u,&e,1);
+            press(&u,DOWN);
+        }
+    }
+    press(&u,HELP);
+    capture(&u,surface,r,"../dialogue-help.bmp");
+    press(&u,CLEAR);
+    chord(&u,NAV,LEFT);
+    u.message_until=0;
+    capture(&u,surface,r,"../dialogue-mods.bmp");
+    chord(&u,EDIT,UP);
+    assert(u.song.mod[0][FROM]==duet_base(1)+PREY);
+    chord(&u,MENU,LEFT);
+    choose(&u,SOURCE);
+    u.cursor[SOURCE]=8;
+    Source *src=u.song.source+1;
+    // Play ignores external notes. Clear and undo restore the exact window.
+    Memory saved=src->memory;
+    assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,63,112}));
+    play_blocks(&u,&e,2);
+    assert(!memcmp(&saved,&src->memory,sizeof saved));
+    press(&u,AUDITION);
+    assert(!src->memory.count);
+    chord(&u,MENU,LEFT);
+    assert(!memcmp(&saved,&src->memory,sizeof saved));
+    press(&u,AUDITION);
+    chord(&u,EDIT,LEFT);
+    assert(src->param[LEARN_MODE]==LISTEN);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    assert(!e.playing);
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    assert(u.keys);
+    press(&u,EDIT);
+    float audio[512];
+    for (int i=0; i<50; i++) { render_block(&q,&e,audio,256); ui_receive(&u); }
+    assert(src->memory.count==1 && (src->memory.note[0]>>12)==14);
+    assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,67,48}));
+    assert(midi_enqueue(&q,(MidiEvent){MIDI_OFF,0,67,0}));
+    render_block(&q,&e,audio,256);
+    ui_receive(&u);
+    assert(src->memory.count==2 && !u.song.source[0].memory.count);
+    assert(src->memory.note[1]==(127+67-u.song.root+256+(6<<12)));
+    choose(&u,menu_pages(&u)+KEYS_MODE);
+    assert(!u.keys);
+    choose(&u,SOURCE);
+    u.cursor[SOURCE]=8;
+    chord(&u,EDIT,RIGHT); chord(&u,EDIT,RIGHT);
+    assert(src->param[LEARN_MODE]==RESPOND);
+    src->param[PLAY_DENSITY]=100;
+    ui_sync(&u);
+    press(&u,START);
+    play_blocks(&u,&e,2);
+    assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,60,96}));
+    play_blocks(&u,&e,198);
+    assert(src->memory.count==3 && !e.generator[1].learner.hits);
+    // The call began just after step zero. Reply on the first
+    // sixteenth at or beyond two complete beats, i.e. step nine.
+    play_blocks(&u,&e,28);
+    assert(e.generator[1].learner.hits && e.generator[1].learner.reply);
+    assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,62,96}));
+    play_blocks(&u,&e,10);
+    assert(e.generator[1].learner.waiting && src->memory.count==4);
+    play_blocks(&u,&e,1000);
+    assert(!e.generator[1].learner.reply && !e.generator[1].learner.waiting && src->memory.count==4);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE);
+    song=u.song;
+    choose(&u,RANDOMISE);
+    for (int t=0; t<2; t++) assert(memcmp(song.source[t].param,u.song.source[t].param,sizeof src->param));
+    assert(!memcmp(&song.source[1].memory,&src->memory,sizeof saved));
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Dialogue controls, undo, stopped Keys, MIDI, call/response and Randomise passed");
+}
+
 static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
     static Queue q;
     static Engine e;
@@ -4668,6 +4818,7 @@ int main(void) {
     motion_song(s,r);
     models_song(s,r,false);
     models_song(s,r,true);
+    dialogue_song(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

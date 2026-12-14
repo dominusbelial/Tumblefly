@@ -47,6 +47,11 @@ static int *setup(int type) {
     song.instrument[7]=preset_sound(SUN_BELL);
     int *p=song.source[0].param;
     p[SOURCE_TYPE]=type; p[PATCH_ID]=7;
+    if (type==MARKOV) {
+        p[LEARN_MODE]=IMPROVISE;
+        p[TEMPERATURE]=65;
+        for (int j=0; j<32; j++) learn_note(song.source,(j*j+5*j)%17,1,64+j);
+    }
     return p;
 }
 
@@ -138,7 +143,8 @@ static void repeat(int type, int mode) {
     p[RAIN_GRID]=p[FLOCK_GRID]=mode%3; p[DROP_RATE]=33; p[N_BOIDS]=48; p[FLOCK_SPEED]=90;
     p[N_RINGS]=LOOPS;
     const int signal[]={IN_PHASE,ENERGY,RIPPLE_ENERGY,COMPACTNESS,HIT_DENSITY};
-    song.mod[0][FROM]=type>=SPRING_CHAIN ? force_base(0)+2*(type-SPRING_CHAIN) :
+    song.mod[0][FROM]=type>=PREDATOR_PREY ? duet_base(0)+2*(type-PREDATOR_PREY) :
+                      type>=SPRING_CHAIN ? force_base(0)+2*(type-SPRING_CHAIN) :
                       type>=BOUNCING_BALL ? model_base(0)+2*(type-BOUNCING_BALL) :
                       type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
     song.mod[0][DEST]=MOD_PAN;
@@ -623,6 +629,8 @@ static void format(void) {
         "source 0 6 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0 3 0 2 1 0 0 12 34 70 1 0 28 1 3 0 1 0 0 0",
         "motion 0 4", "rings 8", "mod 0 362 0 0 100", "#tf-model -1 0 13",
         "#tf-model-mod 0 361 0 0 100", "#tf-model-mod 0 410 0 0 100",
+        "#tf-duet-mod 0 457 0 0 100", "#tf-duet-mod 0 490 0 0 100",
+        "#tf-memory -1 0 0 127", "#tf-duet -1 0 17 50 50 8 50 0 0 2 50 64 100 2 0",
         "#tf-force-mod 0 409 0 0 100", "#tf-force-mod 0 458 0 0 100", "#tf-force -1 0 15",
         "#tf-force -1 0 14 10 42 45 30 2 50 3 60 30 2 8 2 0 3 0",
         "#tf-force 0 0 15 10 42 45 30 2 50 3 60 30 2 8 2 0 3 0"};
@@ -665,6 +673,7 @@ static void model_run(int type) {
     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[SPRING_DAMP]=1; p[PLUCK_RATE]=5;
     p[MAGNETS]=MAX_MAGNETS; p[MAGNET_PULL]=100; p[MAGNET_DRAG]=1;
     p[GRID_SIZE]=MAX_GRID; p[GRAIN_CAP]=VOICES;
+    p[BIRTH_RATE]=100; p[PREDATION]=1; p[CHASE_BARS]=4; p[CHASE_NOISE]=100;
     song.bpm=300;
     song.feel[0].speed=QUAD_RATE;
     song.instrument[7]=default_instrument;
@@ -683,6 +692,16 @@ static void model_run(int type) {
             if (b) seen|=1u<<(MODEL_SIGNALS+j);
         }
         Scene *s=&e.generator[0].scene;
+        for (int j=0; j<DUET_SIGNALS; j++) {
+            float a=e.input[duet_base(0)+j];
+            assert(a>=0 && a<=1 && fpclassify(a)!=FP_SUBNORMAL);
+            if (a) seen|=1u<<(MODEL_SIGNALS+FORCE_SIGNALS+j);
+        }
+        if (type==PREDATOR_PREY) {
+            assert(s->chase.x>=.025 && s->chase.x<=6 && s->chase.y>=.025 && s->chase.y<=6);
+            assert(events<=2);
+        }
+        if (type==MARKOV) assert(events<=1 && s->prediction.choices<=3);
         if (type==BOUNCING_BALL) for (int j=0; j<4; j++)
             assert(s->x[j]>=0 && s->x[j]<=1 && s->y[j]>=0 && s->y[j]<=1);
         if (type==LOGISTIC) assert(s->map.x[0]>=0 && s->map.x[0]<=1 && s->map.n<=MAP_HISTORY);
@@ -707,7 +726,7 @@ static void model_run(int type) {
             assert(sum==s->pile.grains && events<=p[GRAIN_CAP]);
         }
     }
-    unsigned limit=type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
+    unsigned limit=type==PREDATOR_PREY ? 160 : type==MARKOV ? 80 : type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
                    type==SPRING_CHAIN || type==MAGNET_PENDULUM ? 24 : 80*VOICES;
     assert(seen==(3u<<(2*(type-BOUNCING_BALL))) && e.serial && e.serial<=600*limit);
     printf("Model %d: 600s at 300 BPM x4, %llu notes, signals and finite PCM passed\n",
@@ -911,10 +930,119 @@ static void forces_test(void) {
     printf("Reflected waves, settling and timed releases, chord tones, drum lanes, edge loss and %d topples at caps 1-6 passed\n",topples);
 }
 
-static void model_files(bool forces) {
+static void duets(void) {
+    int *p=setup(PREDATOR_PREY);
+    p[CHASE_BARS]=4;
+    song.bpm=120;
+    start();
+    Scene *z=&e.generator[0].scene;
+    double x=z->chase.x,y=z->chase.y;
+    assert(x>1 && y<1);
+    render(1,1,NULL);
+    assert(events==2 && logbook[0].step.field[NOTE]>logbook[1].step.field[NOTE]);
+    // The unperturbed normalised system conserves x+y-log(x*y).
+    double invariant=x+y-log(x*y), high=0, low=10;
+    for (int i=0; i<8*RATE/CONTROL; i++) {
+        render(CONTROL,CONTROL,NULL);
+        x=z->chase.x; y=z->chase.y;
+        high=fmax(high,y);
+        low=fmin(low,x);
+        assert(fabs(x+y-log(x*y)-invariant)<1e-9);
+    }
+    assert(high>1.4 && low<.8 && z->chase.count>=80 && z->chase.count<=PLOT_POINTS);
+    song.bpm=240;
+    start(); render(4*RATE+1,317,NULL);
+    assert(fabs(z->chase.x-x)<1e-8 && fabs(z->chase.y-y)<1e-8);
+    p[CHASE_NOISE]=80;
+    start(); render(4*RATE+1,317,NULL);
+    assert(fabs(z->chase.x-x)>.001);
+    p[BALANCE]=0;
+    start(); render(1,1,NULL);
+    assert(events==1 && logbook[0].step.field[NOTE]<song.root+12);
+    p[BALANCE]=100;
+    start(); render(1,1,NULL);
+    assert(events==1 && logbook[0].step.field[NOTE]>=song.root+12);
+
+    p=setup(MARKOV);
+    Source *src=song.source;
+    src->memory=(Memory){0};
+    song.scale=CHROMATIC;
+    song.bpm=120;
+    p[TEMPERATURE]=0;
+    start(); render(RATE,256,NULL);
+    assert(!events);
+    // The last 2,0 pair always continues with 7, while 0 alone
+    // continues to 5 twice as often. Velocity follows the same contexts.
+    const int sample[]={2,0,7,3,0,5,3,0,5,2,0};
+    for (int i=0; i<11; i++) learn_note(src,sample[i],3,8*sample[i]);
+    for (int order=1; order<=2; order++) {
+        p[CHAIN_ORDER]=order;
+        int next=order==1 ? 5 : 7;
+        start();
+        assert(z->prediction.next[0]==127+next && z->prediction.choices==3-order);
+        render(RATE,317,NULL);
+        assert(events==3 && logbook[0].step.field[NOTE]==song.root+next);
+        assert(logbook[0].step.field[LEVEL]==4+next*96/15);
+        assert(logbook[1].frame==18000 && logbook[2].frame==36000);
+        song.root+=7;
+    }
+    p[PLAY_DENSITY]=0;
+    start(); render(RATE,256,NULL);
+    assert(!events);
+    p[PLAY_DENSITY]=100;
+    for (int mode=LISTEN; mode<=RESPOND; mode+=2) {
+        p[LEARN_MODE]=mode;
+        start(); render(2*RATE,256,NULL);
+        assert(!events);
+    }
+    p[LEARN_MODE]=IMPROVISE;
+    start();
+    e.pad[0].x=1;
+    render(2*RATE,256,NULL);
+    assert(!z->prediction.surprise && e.generator[0].pushed);
+    render(CONTROL,64,NULL);
+    assert(!z->prediction.surprise);
+    e.pad[0].x=0;
+    render(CONTROL,64,NULL);
+    e.pad[0].y=-1;
+    render(CONTROL,64,NULL);
+    assert(z->prediction.surprise==16);
+    p[LEARN_WINDOW]=MEMORY_NOTES;
+    for (int i=0; i<300; i++) learn_note(src,i%255-127,i,127);
+    assert(src->memory.count==256 && (src->memory.note[0]&255)==44);
+    static Song copy;
+    char error[80];
+    const char *path="build/lesson.tfly";
+    assert(song_save(&song,path) && song_load(&copy,path,error,sizeof error));
+    assert(!memcmp(&copy,&song,sizeof song));
+    p[LEARN_WINDOW]=16;
+    trim_memory(src);
+    assert(src->memory.count==16 && (src->memory.note[0]&255)==284%255);
+    p[LEARN_WINDOW]=256;
+    assert(song_save(&song,path) && song_load(&copy,path,error,sizeof error));
+    assert(!memcmp(&copy,&song,sizeof song));
+    const char *bad[]={"", "#tf-memory -1 0 0 255", "#tf-memory -1 0 1 42",
+                       "#tf-memory -1 0 0 42 42", "#tf-memory -1 0 0 65536"};
+    for (int i=0; i<5; i++) {
+        FILE *f=fopen(path,"w");
+        assert(f);
+        fprintf(f,"TUMBLEFLY 7\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\n"
+                  "#tf-duet -1 0 19 50 50 8 50 0 0 2 50 64 100 2 1\n%s\nend\n",bad[i]);
+        assert(!fclose(f) && !song_load(&copy,path,error,sizeof error));
+        assert(!memcmp(&copy,&song,sizeof song));
+    }
+    puts("LV invariant, tempo, balance, noise, Markov orders, timing, velocity, modes, surprise and window passed");
+}
+
+static void model_files(int family) {
+    bool forces=family==1;
+    const char *name=family==2 ? "dialogue" : forces ? "forces" : "models";
+    char path[64];
+    int stems=family==2 ? 2 : 3;
     static Song copy;
     char error[96];
-    assert(song_load(&song,forces ? "app/songs/forces.tfly" : "app/songs/models.tfly",error,sizeof error));
+    snprintf(path,sizeof path,"app/songs/%s.tfly",name);
+    assert(song_load(&song,path,error,sizeof error));
     song.output[STEMS]=1;
     song.output[LENGTH_MODE]=BY_TIME;
     Plan plan;
@@ -923,10 +1051,10 @@ static void model_files(bool forces) {
     for (int run=0; run<3; run++) {
         if (run==2) song.seed++;
         engine_init(&e,&song,NULL);
-        assert(export_wav(&e,forces ? "build/forces.wav" : "build/models.wav",&plan,NULL,NULL));
-        for (int i=0; i<4; i++) {
-            char path[64];
-            snprintf(path,sizeof path,"build/%s%s.wav",forces ? "forces" : "models",(const char *[]){"","-T1","-T2","-T3"}[i]);
+        snprintf(path,sizeof path,"build/%s.wav",name);
+        assert(export_wav(&e,path,&plan,NULL,NULL));
+        for (int i=0; i<=stems; i++) {
+            snprintf(path,sizeof path,"build/%s%s.wav",name,(const char *[]){"","-T1","-T2","-T3"}[i]);
             Sample sample={0};
             assert(sample_load(&sample,path) && sample.frames==5*RATE);
             if (!run) { base[i]=sample; continue; }
@@ -942,18 +1070,23 @@ static void model_files(bool forces) {
     song.source[2].param[SOURCE_TYPE]=LOOP;
     song.source[1].param[MAP_R]=2900;
     song.source[0].param[PLUCK_POS]=65;
-    const char *path=forces ? "build/forces-scene.tfly" : "build/models-scene.tfly";
+    if (family==2) song.source[1].param[SOURCE_TYPE]=PHRASE_SOURCE;
+    snprintf(path,sizeof path,"build/%s-scene.tfly",name);
     assert(song_save(&song,path) && song_load(&copy,path,error,sizeof error));
     assert(!memcmp(&copy,&song,sizeof song));
     start(); render(64,64,NULL);
-    if (forces) {
+    if (family==2) {
+        assert(e.generator[0].scene.type==PREDATOR_PREY && e.generator[1].scene.type==MARKOV);
+        assert(e.song.source[1].memory.count==32);
+    } else if (forces) {
         assert(e.generator[0].scene.type==SPRING_CHAIN && e.song.source[0].param[PLUCK_POS]==25);
         assert(e.generator[1].scene.type==MAGNET_PENDULUM && e.generator[2].scene.type==SANDPILE);
     } else assert(e.generator[2].scene.type==AUTOMATON && e.generator[1].scene.map.r>3.8);
-    printf("%s scene and inactive settings round trip, seeded master and three stems passed\n",forces ? "Forces" : "Models");
+    printf("%s scene and inactive settings round trip, seeded master and %d stems passed\n",name,stems);
 }
 
 int main(void) {
+    duets();
     for (int type=BOUNCING_BALL; type<SOURCES; type++) {
         repeat(type,0);
         model_run(type);
@@ -961,8 +1094,7 @@ int main(void) {
     bounce_test();
     maps_test();
     cells_test();
-    model_files(false);
-    model_files(true);
+    for (int i=0; i<3; i++) model_files(i);
     forces_test();
     all_scales();
     all_chords();

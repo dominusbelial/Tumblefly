@@ -116,6 +116,11 @@ static void sources(int side) {
         song_init(&song);
         song.enabled=1;
         song.source[0].param[SOURCE_TYPE]=type;
+        if (type==MARKOV) {
+            song.source[0].param[LEARN_MODE]=IMPROVISE;
+            song.source[0].param[TEMPERATURE]=0;
+            for (int j=0; j<16; j++) learn_note(song.source,2*(j%5),1,90);
+        }
         start(&plain,&song);
         PadLane *lane=&song.automation.lane[0];
         lane->count=4;

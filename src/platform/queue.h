@@ -13,7 +13,7 @@ enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIE
 enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
-    unsigned id;
+    unsigned id, lesson_epoch;
     int lead;
     ClickSettings click;
     Sample sample;
@@ -40,7 +40,16 @@ typedef struct {
     unsigned pad[TRACKS];
 } Snapshot;
 typedef struct {
+    unsigned epoch;
+    int track, scene, offset, steps, velocity;
+} Lesson;
+typedef struct {
     atomic_uint head, tail, write, read, ready;
+    // Audio stamps live attacks. Only the editor mutates the saved window.
+    Lesson lesson[MIDI_RING];
+    atomic_uint learned, consumed, overflow;
+    unsigned lesson_epoch, editor_epoch;
+    uint64_t musical_time, last_on[TRACKS];
     atomic_uint pad[TRACKS];
     atomic_uint controls, fill, tape_ready, pass_ready, stopped;
     Jam jam;
@@ -159,6 +168,7 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     if (!s) {
         if (cmd.type==SYNC || cmd.type==SET_ORDER) return false;
     } else if (cmd.type==SYNC) {
+        cmd.lesson_epoch=q->editor_epoch;
         cmd.id=cmd.restart ? ++q->requested : q->editor_revision;
         // Arranged edits publish live parameters and their saved scene together.
         if (!s->arrangement.length) {
@@ -182,6 +192,25 @@ static inline bool midi_enqueue(Queue *q, MidiEvent m) {
 static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, int inst, int note) {
     if (q->count.remaining) return;
     if (m.type==MIDI_ON && (inst==INSTRUMENTS || !track_enabled(&e->song,track))) return;
+    const int *p=e->song.source[track].param;
+    if (m.type==MIDI_ON && p[SOURCE_TYPE]==MARKOV && p[LEARN_MODE]!=IMPROVISE) {
+        unsigned head=atomic_load(&q->learned);
+        if (head-atomic_load(&q->consumed)<MIDI_RING) {
+            uint64_t time=q->musical_time+1;
+            uint64_t elapsed=q->last_on[track] ? time-q->last_on[track] : STEP_UNITS;
+            int steps=elapsed>=16*STEP_UNITS ? 16 : (elapsed+STEP_UNITS/2)/STEP_UNITS;
+            q->last_on[track]=time;
+            q->lesson[head%MIDI_RING]=(Lesson){q->lesson_epoch,track,e->arranged ? e->letter : EMPTY,
+                                              note-e->song.root,steps,m.value};
+            atomic_store(&q->learned,head+1);
+            Generator *g=e->generator+track;
+            if (e->playing && g->scene.type==MARKOV) {
+                g->scene.glow[0]=1;
+                g->learner.last_call=e->tempo_clock;
+                g->learner.waiting=true;
+            }
+        } else atomic_store(&q->overflow,1);
+    }
     int pad=m.channel==PAD_CHANNEL ? m.key : m.key-60;
     if (pad>=0 && pad<e->song.pad_count[track]) {
         inst=e->song.pads[track][pad];
@@ -273,6 +302,10 @@ static inline void process_commands(Queue *q, Engine *e) {
                 e->scene_mute=e->song.arrangement.scene[e->letter].mute;
             break;
         case SYNC: {
+            if (q->lesson_epoch!=c.lesson_epoch) {
+                q->lesson_epoch=c.lesson_epoch;
+                memset(q->last_on,0,sizeof q->last_on);
+            }
             if (c.restore) {
                 e->audition=NULL;
                 e->preview.count=0;
@@ -459,6 +492,8 @@ static inline void render_mix(Queue *q, Engine *e, float *samples, int count) {
         capture_pull(&q->input,input,count);
         e->looper->input=input;
     }
+    // Continue timing while stopped, including silent gaps between keys.
+    q->musical_time+=(uint64_t)e->bpm*count;
     e->defer_click=true;
     engine_render(e,samples,count);
     e->defer_click=false;

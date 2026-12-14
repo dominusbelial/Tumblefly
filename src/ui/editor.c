@@ -241,6 +241,28 @@ void ui_restore_base(UI *u) {
     scene_cursor(u);
 }
 
+static void receive_lessons(UI *u) {
+    Queue *q=u->queue;
+    unsigned i=atomic_load(&q->consumed), end=atomic_load(&q->learned);
+    if (atomic_exchange(&q->overflow,0)) ui_message(u,"Markov input full - notes skipped");
+    if (i==end || !ui_room(u)) return;
+    bool changed=false;
+    for (; i!=end; i++) {
+        Lesson a=q->lesson[i%MIDI_RING];
+        if (a.epoch!=q->editor_epoch) continue;
+        Source *src=u->song.source+a.track;
+        // Preserve the destination if a bar boundary crossed in transit.
+        if (a.scene!=EMPTY && (!u->in_scene || a.scene!=u->letter)) {
+            if (a.scene>=u->song.arrangement.count) continue;
+            src=&u->song.arrangement.scene[a.scene].state.source[a.track];
+        }
+        learn_note(src,a.offset,a.steps,a.velocity);
+        changed=true;
+    }
+    atomic_store(&q->consumed,end);
+    if (changed) ui_sync_named(u,"MARKOV LEARN");
+}
+
 void ui_receive(UI *u) {
     ui_jobs(u);
     ui_record_jobs(u);
@@ -309,6 +331,7 @@ void ui_receive(UI *u) {
         i=(i+1)%CAPACITY;
         atomic_store_explicit(&q->read,i,memory_order_release);
     }
+    receive_lessons(u);
     deck_update(u);
     if (!atomic_load_explicit(&q->ready,memory_order_acquire)) return;
     if (q->result.id==u->take_id) {
@@ -346,6 +369,7 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
     else if (u->file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
     else if (u->file==MODELS_FILE) strcpy(path,"songs/models.tfly");
     else if (u->file==MOTION_FILE) strcpy(path,"songs/motion.tfly");
@@ -353,7 +377,7 @@ static void file_action(UI *u, bool save) {
     else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file>=FORCES_FILE) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=DIALOGUE_FILE) ui_message(u,"Choose slot 01-16");
         else {
             SceneState state;
             if (u->in_scene) {
@@ -368,6 +392,7 @@ static void file_action(UI *u, bool save) {
             if (u->simple) simple_new(&u->song);
             else { song_init(&u->song); u->song.enabled=1; }
         } else if (!song_load(&u->song,path,error,sizeof error)) { ui_message(u,error); return; }
+        u->queue->editor_epoch++;
         deck_clear(u);
         u->deck.open=false;
         u->in_scene=false;
@@ -393,7 +418,7 @@ static void file_action(UI *u, bool save) {
         u->page=HOME;
         if (u->simple) select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<FORCES_FILE) u->save_slot=u->file;
+        if (u->file>0 && u->file<DIALOGUE_FILE) u->save_slot=u->file;
         u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
         bank_warning(u);
@@ -448,7 +473,7 @@ int tone_field(int type, int row) {
     return extra[type][row-2];
 }
 
-static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS,L_LENGTH,BALL_COUNT,MAP_R,CELL_RULE,MASSES,MAGNETS,GRID_SIZE,SETTINGS};
+static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS,L_LENGTH,BALL_COUNT,MAP_R,CELL_RULE,MASSES,MAGNETS,GRID_SIZE,BIRTH_RATE,LEARN_MODE,SETTINGS};
 
 int source_rows(int type) {
     if (type==LOOP) return LOOP_LENGTH_ROW+BALL_COUNT-L_LENGTH;
@@ -620,7 +645,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int i=u->mod_column;
         if (y<MODS) {
             v=&u->song.mod[y][i]; min=route_min[i]; max=route_max[i]; def=0;
-            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=FORCE_BASE ? FORCE_SIGNALS : *v>=MODEL_BASE ? MODEL_SIGNALS : *v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
+            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=DUET_BASE ? DUET_SIGNALS : *v>=FORCE_BASE ? FORCE_SIGNALS : *v>=MODEL_BASE ? MODEL_SIGNALS : *v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
         } else {
             v=&u->song.lfo[y-MODS][i]; min=lfo_min[i]; max=lfo_max[i]; def=default_lfo[i];
             jump=i==HZ100 ? 100 : 4;
@@ -690,6 +715,7 @@ sync:
     if (u->screen==SOURCE) {
         int field=source_field(u,u->cursor[SOURCE]);
         int *p=u->song.source[u->track].param;
+        if (field==LEARN_WINDOW) trim_memory(&u->song.source[u->track]);
         if (field==LAYOUT) pond_layout(&u->song.source[u->track]);
         if (field==N_RINGS && p[SELECT_RING]>p[N_RINGS]) p[SELECT_RING]=p[N_RINGS];
         if (ring_field(field)==R_STEPS) {
@@ -1159,7 +1185,7 @@ const int pick_order[SOURCES+1]={
     PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
     RAIN,SWARM,LIFE,AUTOMATON,
     ORRERY,RINGS,FIREFLIES,SANDPILE,
-    SPRING_CHAIN,MAGNET_PENDULUM,EMPTY
+    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,EMPTY
 };
 
 bool picker_remove(const UI *u) {
@@ -2262,6 +2288,13 @@ static void picker_action(UI *u, int action) {
 
 const int cell_presets[6]={30,90,110,184,54,150};
 
+static void forget_notes(UI *u) {
+    u->queue->editor_epoch++;
+    u->song.source[u->track].memory=(Memory){0};
+    ui_sync_named(u,"CLEAR MARKOV");
+    ui_message(u,"Markov cleared");
+}
+
 static void cell_action(UI *u) {
     int *p=u->song.source[u->track].param;
     if (!u->simple && source_field(u,u->cursor[SOURCE])==CELL_SEED) {
@@ -2357,6 +2390,7 @@ static void simple_action(UI *u, int action) {
         else if (u->sound_row==EXTRA+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
     } else if (u->page==SOUND && action==AUDITION && (type==DOUBLE_PENDULUM || type==RINGS))
         motion_action(u);
+    else if (u->page==SOUND && action==AUDITION && type==MARKOV) forget_notes(u);
     else if (u->page==SOUND && action==AUDITION && type==AUTOMATON) cell_action(u);
     else if (u->page==SOUND && action==AUDITION && type==FIREFLIES)
         scatter_flies(u);
@@ -2459,6 +2493,7 @@ void ui_tap_tempo(UI *u, Uint32 now) {
 
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
+    if (down) receive_lessons(u);
     u->history.join=false;
     u->history.gesture=down && action<=RIGHT ? action+1 : 0;
     if (down) u->song_end=false;
@@ -2739,6 +2774,8 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && action==EDIT && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
              (source_field(u,u->cursor[SOURCE])==L_LENGTH || source_field(u,u->cursor[SOURCE])==L_START))
         u->pick_tap=true;
+    else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==MARKOV)
+        forget_notes(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==AUTOMATON)
         cell_action(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)

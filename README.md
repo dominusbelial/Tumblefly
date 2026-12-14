@@ -16,7 +16,9 @@ a chaotic **Double Pendulum**, ripples (**Rain**), a flock (**Swarm**),
 Euclidean rhythms (**Rings**), accelerating rolls (**Bouncing Ball**),
 a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
 notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
-wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**),
+two chasing populations (**Predator-Prey**), replies to your playing
+(**Markov Learner**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -285,7 +287,7 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | --- | --- | --- |
 | 1/3 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
 | 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
-| 3/3 · Physics | Spring Chain, Magnet Pendulum, Remove Track | |
+| 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | Remove Track |
 
 **Y** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted generator
@@ -309,7 +311,7 @@ empty Trackers. The source picker opens immediately. Cancelling leaves the
 new or restored track enabled with its starting source. On PLAY, use
 **Y** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
 
-**Remove a track.** Press down from Fireflies or up from Double Pendulum to select
+**Remove a track.** Press right from Markov Learner or up from Tracker to select
 **Remove Track** on page 3, or use **Menu → Remove Track**. A confirms and B goes back.
 The picker hides removal when only one track is enabled.
 Removal keeps notes, links, sounds and generator settings. It stops the
@@ -326,6 +328,8 @@ On the [three Models tracks](#explore-the-new-sources) it varies the bounce,
 the map's range and movement, or the rule, row width and note count.
 On Forces it changes the string and its plucks, the magnetic field and
 release interval, or the grid, grain drops and burst size.
+On Dialogue it changes population rates, balance, cycle and noise, plus
+Markov order, temperature and density. It keeps the learned notes and mode.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on PLAY and Advanced shows the smoothed percentage of
@@ -387,11 +391,13 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Spring Chain | Masses, Tension, Pluck Rate | |
 | Magnet Pendulum | Magnets, Strength, Friction | |
 | Sandpile | Grid, Drop Rate, Max Notes | |
+| Predator-Prey | Birth Rate, Cycle, Prey Balance | |
+| Markov Learner | Mode, Temperature, Density | Clear learned notes |
 | Loop | Sample, Root Note and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
-for **Motion**, four times for **Models** or five times for **Forces**,
+for **Motion**, four times for **Models**, five for **Forces** or six for **Dialogue**,
 then A twice and Start. Tools plays Orrery, Fireflies and Life
 over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Models puts Bouncing Ball on marimba, Logistic
@@ -399,6 +405,9 @@ Map on keys and 1D Automaton on a plucked sound for 12 bars in A minor
 pentatonic. [Forces](app/songs/forces.tfly) pairs a nine-mass Oak Pluck
 with Sun Bell following minor chords and a seven-by-seven Marimba grid.
 Try muting two tracks with **A** to hear the third on its own.
+[Dialogue](app/songs/dialogue.tfly) sets a high and low Oak Pluck chase
+against Sun Bell improvising on a 32-note example. Try switching T2
+to Learn+Play and playing a short phrase in Keys.
 Save your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
@@ -606,7 +615,7 @@ Ticks move proportionally, and the next pair still starts on time.
 An unmatched last eighth in 7/8 stays straight. Each track can use the
 song amount, turn it off or set its own percentage. Tracker, Butterfly
 melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, Spring Chain plucks,
-Sandpile drops, tempo-locked Orrery crossings and
+Sandpile drops, Predator-Prey, Markov Learner, tempo-locked Orrery crossings and
 quantised events follow swing. Orrery’s own crossing swing is applied
 first. Rain quantises the drops and lets the ripples travel freely.
 Free hits, wing changes and Golden orbits keep their own attack times.
@@ -1058,7 +1067,7 @@ The left pad now steers the selected generator during playback. Returning
 to centre removes the force. The simulation continues from wherever it
 has reached. Tracker and LOOP have no generator to steer.
 On Bouncing Ball, Logistic Map, 1D Automaton, Spring Chain, Magnet
-Pendulum and Sandpile you can also steer with the
+Pendulum, Sandpile, Predator-Prey and Markov Learner you can also steer with the
 **right stick** or **Menu + R** and the D-pad. The right pad takes priority
 while in use. If the arpeggiator is on, the right pad still sets rate and
 gate, so steer with the left pad. Other sources keep their usual right-pad sends.
@@ -1081,6 +1090,8 @@ gate, so steer with the left pad. Other sources keep their usual right-pad sends
 | Spring Chain | Aim left/right, then push up or down to pluck that mass. Return to the horizontal axis to rearm |
 | Magnet Pendulum | Push in any direction to nudge the bob. Let go before the next nudge |
 | Sandpile | Hold over a cell to add four grains each local sixteenth. In Stick mode, use the chosen drop rate instead |
+| Predator-Prey | Right or up adds prey. Left or down adds predators. Centre to rearm |
+| Markov Learner | Push in any direction for Surprise, one local bar at maximum temperature. Centre to rearm |
 
 **Edit pages.** Move the left stick like the D-pad in lists, menus and
 editors. Circle the right stick clockwise to increase the highlighted
@@ -1182,7 +1193,9 @@ the `.wav.tmp` file and open it as WAV to hear through the last two-second
 checkpoint. Very long takes automatically use RF64 at the RIFF size limit.
 
 **Keys and MIDI.** Choose an enabled track on PLAY or Advanced Song. On PLAY,
-press X, highlight Tracker and press A. Advanced Source calls Tracker “Phrases”. Menu → Keys opens the pad
+press X, highlight Tracker and press A for a note take. To teach a melody
+choose Markov Learner and set Mode to Learn or Learn+Play instead.
+Advanced Source calls Tracker “Phrases”. Menu → Keys opens the pad
 layout. Up, down, left, right, A, B, X, Y play the first eight scale degrees.
 Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
 MIDI works with Keys off too. The first readable raw MIDI port drives the
@@ -1204,7 +1217,7 @@ note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
 **Record a generator.** On Bouncing Ball, Logistic Map, 1D Automaton,
-Spring Chain, Magnet Pendulum or Sandpile,
+Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey or Markov Learner,
 choose **Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Generator first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
@@ -1450,7 +1463,7 @@ gold arrow follows playback.
 | Play from the selected song row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
 | Save to the selected file slot | Select + Y | Space + H |
-| Load a slot, Demo, Sounds, Tools, Motion, Models, Forces or New | Select + B | Space + X |
+| Load a slot, Demo, Sounds, Tools, Motion, Models, Forces, Dialogue or New | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
 
 ### Play an external instrument
@@ -1608,6 +1621,31 @@ Each source plays the assigned instrument in the song key. **Phrase Lock**
 applies to Tracker playback. A generator can trigger more notes at once than
 the six lanes can hold. Recording retains the last note per lane in each bin.
 
+- **Predator-Prey** plays a chase on one instrument. A flourishing prey
+  population brings in more predators. As food runs short the predators
+  decline, giving the prey room to return. Watch the mint and pink curves
+  and the loop they trace together. Each population plays faster and
+  higher as it grows, with prey in the upper register and predators below.
+  Try a pluck, Cycle 4 bars and a push to the right in Steer. In SOURCE
+  raise Predation or add a little seeded Noise. Prey Balance at 0 or 100
+  isolates the low or high part. The cycle length is approximate and
+  stretches with larger swings.
+- **Markov Learner** listens to live attacks on the selected track. Choose
+  Learn in SOUND and play a riff in **Menu → Keys** or on a MIDI keyboard,
+  even with transport stopped. Leave Keys, select Play and start the song.
+  The answer uses your intervals from the song root, timing and dynamics.
+  The roll shows up to 16 recent notes. Gold bars at right rank likely
+  next pitches. Try playing the same opening with two different endings.
+  At Temperature 0 the most frequent continuation wins, 50 samples the
+  learned frequencies and 100 freely recombines observed values. Density
+  thins the output. In SOURCE choose order 1 or 2 and a window of 16–256
+  notes. Shrinking the window discards older notes. **X** in SOUND or
+  SOURCE clears the memory. **Menu + left** undoes the edit.
+  In Learn+Play, start transport and play a call. After the selected
+  pause of 1–8 song beats without another attack, the learner answers for
+  one local bar. Play again to interrupt. Only the human input is learned.
+  Save the song to keep that material. Use Play for continuous offline
+  improvisation or record a live exchange with Jam REC.
 - **Spring Chain** sends a wave along 6–24 masses between two fixed ends.
   The wave reflects and meets the next pluck. Each mass plays its scale
   degree as it crosses the line, low on the left and high on the right.
@@ -1731,7 +1769,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES and NEW are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE and NEW are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2286,6 +2324,32 @@ zero-based track `t`, add offsets 0–5 to `410 + 6*t` for chain energy
 zero to one, with avalanche size reaching one at a grid's worth of
 topples. Unused inputs are zero.
 
+In v7 and v8, `#tf-duet scene track type` takes the 12 integers below.
+Use scene −1 for the main song, otherwise a zero-based scene after
+`#tf-order`. Type 18 selects Predator-Prey, 19 selects Markov Learner
+and 0 preserves inactive edits. Older readers skip these comments and see
+Tracker for either active source. Resaving there loses the extension.
+
+| Fields in order | Ranges | Defaults |
+| --- | --- | --- |
+| Birth rate, predation, cycle in local bars, prey balance %, noise % | 1–100, 1–100, 4–32, 0–100, 0–100 | `50 50 8 50 0` |
+| Mode, order, temperature, window, density %, pause in beats, learned count | 0–2 (Learn, Play, Learn+Play), 1–2, 0–100, 16–256, 0–100, 1–8, 0–window | `0 2 50 64 100 2 0` |
+
+`#tf-memory scene track offset` carries 1–32 decimal words per line in
+chronological order, starting at offset 0. Bits 0–7 store pitch minus
+song root plus 127 (0–254). Bits 8–11 store the preceding onset gap
+in sixteenths rounded to 1–16, minus one. Bits 12–15 hold the high four
+bits of MIDI velocity. The first attack uses a one-step gap. Simultaneous
+attacks become separate steps. The sequence supplies both transition
+orders for pitch, gap and velocity. An unseen pair falls back to one
+previous value, then to all observations.
+
+`#tf-duet-mod` uses the fields of `mod` for inputs 458–489. Add offsets
+0–3 to `458 + 4*t` for zero-based track `t` to get prey, predators,
+novelty (one minus the learned probability of the selected pitch) and
+density (fraction of the last 16 local steps played). All are 0–1.
+Inactive signals are zero.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -2372,7 +2436,7 @@ project license. Run `python3 tools/demo.py` from the root to regenerate them us
 standard library. The original Sounds showcase is generated by
 [`tools/sounds.c`](tools/sounds.c). [`tools/tools.c`](tools/tools.c) builds the Tools showcase.
 [`tools/motion.c`](tools/motion.c) builds Motion and [`tools/models.c`](tools/models.c) builds Models.
-[`tools/forces.c`](tools/forces.c) builds Forces.
+[`tools/forces.c`](tools/forces.c) builds Forces and [`tools/dialogue.c`](tools/dialogue.c) builds Dialogue.
 
 After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
 `make test`. Run `build/budget-aarch64` from a directory containing

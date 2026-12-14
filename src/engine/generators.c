@@ -283,6 +283,7 @@ static void control(Engine *e) {
         memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
         memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
         memset(e->input+force_base(t),0,FORCE_SIGNALS*sizeof(float));
+        memset(e->input+duet_base(t),0,DUET_SIGNALS*sizeof(float));
     } else {
         memset(e->input,0,sizeof e->input);
         for (int i=0; i<LFOS; i++) lfo(e,i);
