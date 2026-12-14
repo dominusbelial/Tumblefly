@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
 #include "../src/engine/audio_io.h"
+#include "../src/engine/presets.h"
 #include <pthread.h>
 #include <unistd.h>
 #include <assert.h>
@@ -265,6 +266,7 @@ int main(void) {
     assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    if (!access("build/soundpack/00.wav",F_OK)) assert(pack_load(&bank,"build"));
     owner(&bank);
     double idle=measure(&bank,EMPTY,LP), worst=0, most=0;
     int modern=ENSEMBLE;
@@ -286,7 +288,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int pass=0; pass<10; pass++) {
+    for (int pass=0; pass<10+bank.pack; pass++) {
         if (pass>=8) full_fx(&s);
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
         // Pass 4 leaves five expensive generators in the song but switches them off.
@@ -342,6 +344,14 @@ int main(void) {
                 s.instrument[1].param[GRAIN_DENSITY]=100;
                 s.instrument[1].param[SUSTAIN]=100;
             }
+            if (pass==10) {
+                heavy=SAMPLE;
+                for (int t=0; t<TRACKS; t++) {
+                    s.source[t].param[PATCH_ID]=t;
+                    s.instrument[t]=preset_sound(PRESETS+t);
+                    s.instrument[t].param[RELEASE]=3000;
+                }
+            }
             s.instrument[1].param[RELEASE]=3000;
             for (int i=0; i<MODS; i++) {
                 int *m=s.mod[i];
@@ -395,6 +405,7 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
+        if (pass==10) printf("CC0 pack + ");
         if (pass==9) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
         if (pass>=7) printf("Motion + ");

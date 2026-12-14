@@ -4,7 +4,7 @@ CFLAGS ?= -O3 -fno-math-errno
 WARN = -std=c11 -Wall -Wextra -ffp-contract=off
 ENGINE = $(wildcard src/engine/*.c)
 APP = src/main.c $(ENGINE) $(wildcard src/platform/*.c src/ui/*.c)
-HEADERS = $(wildcard src/*/*.h)
+HEADERS = $(wildcard src/*/*.h) src/engine/soundpack.inc
 OUT ?= build/tumblefly
 
 $(OUT): $(APP) $(HEADERS) Makefile
@@ -12,7 +12,7 @@ $(OUT): $(APP) $(HEADERS) Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -o $@ $(APP) -lSDL2 -lm
 
 .PHONY: test sanitize
-test:
+test: pack-check
 	sh tests/mixer.sh
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
@@ -84,7 +84,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages
@@ -92,3 +92,20 @@ packages:
 	shellcheck packaging/run.sh packaging/nextui/launch.sh packaging/portmaster/Tumblefly.sh
 	python3 tools/package.py
 	python3 tests/packages.py
+
+# Normal tests stay offline and also render the pack when it has been built.
+.PHONY: soundpack soundpack-test pack-check build/pack-test
+build/pack-test: tests/soundpack.c $(ENGINE) $(HEADERS) Makefile
+	mkdir -p build/soundpack-preview
+	$(CC) $(CFLAGS) $(WARN) -o $@ tests/soundpack.c $(ENGINE) -lm
+
+pack-check: build/pack-test
+	python3 tests/soundpack.py
+	./build/pack-test
+
+soundpack: build/pack-test
+	python3 tools/soundpack.py
+	./build/pack-test required
+
+soundpack-test: soundpack
+	python3 tests/soundpack.py --rebuild

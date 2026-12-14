@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
-#include "engine.h"
+#include "presets.h"
+#include <math.h>
 #include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
@@ -83,4 +84,37 @@ bool bank_load(Bank *b, const char *dir, const Song *song) {
     if (!fclose(f) && ok && !rename(temp,path)) return true;
     remove(temp);
     return false;
+}
+
+// Start up before opening audio. Reject incomplete installs as a unit so
+// every zone of a patch uses the same timbre. No render-time disk access.
+bool pack_load(Bank *b, const char *base) {
+    char path[4096];
+    int bytes=0;
+    if (b->pack) return true;
+    for (int i=0; i<PACK_SAMPLES; i++) {
+        Sample s={0};
+        struct stat st;
+        if (snprintf(path,sizeof path,"%s/soundpack/%02X.wav",base,i)>=(int)sizeof path ||
+            lstat(path,&st) || !S_ISREG(st.st_mode) || !sample_load(&s,path) ||
+            s.rate!=44100 || (bytes+=2*s.channels*s.frames)>64*1024*1024) {
+            free(s.pcm);
+            for (int j=0; j<i; j++) free(b->slot[SAMPLES+j].pcm);
+            // A shared quiet triangle at the original root keeps even LOOP
+            // audible. Upper slots borrow this static buffer until restart.
+            static int16_t tone[64000];
+            for (int k=0; k<64000; k++) tone[k]=400*(abs((k+16)%64-32)-16);
+            for (int j=PRESETS; j<ALL_PRESETS; j++) {
+                Instrument a=preset_sound(j);
+                for (int z=0; z<a.param[ZONES]; z++) {
+                    int slot=a.param[zone_slot(z)], root=a.param[zone_slot(z)+1];
+                    int rate=lround(64*440*exp2((root-69)/12.0));
+                    b->slot[slot]=(Sample){rate,1,64000,tone};
+                }
+            }
+            return false;
+        }
+        b->slot[SAMPLES+i]=s;
+    }
+    return b->pack=true;
 }

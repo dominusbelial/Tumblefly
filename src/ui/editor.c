@@ -37,6 +37,21 @@ static void select_visible(UI *u) {
     }
 }
 
+// Leaving a pack patch must never expose its slots to recording edits.
+static void detach_pack(int *p) {
+    if (p[SLOT]<SAMPLES) return;
+    for (int z=0; z<4; z++) p[zone_slot(z)]=default_instrument.param[zone_slot(z)];
+    p[ZONES]=1;
+    p[LOOP_ON]=0;
+}
+
+static void pack_warning(UI *u) {
+    if (!u->bank->pack && song_needs_pack(&u->song)) {
+        ui_message(u,"CC0 PACK MISSING - USING TRIANGLE TONES");
+        u->message_until=SDL_GetTicks()+9000;
+    }
+}
+
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     *u=(UI){.song=*song,.queue=q,.bank=bank,.cursor={3},.file=1,.length=16,
             .preview_track=-1,.button=-1,.hat=-1,.last_patch=EMPTY,.bars=1};
@@ -58,6 +73,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     atomic_init(&q->tape_ready,0);
     atomic_init(&q->stopped,0);
     atomic_init(&u->job.progress,0);
+    pack_warning(u);
 }
 
 void ui_message(UI *u, const char *msg) {
@@ -229,6 +245,7 @@ static void file_action(UI *u, bool save) {
         if (u->file>0 && u->file<MOTION_FILE) u->save_slot=u->file;
         u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
+        pack_warning(u);
     }
 }
 
@@ -240,7 +257,8 @@ static void preview(UI *u) {
     int note=(unsigned)f[NOTE]<OFF ? f[NOTE] :
         degree_mode(&u->song.tuning) && !u->song.instrument[inst].slices.count ? u->song.root : 60;
     int z=p[TYPE]==SAMPLE ? sample_zone(p,note) : 0;
-    if (uses_sample(p[TYPE]) && !u->bank->slot[p[zone_slot(z)]].pcm) ui_message(u,"Sample slot empty");
+    if (p[SLOT]>=SAMPLES && !u->bank->pack) pack_warning(u);
+    else if (uses_sample(p[TYPE]) && !u->bank->slot[p[zone_slot(z)]].pcm) ui_message(u,"Sample slot empty");
     u->preview_track=u->track;
     send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=note,.instrument=inst,.level=f[LEVEL]});
 }
@@ -476,6 +494,11 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     default: {
         int *p=u->song.instrument[selected_instrument(u)].param;
         y=patch_field(p[TYPE],y);
+        if (p[SLOT]>=SAMPLES && (y==SLOT || y==SLOT2 || y==SLOT3 || y==SLOT4 || y==ZONES)) {
+            ui_message(u,"Pack slots fixed - A on Type, X Presets");
+            return;
+        }
+        if (y==TYPE) detach_pack(p);
         if (y==TYPE || y==SLOT || y==ZONES || y==LOOP_ON)
             u->song.instrument[selected_instrument(u)].slices=(SliceMap){0};
         v=p+y;
@@ -1001,7 +1024,7 @@ static void loop_picker(UI *u, int picker) {
     transition(u);
     if (picker==SAMPLE_PICKER) {
         library_open(u,LIB_PANEL);
-        if (uses_sample(a->param[TYPE]) && u->bank->slot[a->param[SLOT]].pcm)
+        if (uses_sample(a->param[TYPE]) && a->param[SLOT]<SAMPLES && u->bank->slot[a->param[SLOT]].pcm)
             library_select(u,a->param[SLOT]);
     } else if (picker==LENGTH_PICKER) u->pick=p[L_LENGTH];
     else u->pick=p[L_START]<0 && -p[L_START]<=a->slices.count ? -p[L_START] : 0;
@@ -1041,6 +1064,7 @@ static void loop_pick_action(UI *u, int action) {
                 a->param[ROOT_NOTE]=u->song.root;
                 a->param[GAIN]=100;
             }
+            detach_pack(a->param);
             a->param[TYPE]=SAMPLE;
             a->param[SLOT]=slot;
             a->param[ZONES]=1;
@@ -1486,8 +1510,9 @@ static void sound_picker(UI *u, int kind) {
     if (kind==ENGINE_PICKER) u->pick=a->param[TYPE];
     if (kind==PRESET_PICKER) {
         int cat=preset_category(a);
-        u->category=cat==RECORDINGS ? CAT_KEYS : cat;
+        u->category=cat>=categories(u->bank) ? CAT_KEYS : cat;
         int current=preset_id(a);
+        if (current>=PRESETS && !u->bank->pack) current=EMPTY;
         for (int i=0; i<current; i++)
             if (preset[i].category==u->category) u->pick++;
     }
@@ -1526,15 +1551,15 @@ static void sound_action(UI *u, int action) {
         }
         return;
     }
-    int list[PRESETS], count=TYPES;
+    int list[ALL_PRESETS], count=TYPES;
     if (kind==PRESET_PICKER) {
         if (action==LEFT || action==RIGHT) {
-            int cat=(u->category+RECORDINGS+d)%RECORDINGS;
+            int n=categories(u->bank), cat=(u->category+n+d)%n;
             if (cat<CAT_808 || u->category<CAT_808) u->pick=0;
             u->category=cat;
             return;
         }
-        count=preset_group(u->category,list);
+        count=preset_group(u->bank,u->category,list);
     }
     if (action<=RIGHT) {
         if (kind==ENGINE_PICKER && action<=DOWN) d*=4;
@@ -1542,7 +1567,10 @@ static void sound_action(UI *u, int action) {
     } else if (action==EDIT) {
         Instrument *a=u->simple ? simple_editable(u,t,false) : &u->song.instrument[id];
         if (a && kind==ENGINE_PICKER) {
-            if (type!=u->pick) a->slices=(SliceMap){0};
+            if (type!=u->pick) {
+                detach_pack(a->param);
+                a->slices=(SliceMap){0};
+            }
             a->param[TYPE]=u->pick;
         } else if (a) {
             *a=preset_sound(list[u->pick]);

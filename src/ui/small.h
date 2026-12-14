@@ -56,7 +56,8 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         bool muted=(fx.mute&bit) || (fx.solo && !(fx.solo&bit));
         bool idle=!type && !role && !track_has_notes(&u->song,t);
         const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
-        bool missing=uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm;
+        bool pack=a->param[SLOT]>=SAMPLES && !u->bank->pack;
+        bool missing=pack || (uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm);
         if (muted) tint=MUTED;
         rect(r,x+11,y+10,45,31,tint);
         text(r,x+17,y+15,3,BG,"T%d",t+1);
@@ -65,7 +66,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         int size=strlen(label)>8 ? 2 : 3;
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
         if (strlen(label)>12) text(r,x+13,y+78,2,TEXT,"%s",label+12);
-        const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? "NO SAMPLE" :
+        const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? pack ? "NO PACK" : "NO SAMPLE" :
             fx.solo&bit ? "SOLO" : role ? role_name[role] : "ON";
         text(r,x+13,y+102,strlen(status)>8 ? 2 : 3,missing ? GOLD : tint,"%s",status);
         draw[i]=!muted && !idle && !missing;

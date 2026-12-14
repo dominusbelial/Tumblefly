@@ -58,6 +58,7 @@ done:
 
 void bank_free(Bank *bank) {
     for (int i=0; i<SAMPLES; i++) free(bank->slot[i].pcm);
+    if (bank->pack) for (int i=SAMPLES; i<BANK_SLOTS; i++) free(bank->slot[i].pcm);
     *bank=(Bank){0};
 }
 

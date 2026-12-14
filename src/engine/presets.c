@@ -3,7 +3,7 @@
 #include <string.h>
 
 const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX",
-    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Recordings"};
+    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Live","Recordings"};
 
 // The common patch controls are followed by the engine's own controls,
 // in PATCH order. Unused controls keep the defaults when switching types.
@@ -11,7 +11,7 @@ const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","
     {name,CAT_##cat,{type,gain,pan,a,d,s,r,hz,q,50,2,25,0},{__VA_ARGS__},LP}
 #define PATCH(name,cat,type,gain,a,d,s,r,hz,q,filter,...) \
     {name,CAT_##cat,{type,gain,0,a,d,s,r,hz,q,50,2,25,0},{__VA_ARGS__},filter}
-const Preset preset[PRESETS]={
+const Preset preset[ALL_PRESETS]={
     {"Reed bass",CAT_BASS,{SAW,46,0,9,150,32,235,940,36,50,2,25,0},{0},LP},
     {"Deep bass",CAT_BASS,{SINE,88,0,4,210,70,120,1250,8,50,2,25,0},{0},LP},
     {"Rubber bass",CAT_BASS,{FM,65,0,4,120,38,150,740,19,50,1,12,0},{0},LP},
@@ -142,12 +142,21 @@ const Preset preset[PRESETS]={
     PATCH("Zap snare", GLITCH,CHIP,71,1,217,0,80,1200,54,NOTCH, CHIP_NOISE,1,15),
     PATCH("Zap hat", GLITCH,DRUM,68,0,0,100,165,7100,61,BP, OPEN_HAT,0,95,69,82,26),
     PATCH("Zap tom", GLITCH,MEMBRANE,95,0,186,3,125,380,61,BP, 93,56,94),
-    PATCH("Zap rim", GLITCH,CHIP,84,0,73,0,53,690,25,HP, CHIP_PULSE,0,12)
+    PATCH("Zap rim", GLITCH,CHIP,84,0,73,0,53,690,25,HP, CHIP_PULSE,0,12),
+#define PACK(name,cat,first,a,r,loop,k1,k2,k3,k4) \
+    {name,CAT_##cat,{SAMPLE,82,0,a,0,100,r,16000,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},LP},
+#include "soundpack.inc"
+#undef PACK
 };
 
-int preset_group(int category, int list[PRESETS]) {
-    int n=0;
-    for (int i=0; i<PRESETS; i++) if (preset[i].category==category) list[n++]=i;
+int pack_preset(int slot) {
+    for (int i=PRESETS; i<ALL_PRESETS; i++) if (preset[i].core[SLOT]==slot) return i;
+    return EMPTY;
+}
+
+int preset_group(const Bank *bank, int category, int list[ALL_PRESETS]) {
+    int n=0, count=bank && bank->pack ? ALL_PRESETS : PRESETS;
+    for (int i=0; i<count; i++) if (preset[i].category==category) list[n++]=i;
     return n;
 }
 
@@ -159,6 +168,19 @@ Instrument preset_sound(int id) {
     Instrument a=default_instrument;
     const Preset *r=preset+id;
     memcpy(a.param,r->core,sizeof r->core);
+    if (id>=PRESETS) {
+        int *p=a.param;
+        p[ZONES]=r->extra[2] ? 4 : 1;
+        p[TRACKING]=p[ZONES]==1 ? 0 : 100;
+        p[LOOP_ON]=r->extra[0];
+        if (p[LOOP_ON]) p[LOOP_START]=300;
+        for (int z=0; z<p[ZONES]; z++) {
+            int j=zone_slot(z);
+            p[j]=p[SLOT]+z;
+            p[j+1]=r->extra[z+1];
+            if (z) p[j-1]=(r->extra[z]+r->extra[z+1]+1)/2;
+        }
+    }
     int t=a.param[TYPE];
     int end=t==GRANULAR ? FILTER_TYPE : start[t+1];
     if (t>=PLUCK) memcpy(a.param+start[t],r->extra,(end-start[t])*sizeof(int));
@@ -168,6 +190,7 @@ Instrument preset_sound(int id) {
 
 // Tone and filter are independent of preset selection.
 int preset_id(const Instrument *inst) {
+    if (inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=SAMPLES) return pack_preset(inst->param[SLOT]);
     for (int i=0; i<PRESETS; i++) if (preset[i].core[TYPE]==inst->param[TYPE]) {
         Instrument a=preset_sound(i);
         a.param[CUTOFF]=inst->param[CUTOFF];

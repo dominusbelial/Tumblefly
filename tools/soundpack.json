@@ -1,0 +1,996 @@
+{
+  "SPDX-License-Identifier": "GPL-3.0-or-later",
+  "sources": {
+    "vsco": {
+      "title": "VSCO 2 Community Edition",
+      "author": "Versilian Studios / Sam Gossner and Ivy Audio / Simon Dalzell. Sample cutting by Elan Hickler / Soundemote",
+      "license": "CC0-1.0",
+      "quote": "CC0 1.0 Universal",
+      "page": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE"
+    },
+    "kw": {
+      "title": "Upright Piano KW (small)",
+      "author": "Gonzalo and Roberto, FreePats",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons CC0 1.0",
+      "page": "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW"
+    },
+    "harp": {
+      "title": "Concert Harp (small)",
+      "author": "K. Smith, Versilian Studios / Sam Gossner (VCSL), assembled by Roberto, FreePats",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons CC0 1.0",
+      "page": "https://freepats.zenvoid.org/OrchestralStrings/harp.html#ConcertHarp"
+    },
+    "fsbs": {
+      "title": "FSBS Electric Guitar Clean #1 (bridge small)",
+      "author": "FreePats project",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons CC0 1.0",
+      "page": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html#FSBS_Clean"
+    },
+    "bass": {
+      "title": "Lately Bass",
+      "author": "Yingchun Soul (迎春心情), adapted by FreePats",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons CC0 1.0",
+      "page": "https://freepats.zenvoid.org/Synthesizer/synth-bass.html#LatelyBass"
+    },
+    "48025": {
+      "title": "C2.wav",
+      "author": "smoseson",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/smoseson/sounds/48025/"
+    },
+    "48028": {
+      "title": "G2.wav",
+      "author": "smoseson",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/smoseson/sounds/48028/"
+    },
+    "48027": {
+      "title": "D3.wav",
+      "author": "smoseson",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/smoseson/sounds/48027/"
+    },
+    "48024": {
+      "title": "A3.wav",
+      "author": "smoseson",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/smoseson/sounds/48024/"
+    },
+    "747595": {
+      "title": "rain sounds",
+      "author": "CoolSounds4000",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/CoolSounds4000/sounds/747595/"
+    },
+    "459981": {
+      "title": "Strong Wind",
+      "author": "florianreichelt",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/florianreichelt/sounds/459981/"
+    },
+    "581461": {
+      "title": "Fractanimal_Acoustic_Drum_Kit_Kick_7.wav",
+      "author": "johnnydekk",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/johnnydekk/sounds/581461/"
+    },
+    "581468": {
+      "title": "Fractanimal_Acoustic_Drum_Kit_Snare_2.wav",
+      "author": "johnnydekk",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/johnnydekk/sounds/581468/"
+    },
+    "581474": {
+      "title": "Fractanimal_Acoustic_Drum_Kit_High_Hat_2.wav",
+      "author": "johnnydekk",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/johnnydekk/sounds/581474/"
+    },
+    "581467": {
+      "title": "Fractanimal_Acoustic_Drum_Kit_Low_Tom_1.wav",
+      "author": "johnnydekk",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/johnnydekk/sounds/581467/"
+    },
+    "581472": {
+      "title": "Fractanimal_Acoustic_Drum_Kit_Cymbal_Ride_Crash.wav",
+      "author": "johnnydekk",
+      "license": "CC0-1.0",
+      "quote": "Creative Commons 0",
+      "page": "https://freesound.org/people/johnnydekk/sounds/581472/"
+    }
+  },
+  "files": {
+    "UprightPianoKW-small-SFZ-20190703.7z": {
+      "source": "kw",
+      "url": "https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-small-SFZ-20190703.7z",
+      "sha256": "ffb547fceb91eeb93d78cf8d220d1d5f726dcac891afc15e517805ac48abb39d"
+    },
+    "ConcertHarp-small-SFZ-20200702.tar.xz": {
+      "source": "harp",
+      "url": "https://freepats.zenvoid.org/OrchestralStrings/ConcertHarp/ConcertHarp-small-SFZ-20200702.tar.xz",
+      "sha256": "5b543554eb1ffe5093f5cd6d1f8efc3ac4e0b73152f6505935b0167197503bf4"
+    },
+    "EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z": {
+      "source": "fsbs",
+      "url": "https://github.com/freepats/electric-guitar-FSBS-clean/releases/download/2026-08-07/EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z",
+      "sha256": "b3e8226ae8e879f86ffcac75bcedf061cff6cf87933d58dc9c890c6c4cd6ad73"
+    },
+    "LatelyBass-SFZ+WAV-20240409.7z": {
+      "source": "bass",
+      "url": "https://github.com/freepats/lately-bass/releases/download/2024-04-09/LatelyBass-SFZ+WAV-20240409.7z",
+      "sha256": "e8fc1d2b96f047b3fee85cec0fe9d5331ce426c342b1e9f5116439b6216ab14f"
+    },
+    "susvib_E1_v3_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Cello%20Section/susvib/susvib_E1_v3_1.wav",
+      "sha256": "ee190b95be4f2416b9f41d248d255a4d7067b722f9b21482b30bc9872a9bb0d1"
+    },
+    "susvib_F2_v3_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Cello%20Section/susvib/susvib_F2_v3_1.wav",
+      "sha256": "d965197faf2e6ab8675f1d65505e5ba934a5ab769412d314bad94133e18f24d0"
+    },
+    "VlnEns_susVib_F#3_v2.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Violin%20Section/susVib/VlnEns_susVib_F%233_v2.wav",
+      "sha256": "d7bc6b4c259b9543de4fe66228ee107205b8f539c8d7c1de71f5781d45a14fc7"
+    },
+    "VlnEns_susVib_G4_v2.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Violin%20Section/susVib/VlnEns_susVib_G4_v2.wav",
+      "sha256": "a1d6d5a0397541692e2f88a0cd9820eabe90407784ee631aa3bfa74772637a65"
+    },
+    "LLVln_ArcoVib_A3_f.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Violin/Arco%20Vib/LLVln_ArcoVib_A3_f.wav",
+      "sha256": "76934f3a85e4ba3b6518132c2fe6effa340c33fbb02f94e88c60b00073dc722f"
+    },
+    "LLVln_ArcoVib_G4_f.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Violin/Arco%20Vib/LLVln_ArcoVib_G4_f.wav",
+      "sha256": "14e3ea3d5172722d4d2686bae5da3d603800a7a474fa295d98275a9410913822"
+    },
+    "LLVln_ArcoVib_E5_f.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Violin/Arco%20Vib/LLVln_ArcoVib_E5_f.wav",
+      "sha256": "5c278e263fd59650190fc58294945cd291906eb1abd8293f728a96a878d1d478"
+    },
+    "LLVln_ArcoVib_E6_f.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Violin/Arco%20Vib/LLVln_ArcoVib_E6_f.wav",
+      "sha256": "8d1712f5659274a83aa90807132084559633e4817027c8a5b5f40826b3d9bc84"
+    },
+    "48025_539799-hq.mp3": {
+      "source": "48025",
+      "url": "https://cdn.freesound.org/previews/48/48025_539799-hq.mp3",
+      "sha256": "8058cf2cc2aa5960d77b0fb4d8d7cc1550ed7c4cdb89ca3dc148680c5cc998ee"
+    },
+    "48028_539799-hq.mp3": {
+      "source": "48028",
+      "url": "https://cdn.freesound.org/previews/48/48028_539799-hq.mp3",
+      "sha256": "0227cf2fc2e3efd11a3ed092ffef544eeeaeba1a54c05ecbc7e67bce4010779e"
+    },
+    "48027_539799-hq.mp3": {
+      "source": "48027",
+      "url": "https://cdn.freesound.org/previews/48/48027_539799-hq.mp3",
+      "sha256": "9e63af5428455743cb48f24b5997f96c581c99c3b581bc05b57af7ccf2747bac"
+    },
+    "48024_539799-hq.mp3": {
+      "source": "48024",
+      "url": "https://cdn.freesound.org/previews/48/48024_539799-hq.mp3",
+      "sha256": "81428e83e3c8236e1e3d67912afb2f2e3f70276f769c910a34a31e3945a702c0"
+    },
+    "MOHorn_sus_D#1_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/F%20Horn/sus/MOHorn_sus_D%231_v2_1.wav",
+      "sha256": "da8b40f36b165fcc1f97d174ef6334acdc1e505cba9d966c7af8fb91563ab8a7"
+    },
+    "MOHorn_sus_A#1_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/F%20Horn/sus/MOHorn_sus_A%231_v2_1.wav",
+      "sha256": "1a65415731a0be8a1a51ce31f7989180fde674173821acceaceef0f3511d5f35"
+    },
+    "MOHorn_sus_F2_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/F%20Horn/sus/MOHorn_sus_F2_v2_1.wav",
+      "sha256": "2e487a49c834ff2d76aff1c9755875fc03013bf202b949a5c5fe354d0c2123c2"
+    },
+    "MOHorn_sus_C3_v3_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/F%20Horn/sus/MOHorn_sus_C3_v3_1.wav",
+      "sha256": "75156ce041d9c60e4de0099b4c6d81cafffd34f45be7bca3e6fa7ebff0eadb80"
+    },
+    "Sum_SHTrumpet_sus_A2_v3_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/sus/Sum_SHTrumpet_sus_A2_v3_rr1.wav",
+      "sha256": "6c331fb59ab6668e4f77ce59c19445fc52d1082f376df853c9282ed518205a5f"
+    },
+    "Sum_SHTrumpet_sus_D#3_v3_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/sus/Sum_SHTrumpet_sus_D%233_v3_rr1.wav",
+      "sha256": "8cf8ffb7948c8d787fa9dd2469ff7fc60ad26f079721ed038c9d6a9d6b402318"
+    },
+    "Sum_SHTrumpet_sus_A#3_v3_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/sus/Sum_SHTrumpet_sus_A%233_v3_rr1.wav",
+      "sha256": "c931621fae92e22cc73ee43924c0d30ee629764bb37c30cc427b59411198461d"
+    },
+    "Sum_SHTrumpet_sus_F4_v3_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/sus/Sum_SHTrumpet_sus_F4_v3_rr1.wav",
+      "sha256": "4138d1dc994d485f8b7deecbe7811c2152006d5e8cde8d4c1256c72be7179af3"
+    },
+    "tenortbn_sus_C#1_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Tenor%20Trombone/sus/tenortbn_sus_C%231_v2_1.wav",
+      "sha256": "b957256f8057fef478fb8d713dd284ad9a1aa57f720ef9f18a4e0d1d59bbe65e"
+    },
+    "tenortbn_sus_A#1_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Tenor%20Trombone/sus/tenortbn_sus_A%231_v2_1.wav",
+      "sha256": "09d6fff28ec8d8a3ac83505c61cf4e2e95fce5b232f3ae4f7adfefddb7af56e1"
+    },
+    "tenortbn_sus_F2_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Tenor%20Trombone/sus/tenortbn_sus_F2_v2_1.wav",
+      "sha256": "9d4d0eeef23a823416724e150deebb141f85d5ff1a90226e947bc4ba13c00597"
+    },
+    "tenortbn_sus_C#3_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Tenor%20Trombone/sus/tenortbn_sus_C%233_v2_1.wav",
+      "sha256": "2fbbd439a89cde570a6848c41b220d333a95995d0b935fd3973a197beb0f0674"
+    },
+    "LDFlute_susNV_C3_v3_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Flute/susNV/LDFlute_susNV_C3_v3_1.wav",
+      "sha256": "8e0549fb44827c7379b74bba4d8402671c863e483cc1ea85a73407ce27ca3bd6"
+    },
+    "LDFlute_susNV_A3_v3_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Flute/susNV/LDFlute_susNV_A3_v3_1.wav",
+      "sha256": "8a24758e25e1b6036fc8ca55cdff129d18d70b0719cdb63f6eb6dc756b41cfc7"
+    },
+    "LDFlute_susNV_E4_v3_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Flute/susNV/LDFlute_susNV_E4_v3_1.wav",
+      "sha256": "670c72afcd4d437236f0a9f33a532c46fd56145615aad775eb7aab1c5ab6c24d"
+    },
+    "LDFlute_susNV_C5_v2_1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Flute/susNV/LDFlute_susNV_C5_v2_1.wav",
+      "sha256": "7c9414267bade75f432e38aa893edea9fb7146b5b1b3e0ae1f97a475fa89db0f"
+    },
+    "DCClar_susLong_F2_v2_rr1_sum.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Clarinet/susLong/DCClar_susLong_F2_v2_rr1_sum.wav",
+      "sha256": "36348e1fd1a1e53485c7f48983cfd758ced036f6af1a832671bf5ef1f8b00448"
+    },
+    "DCClar_susLong_D3_v2_rr1_sum.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Clarinet/susLong/DCClar_susLong_D3_v2_rr1_sum.wav",
+      "sha256": "30e686ffc58caa48bbfae309a06f1c27c75b192fb653729ffdf8586cbd9b8405"
+    },
+    "DCClar_susLong_A#3_v2_rr1_sum.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Clarinet/susLong/DCClar_susLong_A%233_v2_rr1_sum.wav",
+      "sha256": "779e2cad84f6f5103272f17cb4637a94d8e9c533a5811233595960cad61b391f"
+    },
+    "DCClar_susLong_A#4_v2_rr1_sum.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Clarinet/susLong/DCClar_susLong_A%234_v2_rr1_sum.wav",
+      "sha256": "569e902693e7d04ecd20507f0a3dd0be92a7a3cdf14ab685d89aefacff2a34cb"
+    },
+    "Oboe_Sus_A#2_v3_Main.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Oboe/Sus/Oboe_Sus_A%232_v3_Main.wav",
+      "sha256": "78333824a35f1187a8d30e039ca1965113ee194cd9710afe2c3a1e9eb5a486b6"
+    },
+    "Oboe_Sus_F3_v3_Main.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Oboe/Sus/Oboe_Sus_F3_v3_Main.wav",
+      "sha256": "58d69a9cb3cd71dae917b83afe2efc3dbee1ab6c1d330fe2c3faf89b269f673c"
+    },
+    "Oboe_Sus_D4_v3_Main.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Oboe/Sus/Oboe_Sus_D4_v3_Main.wav",
+      "sha256": "d8ffaa22803a6238ae8c9d4664e9659e717916d70a2f2c48742f3eb519815497"
+    },
+    "Oboe_Sus_A#4_v3_Main.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Oboe/Sus/Oboe_Sus_A%234_v3_Main.wav",
+      "sha256": "dc9a1faae5ccaea8aea2b67438b9efde2c1b1b7f422c97b70d493445e07009e8"
+    },
+    "Marimba_hit_Outrigger_C2_loud_01.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Marimba/Marimba_hit_Outrigger_C2_loud_01.wav",
+      "sha256": "bfad3b0e57d04c31e6079aba11fb0a6c5c84627fd4bc46e4e0923663586c460c"
+    },
+    "Marimba_hit_Outrigger_B2_loud_01.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav",
+      "sha256": "a329138008daae1c03652822d7079c0e1e9941071b8c22195e1985f0c685fdeb"
+    },
+    "Marimba_hit_Outrigger_C4_loud_01.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav",
+      "sha256": "4af539d47a452d7fad26e171b1c8adcca272cee97191f040d192680462c880b8"
+    },
+    "Marimba_hit_Outrigger_B4_loud_01.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Marimba/Marimba_hit_Outrigger_B4_loud_01.wav",
+      "sha256": "d04aed26222822d14435fa61b88cdcce95606a5e94bb5e7167d266875343a39c"
+    },
+    "Xylo_Medium_G3_ff_01_far.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Xylo/Xylo_Medium_G3_ff_01_far.wav",
+      "sha256": "7fd42d4a659886367b7a54275e4050328385294e680de33eba5ee0007e53eb7c"
+    },
+    "Xylo_Medium_C4_ff_01_far.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Xylo/Xylo_Medium_C4_ff_01_far.wav",
+      "sha256": "ef8650516f0734369c5f409f726315db13544e508f59cb82cf46f4206c10518d"
+    },
+    "Xylo_Medium_G4_ff_01_far.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Xylo/Xylo_Medium_G4_ff_01_far.wav",
+      "sha256": "f7e72d629db9b1f7d37b050cc1abf18bbde9629d616c91647d7abe5d7fb249b8"
+    },
+    "Xylo_Medium_G5_ff_01_far.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Xylo/Xylo_Medium_G5_ff_01_far.wav",
+      "sha256": "d5b45edd0c164356c0425b663b9307bbb77a647ba7554423c6a8aa455ac8b2b3"
+    },
+    "TB_hit_C4_v4_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/TB_hit_C4_v4_rr1.wav",
+      "sha256": "d11d52910e0fc03c348bec0b0969960d737a6fdd3fa7380804f5751959e422c2"
+    },
+    "TB_hit_G4_v4_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/TB_hit_G4_v4_rr1.wav",
+      "sha256": "de3df68f1dd86e71819de9c3a8284d5b5b11650e6f1c37483f505f86aa07cf68"
+    },
+    "TB_hit_C5_v4_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/TB_hit_C5_v4_rr1.wav",
+      "sha256": "aba6ebfb36eed049d211ab86c8caa6e8dbaf292db57a2d269306c6aecb2a3ab2"
+    },
+    "TB_hit_F5_v3_rr1.wav": {
+      "source": "vsco",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/TB_hit_F5_v3_rr1.wav",
+      "sha256": "34736a3a68fad88dde3ff7d04613bdbc1ba7be0804b039fc07312089e5cb1c44"
+    },
+    "747595_16182968-hq.mp3": {
+      "source": "747595",
+      "url": "https://cdn.freesound.org/previews/747/747595_16182968-hq.mp3",
+      "sha256": "e393948d0bcdeb5f91816c6a9061d6a39f0d7a18087b0c453cb670b3b307c003"
+    },
+    "459981_6253486-hq.mp3": {
+      "source": "459981",
+      "url": "https://cdn.freesound.org/previews/459/459981_6253486-hq.mp3",
+      "sha256": "485c02cb37857134c0adc86a941f69b56f8d065f0f77958415c528e5b96260b9"
+    },
+    "581461_5790048-hq.mp3": {
+      "source": "581461",
+      "url": "https://cdn.freesound.org/previews/581/581461_5790048-hq.mp3",
+      "sha256": "b9b569d01d3884221b25e9a55e383eba14d244d9b4984ec9263402e6d795eff8"
+    },
+    "581468_5790048-hq.mp3": {
+      "source": "581468",
+      "url": "https://cdn.freesound.org/previews/581/581468_5790048-hq.mp3",
+      "sha256": "afa9b5a3f06123b7f9d6010539e16f4fd0974c767585bcdac1acef04d4be7b79"
+    },
+    "581474_5790048-hq.mp3": {
+      "source": "581474",
+      "url": "https://cdn.freesound.org/previews/581/581474_5790048-hq.mp3",
+      "sha256": "9de27620fcd03dca64df22bb31994acfb01f7f017acc49febaac6c8d7d32fd52"
+    },
+    "581467_5790048-hq.mp3": {
+      "source": "581467",
+      "url": "https://cdn.freesound.org/previews/581/581467_5790048-hq.mp3",
+      "sha256": "fb2369cc7c9a854f8391e2fe43d2ee0f843b59765c5de1a4e94d4c442145512d"
+    },
+    "581472_5790048-hq.mp3": {
+      "source": "581472",
+      "url": "https://cdn.freesound.org/previews/581/581472_5790048-hq.mp3",
+      "sha256": "7a3568a140dc5d89db48ade40337ad8c8eaa127fce5c82a0b4f85f5d39324d0a"
+    }
+  },
+  "presets": [
+    {
+      "name": "Orch strings",
+      "category": "STRINGS",
+      "ms": 4200,
+      "attack": 32,
+      "release": 580,
+      "loop": true,
+      "zones": [
+        {
+          "root": 40,
+          "file": "susvib_E1_v3_1.wav"
+        },
+        {
+          "root": 53,
+          "file": "susvib_F2_v3_1.wav"
+        },
+        {
+          "root": 66,
+          "file": "VlnEns_susVib_F#3_v2.wav"
+        },
+        {
+          "root": 79,
+          "file": "VlnEns_susVib_G4_v2.wav"
+        }
+      ]
+    },
+    {
+      "name": "Solo violin",
+      "category": "STRINGS",
+      "ms": 3900,
+      "attack": 16,
+      "release": 360,
+      "loop": true,
+      "zones": [
+        {
+          "root": 57,
+          "file": "LLVln_ArcoVib_A3_f.wav"
+        },
+        {
+          "root": 67,
+          "file": "LLVln_ArcoVib_G4_f.wav"
+        },
+        {
+          "root": 76,
+          "file": "LLVln_ArcoVib_E5_f.wav"
+        },
+        {
+          "root": 88,
+          "file": "LLVln_ArcoVib_E6_f.wav"
+        }
+      ]
+    },
+    {
+      "name": "Solo cello",
+      "category": "STRINGS",
+      "ms": 1620,
+      "attack": 22,
+      "release": 460,
+      "loop": true,
+      "zones": [
+        {
+          "root": 36,
+          "file": "48025_539799-hq.mp3"
+        },
+        {
+          "root": 43,
+          "file": "48028_539799-hq.mp3"
+        },
+        {
+          "root": 50,
+          "file": "48027_539799-hq.mp3"
+        },
+        {
+          "root": 57,
+          "file": "48024_539799-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "French horn",
+      "category": "BRASS",
+      "ms": 3200,
+      "attack": 10,
+      "release": 270,
+      "loop": true,
+      "zones": [
+        {
+          "root": 39,
+          "file": "MOHorn_sus_D#1_v2_1.wav"
+        },
+        {
+          "root": 46,
+          "file": "MOHorn_sus_A#1_v2_1.wav"
+        },
+        {
+          "root": 53,
+          "file": "MOHorn_sus_F2_v2_1.wav"
+        },
+        {
+          "root": 60,
+          "file": "MOHorn_sus_C3_v3_1.wav"
+        }
+      ]
+    },
+    {
+      "name": "Trumpet",
+      "category": "BRASS",
+      "ms": 3200,
+      "attack": 10,
+      "release": 270,
+      "loop": true,
+      "zones": [
+        {
+          "root": 57,
+          "file": "Sum_SHTrumpet_sus_A2_v3_rr1.wav"
+        },
+        {
+          "root": 63,
+          "file": "Sum_SHTrumpet_sus_D#3_v3_rr1.wav"
+        },
+        {
+          "root": 70,
+          "file": "Sum_SHTrumpet_sus_A#3_v3_rr1.wav"
+        },
+        {
+          "root": 77,
+          "file": "Sum_SHTrumpet_sus_F4_v3_rr1.wav"
+        }
+      ]
+    },
+    {
+      "name": "Trombone",
+      "category": "BRASS",
+      "ms": 3200,
+      "attack": 10,
+      "release": 270,
+      "loop": true,
+      "zones": [
+        {
+          "root": 37,
+          "file": "tenortbn_sus_C#1_v2_1.wav"
+        },
+        {
+          "root": 46,
+          "file": "tenortbn_sus_A#1_v2_1.wav"
+        },
+        {
+          "root": 53,
+          "file": "tenortbn_sus_F2_v2_1.wav"
+        },
+        {
+          "root": 61,
+          "file": "tenortbn_sus_C#3_v2_1.wav"
+        }
+      ]
+    },
+    {
+      "name": "Brass section",
+      "category": "BRASS",
+      "ms": 2400,
+      "attack": 14,
+      "release": 390,
+      "loop": true,
+      "zones": [
+        {
+          "root": 41,
+          "file": "MOHorn_sus_D#1_v2_1.wav",
+          "cents": 200,
+          "layer": {
+            "file": "tenortbn_sus_C#1_v2_1.wav",
+            "cents": 400
+          }
+        },
+        {
+          "root": 50,
+          "file": "MOHorn_sus_F2_v2_1.wav",
+          "cents": -300,
+          "layer": {
+            "file": "tenortbn_sus_A#1_v2_1.wav",
+            "cents": 400
+          }
+        },
+        {
+          "root": 59,
+          "file": "MOHorn_sus_C3_v3_1.wav",
+          "cents": -100,
+          "layer": {
+            "file": "Sum_SHTrumpet_sus_A2_v3_rr1.wav",
+            "cents": 200
+          }
+        },
+        {
+          "root": 68,
+          "file": "tenortbn_sus_C#3_v2_1.wav",
+          "cents": 700,
+          "layer": {
+            "file": "Sum_SHTrumpet_sus_A#3_v3_rr1.wav",
+            "cents": -200
+          }
+        }
+      ]
+    },
+    {
+      "name": "Air flute",
+      "category": "LEAD",
+      "ms": 3900,
+      "attack": 13,
+      "release": 300,
+      "loop": true,
+      "zones": [
+        {
+          "root": 60,
+          "file": "LDFlute_susNV_C3_v3_1.wav"
+        },
+        {
+          "root": 69,
+          "file": "LDFlute_susNV_A3_v3_1.wav"
+        },
+        {
+          "root": 76,
+          "file": "LDFlute_susNV_E4_v3_1.wav"
+        },
+        {
+          "root": 84,
+          "file": "LDFlute_susNV_C5_v2_1.wav"
+        }
+      ]
+    },
+    {
+      "name": "Clarinet",
+      "category": "LEAD",
+      "ms": 3900,
+      "attack": 13,
+      "release": 300,
+      "loop": true,
+      "zones": [
+        {
+          "root": 53,
+          "file": "DCClar_susLong_F2_v2_rr1_sum.wav"
+        },
+        {
+          "root": 62,
+          "file": "DCClar_susLong_D3_v2_rr1_sum.wav"
+        },
+        {
+          "root": 70,
+          "file": "DCClar_susLong_A#3_v2_rr1_sum.wav"
+        },
+        {
+          "root": 82,
+          "file": "DCClar_susLong_A#4_v2_rr1_sum.wav"
+        }
+      ]
+    },
+    {
+      "name": "Oboe",
+      "category": "LEAD",
+      "ms": 3900,
+      "attack": 13,
+      "release": 300,
+      "loop": true,
+      "zones": [
+        {
+          "root": 58,
+          "file": "Oboe_Sus_A#2_v3_Main.wav"
+        },
+        {
+          "root": 65,
+          "file": "Oboe_Sus_F3_v3_Main.wav"
+        },
+        {
+          "root": 74,
+          "file": "Oboe_Sus_D4_v3_Main.wav"
+        },
+        {
+          "root": 82,
+          "file": "Oboe_Sus_A#4_v3_Main.wav"
+        }
+      ]
+    },
+    {
+      "name": "KW upright",
+      "category": "KEYS",
+      "ms": 5800,
+      "attack": 0,
+      "release": 680,
+      "loop": false,
+      "zones": [
+        {
+          "root": 35,
+          "file": "UprightPianoKW-small-SFZ-20190703.7z",
+          "member": "UprightPianoKW-small-SFZ-20190703/samples/B1vH.wav"
+        },
+        {
+          "root": 51,
+          "file": "UprightPianoKW-small-SFZ-20190703.7z",
+          "member": "UprightPianoKW-small-SFZ-20190703/samples/D#3vH.wav"
+        },
+        {
+          "root": 66,
+          "file": "UprightPianoKW-small-SFZ-20190703.7z",
+          "member": "UprightPianoKW-small-SFZ-20190703/samples/F#4vH.wav"
+        },
+        {
+          "root": 81,
+          "file": "UprightPianoKW-small-SFZ-20190703.7z",
+          "member": "UprightPianoKW-small-SFZ-20190703/samples/A5vH.wav"
+        }
+      ]
+    },
+    {
+      "name": "Concert harp",
+      "category": "PLUCK",
+      "ms": 5100,
+      "attack": 0,
+      "release": 1280,
+      "loop": false,
+      "zones": [
+        {
+          "root": 38,
+          "file": "ConcertHarp-small-SFZ-20200702.tar.xz",
+          "member": "ConcertHarp-small-SFZ-20200702/samples/D2_f1.wav",
+          "cents": 2
+        },
+        {
+          "root": 52,
+          "file": "ConcertHarp-small-SFZ-20200702.tar.xz",
+          "member": "ConcertHarp-small-SFZ-20200702/samples/E3_mf1.wav",
+          "cents": 2
+        },
+        {
+          "root": 65,
+          "file": "ConcertHarp-small-SFZ-20200702.tar.xz",
+          "member": "ConcertHarp-small-SFZ-20200702/samples/F4_mf1.wav",
+          "cents": 1
+        },
+        {
+          "root": 79,
+          "file": "ConcertHarp-small-SFZ-20200702.tar.xz",
+          "member": "ConcertHarp-small-SFZ-20200702/samples/G5_mf1.wav",
+          "cents": 10
+        }
+      ]
+    },
+    {
+      "name": "Wood marimba",
+      "category": "MALLET",
+      "ms": 3900,
+      "attack": 0,
+      "release": 920,
+      "loop": false,
+      "zones": [
+        {
+          "root": 48,
+          "file": "Marimba_hit_Outrigger_C2_loud_01.wav"
+        },
+        {
+          "root": 59,
+          "file": "Marimba_hit_Outrigger_B2_loud_01.wav"
+        },
+        {
+          "root": 72,
+          "file": "Marimba_hit_Outrigger_C4_loud_01.wav"
+        },
+        {
+          "root": 83,
+          "file": "Marimba_hit_Outrigger_B4_loud_01.wav"
+        }
+      ]
+    },
+    {
+      "name": "Xylophone",
+      "category": "MALLET",
+      "ms": 2750,
+      "attack": 0,
+      "release": 550,
+      "loop": false,
+      "zones": [
+        {
+          "root": 67,
+          "file": "Xylo_Medium_G3_ff_01_far.wav"
+        },
+        {
+          "root": 72,
+          "file": "Xylo_Medium_C4_ff_01_far.wav"
+        },
+        {
+          "root": 79,
+          "file": "Xylo_Medium_G4_ff_01_far.wav"
+        },
+        {
+          "root": 91,
+          "file": "Xylo_Medium_G5_ff_01_far.wav"
+        }
+      ]
+    },
+    {
+      "name": "Tubular bells",
+      "category": "MALLET",
+      "ms": 6700,
+      "attack": 0,
+      "release": 1800,
+      "loop": false,
+      "zones": [
+        {
+          "root": 60,
+          "file": "TB_hit_C4_v4_rr1.wav"
+        },
+        {
+          "root": 67,
+          "file": "TB_hit_G4_v4_rr1.wav"
+        },
+        {
+          "root": 72,
+          "file": "TB_hit_C5_v4_rr1.wav"
+        },
+        {
+          "root": 77,
+          "file": "TB_hit_F5_v3_rr1.wav"
+        }
+      ]
+    },
+    {
+      "name": "Clean guitar",
+      "category": "PLUCK",
+      "ms": 5200,
+      "attack": 0,
+      "release": 470,
+      "loop": false,
+      "zones": [
+        {
+          "root": 41,
+          "file": "EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z",
+          "member": "EGuitarFSBS-clean bridge small SFZ+WAV-20260807/samples/bridge/small/F2_s1_01.wav"
+        },
+        {
+          "root": 52,
+          "file": "EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z",
+          "member": "EGuitarFSBS-clean bridge small SFZ+WAV-20260807/samples/bridge/small/E3_s3_01.wav"
+        },
+        {
+          "root": 64,
+          "file": "EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z",
+          "member": "EGuitarFSBS-clean bridge small SFZ+WAV-20260807/samples/bridge/small/E4_s6_01.wav"
+        },
+        {
+          "root": 74,
+          "file": "EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z",
+          "member": "EGuitarFSBS-clean bridge small SFZ+WAV-20260807/samples/bridge/small/D5_s6_01.wav"
+        }
+      ]
+    },
+    {
+      "name": "Lately bass",
+      "category": "BASS",
+      "ms": 3900,
+      "attack": 0,
+      "release": 180,
+      "loop": false,
+      "zones": [
+        {
+          "root": 24,
+          "file": "LatelyBass-SFZ+WAV-20240409.7z",
+          "member": "LatelyBass SFZ+WAV-20240409/samples/C1.wav"
+        },
+        {
+          "root": 36,
+          "file": "LatelyBass-SFZ+WAV-20240409.7z",
+          "member": "LatelyBass SFZ+WAV-20240409/samples/C2.wav"
+        },
+        {
+          "root": 48,
+          "file": "LatelyBass-SFZ+WAV-20240409.7z",
+          "member": "LatelyBass SFZ+WAV-20240409/samples/C3.wav"
+        },
+        {
+          "root": 60,
+          "file": "LatelyBass-SFZ+WAV-20240409.7z",
+          "member": "LatelyBass SFZ+WAV-20240409/samples/C4.wav"
+        }
+      ]
+    },
+    {
+      "name": "Rainfall",
+      "category": "TEXTURE",
+      "ms": 7000,
+      "attack": 140,
+      "release": 880,
+      "loop": true,
+      "zones": [
+        {
+          "root": 60,
+          "file": "747595_16182968-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "Strong wind",
+      "category": "TEXTURE",
+      "ms": 7000,
+      "attack": 140,
+      "release": 880,
+      "loop": true,
+      "zones": [
+        {
+          "root": 60,
+          "file": "459981_6253486-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "Live kick",
+      "category": "LIVE",
+      "ms": 3300,
+      "attack": 0,
+      "release": 1200,
+      "loop": false,
+      "zones": [
+        {
+          "root": 60,
+          "file": "581461_5790048-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "Live snare",
+      "category": "LIVE",
+      "ms": 3300,
+      "attack": 0,
+      "release": 1200,
+      "loop": false,
+      "zones": [
+        {
+          "root": 60,
+          "file": "581468_5790048-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "Live hat",
+      "category": "LIVE",
+      "ms": 3300,
+      "attack": 0,
+      "release": 1200,
+      "loop": false,
+      "zones": [
+        {
+          "root": 60,
+          "file": "581474_5790048-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "Live tom",
+      "category": "LIVE",
+      "ms": 3300,
+      "attack": 0,
+      "release": 1200,
+      "loop": false,
+      "zones": [
+        {
+          "root": 60,
+          "file": "581467_5790048-hq.mp3"
+        }
+      ]
+    },
+    {
+      "name": "Live crash",
+      "category": "LIVE",
+      "ms": 3300,
+      "attack": 0,
+      "release": 1200,
+      "loop": false,
+      "zones": [
+        {
+          "root": 60,
+          "file": "581472_5790048-hq.mp3"
+        }
+      ]
+    }
+  ]
+}

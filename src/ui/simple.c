@@ -5,7 +5,7 @@
 
 const char *preset_name(const Instrument *inst) {
     int id=preset_id(inst);
-    if (inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=2) {
+    if (id==EMPTY && inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=2) {
         static char name[16];
         SDL_snprintf(name,sizeof name,"Rec %d",inst->param[SLOT]-1);
         return name;
@@ -381,13 +381,15 @@ bool simple_change(UI *u, int d) {
             int cat=preset_category(a), i=preset_id(a);
             bool recordings=false;
             if (u->bank) for (int j=2; j<SAMPLES; j++) if (u->bank->slot[j].pcm) recordings=true;
-            int n=RECORDINGS+recordings;
-            if (y==CATEGORY || (cat==RECORDINGS && !recordings)) {
+            int groups=categories(u->bank), n=groups+recordings;
+            if (y==CATEGORY || (cat==RECORDINGS && !recordings) || (cat==CAT_LIVE && cat>=groups)) {
+                if (cat==RECORDINGS) cat=groups;
                 cat=(cat+d+n)%n;
+                if (cat==groups) cat=RECORDINGS;
                 i=EMPTY;
                 d=1;
             } else if (cat==RECORDINGS) i=a->param[SLOT]-2;
-            int count=cat==RECORDINGS ? SAMPLES-2 : PRESETS;
+            int count=cat==RECORDINGS ? SAMPLES-2 : u->bank && u->bank->pack ? ALL_PRESETS : PRESETS;
             if (i==EMPTY && d<0) i=0;
             do i=(i+d+count)%count;
             while (cat==RECORDINGS ? !u->bank->slot[i+2].pcm : preset[i].category!=cat);

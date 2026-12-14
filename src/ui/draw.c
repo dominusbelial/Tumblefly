@@ -262,6 +262,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
             else if (f==LOOP_START || f==LOOP_END) snprintf(s,sizeof s,"%d.%d%%",v/10,v%10);
             else if (f==ROOT_NOTE || f==ROOT2 || f==ROOT3 || f==ROOT4 ||
                      f==SPLIT2 || f==SPLIT3 || f==SPLIT4) note_name(s,sizeof s,v);
+            else if ((f==SLOT || f==SLOT2 || f==SLOT3 || f==SLOT4) && v>=SAMPLES)
+                snprintf(s,sizeof s,"PACK %02X",v-SAMPLES);
             else snprintf(s,sizeof s,f==SLOT || f==SLOT2 || f==SLOT3 || f==SLOT4 ? "%02X" : "%d",v);
             cell(r,435,y,192,selected,s);
         }
@@ -1461,7 +1463,8 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
         int f=u->screen==PATCH ? patch_field(p[TYPE],u->cursor[PATCH]) : SLOT;
         int z=f>=SPLIT2 && f<=ROOT4 ? 1+(f-SPLIT2)/3 : 0;
         int slot=p[zone_slot(z)];
-        text(r,685,322,2,GOLD,"%02X.WAV %s",slot,u->bank->slot[slot].pcm ? "READY" : "MISSING");
+        if (slot>=SAMPLES) text(r,685,322,2,GOLD,"PACK %02X.WAV %s",slot-SAMPLES,u->bank->pack ? "READY" : "MISSING");
+        else text(r,685,322,2,GOLD,"%02X.WAV %s",slot,u->bank->slot[slot].pcm ? "READY" : "MISSING");
         if (p[TYPE]==SAMPLE && u->screen==PATCH)
             text(r,685,366,2,z<p[ZONES] ? MINT : MUTED,"ZONE %d   %s",z+1,z<p[ZONES] ? "ACTIVE" : "OFF");
     }
@@ -1807,7 +1810,7 @@ static void picker(const UI *u, SDL_Renderer *r) {
 
 static const char *sound_label(const UI *u, const Instrument *a) {
     int slot=a->param[SLOT];
-    if (uses_sample(a->param[TYPE]) && u->sampler.entry[slot].name[0] && preset_id(a)==EMPTY) {
+    if (slot<SAMPLES && uses_sample(a->param[TYPE]) && u->sampler.entry[slot].name[0] && preset_id(a)==EMPTY) {
         static char label[NAME_LEN+5];
         snprintf(label,sizeof label,"REC %s",u->sampler.entry[slot].name);
         return label;
@@ -1903,9 +1906,10 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     text(r,x+16,y+61,strlen(label)>11 ? 2 : 3,TEXT,"%s",label);
     int cx=x+118, cy=y+152;
     tile_scene(u,r,t,cx,cy);
-    if (type!=LOOP && uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm) {
+    bool missing_pack=a->param[SLOT]>=SAMPLES && !u->bank->pack;
+    if (missing_pack || (type!=LOOP && uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm)) {
         rect(r,x+30,cy-16,176,32,BG);
-        text(r,x+39,cy-10,3,GOLD,"NO SAMPLE");
+        text(r,x+39,cy-10,3,GOLD,missing_pack ? "NO PACK" : "NO SAMPLE");
     }
     int role=type==LOOP ? ROLE_OFF : u->song.harmony[t].role;
     const char *state=live.solo&bit ? "SOLO" : role ? role_name[role] : "ON";
@@ -2620,7 +2624,8 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
     if (u->picker==PRESET_PICKER) {
         hint_line(r,small,0,"LEFT/RIGHT","CATEGORY","UP/DOWN","SOUND","A","PICK","B","CANCEL",NULL);
-        hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
+        if (u->bank->pack) hint_line(r,small,1,"START",start,"MENU","CANCEL","PACK","CC0 SAMPLES",NULL);
+        else hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
     } else if (u->picker==ENGINE_PICKER) {
         hint_line(r,small,0,"D-PAD","ENGINE","A","PICK","X","PRESETS","B","CANCEL",NULL);
         hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
@@ -3230,7 +3235,7 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "SOUND    A ON CATEGORY OR PRESET TO BROWSE",
             "LEFT / RIGHT GROUP     UP / DOWN SOUND",
             "A LOADS ONE SOUND      B CANCELS",
-            "KITS     808 / ROOM / LO-FI / GLITCH",
+            "PACK     OPTIONAL CC0 SAMPLES / LIVE KIT",
             "ORDER    KICK, SNARE, HAT, TOM, ACCENT",
             "TONE     LEFT / RIGHT CUTOFF IN HZ",
             "TONE     A FOR FILTER, RES AND CONTROLS",
@@ -3313,12 +3318,12 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         text(r,x,top,z,MUTED,"%s   /   %d HZ",desc[p[FILTER_TYPE]],p[CUTOFF]);
         text(r,x,top+8*dy,z,GOLD,"LEFT / RIGHT ON TONE SETS CUTOFF");
     } else {
-        int list[PRESETS], n=preset_group(u->category,list), current=preset_id(a);
+        int list[ALL_PRESETS], n=preset_group(u->bank,u->category,list), current=preset_id(a);
         int first=u->pick<4 || n<=8 ? 0 : u->pick>n-5 ? n-8 : u->pick-3;
         int col=x+w/4;
         text(r,x+w*40/100,x,z+1,TEXT,"%s",category_name[u->category]);
         text(r,x+w-42*z,x+z,z,GOLD,"%02d / %02d",u->pick+1,n);
-        for (int i=0; i<RECORDINGS; i++) {
+        for (int i=0; i<categories(u->bank); i++) {
             int y=top+i*dy/2;
             if (i==u->category) rect(r,x,y,w/4-4*z,dy/2-1,GOLD);
             text(r,x+3*z,y+z,z,i==u->category ? BG : MUTED,"%s",category_name[i]);
@@ -3330,6 +3335,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
             rect(r,col,y,3*w/4,dy-2*z,active ? MINT : PANEL);
             text(r,col+4*z,y+5*z,z,active ? BG : TEXT,"%s",b->name);
             text(r,col+w*29/100,y+5*z,z,active ? BG : MUTED,"%s",type_name[b->core[TYPE]]);
+            if (list[i]>=PRESETS) text(r,col+w*42/100,y+5*z,z,active ? BG : MINT,"PACK");
             text(r,col+w*52/100,y+5*z,z,active ? BG : GOLD,"%s",filter_name[b->filter]);
             if (list[i]==current) text(r,x+w-22*z,y+5*z,z,active ? BG : MINT,"NOW");
         }

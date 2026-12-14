@@ -100,7 +100,7 @@ typedef struct {
     int start, end, focus, slices, sensitivity, edit_row, zoom, fade_ms, db, undo;
     int mode, use_row, position, size, density;
     char draft[NAME_LEN+1];
-    Entry entry[SAMPLES];
+    Entry entry[BANK_SLOTS]; // LOOP thumbnails include read-only pack slots
     SampleView view;
     SampleJob work;
     int16_t *retired;

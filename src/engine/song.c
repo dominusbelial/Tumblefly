@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine.h"
+#include "presets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +44,15 @@ bool sample_reserved(const Song *s, int slot) {
         if (instrument_reserved(s->arrangement.scene[i].state.instrument,slot)) return true;
     return instrument_reserved(s->instrument,slot);
 }
+
+bool song_needs_pack(const Song *s) {
+    for (int i=-1; i<s->arrangement.count; i++) {
+        const Instrument *bank=i<0 ? s->instrument : s->arrangement.scene[i].state.instrument;
+        for (int j=0; j<INSTRUMENTS; j++) if (bank[j].param[SLOT]>=SAMPLES) return true;
+    }
+    return false;
+}
+
 const Step empty_step = {{EMPTY,0,100,NONE,0}};
 
 const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
@@ -246,7 +255,7 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         a->move[a->count++]=(Move){v[0],{v[1],v[2],v[3],v[4],v[5]}};
     } else if (version>=8 && !strcmp(key,"slices") && n>=3 && n<=SLICES+2 && (unsigned)v[0]<INSTRUMENTS) {
         Instrument *a=&s->instrument[v[0]];
-        if (a->slices.count || a->param[TYPE]!=SAMPLE || a->param[LOOP_ON] || a->param[ZONES]!=1) return false;
+        if (a->param[SLOT]>=SAMPLES || a->slices.count || a->param[TYPE]!=SAMPLE || a->param[LOOP_ON] || a->param[ZONES]!=1) return false;
         for (int i=1; i<n; i++)
             if (v[i]<0 || v[i]>(WAV_LIMIT-44)/2 || (i>1 && v[i]<=v[i-1])) return false;
         a->slices.count=n-2;
@@ -293,7 +302,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-sound") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -355,16 +364,26 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
                 a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
                 part->enabled=v[7];
             }
-        } else if (!strcmp(key,"#tf-sound")) {
-            if (n!=3+PARAMS-FILTER_TYPE || v[0]<-1 || v[0]>=a->count ||
-                (unsigned)v[1]>=INSTRUMENTS || (unsigned)v[2]>=TYPES ||
-                !valid(v+3,param_min+FILTER_TYPE,param_max+FILTER_TYPE,n-3)) goto bad;
+        } else if (!strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
+            if (n<3 || v[0]<-1 || v[0]>=a->count || (unsigned)v[1]>=INSTRUMENTS) goto bad;
             int scene=v[0], id=v[1];
             uint64_t bit=UINT64_C(1)<<id;
             if (scene<0 ? !instruments[id] : order || scene!=a->count-1 || !(patches&bit)) goto bad;
-            if (sounds[scene+1]&bit) goto bad;
-            sounds[scene+1]|=bit;
             Instrument *inst=&(scene<0 ? tmp : part)->instrument[id];
+            int *p=inst->param;
+            if (p[SLOT]>=SAMPLES) goto bad; // pack must be last, once
+            if (!strcmp(key,"#tf-pack")) {
+                int index=pack_preset(SAMPLES+v[2]);
+                if (n!=3 || index==EMPTY || p[TYPE]!=TRIANGLE || inst->slices.count) goto bad;
+                Instrument pack=preset_sound(index);
+                if (p[ZONES]!=pack.param[ZONES]) goto bad;
+                p[TYPE]=SAMPLE;
+                for (int z=0; z<p[ZONES]; z++) p[zone_slot(z)]=pack.param[zone_slot(z)];
+                continue;
+            }
+            if (n!=3+PARAMS-FILTER_TYPE || (unsigned)v[2]>=TYPES ||
+                !valid(v+3,param_min+FILTER_TYPE,param_max+FILTER_TYPE,n-3) || (sounds[scene+1]&bit)) goto bad;
+            sounds[scene+1]|=bit;
             if (inst->slices.count && v[2]!=SAMPLE) goto bad;
             inst->param[TYPE]=v[2];
             memcpy(inst->param+FILTER_TYPE,v+3,(n-3)*sizeof(int));
@@ -542,20 +561,25 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
         fprintf(f,"%sinst %d",prefix,i);
         // Keep the 58-field record readable by earlier v7/v8 builds.
         static const int fallback[]={SUPERSAW,ORGAN,TRIANGLE,MALLET,SAW,PULSE};
-        int type=p[TYPE];
+        bool pack=p[SLOT]>=SAMPLES;
+        int type=pack ? TRIANGLE : p[TYPE];
         if (type>=ENSEMBLE && type<TYPES) type=fallback[type-ENSEMBLE];
         fprintf(f," %d",type);
-        for (int j=1; j<FILTER_TYPE; j++) fprintf(f," %d",p[j]);
+        for (int j=1; j<FILTER_TYPE; j++) {
+            bool slot=j==SLOT || j==SLOT2 || j==SLOT3 || j==SLOT4;
+            fprintf(f," %d",pack && slot && p[j]>=SAMPLES ? 0 : p[j]);
+        }
         const SliceMap *m=&s->instrument[i].slices;
         if (m->count) {
             fprintf(f,"\n%sslices %d",prefix,i);
             for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
         }
-        if (type!=p[TYPE] || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
+        if ((!pack && type!=p[TYPE]) || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
                                     (PARAMS-FILTER_TYPE)*sizeof(int))) {
-            fprintf(f,"\n#tf-sound %d %d %d",scene,i,p[TYPE]);
+            fprintf(f,"\n#tf-sound %d %d %d",scene,i,pack ? TRIANGLE : p[TYPE]);
             for (int j=FILTER_TYPE; j<PARAMS; j++) fprintf(f," %d",p[j]);
         }
+        if (pack) fprintf(f,"\n#tf-pack %d %d %d",scene,i,p[SLOT]-SAMPLES);
         fprintf(f,"\n");
     }
 }

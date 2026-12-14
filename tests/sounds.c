@@ -448,7 +448,7 @@ static void render_presets(void) {
         remove(path);
         assert(sample_save(&(Sample){RATE,2,n,pcm},path));
     }
-    for (int i=0; i<RECORDINGS; i++) assert(count[i]);
+    for (int i=0; i<CAT_LIVE; i++) assert(count[i]);
     assert(song_save(&a,"build/presets.tfly") && song_load(&loaded,"build/presets.tfly",error,sizeof error));
     assert(!memcmp(&loaded,&a,sizeof a));
     printf("%d presets passed, highest peak %.4f\n",PRESETS,loudest);

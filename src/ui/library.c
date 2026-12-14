@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
 #include "ui.h"
+#include "../engine/presets.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -111,6 +112,8 @@ void library_select(UI *u, int slot) {
 void library_init(UI *u) {
     Sampler *a=&u->sampler;
     for (int i=0; i<SAMPLES; i++) if (u->bank->slot[i].pcm) describe(u,i);
+    for (int i=PRESETS; i<ALL_PRESETS; i++)
+        snprintf(a->entry[preset[i].core[SLOT]].name,NAME_LEN+1,"%.12s",preset[i].name);
     FILE *f=fopen("samples/names.cfg","r");
     if (f) {
         char line[64];
@@ -355,10 +358,11 @@ void sample_jobs(UI *u) {
         complete(u);
     }
     // Loaded songs can show LOOP before the first library visit.
-    if (!u->quit && !a->indexed && !j->thread) for (int t=0; t<TRACKS; t++) {
+    if (!u->quit && !j->thread) for (int t=0; t<TRACKS; t++) {
         const int *p=u->song.source[t].param;
         if (p[SOURCE_TYPE]!=LOOP) continue;
         int id=u->song.instrument[p[PATCH_ID]].param[SLOT];
+        if (a->indexed && id<SAMPLES) continue;
         Entry *entry=&a->entry[id];
         const Sample *s=&u->bank->slot[id];
         if (!entry->cached && s->pcm) {

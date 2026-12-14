@@ -1883,6 +1883,71 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     puts("Built-in mic detection, monitor safety, three-second level, clip, mono edit, duck, settings and unplug passed");
 }
 
+static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=1;
+    song.source[0].param[SOURCE_TYPE]=TUMBLER;
+    song.instrument[0]=preset_sound(PRESETS+1);
+    assert(!pack_load(&bank,"absent"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    assert(strstr(u.message,"PACK MISSING"));
+    capture(&u,s,r,"../pack-missing.bmp");
+    press(&u,HELP);
+    press(&u,EDIT);
+    assert(u.category==CAT_STRINGS && !u.pick);
+    press(&u,CLEAR);
+    // Use real data when present. Otherwise exercise picker visibility with
+    // the borrowed stand-ins, leaving the library and user slots empty.
+    bool installed=!access("../soundpack/00.wav",F_OK);
+    if (installed) assert(pack_load(&bank,".."));
+    else bank.pack=true;
+    q.bank=bank;
+    press(&u,EDIT);
+    assert(u.category==CAT_STRINGS && u.pick>0);
+    capture(&u,s,r,"../pack-picker.bmp");
+    press(&u,DOWN);
+    press(&u,EDIT);
+    Instrument *a=&u.song.instrument[simple_patch(&u.song,0)];
+    assert(preset_id(a)==PRESETS+2 && !strcmp(preset_name(a),"Solo cello"));
+    press(&u,LEFT);
+    assert(preset_id(a)==PRESETS+1);
+    play_blocks(&u,&e,1);
+    press(&u,EDIT);
+    for (int i=0; i<RECORDINGS && u.category!=CAT_LIVE; i++) press(&u,RIGHT);
+    assert(u.category==CAT_LIVE);
+    press(&u,DOWN);
+    capture(&u,s,r,"../pack-kit.bmp");
+    press(&u,EDIT);
+    assert(preset_category(a)==CAT_LIVE && a->param[TRACKING]==0);
+    press(&u,CLEAR);
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,PATCH);
+    assert(u.screen==PATCH && !u.simple);
+    while (patch_field(SAMPLE,u.cursor[PATCH])!=SLOT) press(&u,DOWN);
+    int slot=a->param[SLOT];
+    chord(&u,EDIT,RIGHT);
+    assert(a->param[SLOT]==slot && strstr(u.message,"fixed"));
+    u.message_until=0;
+    capture(&u,s,r,"../pack-patch.bmp");
+    u.cursor[PATCH]=0;
+    chord(&u,EDIT,RIGHT);
+    assert(a->param[TYPE]==PLUCK && a->param[SLOT]<SAMPLES);
+    ui_finish(&u);
+    bank.pack=installed;
+    bank_free(&bank);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Pack picker, missing warning, live kit and read-only slots passed");
+}
+
 static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
     static Queue q;
@@ -1904,12 +1969,12 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,HELP); press(&u,UP);
     assert(u.sound_row==CATEGORY && u.page==SOUND);
     bool seen[PRESETS]={0};
-    for (int c=0; c<RECORDINGS; c++) {
+    for (int c=0; c<CAT_LIVE; c++) {
         press(&u,RIGHT);
         press(&u,DOWN);
         Instrument *a=&u.song.instrument[simple_patch(&u.song,0)];
         int first=preset_id(a);
-        assert(first!=EMPTY && preset_category(a)==(CAT_PLUCK+c+1)%RECORDINGS);
+        assert(first!=EMPTY && preset_category(a)==(CAT_PLUCK+c+1)%CAT_LIVE);
         do {
             int id=preset_id(a);
             assert(id!=EMPTY && !seen[id] && !strcmp(preset_name(a),preset[id].name));
@@ -1923,8 +1988,8 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     song=u.song;
     press(&u,EDIT);
     assert(u.picker==PRESET_PICKER);
-    for (int i=0; i<RECORDINGS; i++) {
-        int list[PRESETS], n=preset_group(u.category,list);
+    for (int i=0; i<CAT_LIVE; i++) {
+        int list[ALL_PRESETS], n=preset_group(&bank,u.category,list);
         assert(n && (u.category<CAT_808 || n==5));
         int first=u.pick;
         for (int j=0; j<n; j++) {
@@ -2963,6 +3028,7 @@ int main(void) {
     sample_section(s,r);
     simple_audit(r);
     sound_pack(s,r);
+    cc0_pack(s,r);
     tools_song(s,r);
     motion_song(s,r);
     Binding map[ACTIONS];

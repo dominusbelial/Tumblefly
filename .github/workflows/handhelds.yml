@@ -21,7 +21,7 @@ jobs:
       - name: Engine tests (Ubuntu 26.04, golden reference platform)
         run: |
           docker run --rm -v "$PWD:/src" -w /src ubuntu:26.04 sh -c \
-            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gcc make libc6-dev >/dev/null && make test'
+            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gcc make libc6-dev python3 >/dev/null && make test'
           sudo chown -R "$(id -u):$(id -g)" build
       - run: ./build.sh
       - run: ./build.sh desktop

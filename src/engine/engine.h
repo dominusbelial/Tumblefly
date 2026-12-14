@@ -241,7 +241,11 @@ bool song_load(Song *s, const char *path, char *error, size_t size);
 bool song_save(const Song *s, const char *path);
 
 typedef struct { int rate, channels, frames; int16_t *pcm; } Sample;
-typedef struct { Sample slot[SAMPLES]; char file[SAMPLES][256]; } Bank;
+// The library owns slots 00..3F. Only the startup loader writes the upper bank.
+enum { PACK_SAMPLES=75, BANK_SLOTS=SAMPLES+PACK_SAMPLES };
+typedef struct { Sample slot[BANK_SLOTS]; char file[SAMPLES][256]; bool pack; } Bank;
+bool pack_load(Bank *bank, const char *base);
+bool song_needs_pack(const Song *song);
 bool bank_load(Bank *bank, const char *dir, const Song *song);
 bool sample_load(Sample *out, const char *path);
 bool sample_save(const Sample *s, const char *path);

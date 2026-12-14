@@ -83,10 +83,64 @@ SOUND. With one page, shoulder taps still switch tabs. Holding either
 shoulder still controls effects. All enabled tracks continue to play,
 record and export, including tracks on the other page.
 
+## Sound pack
+
+**Tumblefly-SoundPack-CC0.zip** adds 24 optional presets. Quit the app,
+extract the ZIP beside the `tumblefly` executable and restart. Check for
+`00.wav` through `4A.wav` inside the following folder.
+
+| Installation | Folder after extraction |
+| --- | --- |
+| Stock TrimUI Brick or Brick Pro | `Apps/Tumblefly/soundpack/` |
+| NextUI | `Tools/tg5040/Tumblefly.pak/soundpack/` |
+| PortMaster | `ports/tumblefly/soundpack/` in the firmware's ports tree |
+| Desktop build | `build/desktop/soundpack/` |
+
+The app reads the entire pack at launch, using about 37 MiB of extra memory.
+Keep it beside the executable even if your songs live in a separate data
+folder. The pack has its own read-only bank. Factory slots 00–01 and all
+62 recording slots stay available. You can remove the `soundpack/` folder
+while the app is closed.
+
+On PLAY press **Y**, then **A** on Preset. Use left/right for categories
+and up/down for sounds. Look for **PACK** in the list and press **A** to
+load a sound or **B** to cancel. In Advanced, open Patch, press **A** on
+Type, then **X**. Try the following groups.
+
+| Category | Sampled sounds |
+| --- | --- |
+| Strings | String section, solo violin and cello |
+| Brass | French horn, trumpet, trombone and brass section |
+| Lead | Flute, clarinet and oboe |
+| Keys and Pluck | Upright piano, concert harp and clean electric guitar |
+| Mallet | Marimba, xylophone and tubular bells |
+| Bass | Lately Bass |
+| Texture | Rainfall and strong wind |
+| Kit Live | Acoustic kick, snare, hat, low tom and crash, one patch per hit |
+
+Each melodic patch uses four recordings. In Patch you can edit root notes,
+splits, loop points and tone. The slot assignments and zone count stay fixed.
+Choosing another engine detaches the pack sound. Kit hits and textures start
+with pitch tracking off.
+
+**CC0 PACK MISSING** means a song or scene references a pack sound and the
+installation is absent or incomplete. Triangle tones stand in for the samples,
+including in exports. Saving keeps the references. Install the full ZIP and
+restart to recover the sampled performance. Older versions discard those
+references on save.
+
+The [credits](CREDITS-SOUNDPACK.md) list the recordings, authors and CC0
+dedications. The [manifest](tools/soundpack.json) pins each source by URL
+and SHA-256. To build the ZIP locally with Python 3, curl, 7z and FFmpeg,
+run `make soundpack`. The first run downloads the sources to
+`build/soundpack-cache/`. Later runs verify the cache before use.
+`make soundpack-test` also rebuilds offline and checks the archive hash and
+WAVs. Listen to individual previews under `build/soundpack-preview/`.
+
 ## Build and play
 
 Run these commands from the checkout. Docker supplies both compiler environments and SDL2 headers.
-The engine tests only need a Linux C11 compiler, Make, pthreads and libm.
+The engine tests need a Linux C11 compiler, Make, pthreads, libm and Python 3.
 
 ```sh
 make test
@@ -216,7 +270,8 @@ for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
 Press **Y** on PLAY to land on **Preset**. Press **A** on Preset or
-Category to browse the **120 built-in sounds**. Left/right moves between
+Category to browse the **120 built-in sounds** and any installed
+[pack sounds](#sound-pack). Left/right moves between
 groups, up/down highlights a sound, **A** loads it and **B** cancels.
 Each entry shows its engine and filter. On SOUND itself, left/right on
 Category loads the first sound in a group and left/right on Preset steps
@@ -1346,6 +1401,13 @@ end
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
 
+The optional v7/v8 comment `#tf-pack scene instrument first` follows the
+instrument and any `#tf-sound` tag. Scene −1 denotes the song. Other values
+identify the current zero-based scene. The final number is the decimal index
+of the first WAV in the pack patch. The reader restores the fixed SAMPLE
+slots and keeps the saved roots, splits, envelope, loop and filter. Earlier
+readers see a Triangle patch. Re-saving with one loses the pack selection.
+
 [Pad moves](#sticks-and-the-same-with-buttons) use optional v7/v8 comments.
 `#tf-pad track tick x y echo reverb flags` stores a complete point.
 Tracks run from 0 to 7 and ticks from 0 to 393215, strictly increasing
@@ -1614,4 +1676,7 @@ Cut and Fade with tempo ramps and active sends. The last rows give
 nanoseconds per stereo frame above a dry eight-track mixer.
 
 Running `make test` also writes
-a four-second audition of every preset to `build/presets/`. SDL2 is dynamically linked. No external fonts are needed.
+a four-second audition of every built-in preset to `build/presets/`.
+When `build/soundpack/` is present, tests also render pack previews and
+run the eight-track pack benchmark with full effects, recording and monitoring.
+SDL2 is dynamically linked. No external fonts are needed.
