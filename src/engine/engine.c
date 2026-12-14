@@ -522,7 +522,7 @@ void engine_tracks(Engine *e) {
         b->source_fade[t]=0;
         if (e->audition && e->audition->track==t) e->audition=NULL;
         e->peak[t]=b->mute[t]=0;
-        e->delayed[t].count=0;
+        e->delayed[t].count=e->rhythm[t].repeats=0;
         e->independent&=~(1<<t);
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
@@ -573,6 +573,8 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
 }
 
 void restart_tracks(Engine *e) {
+    memset(e->passes,0,sizeof e->passes);
+    e->next_repeat=UINT64_MAX;
     e->arpeggios=0;
     e->next_arpeg=UINT64_MAX;
     for (int i=0; i<LFOS; i++)
@@ -595,12 +597,67 @@ void engine_record(Engine *e, int track, int length, unsigned id) {
     for (int i=0; i<length; i++) for (int k=0; k<VOICES; k++) r->step[i][k]=empty_step;
 }
 
-static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat) {
+// Draw once per lane and pass. Address the random stream by musical
+// position so muting, block sizes and other lanes cannot move the draw.
+static bool accepts(const Engine *e, int t, int p, int step, int k, StepRule r) {
+    uint32_t pass=e->passes[t][p];
+    switch (r.condition) {
+    case CHANCE: {
+        uint32_t seed=e->song.seed*0x9e3779b9u ^ pass*0x85ebca6bu ^
+                      (((t*PHRASES+p)*STEPS+step)*VOICES+k)*0xc2b2ae35u;
+        return random_word(&seed)%100<r.a;
+    }
+    case EVERY: return (pass-1)%r.b+1==r.a;
+    case FIRST_PASS: return pass==1;
+    case LATER_PASS: return pass>1;
+    case ON_FILL: return e->fill;
+    case NO_FILL: return !e->fill;
+    default: return true;
+    }
+}
+
+// Fixed, latest-first list. Subdivide the interval left after a tick
+// offset in straight time, then map each deadline through swing and speed.
+static void plan_step(Engine *e, int t, int p, int step, int beat, bool roll) {
+    TrackClock *c=e->rhythm+t;
+    c->skip=c->repeats=0;
+    if (p==EMPTY) return;
+    // A track enabled mid-phrase joins its first pass immediately.
+    if (!step || !e->passes[t][p]) e->passes[t][p]++;
+    for (int k=0; k<VOICES; k++) {
+        StepRule r=e->song.rule[p][step][k];
+        if (r.condition && !accepts(e,t,p,step,k,r)) { c->skip|=1<<k; continue; }
+        const int *f=e->song.phrase[p][step][k].field;
+        if (!roll || !r.hits || (unsigned)f[NOTE]>=OFF) continue;
+        c->phrase=p;
+        c->position=step;
+        c->beat=beat;
+        uint64_t end=(local_step(e,t)+1)*STEP_UNITS;
+        unsigned gap=(TICKS-f[OFFSET])*TICK_UNITS/r.hits;
+        for (int h=1; h<r.hits; h++) {
+            uint64_t due=track_deadline(&e->song,t,end-(r.hits-h)*gap);
+            int i=c->repeats++;
+            while (i && due>=c->repeat[i-1].due) {
+                c->repeat[i]=c->repeat[i-1];
+                i--;
+            }
+            c->repeat[i]=(Repeat){due,k,h};
+            if (due<e->next_repeat) e->next_repeat=due;
+        }
+    }
+}
+
+static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat, int hit, int skip) {
     if (phrase==EMPTY && !tick && step==0) {
         end_layers(e,t,v,false);
         release(v);
     }
-    const int *f=phrase==EMPTY ? empty_step.field : e->song.phrase[phrase][step][k].field;
+    const int *f=phrase==EMPTY || (skip&(1<<k)) ? empty_step.field : e->song.phrase[phrase][step][k].field;
+    StepRule r=phrase==EMPTY ? (StepRule){0} : e->song.rule[phrase][step][k];
+    if (hit) {
+        if ((unsigned)f[NOTE]>=OFF || hit>=r.hits) return;
+        tick=f[OFFSET];
+    }
     if (v->owner && ((unsigned)f[NOTE]>=OFF || f[OFFSET]!=tick)) {
         return;
     }
@@ -622,12 +679,25 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
         }
         if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
         if (h->follow || h->role) note=follow_note(e,t,note);
-        trigger(e,t,v,note,f[INSTRUMENT],velocity(e,t,f[LEVEL],beat),EMPTY);
+        int level=velocity(e,t,f[LEVEL],beat);
+        if (r.hits && r.ramp) {
+            int last=r.hits-1, i=r.ramp==RAMP_UP ? hit : last-hit;
+            level=(level*(last+i)+last)/(2*last);
+        }
+        trigger(e,t,v,note,f[INSTRUMENT],level,EMPTY);
         layer_note(e,t,v);
     }
-    v->effect=f[FX];
+    // The roll owns retrigger timing. The final hit releases at the
+    // next grid step, even for an otherwise sustained synth or MIDI key.
+    v->effect=r.hits && f[FX]==RETRIG ? NONE : f[FX];
     v->value=f[VALUE];
     if (v->effect==GATE) v->gate=v->value;
+    if (r.hits && (unsigned)f[NOTE]<OFF) {
+        // Bound every gate so cancelling a roll mid-step cannot leave
+        // the previous hit held. Fractional hits round up to a tick.
+        int left=((TICKS-f[OFFSET])*(r.hits-hit)+r.hits-1)/r.hits;
+        if (!v->gate || v->gate>left) v->gate=left;
+    }
 }
 
 // ROOT and BASS take their attack from the chord boundary, independent
@@ -666,11 +736,11 @@ static bool role_tick(Engine *e, int t) {
     return h->role==ROLE_ROOT || h->role==ROLE_DRONE;
 }
 
-static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int tick, int beat) {
+static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int tick, int beat, int skip) {
     for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
         if (v->gate && !--v->gate) { end_layers(e,t,v,false); release(v); }
-        if (tracker) start_step(e,t,k,v,phrase,step,tick,beat);
+        if (tracker) start_step(e,t,k,v,phrase,step,tick,beat,0,skip);
         if (!v->stage) continue;
         int x=v->value & 255, delta=x>=128 ? x-256 : x;
         if (v->effect==CUT && tick==x) { end_layers(e,t,v,true); v->stage=IDLE; v->env=0; }
@@ -702,6 +772,37 @@ static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int
     }
 }
 
+static void tracker_event(Engine *e, int t, const Delayed *a) {
+    if (a->hit) start_step(e,t,a->stream,&e->voice[t][a->stream],a->phrase,a->step,0,a->beat,a->hit,0);
+    else voice_tick(e,t,true,a->phrase,a->step,a->tick,a->beat,a->skip);
+}
+
+static void schedule(Engine *e, int t, Delayed event) {
+    TrackClock *c=e->rhythm+t;
+    if (!e->song.feel[t].timing) { tracker_event(e,t,&event); return; }
+    event.frame=e->frame+c->delay;
+    if (event.frame<c->last_due) event.frame=c->last_due;
+    c->last_due=event.frame;
+    postpone(e,t,event);
+}
+
+static void repeats(Engine *e) {
+    e->next_repeat=UINT64_MAX;
+    for (int t=0; t<TRACKS; t++) {
+        TrackClock *c=e->rhythm+t;
+        if (!track_enabled(&e->song,t) || (e->arpeggios&(1<<t))) c->repeats=0;
+        while (c->repeats) {
+            Repeat a=c->repeat[c->repeats-1];
+            if (a.due>e->tempo_clock) {
+                if (a.due<e->next_repeat) e->next_repeat=a.due;
+                break;
+            }
+            c->repeats--;
+            schedule(e,t,(Delayed){.phrase=c->phrase,.step=c->position,.beat=c->beat,.stream=a.lane,.hit=a.hit});
+        }
+    }
+}
+
 static void pending_notes(Engine *e) {
     e->next_note=UINT64_MAX;
     for (int t=0; t<TRACKS; t++) {
@@ -715,7 +816,7 @@ static void pending_notes(Engine *e) {
             q->count--;
             if (e->arpeggios&(1<<t)) continue;
             if (a->tick==EMPTY) play_generated(e,t,a->note,a->stream);
-            else voice_tick(e,t,true,a->phrase,a->step,a->tick,a->beat);
+            else tracker_event(e,t,a);
         }
     }
 }
@@ -745,23 +846,35 @@ static void tick_tracks(Engine *e, bool boundary) {
                 if (f[FX]==TEMPO) e->bpm=f[VALUE];
             }
         }
+        int beat=e->bar_step;
+        if (tracker && (e->independent&(1<<t)))
+            beat=c->step*4/track_rate(&e->song,t)%bar_steps(&e->song);
+        if (tracker && !tick) plan_step(e,t,phrase,step,beat,!arpeg && !skip);
         if (arpeg) {
             arpeg_tick(e,t,phrase,step,tick);
             continue;
         }
         if (skip) continue;
-        int beat=e->bar_step;
-        if (tracker && (e->independent&(1<<t)))
-            beat=c->step*4/track_rate(&e->song,t)%bar_steps(&e->song);
         if (tracker && e->song.feel[t].timing) {
-            // Keep all six lanes, offsets and effects in step order, even
-            // when two fast swung steps are closer than the jitter range.
-            if (!tick) c->delay=jitter(e,t);
-            uint64_t at=e->frame+c->delay;
-            if (at<c->last_due) at=c->last_due;
-            c->last_due=at;
-            postpone(e,t,(Delayed){.frame=at,.phrase=phrase,.step=step,.tick=tick,.beat=beat});
-        } else voice_tick(e,t,tracker,phrase,step,tick,beat);
+            if (!tick) {
+                c->delay=jitter(e,t);
+                if (c->repeats) {
+                    // Leave room after the last repeat even on a short
+                    // swung step.
+                    uint64_t end=track_deadline(&e->song,t,(local_step(e,t)+1)*STEP_UNITS);
+                    uint64_t limit=(end-c->repeat[0].due)/(2*e->bpm);
+                    if (c->delay>limit) c->delay=limit;
+                }
+                // A very late preceding step can overlap an entire short
+                // step. Shift the roll and any following step as units
+                // until caught up. Its last attack needs at least one
+                // audio frame before the next tick can close its MIDI gate.
+                bool overlap=c->last_due>=e->frame+c->delay && e->frame;
+                c->rolling=c->repeats || (c->rolling && overlap);
+                if (c->rolling && overlap) c->delay=c->last_due-e->frame+1;
+            }
+            schedule(e,t,(Delayed){.phrase=phrase,.step=step,.tick=tick,.beat=beat,.skip=c->skip});
+        } else voice_tick(e,t,tracker,phrase,step,tick,beat,c->skip);
     }
 }
 
@@ -1120,6 +1233,7 @@ static int span(const Engine *e, int n) {
     if (e->next_note-e->frame<(unsigned)n) n=e->next_note-e->frame;
     uint64_t left=e->next_orbit-e->tempo_clock;
     if (e->arpeggios && left>e->next_arpeg-e->tempo_clock) left=e->next_arpeg-e->tempo_clock;
+    if (left>e->next_repeat-e->tempo_clock) left=e->next_repeat-e->tempo_clock;
     if (left>e->next_track-e->tempo_clock) left=e->next_track-e->tempo_clock;
     if (e->take && left>e->take->limit-e->tempo_clock) left=e->take->limit-e->tempo_clock;
     if (left>PERIOD-e->clock) left=PERIOD-e->clock;
@@ -1158,6 +1272,8 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->chord=e->chord;
     a->next_free=a->next_orbit=a->next_track=a->next_note=UINT64_MAX;
     a->first_step=e->first_step;
+    a->next_repeat=UINT64_MAX;
+    memcpy(a->passes[t],e->passes[t],sizeof a->passes[t]);
     a->independent=0;
     memcpy(a->mod[t],e->mod[t],sizeof a->mod[t]);
     memcpy(a->last_pitch[t],e->last_pitch[t],sizeof a->last_pitch[t]);
@@ -1188,6 +1304,8 @@ void engine_choose(Engine *e, int t) {
         e->next_arpeg=0;
     }
     e->rhythm[t]=a->rhythm[t];
+    memcpy(e->passes[t],a->passes[t],sizeof e->passes[t]);
+    e->next_repeat=0;
     e->delayed[t]=a->delayed[t];
     e->independent=(e->independent&~(1<<t))|a->independent;
     e->next_track=e->next_note=0;
@@ -1219,6 +1337,7 @@ void engine_choose(Engine *e, int t) {
 static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
     Engine *a=e->audition;
     int t=a->track;
+    a->fill=e->fill;
     a->row=e->row;
     a->chain_row=e->chain_row;
     a->step=e->step;
@@ -1231,6 +1350,7 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
     while (n) {
         if (boundary || a->tempo_clock>=a->next_track) tick_tracks(a,boundary);
         else a->edges=0;
+        if (a->tempo_clock>=a->next_repeat) repeats(a);
         if (a->frame>=a->next_note) pending_notes(a);
         generator_frame(a,boundary);
         if (a->arpeggios) arpeg_frame(a);
@@ -1257,6 +1377,7 @@ void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
         if (boundary) { e->clock-=PERIOD; tick(e); }
         else if (e->tempo_clock>=e->next_track) tick_tracks(e,false);
         else e->edges=0;
+        if (e->tempo_clock>=e->next_repeat) repeats(e);
         if (e->frame>=e->next_note) pending_notes(e);
         generator_frame(e,boundary);
         if (e->arpeggios) arpeg_frame(e);
@@ -1365,6 +1486,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 pad_tick(e);
             } else if (e->tempo_clock>=e->next_track) tick_tracks(e,false);
             else e->edges=0;
+            if (e->tempo_clock>=e->next_repeat) repeats(e);
             if (e->frame>=e->next_note) pending_notes(e);
             generator_frame(e,boundary);
             if (e->arpeggios) arpeg_frame(e);

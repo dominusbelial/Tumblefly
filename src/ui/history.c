@@ -118,6 +118,8 @@ static void describe(const UI *u, const Song *old, char label[EDIT_LABEL]) {
         name=!a->length ? "CLEAR ARRANGEMENT" : a->length<b->length ? "REMOVE BLOCK" :
              a->count>b->count ? "CAPTURE SCENE" : "REPEAT BLOCK";
     } else if (a->loop!=b->loop || memcmp(a->order,b->order,sizeof a->order)) name="SCENE ORDER";
+    else if (u->picker==STEP_EDITOR && memcmp(s->rule,old->rule,sizeof s->rule))
+        track=u->pick<=STEP_RAMP ? "RATCHET" : "CONDITION";
     else if (s->midi_clock!=old->midi_clock) name="MIDI CLOCK";
     else if (memcmp(s->midi,old->midi,sizeof s->midi)) track="MIDI ROUTE";
     else if (s->pad_cc!=old->pad_cc) name="MIDI CC";

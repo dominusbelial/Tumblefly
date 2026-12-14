@@ -148,6 +148,10 @@ typedef struct {
     float x, y; // steering force, positive right and up
 } TrackPad;
 typedef struct { int field[FIELDS]; } Step;
+enum { ALWAYS, CHANCE, EVERY, FIRST_PASS, LATER_PASS, ON_FILL, NO_FILL, CONDITIONS };
+enum { RAMP_FLAT, RAMP_UP, RAMP_DOWN };
+typedef struct { uint8_t hits, ramp, condition, a, b; } StepRule;
+static inline bool has_rule(StepRule r) { return r.hits || r.condition; }
 typedef struct { int count, frame[SLICES+1]; } SliceMap;
 enum { MAP_NAME=12, MAP_LIMIT=32, MAP_ROOTS=44, MAP_LAYERS=3, MAP_BYTES=128*1024*1024 };
 typedef struct { int param[PARAMS]; SliceMap slices; char folder[16]; } Instrument;
@@ -199,6 +203,7 @@ typedef struct {
     int pads[TRACKS][PADS], pad_count[TRACKS];
     int order[ROWS][TRACKS], chain[CHAINS][STEPS];
     Step phrase[PHRASES][STEPS][VOICES];
+    StepRule rule[PHRASES][STEPS][VOICES];
     Instrument instrument[INSTRUMENTS];
     Arrangement arrangement;
 } Song;
@@ -502,13 +507,21 @@ typedef struct {
     float history[1024][2];
 } LoopPlayer;
 typedef struct {
+    uint64_t due;
+    uint8_t lane, hit;
+} Repeat;
+typedef struct {
     uint64_t index, due, step, delay, last_due;
+    Repeat repeat[3*VOICES];
+    int repeats, phrase, position, beat, skip;
+    bool rolling;
     int tick, row, pos;
     uint32_t random;
 } TrackClock;
 typedef struct {
     uint64_t frame;
     int stream, phrase, step, tick, beat;
+    uint8_t skip, hit; // Lane mask, then repeat number (stream is the lane for repeats).
     Step note;
 } Delayed;
 enum { DELAYED=128 };
@@ -570,6 +583,9 @@ typedef struct Engine {
     unsigned clock;
     uint64_t frame, serial, tempo_clock;
     uint64_t next_orbit, next_free, next_track, next_note;
+    uint64_t next_repeat;
+    bool fill;
+    uint32_t passes[TRACKS][PHRASES];
     TrackClock rhythm[TRACKS];
     ArpegState arpeggio[TRACKS];
     int arpeggios;

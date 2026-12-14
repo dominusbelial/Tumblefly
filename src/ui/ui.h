@@ -16,7 +16,9 @@ enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_ED
        ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
        SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR,
        SAVE_SOUND, RENAME_SOUND, DELETE_SOUND,
-       ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP };
+       ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP,
+       STEP_EDITOR, CONDITION_PICKER, STEP_HELP };
+enum { STEP_HITS, STEP_RAMP, STEP_CONDITION, STEP_A, STEP_B, STEP_LANE, STEP_PATTERN, STEP_ROWS };
 enum { A_MODE, A_INPUT, A_RATE, A_OCTAVES, A_GATE, A_LATCH, A_RETRIGGER, A_ACCENT, A_ROWS };
 enum { SETUP_BUTTONS, SETUP_STICKS, SETUP_BACK };
 enum { ST_MODE, ST_CC, ST_POINT, ST_X, ST_Y, ST_ECHO, ST_ROOM, ST_DEST, ST_LATCH, ST_ROWS };
@@ -227,7 +229,7 @@ typedef struct {
     int16_t *capture;
     bool writing, layer, consumed[ACTIONS], help_fx;
     int screen, cursor[SCREENS], track, column, file;
-    int lane, mod_column, length, rec_row, rec_track;
+    int lane, step_phrase, mod_column, length, rec_row, rec_track;
     unsigned take_id;
     bool recording, patch_source, drawing;
     int cell_x, cell_y;

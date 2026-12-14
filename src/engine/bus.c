@@ -295,6 +295,7 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     Engine *o=e->fade_units ? e->outgoing : NULL;
     float old[TRACKS][CONTROL][2], gain[CONTROL]={0};
     if (o) {
+        o->fill=e->fill;
         outgoing_block(o,old,n);
         double scale=1.0/e->fade_units;
         for (int i=0; i<n; i++) gain[i]=(e->tempo_clock+i*e->bpm)*scale;

@@ -25,7 +25,8 @@ static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
     else if (!u->input_page && atomic_load(&u->queue->input.state)) text(r,421,21,2,GOLD,"ARMED");
     int cpu=(int)fminf(u->live.cpu+0.5f,999);
     text(r,521,3,2,cpu>=100 ? 0xff6372 : cpu>=75 ? GOLD : MINT,"CPU %3d%%",cpu);
-    if (u->p95>0) text(r,493,21,2,MUTED,"P95 %.1fMS",fminf(u->p95,99.9f));
+    if (u->p95>0 && !atomic_load(&u->queue->fill))
+        text(r,493,21,2,MUTED,"P95 %.1fMS",fminf(u->p95,99.9f));
     else {
         rect(r,522,24,100,6,LINE);
         rect(r,522,24,cpu>100 ? 100 : cpu,6,MINT);

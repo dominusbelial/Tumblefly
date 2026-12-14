@@ -113,13 +113,14 @@ void arpeg_tick(Engine *e, int t, int phrase, int step, int tick) {
         if (k->channel<LANE || !k->down) continue;
         bool end=k->ticks && !--k->ticks;
         if (k->channel==LANE) {
-            const int *f=row ? row[k->key].field : empty_step.field;
+            const int *f=row && !(e->rhythm[t].skip&(1<<k->key)) ? row[k->key].field : empty_step.field;
             if ((!row && !tick && !step) || (f[NOTE]==OFF && !tick) ||
                 ((unsigned)f[NOTE]<OFF && f[OFFSET]==tick)) end=true;
         }
         if (end) lift(e,t,i);
     }
     if (row) for (int i=0; i<VOICES; i++) {
+        if (e->rhythm[t].skip&(1<<i)) continue;
         const int *f=row[i].field;
         if ((unsigned)f[NOTE]>=OFF || f[OFFSET]!=tick) continue;
         int note=f[NOTE], inst=f[INSTRUMENT];

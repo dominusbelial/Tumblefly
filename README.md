@@ -261,6 +261,7 @@ transport. The app remembers this choice in `settings.cfg` in the data folder.
 | Start | Enter | Play from the top or stop |
 | Menu + left / right | Esc + left / right | [Undo / redo a song edit](#undo-and-redo) |
 | Menu + up / down | Esc + up / down | [Toggle metronome / tap tempo](#metronome) |
+| Menu + A | Esc + Z | Hold for [Fill](#ratchets-and-step-conditions). Release either button to end it. |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
 | Hold B | X | Tape stop |
@@ -367,6 +368,7 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 
 | Source | Extra SOUND controls | X on SOUND |
 | --- | --- | --- |
+| Tracker | Lane and linked phrase in Steps | [Ratchets and step conditions](#ratchets-and-step-conditions) |
 | Pendulums | Count, Cycle, Spread | |
 | Double | Start Degrees, Arm Ratio, Notes / Sec | Kick during playback |
 | Rain | Drops / Sec, Ripple Speed, Stones | |
@@ -581,6 +583,72 @@ rates if a dense simulation pushes up CPU.
 mint and group starts in gold as bars cross phrase boundaries. Whole Song
 exports one order cycle at master speed. Use Bars for exact musical bars.
 Chords, metronome, resampling and note take length follow the song meter.
+
+### Ratchets and step conditions
+
+On **PLAY**, choose a Tracker track, press **Y** for SOUND, then **X**
+for Steps. Use **Linked Phrase** to visit patterns on this track in order
+of first use. To start with an empty track, record notes or
+[write a pattern](#write-a-pattern) first. In Advanced, highlight a row
+on **Phrase** and press **Select + A**.
+
+Use **L/R** to move between steps, **up/down** to choose a field and
+**left/right** to change it. **Lane** selects one of six voices. Each
+setting belongs to one lane at one position in the phrase. All links to
+that phrase share the edit. **X2**, **X3** or **X4** marks a roll and a
+gold underline marks a condition. **X** resets a field, **Y** shows help,
+**Start** plays or stops and **B / Menu** returns. Edits apply live and
+[undo and redo](#undo-and-redo) work in either mode.
+
+**Try it.** Loop a drum phrase in 4/4. Use separate lanes for the hat,
+crash and snare so they can play together.
+
+1. Pick a hi-hat near the end of the phrase. Set **Ratchet** to **X3**
+   and **Velocity Ramp** to **Up** for three increasingly loud hits.
+2. Put a crash on step **00**. Press **A** on Condition, choose **A:B**
+   and confirm with **A**. Leave Pass A at 1 and Every B at 4. The crash
+   plays on passes 1, 5, 9 and 13. Use a crash sample or a long Open Hat.
+3. Give an extra snare on **0F** the **Fill** condition and set it to
+   **X4**. Hold **Menu**, then hold **A** as the playhead approaches it.
+   **FILL** appears in the header. Release either button for the usual
+   beat. Set a regular hit to **Not Fill** to leave room for the snare.
+
+| Condition | When the step plays |
+| --- | --- |
+| Always | Every pass. This is the default. |
+| Probability | 1–99% chance. Left/right changes one point and A adds ten. |
+| A:B | Pass A of each B passes. Set B from 2 to 8 and A from 1 to B. |
+| First / Not First | Only the first pass / every later pass |
+| Fill / Not Fill | While Menu + A is held / while released |
+
+Each track counts visits to each 16-step phrase separately, including
+muted visits. A return to the same phrase advances its count even across
+an order wrap. Start, starting an isolated phrase loop and each scene
+entry reset the counts. This includes a cue or repeat of the same letter.
+A held scene keeps counting until it changes. Each step checks its
+condition once on the swung grid, before offsets and timing variation.
+A skipped lane acts like an empty cell. Existing gates keep counting and
+tempo commands always run. Releasing Fill lets an accepted roll finish.
+
+Probability uses the song's saved seed, track, phrase, pass, position and
+lane. An arrangement uses the effective scene seed. Replaying or exporting
+from the same start repeats the choices across the master and stems.
+Offline exports use Fill released. Use Jam REC to keep a live Fill.
+
+**Ratchet** starts Off. X2, X3 and X4 count the first hit. At 120 BPM
+a straight X3 plays at frames 0, 2000 and 4000. Swing and track speed
+stretch or compress the whole interval. A tick offset divides only the
+time left in the step. All hits share the step's timing delay, limited to
+half the final gap unless a late preceding step pushes the roll back.
+Accents use the original beat and velocity variation applies to each hit.
+Flat keeps that level, Up rises from half to full and Down reverses it.
+With a roll enabled, its spacing replaces the Tracker RETRIG effect.
+The final gate ends by the next step. One-shot slices keep their usual release behavior.
+MIDI OUT sends individual note pairs.
+
+The [arpeggiator](#arpeggiator) applies conditions to its Tracker input
+and ignores ratchets and their ramps. Its own rate and gate keep a chord
+moving together even when the source lanes have different roll settings.
 
 ### Play a recording with LOOP
 
@@ -1266,6 +1334,8 @@ gold arrow follows playback.
 | --- | --- | --- |
 | Move between rows and columns | D-pad | Arrows |
 | [Undo / redo a song edit](#undo-and-redo) | Menu + left / right | Esc + left / right |
+| [Edit the selected step](#ratchets-and-step-conditions) on Phrase | Select + A | Space + Z |
+| Hold for Fill | Menu + A | Esc + Z |
 | Decrease / increase by one | A + left / right | Z + left / right |
 | Increase / decrease by a larger amount | A + up / down | Z + up / down |
 | Previous / next screen | Select + left / right | Space + left / right |
@@ -1767,6 +1837,17 @@ end
 | `send` | track, delay send, room send |
 | `move` | order step, repeat division, effect flags, sweep, mute mask 0–255, solo mask 0–255 |
 | `export` | mode, bars, hundredths of a second, 24-bit flag, 44.1 kHz flag, stems flag, minimum and maximum tempo |
+
+[Ratchets and step conditions](#ratchets-and-step-conditions) use one optional
+v7/v8 comment per edited cell. The form is
+`#tf-step phrase position lane hits ramp condition A B`. Phrase runs from
+0 to 127, position 0 to 15 and lane 0 to 5. Hits is 0 (Off), 2, 3 or 4.
+Ramp is 0 Flat, 1 Up or 2 Down and must be 0 with hits Off.
+Condition IDs 0–6 follow Always, Probability, A:B, First, Not First, Fill
+and Not Fill. Probability uses A for 1–99 and B for zero. A:B uses
+1 ≤ A ≤ B and 2 ≤ B ≤ 8. All other conditions use two zeros.
+Omit the record for Off with Always. Missing tags restore those defaults.
+Older readers skip the comments and discard them on save.
 
 The optional v7/v8 comment `#tf-map NAME scene instrument` follows the
 instrument and any `#tf-sound` tag. Underscores encode spaces in the

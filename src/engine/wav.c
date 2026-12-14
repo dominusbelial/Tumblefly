@@ -225,6 +225,7 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
         } else ok=false;
     }
     e->offline=true;
+    e->fill=false;
     engine_play(e,0,0,EMPTY);
     e->tempo_lock=p->score;
     if (p->score) e->bpm=p->bpm;

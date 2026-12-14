@@ -79,6 +79,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->sticks.click[0]=u->sticks.click[1]=EMPTY;
     for (int i=0; i<TRACKS; i++) atomic_init(&q->pad[i],0);
     atomic_init(&q->controls,0);
+    atomic_init(&q->fill,0);
     atomic_init(&q->pass_ready,0);
     atomic_init(&q->tape_ready,0);
     atomic_init(&q->stopped,0);
@@ -219,6 +220,7 @@ static void scene_cursor(UI *u) {
     int previous=u->track;
     if (u->simple) select_visible(u);
     if (u->track!=previous || u->add_tile) {
+        if (u->picker>=STEP_EDITOR) u->picker=NO_PICKER;
         stick_leave(u);
         u->sticks.point=0;
     }
@@ -326,6 +328,7 @@ void ui_receive(UI *u) {
 }
 
 static void stop(UI *u) {
+    atomic_store(&u->queue->fill,0);
     stick_reset(u);
     ui_restore_base(u);
     send_command(u,(Command){.type=STOP});
@@ -380,6 +383,7 @@ static void file_action(UI *u, bool save) {
         u->take_id++;
         u->last_patch=EMPTY;
         u->drawing=false;
+        u->step_phrase=EMPTY;
         u->lane=u->cursor[SOURCE]=0;
         if (!u->in_scene) send_command(u,(Command){.type=SYNC});
         u->screen=SONG;
@@ -808,6 +812,7 @@ static void release_preview(UI *u) {
 }
 
 void ui_cancel_input(UI *u) {
+    atomic_store(&u->queue->fill,0);
     u->history.join=false;
     u->history.gesture=0;
     stick_reset(u);
@@ -2027,8 +2032,111 @@ static void sound_action(UI *u, int action) {
     }
 }
 
+// Simple mode visits each linked phrase once, in order of first use.
+static int linked_phrase(const UI *u, int current, int d) {
+    bool seen[PHRASES]={0};
+    int list[PHRASES], count=0, index=0;
+    for (int row=0; row<ROWS; row++) {
+        int c=u->song.order[row][u->track];
+        if (c==EMPTY) continue;
+        for (int i=0; i<STEPS; i++) {
+            int p=u->song.chain[c][i];
+            if (p==EMPTY || seen[p]) continue;
+            seen[p]=true;
+            if (p==current) index=count;
+            list[count++]=p;
+        }
+    }
+    return count ? list[(index+count+d)%count] : EMPTY;
+}
+
+static void open_steps(UI *u) {
+    int p=u->simple ? linked_phrase(u,u->step_phrase,0) : selected_phrase(u);
+    if (p==EMPTY) { ui_message(u,"Record notes or link a phrase first"); return; }
+    u->step_phrase=p;
+    u->pick=STEP_HITS;
+    u->picker=STEP_EDITOR;
+    transition(u);
+}
+
+static void step_action(UI *u, int action) {
+    int *pos=&u->cursor[PHRASE];
+    StepRule *r=&u->song.rule[u->step_phrase][*pos][u->lane];
+    int d=action==UP || action==LEFT || action==L ? -1 : 1;
+    bool back=action==CLEAR || action==MENU;
+    if (action==START) { transport(u); return; }
+    if (u->picker==STEP_HELP) {
+        if (!back && action!=HELP) return;
+        u->picker=STEP_EDITOR;
+    } else if (u->picker==CONDITION_PICKER) {
+        if (action<=RIGHT) { u->pick=(u->pick+CONDITIONS+d)%CONDITIONS; return; }
+        if (!back && action!=EDIT) return;
+        int condition=u->pick;
+        u->picker=STEP_EDITOR;
+        u->pick=STEP_CONDITION;
+        if (!back && r->condition!=condition) {
+            r->condition=condition;
+            r->a=condition==EVERY ? 1 : condition==CHANCE ? 50 : 0;
+            r->b=condition==EVERY ? 4 : 0;
+            ui_sync(u);
+        }
+    } else if (back) u->picker=NO_PICKER;
+    else if (action==HELP) u->picker=STEP_HELP;
+    else if (action==L || action==R) {
+        *pos=(*pos+STEPS+d)%STEPS;
+        if (u->pick==STEP_A || u->pick==STEP_B) u->pick=STEP_CONDITION;
+        return;
+    } else if (action<=DOWN) {
+        int n=u->simple ? STEP_ROWS : STEP_PATTERN;
+        do u->pick=(u->pick+n+d)%n;
+        while ((u->pick==STEP_A && r->condition!=CHANCE && r->condition!=EVERY) ||
+               (u->pick==STEP_B && r->condition!=EVERY));
+        return;
+    } else if (action==EDIT || action==LEFT || action==RIGHT || action==AUDITION) {
+        bool reset=action==AUDITION;
+        switch (u->pick) {
+        case STEP_PATTERN:
+            u->step_phrase=linked_phrase(u,reset ? EMPTY : u->step_phrase,reset ? 0 : d);
+            if (u->step_phrase==EMPTY) { u->picker=NO_PICKER; transition(u); }
+            return;
+        case STEP_LANE: u->lane=reset ? 0 : (u->lane+VOICES+d)%VOICES; return;
+        case STEP_HITS: {
+            int hits=reset ? 0 : ((r->hits ? r->hits-1 : 0)+4+d)%4;
+            r->hits=hits ? hits+1 : 0;
+            if (!hits) r->ramp=RAMP_FLAT;
+            break;
+        }
+        case STEP_RAMP:
+            if (!r->hits) return;
+            r->ramp=reset ? RAMP_FLAT : (r->ramp+3+d)%3;
+            break;
+        case STEP_CONDITION:
+            if (!reset) {
+                u->picker=CONDITION_PICKER;
+                u->pick=r->condition;
+                transition(u);
+                return;
+            }
+            r->a=r->b=r->condition=0;
+            break;
+        case STEP_A:
+            if (r->condition==CHANCE) r->a=reset ? 50 : bound(r->a+(action==EDIT ? 10 : d),1,99);
+            else r->a=reset ? 1 : bound(r->a+d,1,r->b);
+            break;
+        case STEP_B:
+            r->b=reset ? 4 : bound(r->b+d,2,8);
+            if (r->a>r->b) r->a=r->b;
+            break;
+        }
+        ui_sync(u);
+        return;
+    } else return;
+    transition(u);
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=STEP_EDITOR) { step_action(u,action); return; }
     if (u->picker>=PRESET_PICKER) { sound_action(u,action); return; }
     if (u->picker>=SETUP_PICKER) { setup_action(u,action); return; }
     if (u->picker>=STICK_EDITOR) { stick_panel(u,action); return; }
@@ -2191,7 +2299,8 @@ static void draw_action(UI *u, int action) {
 
 static void simple_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
-    if (u->page==SOUND && (action==HELP || (action==EDIT && u->sound_row==save_sound_row(type))))
+    if (u->page==SOUND && type==PHRASE_SOURCE && action==AUDITION) open_steps(u);
+    else if (u->page==SOUND && (action==HELP || (action==EDIT && u->sound_row==save_sound_row(type))))
         sound_dialog(u,SAVE_SOUND);
     else if (u->page==SOUND && arpeg_row(type,u->sound_row,true) && action==EDIT)
         sound_picker(u,ARPEG_EDITOR);
@@ -2301,6 +2410,7 @@ void ui_action(UI *u, int action, bool down) {
     bool consumed=u->consumed[action];
     if (!down) u->consumed[action]=false;
     if (down && action!=EDIT) u->pick_tap=false;
+    if (!down && (action==MENU || action==EDIT)) atomic_store(&u->queue->fill,0);
     Sticks *s=&u->sticks;
     Deck *d=&u->deck;
     if (d->prompt) {
@@ -2342,6 +2452,12 @@ void ui_action(UI *u, int action, bool down) {
     // Menu is a modifier even in pickers. Defer their back action until
     // release, leaving the existing Menu + L/R virtual sticks in control.
     if (action==MENU && consumed) return;
+    if (down && action==EDIT && u->held[MENU] && !s->combo && !u->layer && !u->menu &&
+        !u->deck.open && !u->job.pending && !u->sampler.dialog) {
+        u->consumed[MENU]=u->consumed[EDIT]=true;
+        atomic_store(&u->queue->fill,1);
+        return;
+    }
     if (down && u->held[MENU] && action<=RIGHT && !s->combo && !u->job.pending) {
         u->consumed[MENU]=u->consumed[action]=true;
         if (action>=LEFT) { ui_history(u,action==RIGHT); return; }
@@ -2530,7 +2646,8 @@ void ui_action(UI *u, int action, bool down) {
         tempo_prompt(u,u->song.instrument[p[PATCH_ID]].param[SLOT]);
     } else if (u->simple) simple_action(u,action);
     else if (u->held[NAV] && !u->consumed[NAV]) {
-        if (action==EDIT && u->screen==PATCH) sound_dialog(u,SAVE_SOUND);
+        if (action==EDIT && u->screen==PHRASE) open_steps(u);
+        else if (action==EDIT && u->screen==PATCH) sound_dialog(u,SAVE_SOUND);
         else if (action==AUDITION && u->screen==SONG) open_midi(u);
         else if (action==EDIT && u->screen==SONG) open_arrange(u,false);
         else if (action==HELP || action==CLEAR) file_action(u,action==HELP);

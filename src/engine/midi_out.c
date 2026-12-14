@@ -160,9 +160,9 @@ void midi_out_span(Engine *e, bool tick) {
     if (tick) for (int i=0; i<m->clocks; i++) send_packet(m,m->clock[i],0xf8,0,0);
     for (int t=0; t<TRACKS; t++) if (m->active&(1<<t)) {
         MidiTrack *a=m->track+t;
-        // At 100% gate a repeated key may move to a lower numbered
-        // lane. Finish the previous chord before sending any attacks.
-        if (e->arpeggios&(1<<t)) for (int i=0; i<VOICES; i++) {
+        // A repeated key may move to a lower numbered lane at a roll
+        // or chord boundary. Finish old notes before sending any attacks.
+        for (int i=0; i<VOICES; i++) {
             const Voice *v=e->voice[t]+i;
             if (a->key[i] && (a->serial[i]!=v->serial || !v->stage || v->stage==TAIL)) {
                 channel(m,t,0x80,a->key[i]-1,0);

@@ -2002,6 +2002,100 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Rhythm, meter picker, grouping, live sync, LOOP controls and tracker display passed");
 }
 
+static void step_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    static Song song, before;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=1;
+    song.order[0][0]=song.chain[0][0]=0;
+    song.chain[0][1]=3;
+    for (int i=0; i<STEPS; i++) {
+        song.phrase[0][i][0]=(Step){{60,0,90,GATE,3}};
+        song.rule[0][i][0]=(StepRule){.condition=ON_FILL};
+    }
+    song.rule[0][6][0]=(StepRule){.hits=2};
+    song.rule[0][12][0]=(StepRule){.hits=4,.ramp=RAMP_DOWN};
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&bank);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    assert(!e.serial && !e.fill);
+    button(&u,MENU,true); button(&u,EDIT,true);
+    u.menu_since=SDL_GetTicks()-1100;
+    ui_update(&u);
+    play_blocks(&u,&e,24);
+    assert(e.serial==1 && e.fill && !u.menu && !u.mute && !u.quit);
+    capture(&u,s,r,"../fill.bmp");
+    button(&u,EDIT,false); button(&u,MENU,false);
+    play_blocks(&u,&e,24);
+    assert(!e.fill && e.serial==1 && !u.menu);
+    button(&u,MENU,true); button(&u,EDIT,true); button(&u,MENU,false);
+    play_blocks(&u,&e,23); assert(!e.fill && e.serial==1);
+    button(&u,EDIT,false);
+    press(&u,HELP);
+    assert(u.page==SOUND);
+    capture(&u,s,r,"../step-sound.bmp");
+    press(&u,AUDITION); assert(u.picker==STEP_EDITOR);
+    tap(&u,UP); tap(&u,RIGHT); assert(u.step_phrase==3);
+    tap(&u,LEFT); tap(&u,UP); tap(&u,RIGHT); assert(u.step_phrase==0 && u.lane==1);
+    tap(&u,LEFT); tap(&u,DOWN); tap(&u,DOWN);
+    assert(u.pick==STEP_HITS && !u.lane);
+    tap(&u,RIGHT);
+    before=u.song;
+    int cursor=u.history.cursor;
+    tap(&u,RIGHT);
+    check_history(&u,&e,&before,cursor,__LINE__);
+    StepRule *a=&u.song.rule[0][0][0];
+    assert(a->hits==3 && !u.picker);
+    tap(&u,AUDITION); tap(&u,DOWN); tap(&u,RIGHT);
+    assert(a->ramp==RAMP_UP);
+    tap(&u,DOWN); tap(&u,EDIT);
+    assert(u.picker==CONDITION_PICKER && u.pick==ON_FILL);
+    tap(&u,DOWN); tap(&u,CLEAR); assert(a->condition==ON_FILL);
+    tap(&u,EDIT); tap(&u,UP); tap(&u,UP); tap(&u,UP);
+    capture(&u,s,r,"../step-condition.bmp");
+    before=u.song;
+    cursor=u.history.cursor;
+    tap(&u,EDIT);
+    assert(a->condition==EVERY && a->a==1 && a->b==4);
+    capture(&u,s,r,"../step-simple.bmp");
+    check_history(&u,&e,&before,cursor,__LINE__);
+    tap(&u,AUDITION); tap(&u,HELP);
+    capture(&u,s,r,"../step-help.bmp");
+    tap(&u,CLEAR); tap(&u,DOWN); tap(&u,DOWN); tap(&u,DOWN);
+    tap(&u,RIGHT); tap(&u,DOWN); tap(&u,RIGHT);
+    assert(a->a==2 && a->b==5);
+    tap(&u,CLEAR); tap(&u,START); play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,PHRASE);
+    assert(selected_phrase(&u)==0 && !u.simple);
+    chord(&u,NAV,EDIT); assert(u.picker==STEP_EDITOR);
+    tap(&u,R); tap(&u,RIGHT); tap(&u,DOWN); tap(&u,RIGHT); tap(&u,RIGHT);
+    tap(&u,DOWN); tap(&u,EDIT);
+    for (int i=0; i<4; i++) tap(&u,UP);
+    tap(&u,EDIT); tap(&u,DOWN); tap(&u,RIGHT);
+    assert(u.song.rule[0][1][0].hits==2 && u.song.rule[0][1][0].condition==CHANCE && u.song.rule[0][1][0].a==51);
+    capture(&u,s,r,"../step-advanced.bmp");
+    tap(&u,CLEAR);
+    u.message_until=0;
+    capture(&u,s,r,"../step-phrase.bmp");
+    tap(&u,START); button(&u,MENU,true); button(&u,EDIT,true);
+    play_blocks(&u,&e,1);
+    assert(e.fill && !memcmp(u.song.rule,e.song.rule,sizeof u.song.rule));
+    capture(&u,s,r,"../fill-advanced.bmp");
+    ui_cancel_input(&u);
+    play_blocks(&u,&e,1); assert(!e.fill);
+    tap(&u,START);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Fill holds, reset on input loss, Simple / Advanced step edits, markers, picker, live undo passed");
+}
+
 static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static Engine e;
@@ -4227,6 +4321,7 @@ int main(void) {
     loop_test(s,r);
     scale_picker_test(s,r);
     tuning_test(s,r);
+    step_test(s,r);
     arpeg_test(s,r);
     chords_test(s,r);
     rhythm_test(s,r);

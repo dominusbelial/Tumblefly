@@ -304,7 +304,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-wave") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -412,6 +412,15 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             if (n!=2 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) || (unsigned)v[1]>=TRACKS) goto bad;
             Source *src=v[0]<0 ? tmp->source : a->scene[v[0]].state.source;
             src[v[1]].param[L_LENGTH]=LENGTH_DETECT;
+        } else if (!strcmp(key,"#tf-step")) {
+            if (n!=8 || (unsigned)v[0]>=PHRASES || (unsigned)v[1]>=STEPS || (unsigned)v[2]>=VOICES ||
+                (unsigned)v[3]>4 || v[3]==1 || (unsigned)v[4]>RAMP_DOWN || (!v[3] && v[4]) ||
+                (unsigned)v[5]>=CONDITIONS) goto bad;
+            if (v[5]==CHANCE ? (v[6]<1 || v[6]>99 || v[7]) :
+                v[5]==EVERY ? (v[7]<2 || v[7]>8 || v[6]<1 || v[6]>v[7]) : (v[6] || v[7])) goto bad;
+            StepRule *r=&tmp->rule[v[0]][v[1]][v[2]];
+            if (has_rule(*r) || (!v[3] && !v[5])) goto bad;
+            *r=(StepRule){v[3],v[4],v[5],v[6],v[7]};
         } else if (!strcmp(key,"#tf-arpeg")) {
             if (n!=10 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
                 (unsigned)v[1]>=TRACKS || (unsigned)v[2]>=ARPEG_MODES || (unsigned)v[3]>=ARPEG_INPUTS ||
@@ -650,6 +659,9 @@ bool song_save(const Song *s, const char *path) {
             if (s->chain[i][j]!=EMPTY) fprintf(f,"chain %d %d %d\n",i,j,s->chain[i][j]);
     for (int i=0; i<PHRASES; i++)
         for (int j=0; j<STEPS; j++) for (int lane=0; lane<VOICES; lane++) {
+            StepRule r=s->rule[i][j][lane];
+            if (has_rule(r)) fprintf(f,"#tf-step %d %d %d %d %d %d %d %d\n",
+                                     i,j,lane,r.hits,r.ramp,r.condition,r.a,r.b);
             const int *p=s->phrase[i][j][lane].field;
             if (!memcmp(p,empty_step.field,sizeof empty_step.field)) continue;
             if (lane) fprintf(f,"lane %d %d %d",i,j,lane);
@@ -719,7 +731,7 @@ int song_insert(Song *s, const Recording *r, int row) {
     }
     for (int p=0; p<PHRASES && n<need; p++) {
         for (int i=0; i<STEPS && !used[p]; i++) for (int k=0; k<VOICES; k++)
-            if (memcmp(&s->phrase[p][i][k],&empty_step,sizeof empty_step)) used[p]=true;
+            if (has_rule(s->rule[p][i][k]) || memcmp(&s->phrase[p][i][k],&empty_step,sizeof empty_step)) used[p]=true;
         if (!used[p]) ids[n++]=p;
     }
     if (dest==EMPTY || chain==EMPTY || n<need) return EMPTY;

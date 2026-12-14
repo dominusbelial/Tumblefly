@@ -190,8 +190,10 @@ static void preserve(Engine *e) {
             if (q->event[i].tick!=EMPTY && q->event[i].phrase!=EMPTY) phrases[q->event[i].phrase]=true;
         for (int k=0; k<VOICES; k++) copy_voice(&o->voice[t][k],&e->voice[t][k]);
     }
-    for (int i=0; i<PHRASES; i++) if (phrases[i])
+    for (int i=0; i<PHRASES; i++) if (phrases[i]) {
         memcpy(o->song.phrase[i],e->song.phrase[i],sizeof e->song.phrase[i]);
+        memcpy(o->song.rule[i],e->song.rule[i],sizeof e->song.rule[i]);
+    }
     // Only inherited voices borrow the original wave slots. New attacks
     // use the outgoing engine's private cache to avoid thrashing both keys.
     // Both render serially and evict_wave detaches borrowed readers too.

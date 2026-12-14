@@ -42,7 +42,7 @@ typedef struct {
 typedef struct {
     atomic_uint head, tail, write, read, ready;
     atomic_uint pad[TRACKS];
-    atomic_uint controls, tape_ready, pass_ready, stopped;
+    atomic_uint controls, fill, tape_ready, pass_ready, stopped;
     Jam jam;
     Capture input;
     atomic_uint loop_map, loop_buttons;
@@ -443,6 +443,7 @@ static inline void process_commands(Queue *q, Engine *e) {
         e->pad[t].live=word;
         if (word) e->pads_active=true;
     }
+    e->fill=atomic_load_explicit(&q->fill,memory_order_relaxed);
     unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
     int sweep=(bits>>6)&255;
     e->bus.live=(Performance){bits&7,(bits>>3)&7,sweep>127 ? sweep-256 : sweep,

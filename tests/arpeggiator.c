@@ -193,6 +193,61 @@ static int wire(bool final) {
     return count;
 }
 
+static void rolls(void) {
+    for (int n=2; n<=4; n++) {
+        memset(&q.output,0,sizeof q.output);
+        init(ARPEG_OFF,ARPEG_KEYS);
+        s.midi[0]=(MidiRoute){OUT_BOTH,1,0,"Fake"};
+        s.order[0][0]=s.chain[0][0]=0;
+        s.rhythm.swing=50;
+        for (int i=0; i<4; i++) {
+            s.phrase[0][i][i%2]=(Step){{60,0,90,GATE,6}};
+            s.rule[0][i][i%2]=(StepRule){.hits=n,.ramp=RAMP_DOWN};
+        }
+        play(); e.midi=&q.output;
+        render(24001);
+        assert(wire(true)==4*n);
+        render(72001);
+        assert(wire(false)==1);
+        engine_stop(&e); wire(true);
+        s.phrase[0][0][0].field[FX]=NONE;
+        memset(&q.output,0,sizeof q.output);
+        play(); e.midi=&q.output;
+        render(1); assert(wire(false)==1);
+        e.song.rule[0][0][0]=(StepRule){0};
+        render(8999); assert(!wire(false));
+        e.song.phrase[0][1][1]=empty_step;
+        render(1); assert(!wire(true));
+        engine_stop(&e); wire(true);
+        s.arpeg[0].mode=ARPEG_UP;
+        s.rule[0][0][0].condition=ON_FILL;
+        play(); render(9000);
+        assert(!e.serial);
+        render(15000);
+        assert(e.serial==3 && latest()->level==90);
+    }
+    // A late straight step must leave room for all four hits on the short step.
+    memset(&q.output,0,sizeof q.output);
+    init(ARPEG_OFF,ARPEG_KEYS);
+    s.midi[0]=(MidiRoute){OUT_BOTH,1,0,"Fake"};
+    s.order[0][0]=s.chain[0][0]=0;
+    s.bpm=300;
+    s.rhythm.swing=75;
+    s.feel[0].speed=QUAD_RATE;
+    s.feel[0].timing=20;
+    for (int i=0; i<STEPS; i++) {
+        s.phrase[0][i][0]=(Step){{60,0,90,GATE,6,5}};
+        if (i%2) s.rule[0][i][0].hits=4;
+    }
+    play(); e.midi=&q.output;
+    unsigned attacks=0;
+    for (int i=0; i<3750; i++) { render(256); attacks+=wire(false); }
+    assert(attacks==e.serial && attacks==3995);
+    engine_stop(&e); wire(true);
+    memset(&q.output,0,sizeof q.output);
+    puts("Strict MIDI roll pairs, mid-roll Stop, Tracker conditions and arpeggiator ownership passed");
+}
+
 static void midi_take(void) {
     init(ARPEG_PLAYED,ARPEG_KEYS);
     s.midi[0]=(MidiRoute){OUT_BOTH,1,0,"Fake"};
@@ -341,6 +396,6 @@ static void sources(void) {
 int main(void) {
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     if (!access("build/soundpack/00.wav",F_OK)) assert(pack_load(&bank,"build"));
-    modes(); clocks(); latch(); deterministic(); midi_take(); pedal_switch(); scenes(); sources();
+    modes(); clocks(); latch(); deterministic(); rolls(); midi_take(); pedal_switch(); scenes(); sources();
     bank_free(&bank);
 }

@@ -81,6 +81,7 @@ static int writable(Song *s, Layout *l, int t, int bar) {
         if (i==PHRASES) return EMPTY;
         if (*p!=EMPTY) {
             l->phrases[*p]--;
+            memcpy(s->rule[i],s->rule[*p],sizeof s->rule[i]);
             memcpy(s->phrase[i],s->phrase[*p],sizeof s->phrase[i]);
         }
         l->phrases[i]=1;
@@ -106,7 +107,7 @@ static int layout(Layout *l, const Song *s, int t) {
     }
     for (int p=0; p<PHRASES; p++) if (!l->phrases[p])
         for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
-            if (memcmp(&s->phrase[p][j][k],&empty_step,sizeof(Step))) l->phrases[p]=1;
+            if (has_rule(s->rule[p][j][k]) || memcmp(&s->phrase[p][j][k],&empty_step,sizeof(Step))) l->phrases[p]=1;
 
     // Include held notes and the tail crossing the order wrap.
     int left[VOICES]={0};
@@ -120,7 +121,7 @@ static int layout(Layout *l, const Song *s, int t) {
             if (f[NOTE]==OFF) left[k]=0;
             else if (f[NOTE]!=EMPTY) left[k]=f[FX]==GATE && f[VALUE] ?
                     (f[OFFSET]+f[VALUE]+TICKS-1)/TICKS : MAX_STEPS;
-            if (left[k] || memcmp(a,&empty_step,sizeof *a)) l->busy[i]|=1<<k;
+            if (left[k] || has_rule(s->rule[p][i%STEPS][k]) || memcmp(a,&empty_step,sizeof *a)) l->busy[i]|=1<<k;
             if (left[k]) left[k]--;
         }
     }

@@ -289,7 +289,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<14; trial++) {
+    for (int trial=0; trial<16; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -401,6 +401,26 @@ int main(void) {
                 m[TARGET]=i%tracks; m[DEST]=i; m[AMOUNT]=40;
             }
         }
+        if (pass>=13) {
+            // Identical 32-lane Tracker workload, with and without rolls.
+            song_init(&s);
+            full_fx(&s);
+            s.bpm=240;
+            s.rhythm.swing=50;
+            heavy=SAW;
+            s.instrument[0].param[TYPE]=heavy;
+            s.instrument[0].param[FILTER_TYPE]=LADDER;
+            s.instrument[0].param[SUSTAIN]=100;
+            s.chain[0][0]=0;
+            for (int t=0; t<TRACKS; t++) {
+                s.order[0][t]=0;
+                s.send[t][0]=s.send[t][1]=100;
+            }
+            for (int i=0; i<STEPS; i++) for (int k=0; k<4; k++) {
+                s.phrase[0][i][k]=(Step){{45+5*k,0,80}};
+                if (pass==14) s.rule[0][i][k]=(StepRule){.hits=4,.ramp=RAMP_UP};
+            }
+        }
         engine_init(&e,&s,&bank);
         engine_play(&e,0,0,EMPTY);
         float out[512];
@@ -462,7 +482,10 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass>=7) printf("Motion + ");
+        if (pass>=13) {
+            assert(e.serial==32u*seconds*16*(pass==14 ? 4 : 1));
+            printf("Tracker Ladder %s + ",pass==14 ? "x4" : "Off");
+        } else if (pass>=7) printf("Motion + ");
         if (pass==6) printf("New sources + ");
         if (pass>=5) printf("%s 32 voices + ",type_name[heavy]);
         printf("%s %ds in %.4fs = %.2fx realtime, %d full blocks, %llu notes\n",
