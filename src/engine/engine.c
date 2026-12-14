@@ -321,6 +321,15 @@ static void play_generated(Engine *e, int t, Step note, int stream) {
 
 void generate_note(Engine *e, int t, Step note, int stream) {
     if (!track_enabled(&e->song,t)) return;
+    // Capture the input to the arp, just like the live keyboard. Generator
+    // gates are in local ticks, while note takes use master tempo units.
+    NoteTake *a=e->take;
+    if (a && a->track==t && e->generator[t].scene.type>=BOUNCING_BALL) {
+        const int *f=note.field;
+        uint64_t off=e->tempo_clock+(uint64_t)f[VALUE]*TICK_UNITS*4/track_rate(&e->song,t);
+        a->note[a->count++]=(Played){e->tempo_clock,off,f[NOTE],f[INSTRUMENT],f[LEVEL]};
+        if (a->count==MAX_NOTES) { a->full=true; notes_finish(e); }
+    }
     if (e->arpeggios&(1<<t)) { arpeg_generate(e,t,note); return; }
     const Harmony *h=&e->song.harmony[t];
     if (h->role==ROLE_ROOT || h->role==ROLE_DRONE ||
@@ -531,6 +540,7 @@ void engine_tracks(Engine *e) {
         memset(e->input+LFOS+6*t,0,6*sizeof(float));
         memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
         memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
+        memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
         // Preserve the shared bus destinations on track zero.
         memset(e->mod[t],0,MOD_TIME*sizeof(float));
         memset(e->mod[t]+MOD_BRIGHT,0,(DESTS-MOD_BRIGHT)*sizeof(float));

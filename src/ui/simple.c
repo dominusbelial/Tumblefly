@@ -280,6 +280,20 @@ void simple_randomise(UI *u) {
         } else if (type==SWARM) {
             p[N_BOIDS]=10+roll%23; p[COHESION]=30+roll/7%61;
             p[FLOCK_SPEED]=25+roll/3%47; p[ZONE_RATE]=1+(p[ZONE_RATE]+roll%3)%4;
+        } else if (type==BOUNCING_BALL) {
+            p[BALL_COUNT]=1+roll%3; p[RESTITUTION]=63+roll/3%28;
+            p[DROP_HEIGHT]=2+roll/13%5; p[FLOOR_TILT]=roll/7%121-60;
+            p[PITCH_DRIFT]=roll/29%3-1;
+        } else if (type==LOGISTIC) {
+            int r=3440+roll%561;
+            p[MAP_R]=r==p[MAP_R] ? (r==4000 ? 3999 : r+1) : r;
+            p[MAP_RANGE]=1+roll/7%3;
+            p[MAP_RATE]=1+roll/13%2; p[MAP_MODE]=roll%3 ? MAP_MELODY : MAP_BOTH;
+        } else if (type==AUTOMATON) {
+            int i=roll%6;
+            if (p[CELL_RULE]==cell_presets[i]) i=(i+1)%6;
+            p[CELL_RULE]=cell_presets[i]; p[CELL_RATE]=1+roll/7%2;
+            p[CELL_CAP]=1+roll/11%3; p[CELL_WIDTH]=12+4*(roll/17%4);
         } else if (type==RINGS) {
             for (int i=0; i<p[N_RINGS]; i++) {
                 int *r=p+i*RING_FIELDS;
@@ -316,7 +330,9 @@ int sound_field(int type, int row) {
                           {N_PLANETS,RATIO_SET,NOTE_SPREAD},{N_FLIES,COUPLING,FREQ_SPREAD},{RULE,FILL,GENERATION},
                           {N_BOBS,CYCLE,INTERVAL},{START_ANGLE,ARM_RATIO,NOTE_RATE},
                           {DROP_RATE,RIPPLE_SPEED,N_STONES},{N_BOIDS,COHESION,FLOCK_SPEED},
-                          {SELECT_RING,R_HITS,PROBABILITY}};
+                          {SELECT_RING,R_HITS,PROBABILITY},
+                          [BOUNCING_BALL]={BALL_COUNT,RESTITUTION,DROP_HEIGHT},
+                          {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP}};
     return fields[type][row-EXTRA];
 }
 
@@ -518,7 +534,8 @@ bool simple_change(UI *u, int d) {
         }
         if (field==START_ANGLE || field==ARM_RATIO || field==RIPPLE_SPEED ||
             field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) jump=5;
-        if (field>=R_STEPS) field+=ring_offset(p);
+        if (field==MAP_R) jump=10;
+        if (field>=R_STEPS && field<L_LENGTH) field+=ring_offset(p);
         int max=field==SELECT_RING ? p[N_RINGS] : ring_field(field)==R_HITS ?
             p[R_STEPS+ring_offset(p)] : source_max[field];
         p[field]=clamp(p[field]+d*jump,source_min[field],max);

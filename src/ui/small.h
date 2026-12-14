@@ -305,39 +305,38 @@ static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
     bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
     int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
     text(r,49,150,4,TEXT,"%s",file==NEW_FILE ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
-    if (file && file<MOTION_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
+    if (file && file<MODELS_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
     else text(r,49,207,5,MINT,"%s",file==NEW_FILE ? u->simple ? "STARTER SONG" : "BLANK SONG" : file_label(file,NULL,0));
     if (u->menu>=CONFIRM_NEW) text(r,40,269,3,GOLD,"%s",save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
 }
 
 static void small_sources(const UI *u, SDL_Renderer *r) {
     int current=u->song.source[u->track].param[SOURCE_TYPE];
-    text(r,16,52,2,MUTED,"T%d / %s",u->track+1,track_enabled(&u->song,u->track) ? "CHOOSE SOURCE" : "TRACK OFF");
-    if (picker_remove(u)) {
-        rect(r,475,46,153,25,u->pick==SOURCES ? GOLD : LINE);
-        text(r,481,52,2,u->pick==SOURCES ? BG : GOLD,"REMOVE TRACK");
-    }
-    for (int i=0; i<SOURCES; i++) {
-        int x=12+i%4*156, y=77+i/4*101, type=pick_order[i];
-        bool sel=i==u->pick;
-        rect(r,x,y,149,96,sel ? MINT : LINE);
-        rect(r,x+2,y+2,145,67,PANEL);
-        if (!sel && picker_owner==r && picker_grid) {
-            SDL_Rect from={30+i%4*248,109+i/4*179,220,112};
-            SDL_RenderCopy(r,picker_grid,&from,&(SDL_Rect){x+10,y+3,129,65});
+    int page=u->pick/PICK_PAGE, first=page*PICK_PAGE;
+    SDL_Texture *grid=picker_owner==r ? picker_grid[page] : NULL;
+    text(r,16,52,2,MINT,"T%d  %s   %d/%d   %s",u->track+1,track_enabled(&u->song,u->track) ?
+         "SOURCE" : "TRACK OFF",page+1,picker_pages(u),page_groups[page]);
+    for (int j=0; j<PICK_PAGE && first+j<SOURCES+picker_remove(u); j++) {
+        int x=12+j%4*156, y=79+j/4*153, type=pick_order[first+j];
+        bool sel=first+j==u->pick;
+        int ink=type==EMPTY ? 0xff889b : MINT;
+        rect(r,x,y,149,145,sel ? ink : LINE);
+        rect(r,x+2,y+2,145,108,PANEL);
+        if (!sel && grid && type!=EMPTY) {
+            SDL_Rect from={30+j%4*248,153+j/4*250,220,114};
+            SDL_RenderCopy(r,grid,&from,&(SDL_Rect){x+6,y+25,137,71});
+        } else {
+            ui_canvas(r,false);
+            miniature(u,r,type,(x+75)*8/5,(y+60)*8/5,sel ? SDL_GetTicks()*.001 : 0,sel);
+            ui_canvas(r,true);
         }
-        int size=strlen(sources[type])>8 ? 2 : 3;
-        centre(r,x+75,y+69+(27-7*size)/2,size,sel ? BG : TEXT,sources[type]);
-    }
-    ui_canvas(r,false);
-    for (int i=0; i<SOURCES; i++) if (i==u->pick || picker_owner!=r || !picker_grid)
-        miniature(u,r,pick_order[i],(87+156*(i%4))*8/5,(112+101*(i/4))*8/5,
-                  i==u->pick ? SDL_GetTicks()*.001 : 0,i==u->pick);
-    ui_canvas(r,true);
-    for (int i=0; i<SOURCES; i++) if (pick_order[i]==current) {
-        int x=115+i%4*156, y=80+i/4*101;
-        rect(r,x,y,43,20,GOLD);
-        text(r,x+4,y+3,2,BG,"NOW");
+        const char *name=type==EMPTY ? "REMOVE TRACK" : sources[type];
+        int size=strlen(name)>8 ? 2 : 3;
+        centre(r,x+75,y+110+(35-7*size)/2,size,sel ? BG : type==EMPTY ? ink : TEXT,name);
+        if (type==current) {
+            rect(r,x+103,y+3,43,20,GOLD);
+            text(r,x+107,y+6,2,BG,"NOW");
+        }
     }
     centre(r,320,392,2,TEXT,description[u->pick]);
 }
@@ -567,7 +566,7 @@ static void small_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->menu==PAGES) title="PAGE MENU";
     else if (u->help) {
         title=u->help_fx ? "PERFORMANCE" : "HELP";
-        help(r,u->help_fx,u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP,u->screen==BUS,true);
+        help(r,u->help_fx,u->screen==SOURCE ? u->song.source[u->track].param[SOURCE_TYPE] : 0,u->screen==BUS,true);
     } else if (u->picker) {
         small_picker(u,r);
         title=titles[u->picker];

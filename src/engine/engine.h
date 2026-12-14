@@ -61,7 +61,7 @@ extern const Progression progressions[PROGRESSIONS];
 extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
-enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, SOURCES };
+enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -79,7 +79,15 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        N_RINGS, SELECT_RING, IMPULSE,
        R_STEPS, R_HITS, ROTATION, DEGREE, VELOCITY, PROBABILITY, ACCENT,
        RING_FIELDS=ACCENT-R_STEPS+1, L_LENGTH=R_STEPS+LOOPS*RING_FIELDS,
-       L_FIT, L_START, L_END, L_RESTART, L_BARS, L_CHANCE, L_SKIP, L_FOLLOW, L_FADE, L_JOIN, SETTINGS };
+       L_FIT, L_START, L_END, L_RESTART, L_BARS, L_CHANCE, L_SKIP, L_FOLLOW, L_FADE, L_JOIN,
+       BALL_COUNT, RESTITUTION, DROP_HEIGHT, HEIGHT_SYNC, REDROP, FLOOR_TILT, FLOOR_ZONES, PITCH_DRIFT,
+       BALL_1, BALL_2, BALL_3, BALL_4,
+       MAP_R, MAP_RATE, MAP_RANGE, MAP_MODE, MAP_THRESHOLD, MAP_PERIOD,
+       CELL_RULE, CELL_WIDTH, CELL_RATE, CELL_CAP, CELL_WRAP, CELL_SEED, CELL_DRUMS,
+       ROW_LOW, ROW_HIGH, SETTINGS };
+enum { DROP_NOW, DROP_BEAT, DROP_BAR };
+enum { MAP_MELODY, MAP_RHYTHM, MAP_BOTH };
+enum { CELL_SINGLE, CELL_RANDOM, CELL_PREVIOUS, ROW_HISTORY=24, MAP_HISTORY=25 };
 enum { FIT_TRIM, FIT_STRETCH, FIT_REPITCH };
 enum { LENGTH_DETECT=7 };
 enum { RESTART_LOOP, RESTART_BARS, RESTART_ONCE, RESTART_FREE };
@@ -110,7 +118,10 @@ enum { FROM, TARGET, DEST, AMOUNT, ROUTE_FIELDS, V5_INPUTS=LFOS+TRACKS*6,
        SIGNALS, V6_INPUTS=V5_INPUTS+TRACKS*SIGNALS };
 enum { IN_PHASE, MEAN_ANGLE, INNER_SIN, OUTER_SIN, INNER_SPEED, OUTER_SPEED, ENERGY,
        DROPLETS, RIPPLE_ENERGY, COMPACTNESS, DISPERSION, HEADING, RING_PHASE,
-       HIT_DENSITY=RING_PHASE+LOOPS, MOTION_SIGNALS, INPUTS=V6_INPUTS+TRACKS*MOTION_SIGNALS };
+       HIT_DENSITY=RING_PHASE+LOOPS, MOTION_SIGNALS, MODEL_BASE=V6_INPUTS+TRACKS*MOTION_SIGNALS };
+enum { IMPACT_SPEED, BALL_HEIGHT, MAP_X, MAP_PARAMETER, CELL_DENSITY, CELL_CHANGE,
+       MODEL_SIGNALS, INPUTS=MODEL_BASE+TRACKS*MODEL_SIGNALS };
+static inline int model_base(int t) { return MODEL_BASE+t*MODEL_SIGNALS; }
 static inline int motion_base(int t) { return V6_INPUTS+t*MOTION_SIGNALS; }
 static inline int signal_base(int t) { return V5_INPUTS+t*SIGNALS; }
 enum { SHAPE, HZ100, SYNC_STEPS, LFO_FIELDS };
@@ -317,6 +328,8 @@ typedef struct {
     uint8_t cells[STEPS], sounding;
     int column, births, population, roll;
     union {
+        struct { double x[MAP_HISTORY], r; int n, period; } map;
+        struct { uint32_t row[ROW_HISTORY], hits; float density, change; } ca;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -341,7 +354,11 @@ typedef struct {
     unsigned simulation;
     uint32_t flashes;
     unsigned steps, generation;
-    Ball ball[BALLS];
+    union {
+        Ball ball[BALLS];
+        struct { double time, speed, drift; int hits; bool resting; } bounce[4];
+    };
+    bool pushed;
     uint32_t rng;
     int role, role_root, role_quality, role_patch;
     uint64_t bass_frame;
@@ -651,6 +668,7 @@ int life_note(const Song *s, int row);
 int snap_note(const Song *s, int note);
 void lorenz_step(Lorenz *l, double rho, double h);
 void life_seed(const Song *song, int t, unsigned round, uint8_t cells[STEPS]);
+uint32_t cell_next(uint32_t row, int width, int rule, bool wrap);
 int life_evolve(uint8_t cells[STEPS], int rule);
 int loop_bars(const Song *song, const Sample *s, int frames, int bpm);
 void clock_reset(Engine *e, int t);

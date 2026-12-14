@@ -277,6 +277,7 @@ static void control(Engine *e) {
         memset(e->input+LFOS+6*t,0,6*sizeof(float));
         memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
         memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
+        memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
     } else {
         memset(e->input,0,sizeof e->input);
         for (int i=0; i<LFOS; i++) lfo(e,i);
@@ -290,7 +291,8 @@ static void control(Engine *e) {
             g->simulation+=track_rate(&e->song,t);
             while (g->simulation>=4) { butterfly(e,t); g->simulation-=4; }
             orbit_signals(e,t);
-        } else if (type>=PENDULUMS) motion_control(e,t);
+        } else if (type>=BOUNCING_BALL) model_control(e,t);
+        else if (type>=PENDULUMS) motion_control(e,t);
         else if (type>=ORRERY) tools_control(e,t);
     }
     float sum[TRACKS][DESTS]={0};
@@ -324,7 +326,8 @@ void generator_frame(Engine *e, bool boundary) {
         bool edge=e->edges&(1<<t);
         int tick=local_tick(e,t);
         if (g->scene.type>=FIREFLIES && edge && !tick) {
-            if (g->scene.type>=PENDULUMS) motion_step(e,t);
+            if (g->scene.type>=BOUNCING_BALL) model_step(e,t);
+            else if (g->scene.type>=PENDULUMS) motion_step(e,t);
             else tools_step(e,t);
         }
         else if (g->scene.type==TUMBLER) {

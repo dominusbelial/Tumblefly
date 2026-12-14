@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/engine/presets.h"
 #include "../src/engine/tools.h"
+#include "../src/engine/midi_out.h"
+#include <stdlib.h>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -66,7 +68,8 @@ static void render(int frames, int block, float *dst) {
 
 static void all_chords(void) {
     int notes=0;
-    for (int type=TUMBLER; type<LOOP; type++) {
+    for (int type=TUMBLER; type<SOURCES; type++) {
+        if (type==LOOP) continue;
         int *p=setup(type);
         p[N_BALLS]=4;
         p[TWIN]=1;
@@ -78,12 +81,12 @@ static void all_chords(void) {
         assert(events && events==(int)e.serial && !e.chord);
         notes+=events;
     }
-    printf("CHORD on all ten generators, %d rendered attacks over a minor progression passed\n",notes);
+    printf("CHORD on all generators, %d rendered attacks over a minor progression passed\n",notes);
 }
 
 static void all_scales(void) {
     unsigned total=0;
-    for (int type=0; type<LOOP; type++) for (int i=0; i<SCALES; i++) {
+    for (int type=0; type<SOURCES; type++) if (type!=LOOP) for (int i=0; i<SCALES; i++) {
         int *p=setup(type);
         song.scale=i;
         song.root=127;
@@ -110,7 +113,7 @@ static void all_scales(void) {
         assert(e.serial && e.frame==30*RATE);
         total+=e.serial;
     }
-    printf("%d sources x %d scales x 30 seconds, %u triggers in range and in scale passed\n",LOOP,SCALES,total);
+    printf("%d sources x %d scales x 30 seconds, %u triggers in range and in scale passed\n",SOURCES-1,SCALES,total);
 
     // A collision queued before a preview must respect both the new
     // intervals and the new number of degrees per octave at playback.
@@ -135,13 +138,14 @@ static void repeat(int type, int mode) {
     p[RAIN_GRID]=p[FLOCK_GRID]=mode%3; p[DROP_RATE]=33; p[N_BOIDS]=48; p[FLOCK_SPEED]=90;
     p[N_RINGS]=LOOPS;
     const int signal[]={IN_PHASE,ENERGY,RIPPLE_ENERGY,COMPACTNESS,HIT_DENSITY};
-    song.mod[0][FROM]=type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
+    song.mod[0][FROM]=type>=BOUNCING_BALL ? model_base(0)+2*(type-BOUNCING_BALL) :
+                      type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
     song.mod[0][DEST]=MOD_PAN;
     song.mod[0][AMOUNT]=60;
     start();
     engine_record(&e,0,32,1);
     render(6*RATE,1,pcm);
-    assert(events>10 && e.recording.count==32 && e.mod[0][MOD_PAN]>0);
+    assert(events>10 && e.recording.count==32 && (type>=BOUNCING_BALL || e.mod[0][MOD_PAN]>0));
     int n=events;
     for (int i=0; i<n; i++) {
         const int *f=logbook[i].step.field;
@@ -339,7 +343,8 @@ static void signals(void) {
 static void instruments(void) {
     Bank bank={0};
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
-    for (int type=ORRERY; type<=RINGS; type++) {
+    for (int type=ORRERY; type<SOURCES; type++) {
+        if (type==LOOP) continue;
         int *p=setup(type);
         p[DRAWN]=1;
         song.source[0].cells[0]=1;
@@ -361,7 +366,7 @@ static void instruments(void) {
         }
     }
     bank_free(&bank);
-    printf("All %d generator/instrument pairs produced finite nonzero audio\n",(RINGS-ORRERY+1)*TYPES);
+    printf("All %d generator/instrument pairs produced finite nonzero audio\n",(SOURCES-ORRERY-1)*TYPES);
 }
 
 static void waves(void) {
@@ -590,6 +595,11 @@ static void format(void) {
         song.source[7].param[i]++;
         assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
         song.source[7].param[i]--;
+        if (i>=BALL_COUNT) {
+            song.source[7].param[i]=source_min[i]-1;
+            assert(song_save(&song,path) && !song_load(&loaded,path,error,sizeof error));
+            song.source[7].param[i]=source_max[i];
+        }
         assert(!memcmp(&loaded,&song,sizeof song));
     }
     Source *src=&song.source[7];
@@ -610,7 +620,8 @@ static void format(void) {
     const char *bad[]={"mod 0 50 0 0 100","source 0 3 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0",
         "mod 0 226 0 0 100","cells 0 1","cells 0 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 256",
         "source 0 6 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0 3 0 2 1 0 0 12 34 70 1 0 28 1 3 0 1 0 0 0",
-        "motion 0 4", "rings 8", "mod 0 362 0 0 100"};
+        "motion 0 4", "rings 8", "mod 0 362 0 0 100", "#tf-model -1 0 13",
+        "#tf-model-mod 0 361 0 0 100", "#tf-model-mod 0 410 0 0 100"};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         FILE *file=fopen(path,"w");
         assert(file);
@@ -622,7 +633,196 @@ static void format(void) {
     puts("v7 full source and drawn cells round trip, malformed v5/v6/v7 rejection passed");
 }
 
+static void model_run(int type) {
+    int *p=setup(type);
+    static NoteTake take;
+    static MidiOut port;
+    song.midi[0]=(MidiRoute){OUT_BOTH,1,0,"Test.0"};
+    song.arpeg[0]=(Arpeggiator){ARPEG_UP,ARPEG_GENERATOR,ARPEG_16,1,80,0,1,0};
+    start();
+    e.midi=&port;
+    memset(&port,0,sizeof port);
+    notes_arm(&e,&take,0,0,1);
+    render(2*RATE,256,NULL);
+    assert(take.done && take.count && e.serial && !port.drops);
+    bool attack=false;
+    for (unsigned i=0; i<port.head; i++) attack|=port.packet[i].byte[0]==0x90;
+    assert(attack);
+    Undo undo={0};
+    int skipped;
+    assert(notes_apply(&song,&take,&undo,&skipped) && skipped<take.count);
+    assert(notes_undo(&song,&undo));
+    undo_free(&undo);
+
+    p=setup(type);
+    p[BALL_COUNT]=4; p[RESTITUTION]=95; p[DROP_HEIGHT]=1; p[REDROP]=DROP_NOW;
+    p[FLOOR_TILT]=-100; p[PITCH_DRIFT]=4;
+    p[MAP_R]=4000; p[CELL_WIDTH]=32; p[CELL_RATE]=2; p[CELL_CAP]=VOICES;
+    song.bpm=300;
+    song.feel[0].speed=QUAD_RATE;
+    song.instrument[7]=default_instrument;
+    start();
+    float audio[512];
+    unsigned seen=0;
+    for (int i=0; i<600*RATE/256; i++) {
+        events=0;
+        engine_render(&e,audio,256);
+        for (int j=0; j<512; j++) assert(isfinite(audio[j]));
+        for (int j=0; j<MODEL_SIGNALS; j++) {
+            float v=e.input[model_base(0)+j];
+            assert(v>=0 && v<=1 && fpclassify(v)!=FP_SUBNORMAL);
+            if (v) seen|=1u<<j;
+        }
+        Scene *s=&e.generator[0].scene;
+        if (type==BOUNCING_BALL) for (int j=0; j<4; j++)
+            assert(s->x[j]>=0 && s->x[j]<=1 && s->y[j]>=0 && s->y[j]<=1);
+        if (type==LOGISTIC) assert(s->map.x[0]>=0 && s->map.x[0]<=1 && s->map.n<=MAP_HISTORY);
+        if (type==AUTOMATON) assert(__builtin_popcount(s->ca.hits)<=p[CELL_CAP]);
+    }
+    unsigned limit=type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 : 80*VOICES;
+    assert(seen==(3u<<(2*(type-BOUNCING_BALL))) && e.serial && e.serial<=600*limit);
+    printf("Model %d: 600s at 300 BPM x4, %llu notes, signals and finite PCM passed\n",
+           type,(unsigned long long)e.serial);
+    e.bus.live=(Performance){.mute=1,.solo=2};
+    render(256,256,NULL);
+    render(256,256,NULL);
+    assert(!e.stem[0][0] && !e.stem[0][1]);
+    e.song.enabled=0;
+    engine_tracks(&e);
+    assert(!e.generator[0].scene.type);
+    for (int j=MODEL_BASE; j<INPUTS; j++) assert(!e.input[j]);
+}
+
+static void bounce_test(void) {
+    int *p=setup(BOUNCING_BALL);
+    song.bpm=120;
+    p[BALL_COUNT]=1; p[RESTITUTION]=50; p[DROP_HEIGHT]=4; p[PITCH_DRIFT]=1;
+    p[REDROP]=DROP_BAR;
+    start();
+    render(3*RATE,256,NULL);
+    // 0.5 s fall, then 0.5, 0.25, 0.125, 0.0625, 0.03125. Bar two drops at 2 s.
+    int expected[]={24000,48000,60000,66000,69000,70500};
+    for (int i=0; i<5; i++) {
+        assert(logbook[i].frame-expected[i]<CONTROL);
+        assert(logbook[i].step.field[NOTE]==scale_note(&song,i));
+        if (i) assert(logbook[i].step.field[LEVEL]<logbook[i-1].step.field[LEVEL]);
+    }
+    assert(events>=6 && logbook[events-1].frame-120000<CONTROL);
+    p[HEIGHT_SYNC]=0; p[RESTITUTION]=70;
+    for (int i=0; i<2; i++) {
+        song.bpm=90+i*100;
+        start(); render(RATE/2,256,NULL);
+        assert(events==1 && logbook[0].frame-(RATE*4/10)<CONTROL);
+    }
+    p[FLOOR_TILT]=100; p[FLOOR_ZONES]=4; p[PITCH_DRIFT]=0;
+    start(); render(2*RATE,256,NULL);
+    bool changed=false;
+    for (int i=1; i<events; i++) changed|=logbook[i].step.field[NOTE]!=logbook[0].step.field[NOTE];
+    assert(changed);
+    puts("Geometric roll, level, drift, zones, free time and bar re-drop passed");
+}
+
+static void maps_test(void) {
+    int *p=setup(LOGISTIC);
+    const int r[]={2800,3200,3500,3550,3830}, periods[]={1,2,4,8,3};
+    song.bpm=120;
+    for (int i=0; i<5; i++) {
+        p[MAP_R]=r[i]; p[MAP_PERIOD]=1;
+        start();
+        for (int j=0; j<400; j++) {
+            double x=e.generator[0].scene.map.x[0];
+            render(6000,256,NULL);
+            assert(fabs(e.generator[0].scene.map.x[0]-.001*r[i]*x*(1-x))<1e-12);
+        }
+        assert(events==400 && e.generator[0].scene.map.period==periods[i]);
+        for (int j=0; j<periods[i]; j++)
+            assert(logbook[399-j].step.field[NOTE]==logbook[399-j-periods[i]].step.field[NOTE]);
+    }
+    for (int mode=MAP_RHYTHM; mode<=MAP_BOTH; mode++) {
+        p[MAP_R]=3977; p[MAP_MODE]=mode;
+        start();
+        for (int i=0; i<64; i++) {
+            int n=events;
+            render(6000,256,NULL);
+            const double *x=e.generator[0].scene.map.x;
+            assert(events==n+(x[1]<.6 && x[0]>=.6));
+            if (events!=n) assert((logbook[n].step.field[NOTE]==song.root)==(mode==MAP_RHYTHM));
+        }
+        assert(events>5);
+    }
+    puts("Logistic map periods 1, 2, 4, 8 and 3, quantisation and rising crossings passed");
+}
+
+static void cells_test(void) {
+    assert(cell_next(1,8,90,true)==130 && cell_next(1,8,90,false)==2);
+    assert(cell_next(1,32,90,true)==0x80000002u);
+    for (int rule=0; rule<256; rule++) for (int k=0; k<8; k++) {
+        unsigned row=(k&1)*8+(k&2)*2+(k&4)/2;
+        assert(((cell_next(row,8,rule,false)>>2)&1)==(unsigned)((rule>>k)&1));
+    }
+    int *p=setup(AUTOMATON);
+    p[CELL_WIDTH]=32; p[CELL_SEED]=CELL_PREVIOUS; p[ROW_HIGH]=p[ROW_LOW]=65535;
+    p[CELL_DRUMS]=1; p[CELL_CAP]=6;
+    song.pad_count[0]=4;
+    for (int i=0; i<4; i++) song.pads[0][i]=i;
+    start(); render(1,1,NULL);
+    assert(events==4);
+    for (int i=0; i<4; i++) assert(logbook[i].step.field[INSTRUMENT]==i);
+    p[CELL_SEED]=CELL_SINGLE; p[CELL_DRUMS]=0; p[CELL_RULE]=90; p[CELL_CAP]=1;
+    song.bpm=120;
+    start(); render(12001,256,NULL);
+    Scene *s=&e.generator[0].scene;
+    assert(events==2 && s->ca.row[1]==65536 && s->ca.row[0]==(5u<<15));
+    assert(s->ca.change==3/32.f && s->ca.density==2/32.f);
+    puts("All elementary rules, fixed/wrap, 32-bit seeds, cap, drum groups and row history passed");
+}
+
+static void model_files(void) {
+    static Song copy;
+    char error[96];
+    assert(song_load(&song,"app/songs/models.tfly",error,sizeof error));
+    song.output[STEMS]=1;
+    song.output[LENGTH_MODE]=BY_TIME;
+    Plan plan;
+    assert(export_plan(&song,5,&plan));
+    Sample base[4]={0};
+    for (int run=0; run<3; run++) {
+        if (run==2) song.seed++;
+        engine_init(&e,&song,NULL);
+        assert(export_wav(&e,"build/models.wav",&plan,NULL,NULL));
+        for (int i=0; i<4; i++) {
+            char path[64];
+            snprintf(path,sizeof path,"build/models%s.wav",(const char *[]){"","-T1","-T2","-T3"}[i]);
+            Sample sample={0};
+            assert(sample_load(&sample,path) && sample.frames==5*RATE);
+            if (!run) { base[i]=sample; continue; }
+            assert(!!memcmp(base[i].pcm,sample.pcm,sample.frames*4)==(run==2));
+            free(sample.pcm);
+            if (run==2) free(base[i].pcm);
+        }
+    }
+    Arrangement *a=&song.arrangement;
+    a->length=a->count=1;
+    a->scene[0]=(SongScene){.bars=1,.fade=1,.sounds=1};
+    scene_capture(&a->scene[0].state,&song);
+    song.source[2].param[SOURCE_TYPE]=LOOP;
+    song.source[1].param[MAP_R]=2900;
+    assert(song_save(&song,"build/models-scene.tfly") && song_load(&copy,"build/models-scene.tfly",error,sizeof error));
+    assert(!memcmp(&copy,&song,sizeof song));
+    start(); render(64,64,NULL);
+    assert(e.generator[2].scene.type==AUTOMATON && e.generator[1].scene.map.r>3.8);
+    puts("Models scene and inactive settings round trip, seeded master and three stems passed");
+}
+
 int main(void) {
+    for (int type=BOUNCING_BALL; type<SOURCES; type++) {
+        repeat(type,0);
+        model_run(type);
+    }
+    bounce_test();
+    maps_test();
+    cells_test();
+    model_files();
     all_scales();
     all_chords();
     for (int i=0; i<=GOLDEN; i++) repeat(ORRERY,i);

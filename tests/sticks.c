@@ -110,8 +110,9 @@ static void takes(void) {
     puts("Single lane, full FX pass, 49 points, bit-exact playback, transactional rejection passed");
 }
 
-static void sources(void) {
-    for (int type=TUMBLER; type<=RINGS; type++) {
+static void sources(int side) {
+    for (int type=side ? BOUNCING_BALL : TUMBLER; type<SOURCES; type++) {
+        if (type==LOOP) continue;
         song_init(&song);
         song.enabled=1;
         song.source[0].param[SOURCE_TYPE]=type;
@@ -122,6 +123,10 @@ static void sources(void) {
         lane->point[1]=(PadMove){20,xy(-56,-21,0,0,PAD_STEER|PAD_LEFT)};
         lane->point[2]=(PadMove){53,xy(63,-32,0,0,PAD_STEER)};
         lane->point[3]=(PadMove){74,0};
+        if (side) for (int j=0; j<3; j++) {
+            unsigned v=lane->point[j].word;
+            lane->point[j].word=xy(0,0,pad_axis(v,0),pad_axis(v,1),PAD_STEER|(j==1 ? PAD_RIGHT : 0));
+        }
         start(&e,&song);
         start(&ref,&song);
         int changed=0;
@@ -134,7 +139,7 @@ static void sources(void) {
             engine_render(&plain,replay,317);
             if (memcmp(e.stem[0],plain.stem[0],sizeof e.stem[0])) changed++;
         }
-        printf("Steer source %d, %d/600 dry blocks differ from neutral\n",type,changed);
+        printf("Steer %s source %d, %d/600 dry blocks differ from neutral\n",side ? "right" : "left",type,changed);
         assert(changed>0);
     }
 }
@@ -188,7 +193,8 @@ static void midi(int filter) {
 int main(void) {
     glide();
     takes();
-    sources();
+    sources(0);
+    sources(1);
     scenes();
     for (int f=LP; f<FILTERS; f++) midi(f);
 }

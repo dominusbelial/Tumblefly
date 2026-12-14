@@ -26,7 +26,9 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("transfer", "transfer-off", "transfer-help", "transfer-background",
+pages = ("models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
+             "models-picker-1", "models-picker-2", "sound-bounce", "sound-logistic", "sound-automaton",
+             "transfer", "transfer-off", "transfer-help", "transfer-background",
              "simple-pump", "pump-key", "comp-presets", "sidechain", "compressor",
              "step-sound", "step-simple", "step-condition", "step-help", "step-advanced", "step-phrase", "fill", "fill-advanced",
              "undo-menu", "redo-menu", "undo-edit", "redo-edit", "undo-shortcuts",

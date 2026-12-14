@@ -346,12 +346,13 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==MODELS_FILE) strcpy(path,"songs/models.tfly");
     else if (u->file==MOTION_FILE) strcpy(path,"songs/motion.tfly");
     else if (u->file==TOOLS_FILE) strcpy(path,"songs/tools.tfly");
     else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file>=MOTION_FILE) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=MODELS_FILE) ui_message(u,"Choose slot 01-16");
         else {
             SceneState state;
             if (u->in_scene) {
@@ -391,7 +392,7 @@ static void file_action(UI *u, bool save) {
         u->page=HOME;
         if (u->simple) select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<MOTION_FILE) u->save_slot=u->file;
+        if (u->file>0 && u->file<MODELS_FILE) u->save_slot=u->file;
         u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
         bank_warning(u);
@@ -446,10 +447,10 @@ int tone_field(int type, int row) {
     return extra[type][row-2];
 }
 
-static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS};
+static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS,L_LENGTH,BALL_COUNT,MAP_R,CELL_RULE,ROW_LOW};
 
 int source_rows(int type) {
-    if (type==LOOP) return LOOP_LENGTH_ROW+SETTINGS-L_LENGTH;
+    if (type==LOOP) return LOOP_LENGTH_ROW+BALL_COUNT-L_LENGTH;
     if (type==RINGS) return 8+2+RING_FIELDS;
     if (type==LIFE) return 8+SCATTER-RULE;
     return type ? 8+first_field[type+1]-first_field[type] : 8;
@@ -587,7 +588,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         }
         int field=source_field(u,y);
         if (y>TRACK_ROW) y--;
-        if (field>=L_LENGTH) {
+        if (type==LOOP && field>=L_LENGTH) {
             loop_change(u,field,d*(coarse ? (field==L_START || field==L_END ? 100 : 10) : 1),reset);
             send_command(u,(Command){.type=SYNC});
             return;
@@ -617,7 +618,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int i=u->mod_column;
         if (y<MODS) {
             v=&u->song.mod[y][i]; min=route_min[i]; max=route_max[i]; def=0;
-            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
+            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=MODEL_BASE ? MODEL_SIGNALS : *v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
         } else {
             v=&u->song.lfo[y-MODS][i]; min=lfo_min[i]; max=lfo_max[i]; def=default_lfo[i];
             jump=i==HZ100 ? 100 : 4;
@@ -1153,8 +1154,9 @@ static void transport(UI *u) {
 
 const int pick_order[SOURCES+1]={
     PHRASE_SOURCE,BUTTERFLY,DOUBLE_PENDULUM,TUMBLER,
-    PENDULUMS,ORRERY,RINGS,FIREFLIES,
-    RAIN,SWARM,LIFE,LOOP,EMPTY
+    PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
+    RAIN,SWARM,LIFE,AUTOMATON,
+    ORRERY,RINGS,FIREFLIES,EMPTY
 };
 
 bool picker_remove(const UI *u) {
@@ -2188,14 +2190,21 @@ static void picker_action(UI *u, int action) {
     if (u->picker>=SAMPLE_PICKER && u->picker<=SLICE_PICKER) { loop_pick_action(u,action); return; }
     if (u->picker>=RHYTHM_EDITOR) { rhythm_action(u,action); return; }
     if (u->picker>=CHORD_EDITOR) { chord_action(u,action); return; }
-    if (action<=RIGHT) {
-        int d=action==UP || action==LEFT ? -1 : 1;
+    if (action<=RIGHT || (u->picker==SOURCE_PICKER && (action==L || action==R))) {
+        int d=action==UP || action==LEFT || action==L ? -1 : 1;
         if (u->picker==SCALE_PICKER) u->pick=move_scale(u->pick,action,d);
-        else if (u->pick==SOURCES) u->pick=d>0 ? 3 : 11;
-        else if (picker_remove(u) && ((u->pick==3 && action==UP) || (u->pick==11 && action==DOWN)))
-            u->pick=SOURCES;
-        else if (action<=DOWN) u->pick=(u->pick+12+4*d)%12;
-        else u->pick=u->pick/4*4+(u->pick+4+d)%4;
+        else if (action==L || action==R) {
+            int pages=picker_pages(u);
+            int page=(u->pick/PICK_PAGE+d+pages)%pages;
+            u->pick=bound(page*PICK_PAGE+u->pick%PICK_PAGE,0,SOURCES-1+picker_remove(u));
+        } else {
+            int n=SOURCES+picker_remove(u);
+            if (action<=DOWN) {
+                int rows=(n+PICK_COLUMNS-1)/PICK_COLUMNS;
+                do u->pick=(u->pick+(rows+d)*PICK_COLUMNS)%(rows*PICK_COLUMNS);
+                while (u->pick>=n);
+            } else u->pick=(u->pick+d+n)%n;
+        }
         if (u->prefs.preview) browse(u);
     } else if (action==HELP) {
         u->prefs.preview=!u->prefs.preview;
@@ -2246,6 +2255,26 @@ static void picker_action(UI *u, int action) {
         u->picker=NO_PICKER;
         transition(u);
     }
+}
+
+const int cell_presets[6]={30,90,110,184,54,150};
+
+static void cell_action(UI *u) {
+    int *p=u->song.source[u->track].param;
+    if (!u->simple && source_field(u,u->cursor[SOURCE])==CELL_SEED) {
+        const Scene *s=&u->live.scene[u->track];
+        if (s->type!=AUTOMATON) { ui_message(u,"Play the automaton first"); return; }
+        p[ROW_LOW]=s->ca.row[0]&65535;
+        p[ROW_HIGH]=s->ca.row[0]>>16;
+        p[CELL_SEED]=CELL_PREVIOUS;
+        ui_message(u,"Row saved as previous take");
+    } else {
+        int i=0;
+        while (i<6 && p[CELL_RULE]!=cell_presets[i]) i++;
+        p[CELL_RULE]=cell_presets[i==6 ? 0 : (i+1)%6];
+        ui_message(u,"Next rule preset");
+    }
+    send_command(u,(Command){.type=SYNC});
 }
 
 static void scatter_flies(UI *u) {
@@ -2325,6 +2354,7 @@ static void simple_action(UI *u, int action) {
         else if (u->sound_row==EXTRA+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
     } else if (u->page==SOUND && action==AUDITION && (type==DOUBLE_PENDULUM || type==RINGS))
         motion_action(u);
+    else if (u->page==SOUND && action==AUDITION && type==AUTOMATON) cell_action(u);
     else if (u->page==SOUND && action==AUDITION && type==FIREFLIES)
         scatter_flies(u);
     else if (action==CLEAR && u->page!=HOME) page(u,HOME);
@@ -2706,6 +2736,8 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && action==EDIT && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
              (source_field(u,u->cursor[SOURCE])==L_LENGTH || source_field(u,u->cursor[SOURCE])==L_START))
         u->pick_tap=true;
+    else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==AUTOMATON)
+        cell_action(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==FIREFLIES)
         scatter_flies(u);
     else if (u->screen==SOURCE && action==AUDITION &&

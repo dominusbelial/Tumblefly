@@ -303,7 +303,8 @@ void tools_reset(Engine *e, int t) {
         if (e->pending&(1<<t)) at-=e->clock;
         else if (e->clock>=TICK_UNITS) at-=e->clock-TICK_UNITS;
         e->player[t]=(LoopPlayer){.start=at};
-    } else if (s->type>=PENDULUMS) motion_reset(e,t);
+    } else if (s->type>=BOUNCING_BALL) model_reset(e,t);
+    else if (s->type>=PENDULUMS) motion_reset(e,t);
     else if (s->type==ORRERY) orbit_init(e,t);
     else if (s->type==FIREFLIES) scatter(e,t);
     else if (s->type==LIFE) {
@@ -324,7 +325,8 @@ void generator_edit(Engine *e, int t, const Source *old, bool reseed) {
     if (p[TIMING]!=q[TIMING] || p[FLASH_GRID]!=q[FLASH_GRID] ||
              p[RAIN_GRID]!=q[RAIN_GRID] || p[FLOCK_GRID]!=q[FLOCK_GRID] ||
              p[RATIO_SET]!=q[RATIO_SET]) clock_reset(e,t);
-    if (type>=PENDULUMS) motion_edit(e,t,old,reseed);
+    if (type>=BOUNCING_BALL) model_edit(e,t,old,reseed);
+    else if (type>=PENDULUMS) motion_edit(e,t,old,reseed);
     else if (type==ORRERY) {
         if (p[N_PLANETS]!=q[N_PLANETS] || p[RATIO_SET]!=q[RATIO_SET] ||
             p[PICKUPS]!=q[PICKUPS] || p[SWING]!=q[SWING]) orbit_init(e,t);

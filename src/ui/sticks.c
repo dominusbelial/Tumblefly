@@ -36,7 +36,11 @@ void stick_leave(UI *u) {
     }
     for (int t=0; t<TRACKS; t++) if (s->word[t]) {
         unsigned v=s->word[t];
-        if (!(v&PAD_LEFT)) v&=~(PAD_STEER|0x3fffu);
+        if (!(v&PAD_LEFT)) {
+            v&=~0x3fffu;
+            if (!(v&PAD_RIGHT) || u->song.source[t].param[SOURCE_TYPE]<BOUNCING_BALL)
+                v&=~PAD_STEER;
+        }
         if (!(v&PAD_RIGHT)) v&=~(0x3fffu<<14);
         publish_pad(u,t,v);
     }
@@ -103,7 +107,9 @@ void stick_tick(UI *u) {
         }
         if (!(v&PAD_LEFT)) {
             v&=~PAD_STEER;
-            if ((v&0x3fff) && u->prefs.steer) v|=PAD_STEER;
+            bool right=u->song.source[t].param[SOURCE_TYPE]>=BOUNCING_BALL &&
+                       !arpeg_enabled(&u->song,t) && (v&(0x3fffu<<14));
+            if (((v&0x3fff) || right) && u->prefs.steer) v|=PAD_STEER;
         }
         if (v!=s->word[t]) publish_pad(u,t,v);
         return;

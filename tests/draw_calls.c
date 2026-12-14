@@ -85,11 +85,7 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
             if (scale) {
                 tap(u,RIGHT);
                 if (seen&(1u<<u->pick)) tap(u,DOWN);
-            } else if (tile==11) {
-                tap(u,LEFT); tap(u,LEFT); tap(u,DOWN); // LOOP to Remove Track
-            } else if (tile==12) {
-                tap(u,DOWN); tap(u,RIGHT);
-            } else tap(u,tile%4==3 ? DOWN : RIGHT);
+            } else tap(u,RIGHT);
         }
         printf("%s picker %s peak %u calls, mean %.1f us/frame, slowest tile %.1f us/frame\n",
                label,u->playing ? "playing" : "stopped",peak,1e6*total/CLOCKS_PER_SEC/(tiles*257),
@@ -146,7 +142,7 @@ static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
     }
 }
 
-static void measure_small(UI *u, Engine *e) {
+static void measure_small(UI *u, Engine *e, const char *label) {
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,640,480,32,SDL_PIXELFORMAT_ARGB8888);
     assert(s);
     SDL_Renderer *r=SDL_CreateSoftwareRenderer(s);
@@ -154,7 +150,7 @@ static void measure_small(UI *u, Engine *e) {
     ui_layout(u,r);
     assert(small_ui(u));
     int saved=u->track;
-    for (int page=0; page<2; page++) {
+    for (int page=0; page<(u->song.enabled==7 ? 1 : 2); page++) {
         u->track=page*4;
         unsigned peak=0;
         clock_t cpu=0;
@@ -168,7 +164,7 @@ static void measure_small(UI *u, Engine *e) {
             cpu+=clock()-start;
             if (calls>peak) peak=calls;
         }
-        printf("SMALL Owner page %d peak %u calls, CPU %.1f us/frame\n",page+1,peak,1e6*cpu/CLOCKS_PER_SEC/257);
+        printf("SMALL %s page %d peak %u calls, CPU %.1f us/frame\n",label,page+1,peak,1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
     }
     u->track=saved;
@@ -214,9 +210,9 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles"};
-    for (int j=0; j<4; j++) {
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models"};
+    for (int j=0; j<5; j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;
         history_free(&u.history);
@@ -235,7 +231,7 @@ int main(void) {
             render_block(&q,&e,audio,256);
             ui_receive(&u);
             if (i+1<TRAIL) continue;
-            assert(u.count[j ? 1 : 3]==TRAIL);
+            if (j!=4) assert(u.count[j ? 1 : 3]==TRAIL);
             calls=0;
             clock_t start=clock();
             ui_draw(&u,r,u.live.position);
@@ -246,8 +242,8 @@ int main(void) {
         printf("%s playing peak over 257 frames: %u\n",label[j],peak);
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
+        if (j==2 || j==4) measure_small(&u,&e,label[j]);
         if (j==2) {
-            measure_small(&u,&e);
             measure_picker(&u,&e,r,false);
             measure_picker(&u,&e,r,true);
             measure_samples(&u,&e,r);

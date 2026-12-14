@@ -74,6 +74,14 @@ void pad_control(Engine *e, float sum[][DESTS]) {
         e->pads_active=true;
         v=p->target;
         float x=pad_axis(v,0)/(float)PAD_RANGE, y=pad_axis(v,1)/(float)PAD_RANGE;
+        // The three newer tools can also be played with the right pad.
+        // An active arpeggiator retains that pad for rate and gate.
+        bool steer_right=(v&PAD_STEER) && e->generator[t].scene.type>=BOUNCING_BALL &&
+                         !arpeg_enabled(&e->song,t) && (v&right);
+        if (steer_right) {
+            x=pad_axis(v,2)/(float)PAD_RANGE;
+            y=pad_axis(v,3)/(float)PAD_RANGE;
+        }
         if (!(v&PAD_STEER)) {
             sum[t][MOD_CUTOFF]=x;
             sum[t][MOD_RES]=y;
@@ -85,7 +93,7 @@ void pad_control(Engine *e, float sum[][DESTS]) {
         p->y+=0.125f*(y-p->y);
         if (fabsf(p->x)<0.0001f) p->x=0;
         if (fabsf(p->y)<0.0001f) p->y=0;
-        if (arpeg_enabled(&e->song,t)) continue;
+        if (steer_right || arpeg_enabled(&e->song,t)) continue;
         sum[t][MOD_DELAY_SEND]=pad_axis(v,2)/(float)PAD_RANGE;
         sum[t][MOD_ROOM_SEND]=pad_axis(v,3)/(float)PAD_RANGE;
         if (sum[t][MOD_DELAY_SEND]) p->slew|=1u<<MOD_DELAY_SEND;

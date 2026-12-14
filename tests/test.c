@@ -808,7 +808,7 @@ static void browsing(void) {
     // Exercise every source on a different lane, including switching away
     // from an orbital deadline and accepting a running, customized Rings.
     for (int i=0; i<SOURCES; i++) {
-        int type=i==RINGS ? LOOP : i==LOOP ? RINGS : i;
+        int type=i==RINGS ? SOURCES-1 : i==SOURCES-1 ? RINGS : i;
         int t=type==RINGS ? 0 : 1;
         engine_browse(&e,&q.audition,t,type);
         advance(&e,13000);

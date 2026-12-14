@@ -169,10 +169,12 @@ void ui_notes(UI *u) {
     }
     if (u->add_tile || !track_enabled(&u->song,u->track)) { ui_message(u,"Select an enabled track first"); return; }
     if ((!u->playing && !u->prefs.click.bars) || u->looping) { ui_message(u,"Start song first"); return; }
-    if (arpeg_enabled(&u->song,u->track) && u->song.arpeg[u->track].input!=ARPEG_KEYS) {
-        ui_message(u,"Set Arpeggiator input to Keys first"); return;
+    int type=u->song.source[u->track].param[SOURCE_TYPE];
+    bool model=type>=BOUNCING_BALL;
+    if (arpeg_enabled(&u->song,u->track) && u->song.arpeg[u->track].input!=(model ? ARPEG_GENERATOR : ARPEG_KEYS)) {
+        ui_message(u,model ? "Set Arpeggiator input to Generator" : "Set Arpeggiator input to Keys first"); return;
     }
-    if (u->song.source[u->track].param[SOURCE_TYPE]) {
+    if (type && !model) {
         ui_message(u,u->simple ? "On Play use X to choose Tracker" : "Set Source to Phrases first"); return;
     }
     if (u->recording || u->writing || (u->capture && u->prefs.click.bars) || atomic_load(&u->queue->input.state)) { ui_message(u,"Finish recording first"); return; }

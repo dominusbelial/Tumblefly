@@ -49,11 +49,11 @@ enum { CLICK_ON, CLICK_LEVEL, CLICK_SOUND, CLICK_COUNT, CLICK_PRACTICE, CLICK_RE
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
-enum { MOTION_FILE=17, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
+enum { MODELS_FILE=17, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, PUMP_ROW, COMP_ROW, ARRANGE_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
-static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? SETTINGS-L_LENGTH : type ? 3 : 0); }
+static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? BALL_COUNT-L_LENGTH : type ? 3 : 0); }
 static inline int save_sound_row(int type) { return sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
 static inline int sound_rows(int type) { return save_sound_row(type)+(type==LOOP ? 2 : 3); }
 static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS+1; }
@@ -254,8 +254,11 @@ bool deck_exists(const UI *u);
 void ui_request_quit(UI *u);
 void tempo_prompt(UI *u, int slot);
 void loop_change(UI *u, int field, int delta, bool reset);
+enum { PICK_COLUMNS=4, PICK_PAGE=8, PICK_PAGES=(SOURCES+PICK_PAGE)/PICK_PAGE };
+extern const int cell_presets[6];
 extern const int pick_order[SOURCES+1];
 bool picker_remove(const UI *u);
+static inline int picker_pages(const UI *u) { return (SOURCES+picker_remove(u)+PICK_PAGE-1)/PICK_PAGE; }
 int midi_delay(const UI *u);
 void midi_adjust(UI *u, int delta);
 void settings_load(UI *u);
