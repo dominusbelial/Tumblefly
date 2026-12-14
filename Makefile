@@ -45,6 +45,8 @@ test: pack-check
 	./build/record
 	$(CC) $(CFLAGS) $(WARN) -o build/budget tests/budget.c $(ENGINE) -pthread -lm
 	./build/budget
+	$(CC) $(CFLAGS) $(WARN) -o build/arpeggiator tests/arpeggiator.c $(ENGINE) -lm
+	./build/arpeggiator
 
 # GCC 10 libasan can crash before main with a randomized PIE load address.
 # Keep release builds PIE. The sanitizer targets share a fixed test image.
@@ -84,7 +86,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/tumblefly build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/arrangement build/looptest build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages

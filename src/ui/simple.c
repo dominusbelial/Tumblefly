@@ -21,6 +21,7 @@ static bool trigger(const Step *step) {
 // otherwise the first sounding instrument. Leave the rest of the kit alone.
 static int main_sound(const Song *s, int t) {
     int id=s->source[t].param[PATCH_ID], first=EMPTY;
+    if (arpeg_enabled(s,t) && s->arpeg[t].input==ARPEG_HARMONY) return id;
     if (s->source[t].param[SOURCE_TYPE] || s->harmony[t].role==ROLE_ROOT || s->harmony[t].role==ROLE_DRONE) return id;
     bool seen[CHAINS]={0};
     for (int i=0; i<ROWS; i++) {
@@ -296,11 +297,11 @@ void simple_randomise(UI *u) {
         }
         Instrument *a=simple_editable(u,t,false);
         if (!a) continue;
-        int id=(s->seed/(t+1))%PRESETS, old=preset_id(a);
+        int id=(s->seed/(t+1))%ARPEG_BELLS, old=preset_id(a);
         while (id==old || preset[id].category==CAT_DRUMS || preset[id].category==CAT_FX ||
                preset[id].category>=CAT_808 ||
                ((type==TUMBLER || type>=ORRERY) && preset[id].category<CAT_KEYS) ||
-               (type==BUTTERFLY && preset[id].category>CAT_PAD)) id=(id+1)%PRESETS;
+               (type==BUTTERFLY && preset[id].category>CAT_PAD)) id=(id+1)%ARPEG_BELLS;
         *a=preset_sound(id);
     }
 }
@@ -363,7 +364,7 @@ bool simple_change(UI *u, int d) {
             break;
         }
         }
-    } else if (y==sound_rows(p[SOURCE_TYPE])-1) return false;
+    } else if (arpeg_row(p[SOURCE_TYPE],y,true) || y==sound_rows(p[SOURCE_TYPE])-1) return false;
     else if (p[SOURCE_TYPE]==LOOP && y>=EXTRA) {
         int field=L_LENGTH+y-EXTRA;
         loop_change(u,field,d*(field==L_START || field==L_END ? 10 : field==L_CHANCE ? 5 : 1),false);
@@ -402,7 +403,7 @@ bool simple_change(UI *u, int d) {
                 a->param[RELEASE]=15;
                 a->param[ROOT_NOTE]=s->root+12>108 ? 108 : s->root+12;
                 a->slices=(SliceMap){1,{0,u->bank->slot[i+2].frames}};
-            } else *a=preset_sound(i);
+            } else load_preset(s,t,a,i);
             s->pad_count[t]=0;
             memset(s->pads[t],0,sizeof s->pads[t]);
         } else {

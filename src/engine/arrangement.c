@@ -14,6 +14,7 @@ void scene_capture(SceneState *a, const Song *s) {
     memcpy(a->volume,s->volume,sizeof a->volume);
     memcpy(a->send,s->send,sizeof a->send);
     memcpy(a->feel,s->feel,sizeof a->feel);
+    memcpy(a->arpeg,s->arpeg,sizeof a->arpeg);
     memcpy(a->harmony,s->harmony,sizeof a->harmony);
     memcpy(a->source,s->source,sizeof a->source);
     memcpy(a->instrument,s->instrument,sizeof a->instrument);
@@ -34,6 +35,7 @@ void scene_restore(Song *s, const SceneState *a, bool sounds, int transpose) {
     memcpy(s->volume,a->volume,sizeof s->volume);
     memcpy(s->send,a->send,sizeof s->send);
     memcpy(s->feel,a->feel,sizeof s->feel);
+    memcpy(s->arpeg,a->arpeg,sizeof s->arpeg);
     memcpy(s->harmony,a->harmony,sizeof s->harmony);
     if (!sounds) return;
     s->seed=a->seed;

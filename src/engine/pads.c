@@ -85,6 +85,7 @@ void pad_control(Engine *e, float sum[][DESTS]) {
         p->y+=0.125f*(y-p->y);
         if (fabsf(p->x)<0.0001f) p->x=0;
         if (fabsf(p->y)<0.0001f) p->y=0;
+        if (arpeg_enabled(&e->song,t)) continue;
         sum[t][MOD_DELAY_SEND]=pad_axis(v,2)/(float)PAD_RANGE;
         sum[t][MOD_ROOM_SEND]=pad_axis(v,3)/(float)PAD_RANGE;
         if (sum[t][MOD_DELAY_SEND]) p->slew|=1u<<MOD_DELAY_SEND;

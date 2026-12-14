@@ -13,7 +13,9 @@ enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
 enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
        ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
-       SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR };
+       SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR,
+       ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP };
+enum { A_MODE, A_INPUT, A_RATE, A_OCTAVES, A_GATE, A_LATCH, A_RETRIGGER, A_ACCENT, A_ROWS };
 enum { SETUP_BUTTONS, SETUP_STICKS, SETUP_BACK };
 enum { ST_MODE, ST_CC, ST_POINT, ST_X, ST_Y, ST_ECHO, ST_ROOM, ST_DEST, ST_LATCH, ST_ROWS };
 enum { ST_AXES=32 };
@@ -46,8 +48,8 @@ enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, ARRANGE_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
 static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? SETTINGS-L_LENGTH : type ? 3 : 0); }
-static inline int sound_rows(int type) { return 1+sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
-static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS; }
+static inline int sound_rows(int type) { return 1+sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS+1); }
+static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS+1; }
 enum { LOOP_SAMPLE_ROW=3, LOOP_LENGTH_ROW=7 };
 
 void harmony_change(Harmony *h, int row, int d, bool reset);
@@ -262,6 +264,9 @@ int patch_rows(int type);
 int tone_field(int type, int row);
 int tone_rows(const UI *u, int type);
 int source_rows(int type);
+static inline bool arpeg_row(int type, int row, bool simple) {
+    return type!=LOOP && row==(simple ? sound_controls(type) : source_rows(type))+HARMONY_ROWS;
+}
 int source_field(const UI *u, int y);
 int selected_chain(const UI *u);
 int selected_phrase(const UI *u);

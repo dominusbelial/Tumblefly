@@ -131,6 +131,12 @@ void midi_out_sync(Engine *e) {
             a->pan=a->volume=EMPTY;
             if (r->program) channel(m,t,0xc0,r->program-1,0);
         }
+        // A pedal pressed before switching to Keys must no longer hold
+        // the output gates. The input pool still sees the physical pedal.
+        if (a->pedal && arpeg_enabled(s,t) && s->arpeg[t].input==ARPEG_KEYS) {
+            a->pedal=0;
+            channel(m,t,0xb0,64,0);
+        }
         int volume=(s->volume[t]*127+50)/100;
         if (volume!=a->volume) channel(m,t,0xb0,7,volume);
         a->volume=volume;
@@ -154,6 +160,15 @@ void midi_out_span(Engine *e, bool tick) {
     if (tick) for (int i=0; i<m->clocks; i++) send_packet(m,m->clock[i],0xf8,0,0);
     for (int t=0; t<TRACKS; t++) if (m->active&(1<<t)) {
         MidiTrack *a=m->track+t;
+        // At 100% gate a repeated key may move to a lower numbered
+        // lane. Finish the previous chord before sending any attacks.
+        if (e->arpeggios&(1<<t)) for (int i=0; i<VOICES; i++) {
+            const Voice *v=e->voice[t]+i;
+            if (a->key[i] && (a->serial[i]!=v->serial || !v->stage || v->stage==TAIL)) {
+                channel(m,t,0x80,a->key[i]-1,0);
+                a->key[i]=0;
+            }
+        }
         for (int i=0; i<VOICES; i++) {
             const Voice *v=&e->voice[t][i];
             // TF-M21 follow-up: channel allocation and tuning bends belong
@@ -206,7 +221,8 @@ void midi_out_live(Engine *e, MidiEvent event, int t, int note, int lane) {
         int old=a->pedal;
         if (reset) a->pedal=0;
         else if (!event.value) a->pedal&=~(1<<ch);
-        else if (t==i) a->pedal|=1<<ch;
+        else if (t==i && !(arpeg_enabled(&e->song,t) && e->song.arpeg[t].input==ARPEG_KEYS))
+            a->pedal|=1<<ch;
         if (!!old!=!!a->pedal) channel(m,i,0xb0,64,a->pedal ? 127 : 0);
     }
 }

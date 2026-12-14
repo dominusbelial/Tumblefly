@@ -27,6 +27,12 @@ void notes_finish(Engine *e) {
         if (v->played) v->played->end=e->tempo_clock;
         v->played=NULL;
     }
+    ArpegState *p=e->arpeggio+e->take->track;
+    if (e->arpeggios&(1<<e->take->track)) for (int i=0; i<p->count; i++) {
+        ArpegKey *k=p->key+i;
+        if (k->recorded) e->take->note[k->recorded-1].end=e->tempo_clock;
+        k->recorded=0;
+    }
     e->take->end=e->tempo_clock<e->take->limit ? e->tempo_clock : e->take->limit;
     e->take->done=true;
     e->take=NULL;

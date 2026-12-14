@@ -143,6 +143,9 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Zap hat", GLITCH,DRUM,68,0,0,100,165,7100,61,BP, OPEN_HAT,0,95,69,82,26),
     PATCH("Zap tom", GLITCH,MEMBRANE,95,0,186,3,125,380,61,BP, 93,56,94),
     PATCH("Zap rim", GLITCH,CHIP,84,0,73,0,53,690,25,HP, CHIP_PULSE,0,12),
+    PATCH("Arpeg bells", MALLET,MALLET,76,2,330,50,420,8600,9,LP, CRYSTAL,66,78),
+    PATCH("Chip arpeg", LEAD,CHIP,53,1,145,43,70,6200,12,LP, CHIP_PULSE,1,3),
+    PATCH("Pluck cascade", PLUCK,PLUCK,93,1,510,60,255,7300,18,LP, 22,64,42,12),
 #define PACK(name,cat,first,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,82,0,a,0,100,r,16000,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},LP},
 #include "soundpack.inc"
@@ -186,6 +189,21 @@ Instrument preset_sound(int id) {
     if (t>=PLUCK) memcpy(a.param+start[t],r->extra,(end-start[t])*sizeof(int));
     a.param[FILTER_TYPE]=r->filter;
     return a;
+}
+
+// These three presets configure the selected track independently of
+// the instrument. A subsequent patch edit leaves its pattern intact.
+void load_preset(Song *s, int t, Instrument *inst, int id) {
+    static const Arpeggiator patterns[]={
+        {ARPEG_UP_DOWN,ARPEG_HARMONY,ARPEG_8,2,75,0,1,1},
+        {ARPEG_UP,ARPEG_HARMONY,ARPEG_16,3,50,0,0,1},
+        {ARPEG_DOWN,ARPEG_HARMONY,ARPEG_8T,2,85,0,1,0}
+    };
+    *inst=preset_sound(id);
+    if (id>=ARPEG_BELLS && id<PRESETS) {
+        s->arpeg[t]=patterns[id-ARPEG_BELLS];
+        s->source[t].param[PATCH_ID]=inst-s->instrument;
+    }
 }
 
 // Tone and filter are independent of preset selection.

@@ -127,6 +127,7 @@ int song_bars(const Song *s) {
 void song_init(Song *s) {
     memset(s,0,sizeof *s);
     s->bpm=120;
+    for (int t=0; t<TRACKS; t++) s->arpeg[t]=default_arpeg;
     for (int t=0; t<TRACKS; t++) s->midi[t].channel=t+1;
     s->enabled=TRACK_MASK;
     memcpy(s->fx,default_fx,sizeof s->fx);
@@ -279,7 +280,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
     unsigned tuned=0;
-    unsigned routes=0;
+    unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
     bool fx=false, scene_mix=false, scene_key=false, order=false;
     uint64_t patches=0, sounds[SCENES+1]={0};
@@ -302,7 +303,7 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok(NULL," \t\r"))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -387,6 +388,16 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
             if (inst->slices.count && v[2]!=SAMPLE) goto bad;
             inst->param[TYPE]=v[2];
             memcpy(inst->param+FILTER_TYPE,v+3,(n-3)*sizeof(int));
+        } else if (!strcmp(key,"#tf-arpeg")) {
+            if (n!=10 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
+                (unsigned)v[1]>=TRACKS || (unsigned)v[2]>=ARPEG_MODES || (unsigned)v[3]>=ARPEG_INPUTS ||
+                (unsigned)v[4]>=ARPEG_RATES || v[5]<1 || v[5]>4 || v[6]<1 || v[6]>100 ||
+                (unsigned)v[7]>1 || (unsigned)v[8]>1 || (unsigned)v[9]>1) goto bad;
+            unsigned bit=1u<<v[1];
+            if (arpegs[v[0]+1]&bit) goto bad;
+            arpegs[v[0]+1]|=bit;
+            Arpeggiator *bank=v[0]<0 ? tmp->arpeg : a->scene[v[0]].state.arpeg;
+            bank[v[1]]=(Arpeggiator){v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]};
         } else if (!strcmp(key,"#tf-tuning")) {
             // Separate tags (never nested under #tf-s) let older scene
             // readers ignore tuning data without rejecting the whole song.
@@ -629,6 +640,13 @@ bool song_save(const Song *s, const char *path) {
         fputc('\n',f);
     }
     for (int i=-1; i<a->count; i++) {
+        const Arpeggiator *bank=i<0 ? s->arpeg : a->scene[i].state.arpeg;
+        for (int j=0; j<TRACKS; j++) {
+            const Arpeggiator *p=bank+j;
+            if (memcmp(p,&default_arpeg,sizeof *p))
+                fprintf(f,"#tf-arpeg %d %d %d %d %d %d %d %d %d %d\n",i,j,p->mode,p->input,
+                        p->rate,p->octaves,p->gate,p->latch,p->retrigger,p->accent);
+        }
         const Tuning *t=i<0 ? &s->tuning : &a->scene[i].state.tuning;
         if (t->id==TET && t->hz==440) continue;
         fprintf(f,"#tf-tuning %d %d %d",i,t->id,t->hz);

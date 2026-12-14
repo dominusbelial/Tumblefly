@@ -50,6 +50,12 @@ enum { ROLE_OFF, ROLE_ROOT, ROLE_BASS, ROLE_DRONE, ROLES };
 typedef struct { int degree, quality, bars; } Chord; // Chromatic offset from tonic
 typedef struct { int count; Chord chord[CHORDS]; } Progression;
 typedef struct { int follow, harmony, role, octave; } Harmony;
+enum { ARPEG_OFF, ARPEG_UP, ARPEG_DOWN, ARPEG_UP_DOWN, ARPEG_DOWN_UP, ARPEG_RANDOM,
+       ARPEG_PLAYED, ARPEG_CHORD, ARPEG_MODES };
+enum { ARPEG_KEYS, ARPEG_HARMONY, ARPEG_GENERATOR, ARPEG_INPUTS };
+enum { ARPEG_4, ARPEG_4T, ARPEG_8, ARPEG_8T, ARPEG_16, ARPEG_16T, ARPEG_32, ARPEG_32T, ARPEG_RATES };
+typedef struct { int mode, input, rate, octaves, gate, latch, retrigger, accent; } Arpeggiator;
+extern const Arpeggiator default_arpeg;
 extern const Progression progressions[PROGRESSIONS];
 extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
@@ -156,6 +162,7 @@ typedef struct {
     Feel feel[TRACKS];
     Progression progression;
     Harmony harmony[TRACKS];
+    Arpeggiator arpeg[TRACKS];
     Source source[TRACKS];
     Instrument instrument[INSTRUMENTS];
     int pads[TRACKS][PADS], pad_count[TRACKS];
@@ -183,6 +190,7 @@ typedef struct {
     Feel feel[TRACKS];
     Progression progression;
     Harmony harmony[TRACKS];
+    Arpeggiator arpeg[TRACKS];
     Automation automation;
     Source source[TRACKS];
     int mod[MODS][ROUTE_FIELDS], lfo[LFOS][LFO_FIELDS];
@@ -192,6 +200,9 @@ typedef struct {
     Instrument instrument[INSTRUMENTS];
     Arrangement arrangement;
 } Song;
+static inline bool arpeg_enabled(const Song *s, int t) {
+    return s->arpeg[t].mode && s->source[t].param[SOURCE_TYPE]!=LOOP;
+}
 static inline int scale_size(const Song *s) {
     return degree_mode(&s->tuning) ? s->tuning.n : scales[s->scale].n;
 }
@@ -378,7 +389,7 @@ typedef struct {
     uint64_t serial;
     float color, color_step;
     int cache, cursor; // Negative slots borrow a pre-fade waveform.
-    bool steady, layered;
+    bool steady, layered, arpeggiated;
     uint8_t owner; // One-based lead lane for harmony voices
     union {
         StringVoice string;
@@ -478,6 +489,17 @@ typedef struct {
     Delayed event[DELAYED];
     int count;
 } NoteQueue;
+enum { ARPEG_KEYS_MAX=16 };
+typedef struct {
+    int channel, key, note, instrument, level, ticks, recorded;
+    bool down, sustained;
+} ArpegKey;
+typedef struct {
+    ArpegKey key[ARPEG_KEYS_MAX];
+    int count, input, source, seed, speed, swing, eighth, meter, chord;
+    uint32_t random, human;
+    uint64_t cursor, local, due, release;
+} ArpegState;
 typedef struct Engine {
     struct MidiOut *midi; // Live transport only. Never copied to previews, fades or export.
     struct Engine *audition;
@@ -515,6 +537,9 @@ typedef struct Engine {
     uint64_t frame, serial, tempo_clock;
     uint64_t next_orbit, next_free, next_track, next_note;
     TrackClock rhythm[TRACKS];
+    ArpegState arpeggio[TRACKS];
+    int arpeggios;
+    uint64_t next_arpeg, idle_clock;
     NoteQueue delayed[TRACKS];
     int independent, edges, bar_step;
     int click_left, click_pitch;
@@ -531,6 +556,16 @@ typedef struct Engine {
 
 } Engine;
 
+void arpeg_sync(Engine *e);
+void arpeg_reset(Engine *e, int t);
+void arpeg_frame(Engine *e);
+void arpeg_live(Engine *e, MidiEvent event, int track, int inst, int note);
+void arpeg_tick(Engine *e, int t, int phrase, int step, int tick);
+void arpeg_generate(Engine *e, int t, Step note);
+void arpeg_on(Engine *e, int t, int note, int inst, int level);
+void arpeg_off(Engine *e, int t);
+int arpeg_rate(const Arpeggiator *a, unsigned pad);
+int arpeg_gate(const Arpeggiator *a, unsigned pad);
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note);
 void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars);
 void notes_finish(Engine *e);

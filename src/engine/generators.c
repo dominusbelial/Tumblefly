@@ -78,6 +78,7 @@ void generator_reset(Engine *e, int t) {
     clock_reset(e,t);
     tools_reset(e,t);
     clear_lanes(e->voice[t]);
+    arpeg_reset(e,t);
 }
 
 static Lorenz derivative(Lorenz l, double rho) {

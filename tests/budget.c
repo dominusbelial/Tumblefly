@@ -288,7 +288,8 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int pass=0; pass<10+bank.pack; pass++) {
+    for (int pass=0; pass<12; pass++) {
+        if (pass==10 && !bank.pack) continue;
         if (pass>=8) full_fx(&s);
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
         // Pass 4 leaves five expensive generators in the song but switches them off.
@@ -329,7 +330,12 @@ int main(void) {
                     for (int i=0; i<STEPS; i++) s.source[t].cells[i]=255;
                 }
             }
-            if (pass==9) {
+            if (pass==11) {
+                s.progression=(Progression){2,{{0,MAJ7,1},{7,DOM7,1}}};
+                for (int t=0; t<TRACKS; t++)
+                    s.arpeg[t]=(Arpeggiator){ARPEG_CHORD,ARPEG_HARMONY,ARPEG_32T,1,100,0,1,1};
+            }
+            if (pass==9 || pass==11) {
                 heavy=modern;
                 s.instrument[1]=default_instrument;
                 s.instrument[1].param[TYPE]=heavy;
@@ -406,7 +412,8 @@ int main(void) {
             remove(jam.path);
         }
         if (pass==10) printf("CC0 pack + ");
-        if (pass==9) printf("Ladder + ");
+        if (pass==11) printf("8 arpeggiators + ");
+        if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
         if (pass>=7) printf("Motion + ");
         if (pass==6) printf("New sources + ");

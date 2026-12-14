@@ -320,6 +320,9 @@ static void record(UI *u) {
     if (u->song.source[u->track].param[SOURCE_TYPE]==LOOP) {
         ui_message(u,"Use jam REC for loop audio"); return;
     }
+    if (arpeg_enabled(&u->song,u->track) && u->song.arpeg[u->track].input!=ARPEG_GENERATOR) {
+        ui_message(u,"Set Arpeggiator input to Generator"); return;
+    }
     if (!u->playing || u->looping || !track_enabled(&u->song,u->track) || !u->song.source[u->track].param[SOURCE_TYPE]) {
         ui_message(u,"Play a generator first");
         return;
@@ -662,8 +665,10 @@ static void transition(UI *u) {
     stick_leave(u);
     library_hear(u,false);
     release_preview(u);
-    if (u->keys && u->menu==PAGES && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL))
-        atomic_store(&u->queue->panic,1);
+    if (u->keys && u->menu==PAGES) {
+        int action=arpeg_enabled(&u->song,u->track) ? PAD_LEAVE : PAD_RESET;
+        if (!enqueue(u->queue,(Command){.type=action},NULL)) atomic_store(&u->queue->panic,1);
+    }
     u->pick_tap=u->drawing=u->help=u->layer=false;
     u->filter=0;
     memcpy(u->consumed,u->held,sizeof u->held);
@@ -1520,7 +1525,46 @@ static void sound_picker(UI *u, int kind) {
     transition(u);
 }
 
+static void arpeg_action(UI *u, int action) {
+    Arpeggiator *a=u->song.arpeg+u->track;
+    int *value[]={&a->mode,&a->input,&a->rate,&a->octaves,&a->gate,&a->latch,&a->retrigger,&a->accent};
+    const int count[]={ARPEG_MODES,ARPEG_INPUTS,ARPEG_RATES,4,100,2,2,2};
+    int row=u->pick, d=action==UP || action==LEFT ? -1 : 1;
+    bool back=action==CLEAR || action==MENU;
+    if (action==START) { transport(u); return; }
+    if (u->picker==ARPEG_HELP) {
+        if (!back && action!=HELP) return;
+        u->picker=ARPEG_EDITOR;
+    } else if (u->picker!=ARPEG_EDITOR) {
+        int field=u->picker==ARPEG_MODE_PICKER ? A_MODE : A_RATE;
+        if (action<=RIGHT) {
+            u->pick=(row+count[field]+d)%count[field];
+            return;
+        }
+        if (!back && action!=EDIT) return;
+        if (!back) { *value[field]=row; send_command(u,(Command){.type=SYNC}); }
+        u->picker=ARPEG_EDITOR;
+        u->pick=field;
+    } else if (back) u->picker=NO_PICKER;
+    else if (action==HELP) u->picker=ARPEG_HELP;
+    else if (action==EDIT && (row==A_MODE || row==A_RATE)) {
+        u->picker=row==A_MODE ? ARPEG_MODE_PICKER : ARPEG_RATE_PICKER;
+        u->pick=*value[row];
+    } else if (action<=DOWN) {
+        u->pick=(row+A_ROWS+d)%A_ROWS;
+        return;
+    } else if (action<=RIGHT || action==EDIT) {
+        int *v=value[row], lo=row==A_OCTAVES;
+        if (row==A_GATE) *v=bound(*v+d*(action==EDIT ? 5 : 1),1,100);
+        else *v=lo+(*v-lo+count[row]+d)%count[row];
+        send_command(u,(Command){.type=SYNC});
+        return;
+    } else return;
+    transition(u);
+}
+
 static void sound_action(UI *u, int action) {
+    if (u->picker>=ARPEG_EDITOR) { arpeg_action(u,action); return; }
     int kind=u->picker, t=u->track;
     int id=u->simple ? simple_patch(&u->song,t) : selected_instrument(u);
     int type=u->song.instrument[id].param[TYPE];
@@ -1573,7 +1617,7 @@ static void sound_action(UI *u, int action) {
             }
             a->param[TYPE]=u->pick;
         } else if (a) {
-            *a=preset_sound(list[u->pick]);
+            load_preset(&u->song,t,a,list[u->pick]);
             if (u->simple) {
                 u->song.pad_count[t]=0;
                 memset(u->song.pads[t],0,sizeof u->song.pads[t]);
@@ -1747,7 +1791,9 @@ static void draw_action(UI *u, int action) {
 
 static void simple_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
-    if (u->page==SOUND && u->sound_row==sound_rows(type)-1 && action==EDIT) open_rhythm(u,true);
+    if (u->page==SOUND && arpeg_row(type,u->sound_row,true) && action==EDIT)
+        sound_picker(u,ARPEG_EDITOR);
+    else if (u->page==SOUND && u->sound_row==sound_rows(type)-1 && action==EDIT) open_rhythm(u,true);
     else if (u->page==SOUND && action==EDIT && u->sound_row==TONE_ROW)
         sound_picker(u,TONE_EDITOR);
     else if (u->page==SOUND && action==EDIT && type!=LOOP && u->sound_row<=PRESET)
@@ -2006,6 +2052,9 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && (u->song.source[u->track].param[SOURCE_TYPE]==LIFE ||
                                     u->song.source[u->track].param[SOURCE_TYPE]==RAIN) &&
              (action==AUDITION || (u->drawing && action>=EDIT && action<=HELP))) draw_action(u,action);
+    else if (action==EDIT && u->screen==SOURCE &&
+             arpeg_row(u->song.source[u->track].param[SOURCE_TYPE],u->cursor[SOURCE],false))
+        sound_picker(u,ARPEG_EDITOR);
     else if (action==EDIT && u->screen==SOURCE &&
              u->cursor[SOURCE]==source_rows(u->song.source[u->track].param[SOURCE_TYPE])+
                                 source_extra(u->song.source[u->track].param[SOURCE_TYPE]))

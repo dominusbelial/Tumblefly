@@ -319,6 +319,7 @@ static void play_generated(Engine *e, int t, Step note, int stream) {
 
 void generate_note(Engine *e, int t, Step note, int stream) {
     if (!track_enabled(&e->song,t)) return;
+    if (e->arpeggios&(1<<t)) { arpeg_generate(e,t,note); return; }
     const Harmony *h=&e->song.harmony[t];
     if (h->role==ROLE_ROOT || h->role==ROLE_DRONE ||
         (h->role==ROLE_BASS && e->frame==e->generator[t].bass_frame)) return;
@@ -344,6 +345,22 @@ void note_off(Engine *e, int track) {
     for (int k=0; k<VOICES; k++) release(&e->voice[track][k]);
 }
 
+void arpeg_on(Engine *e, int t, int note, int inst, int level) {
+    Voice *v=allocate(e,t,false);
+    trigger(e,t,v,note,inst,level,EMPTY);
+    v->arpeggiated=true;
+}
+
+void arpeg_off(Engine *e, int t) {
+    e->arpeggio[t].release=UINT64_MAX;
+    for (int i=0; i<VOICES; i++) {
+        Voice *v=e->voice[t]+i;
+        if (!v->arpeggiated) continue;
+        if (v->patch.slices.count) v->stage=IDLE;
+        else release(v);
+    }
+}
+
 static void live_release(Engine *e, LiveVoice *v) {
     if (v->played) v->played->end=e->tempo_clock;
     v->played=NULL;
@@ -353,9 +370,13 @@ static void live_release(Engine *e, LiveVoice *v) {
 
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
     int ch=event.channel;
+    if (event.type==MIDI_ON) arpeg_sync(e);
+    bool keys=(e->arpeggios&(1<<track)) && e->song.arpeg[track].input==ARPEG_KEYS;
+    if (e->arpeggios) arpeg_live(e,event,track,inst,note);
     if (e->midi) {
         midi_out_sync(e);
         if (event.type!=MIDI_ON) midi_out_live(e,event,track,note,0);
+        else if (keys) midi_out_live(e,(MidiEvent){MIDI_OFF,ch,event.key,0},track,note,0);
     }
     if (event.type==MIDI_RESET) {
         if (ch!=PAD_CHANNEL) {
@@ -381,7 +402,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
             if (event.type==MIDI_ON || ch==PAD_CHANNEL || !e->pedal[ch]) live_release(e,v);
         }
     }
-    if (event.type!=MIDI_ON || !track_enabled(&e->song,track)) return;
+    if (keys || event.type!=MIDI_ON || !track_enabled(&e->song,track)) return;
     LiveVoice *pick=e->live;
     for (int i=0; i<VOICES; i++) {
         LiveVoice *v=&e->live[i];
@@ -426,6 +447,8 @@ void engine_stop(Engine *e) {
     memset(e->live,0,sizeof e->live);
     for (int t=0; t<TRACKS; t++) e->delayed[t].count=0;
     e->live_count=0;
+    e->arpeggios=0;
+    e->idle_clock=0;
     e->playing=false;
     e->click_left=0;
     e->enabled=e->song.enabled;
@@ -499,6 +522,7 @@ void engine_tracks(Engine *e) {
         e->independent&=~(1<<t);
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
+        if (e->arpeggios&(1<<t)) arpeg_reset(e,t);
         memset(e->input+LFOS+6*t,0,6*sizeof(float));
         memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
         memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
@@ -544,6 +568,8 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
 }
 
 void restart_tracks(Engine *e) {
+    e->arpeggios=0;
+    e->next_arpeg=UINT64_MAX;
     for (int i=0; i<LFOS; i++)
         e->lfo[i]=(LfoState){.rng=0x37af501du*(i+1)^e->song.seed};
     for (int t=0; t<TRACKS; t++) {
@@ -682,6 +708,7 @@ static void pending_notes(Engine *e) {
                 break;
             }
             q->count--;
+            if (e->arpeggios&(1<<t)) continue;
             if (a->tick==EMPTY) play_generated(e,t,a->note,a->stream);
             else voice_tick(e,t,true,a->phrase,a->step,a->tick,a->beat);
         }
@@ -693,9 +720,10 @@ static void tick_tracks(Engine *e, bool boundary) {
     int ready=e->enabled & ~e->pending;
     for (int t=0; t<TRACKS; t++) if (ready&(1<<t)) {
         if (e->generator[t].scene.type==LOOP) continue;
-        int role=e->song.harmony[t].role;
+        bool arpeg=e->arpeggios&(1<<t);
+        int role=arpeg ? ROLE_OFF : e->song.harmony[t].role;
         bool skip=role==ROLE_ROOT || role==ROLE_DRONE;
-        if (boundary && (role || e->generator[t].role) && (e->loop_phrase==EMPTY || t==e->track))
+        if (!arpeg && boundary && (role || e->generator[t].role) && (e->loop_phrase==EMPTY || t==e->track))
             skip=role_tick(e,t);
         if (!(e->edges&(1<<t))) continue;
         bool tracker=e->loop_phrase!=EMPTY || !e->song.source[t].param[SOURCE_TYPE];
@@ -711,6 +739,10 @@ static void tick_tracks(Engine *e, bool boundary) {
                 const int *f=e->song.phrase[phrase][step][k].field;
                 if (f[FX]==TEMPO) e->bpm=f[VALUE];
             }
+        }
+        if (arpeg) {
+            arpeg_tick(e,t,phrase,step,tick);
+            continue;
         }
         if (skip) continue;
         int beat=e->bar_step;
@@ -1042,6 +1074,8 @@ void engine_tail(Engine *e) {
             }
         }
     }
+    e->arpeggios=0;
+    e->idle_clock=0;
     e->playing=false;
     e->bus.active.repeat=e->bus.active.flags=e->bus.active.sweep=0;
     for (int t=0; t<TRACKS; t++) {
@@ -1084,6 +1118,7 @@ static int span(const Engine *e, int n) {
     if (e->next_free-e->frame<(unsigned)n) n=e->next_free-e->frame;
     if (e->next_note-e->frame<(unsigned)n) n=e->next_note-e->frame;
     uint64_t left=e->next_orbit-e->tempo_clock;
+    if (e->arpeggios && left>e->next_arpeg-e->tempo_clock) left=e->next_arpeg-e->tempo_clock;
     if (left>e->next_track-e->tempo_clock) left=e->next_track-e->tempo_clock;
     if (e->take && left>e->take->limit-e->tempo_clock) left=e->take->limit-e->tempo_clock;
     if (left>PERIOD-e->clock) left=PERIOD-e->clock;
@@ -1110,6 +1145,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->parent=e;
     a->bank=e->bank;
     if (a->track!=t) { a->generator[a->track]=(Generator){0}; a->delayed[a->track].count=0; }
+    a->arpeggios=0;
     a->track=t;
     a->enabled=a->song.enabled=1<<t;
     a->song.source[t].param[SOURCE_TYPE]=type;
@@ -1144,6 +1180,12 @@ void engine_choose(Engine *e, int t) {
     }
     memcpy(e->last_pitch[t],a->last_pitch[t],sizeof e->last_pitch[t]);
     e->generator[t]=a->generator[t];
+    if (a->arpeggios&(1<<t)) {
+        if (e->take && e->take->track==t) notes_finish(e);
+        e->arpeggios|=1<<t;
+        e->arpeggio[t]=a->arpeggio[t];
+        e->next_arpeg=0;
+    }
     e->rhythm[t]=a->rhythm[t];
     e->delayed[t]=a->delayed[t];
     e->independent=(e->independent&~(1<<t))|a->independent;
@@ -1190,6 +1232,7 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
         else a->edges=0;
         if (a->frame>=a->next_note) pending_notes(a);
         generator_frame(a,boundary);
+        if (a->arpeggios) arpeg_frame(a);
         int count=span(a,n);
         if (a->generator[t].scene.type==LOOP) mix_loop(a,t,out,count);
         for (int k=0; k<VOICES; k++) {
@@ -1215,6 +1258,7 @@ void outgoing_block(Engine *e, float stem[][CONTROL][2], int n) {
         else e->edges=0;
         if (e->frame>=e->next_note) pending_notes(e);
         generator_frame(e,boundary);
+        if (e->arpeggios) arpeg_frame(e);
         int count=span(e,n-i);
         for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
             float (*a)[2]=stem[t]+i;
@@ -1240,7 +1284,11 @@ void engine_render(Engine *e, float *out, size_t frames) {
     if (e->enabled!=e->song.enabled) engine_tracks(e);
     if (!frames) return;
     if (e->midi) midi_out_sync(e);
-    if (!e->playing && quiet(e)) {
+    if (e->playing || e->arpeggios) arpeg_sync(e);
+    bool idle_keys=false;
+    if (!e->playing && e->arpeggios) for (int t=0; t<TRACKS; t++)
+        if ((e->arpeggios&(1<<t)) && e->arpeggio[t].count) idle_keys=true;
+    if (!e->playing && !idle_keys && quiet(e)) {
         if (e->midi && e->midi->active) midi_out_span(e,false);
         memset(out,0,2*frames*sizeof *out);
         return;
@@ -1263,7 +1311,13 @@ void engine_render(Engine *e, float *out, size_t frames) {
             else e->edges=0;
             if (e->frame>=e->next_note) pending_notes(e);
             generator_frame(e,boundary);
+            if (e->arpeggios) arpeg_frame(e);
             if (n>1) n=span(e,n);
+        } else if (idle_keys) {
+            arpeg_frame(e);
+            uint64_t left=e->next_arpeg-e->idle_clock;
+            if (left<(unsigned)(n*e->bpm)) n=(left+e->bpm-1)/e->bpm;
+            e->idle_clock+=n*e->bpm;
         }
         if (e->midi) {
             if (boundary && !e->tick) midi_out_sync(e);

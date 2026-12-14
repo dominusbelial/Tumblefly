@@ -154,6 +154,9 @@ void ui_notes(UI *u) {
     }
     if (u->add_tile || !track_enabled(&u->song,u->track)) { ui_message(u,"Select an enabled track first"); return; }
     if (!u->playing || u->looping) { ui_message(u,"Start song first"); return; }
+    if (arpeg_enabled(&u->song,u->track) && u->song.arpeg[u->track].input!=ARPEG_KEYS) {
+        ui_message(u,"Set Arpeggiator input to Keys first"); return;
+    }
     if (u->song.source[u->track].param[SOURCE_TYPE]) {
         ui_message(u,u->simple ? "On Play use X to choose Tracker" : "Set Source to Phrases first"); return;
     }

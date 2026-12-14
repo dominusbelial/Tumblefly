@@ -339,7 +339,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,HELP);
     press(&u,UP);
     assert(u.sound_row==CATEGORY);
-    for (int j=0; j<HARMONY_ROWS+1; j++) press(&u,UP);
+    for (int j=0; j<HARMONY_ROWS+2; j++) press(&u,UP);
     press(&u,UP);
     press(&u,RIGHT);
     assert(u.song.source[0].param[DENSITY]==57);
@@ -775,7 +775,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
     press(&u,HELP);
-    for (int j=0; j<HARMONY_ROWS+3; j++) press(&u,UP);
+    for (int j=0; j<HARMONY_ROWS+4; j++) press(&u,UP);
     press(&u,RIGHT); press(&u,CLEAR);
     assert(u.song.source[0].param[GRAVITY]==p[GRAVITY]+50);
     choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
@@ -1297,6 +1297,73 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Rhythm, meter picker, grouping, live sync, LOOP controls and tracker display passed");
 }
 
+static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    static Song song;
+    Bank bank={0};
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    song_init(&song);
+    song.enabled=1;
+    song.instrument[0]=preset_sound(SUN_BELL);
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&bank);
+    press(&u,HELP); press(&u,EDIT);
+    assert(u.picker==PRESET_PICKER && u.category==CAT_MALLET);
+    press(&u,UP); press(&u,EDIT);
+    Arpeggiator *a=u.song.arpeg;
+    assert(a->mode==ARPEG_UP_DOWN && a->input==ARPEG_HARMONY);
+    for (int i=0; i<3; i++) press(&u,UP);
+    assert(arpeg_row(0,u.sound_row,true));
+    capture(&u,s,r,"../arpeg-sound.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.picker==ARPEG_MODE_PICKER && u.pick==ARPEG_UP_DOWN);
+    capture(&u,s,r,"../arpeg-mode.bmp");
+    press(&u,DOWN); press(&u,CLEAR);
+    assert(u.picker==ARPEG_EDITOR && a->mode==ARPEG_UP_DOWN);
+    press(&u,RIGHT); press(&u,DOWN); press(&u,RIGHT);
+    assert(a->mode==ARPEG_DOWN_UP && a->input==ARPEG_GENERATOR);
+    press(&u,LEFT); press(&u,DOWN); press(&u,EDIT);
+    assert(u.picker==ARPEG_RATE_PICKER && u.pick==ARPEG_8);
+    press(&u,DOWN);
+    capture(&u,s,r,"../arpeg-rate.bmp");
+    press(&u,EDIT); press(&u,DOWN); press(&u,RIGHT);
+    press(&u,DOWN); press(&u,LEFT);
+    capture(&u,s,r,"../arpeg-editor.bmp");
+    press(&u,DOWN); press(&u,RIGHT);
+    press(&u,DOWN); press(&u,RIGHT);
+    press(&u,DOWN); press(&u,LEFT);
+    assert(a->rate==ARPEG_8T && a->octaves==3 && a->gate==74 && a->latch && !a->retrigger && !a->accent);
+    press(&u,HELP); assert(u.picker==ARPEG_HELP);
+    capture(&u,s,r,"../arpeg-help.bmp");
+    press(&u,HELP); press(&u,START);
+    assert(play_blocks(&u,&e,8)>0 && !memcmp(e.song.arpeg,a,sizeof *a));
+    press(&u,CLEAR); press(&u,CLEAR);
+    assert(u.page==HOME && u.playing);
+    button(&u,MENU,true); button(&u,R,true); button(&u,MENU,false);
+    button(&u,RIGHT,true);
+    for (int i=0; i<35; i++) stick_tick(&u);
+    button(&u,RIGHT,false); button(&u,UP,true);
+    for (int i=0; i<35; i++) stick_tick(&u);
+    play_blocks(&u,&e,8);
+    assert(arpeg_rate(a,e.pad[0].target)==ARPEG_32T && arpeg_gate(a,e.pad[0].target)==100);
+    capture(&u,s,r,"../arpeg-play.bmp");
+    button(&u,UP,false); button(&u,R,false);
+    press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    for (int i=0; i<3; i++) press(&u,UP);
+    assert(arpeg_row(0,u.cursor[SOURCE],false));
+    capture(&u,s,r,"../arpeg-source.bmp");
+    press(&u,EDIT); assert(u.picker==ARPEG_EDITOR);
+    press(&u,CLEAR);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Arpeggiator preset, editor, lists, button XY, help and Advanced Source passed");
+}
+
 static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     static Queue q;
     static Engine e, ref;
@@ -1400,7 +1467,7 @@ static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,UP); press(&u,UP); press(&u,EDIT);
     assert(u.picker==CHORD_EDITOR);
     press(&u,CLEAR);
-    for (int i=0; i<HARMONY_ROWS; i++) press(&u,UP);
+    for (int i=0; i<HARMONY_ROWS+1; i++) press(&u,UP);
     chord(&u,EDIT,RIGHT);
     assert(h->follow==FOLLOW_BOTH);
     capture(&u,s,r,"../harmony-source.bmp");
@@ -3018,6 +3085,7 @@ int main(void) {
     loop_test(s,r);
     scale_picker_test(s,r);
     tuning_test(s,r);
+    arpeg_test(s,r);
     chords_test(s,r);
     rhythm_test(s,r);
     master_test(s,r);
@@ -3069,7 +3137,7 @@ int main(void) {
     capture(&u,s,r,"build/butterfly.bmp");
     tap(&u,RIGHT);
     capture(&u,s,r,"build/tumbler.bmp");
-    for (int i=0; i<HARMONY_ROWS+3; i++) tap(&u,UP);
+    for (int i=0; i<HARMONY_ROWS+4; i++) tap(&u,UP);
     chord(&u,EDIT,LEFT);
     assert(u.song.source[1].param[TIMING]==SIXTEENTH);
     chord(&u,NAV,LEFT);

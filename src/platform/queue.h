@@ -9,7 +9,7 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE };
 typedef struct { int type, track, row, phrase, note, instrument, level, length; unsigned id; Sample sample; } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
 _Static_assert(SOLO_SHIFT+TRACKS<=32,"Live controls must fit one atomic word");
@@ -179,6 +179,11 @@ static inline void process_commands(Queue *q, Engine *e) {
         switch (c.type) {
         case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
         case NOTES_END: notes_finish(e); break;
+        case PAD_LEAVE:
+            // Leaving Keys lifts the pads but preserves a latched chord.
+            for (int key=0; key<PADS; key++)
+                live_event(e,(MidiEvent){MIDI_OFF,PAD_CHANNEL,key,0},0,0,0);
+            break;
         case PAD_RESET: live_event(e,(MidiEvent){.type=MIDI_RESET,.channel=PAD_CHANNEL},0,0,0); break;
         case PAD_ON: case PAD_OFF:
             musical_event(q,e,(MidiEvent){c.type==PAD_ON ? MIDI_ON : MIDI_OFF,PAD_CHANNEL,c.row,115},
@@ -243,6 +248,7 @@ static inline void process_commands(Queue *q, Engine *e) {
                 if (!track_enabled(&e->song,t) || (e->pending&(1<<t))) continue;
                 generator_edit(e,t,&old[t],reseed);
             }
+            arpeg_sync(e);
             break;
         }
         case PLAY:

@@ -270,7 +270,7 @@ for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
 Press **Y** on PLAY to land on **Preset**. Press **A** on Preset or
-Category to browse the **120 built-in sounds** and any installed
+Category to browse the **123 built-in sounds** and any installed
 [pack sounds](#sound-pack). Left/right moves between
 groups, up/down highlights a sound, **A** loads it and **B** cancels.
 Each entry shows its engine and filter. On SOUND itself, left/right on
@@ -289,7 +289,8 @@ Left/right on **Tone** sets cutoff. Press **A** there to change filter
 type, resonance and the current engine's sound controls on the six new
 engines. Use up/down for rows and left/right to edit. **B** returns with
 your changes. Volume, Space and Echo stay on SOUND. Open **Menu → Y**
-and go to help page 3 for the sound controls.
+and go to help page 3 for the sound controls. Press **A** on
+[Arpeggiator](#arpeggiator) to turn held notes or song chords into patterns.
 
 Tumbler adds balls,
 spin and gravity. Butterfly adds chaos, speed and density. Orrery adds planets,
@@ -356,7 +357,7 @@ pre-play settings. To keep a live change, capture or update before stopping.
 
 **What a scene remembers.** Each capture stores enabled tracks, audible
 mutes (including solo exclusions), levels, delay and room sends, BPM,
-key, scale, [tuning and A4](#choose-a-tuning), chord progression and track harmony. It includes the whole
+key, scale, [tuning and A4](#choose-a-tuning), chord progression, track harmony and arpeggiators. It includes the whole
 Rhythm page, including meter, grouping, swing grid, accents, click, speed,
 swing overrides and humanize. **Sounds → Previous** uses the preceding
 sources and instruments, starting with the song's own settings. Switch to
@@ -700,6 +701,70 @@ These attacks use the Source instrument. Choose a sustaining patch for
 held parts. Without a progression the song key supplies the root.
 **Role Octave** runs from 0 to 5 and starts at 2 (C2 is MIDI 36).
 
+## Arpeggiator
+
+On PLAY select a track and press **Y**. On SOUND, press **A** on
+**Arpeggiator**, just above Rhythm. Advanced has the same editor in
+**Source**, above Chords. Use up/down for rows and left/right to change
+values. **A** opens the Mode or Rate list. Choose with **A** or cancel
+with **B**. **Y** shows help, **Start** plays or stops and **B** returns
+with edits applied. LOOP plays continuous audio and has no note editor.
+
+For a quick listen, pick **Arpeg bells** in Mallet, **Chip arpeg** in
+Lead or **Pluck cascade** in Pluck and press **Start**. Each loads a
+built-in instrument and sets this track to Harmony input. All work with
+the sound pack absent. Changing just the instrument keeps the pattern,
+so you can also try it with a pack sound.
+
+| Input | What to play |
+| --- | --- |
+| Keys / MIDI | Open **Menu → Keys** and hold several pads, or hold a chord on a MIDI keyboard. Tracker notes on this track join the same pool. Up to 16 source keys can be held, oldest out first. The first live key also starts a pattern with the transport stopped. |
+| Harmony | Set **SONG → Chords** and press **Start**. The Source instrument plays the current chord, including sevenths, starting in **Role Octave**. With Chords off, it plays a tonic triad using the song scale, or a major triad in Chromatic. |
+| Generator | Pick a generator with **X** on PLAY. Each hit joins the pool for 24 local ticks, one quarter note at normal speed. Hits use the generator's patch, level and Follow setting. Repeating a pitch renews it. The six most recent pitches are kept. |
+
+**Mode** starts at **Off**. Up and Down sort pitches. Up-Down and Down-Up
+turn without repeating the ends. As Played follows press order. Random
+uses the song seed, so restarting a saved performance repeats its choices
+in playback and WAV export. Chord repeats the whole voicing together,
+keeping the lowest six pitches when it exceeds the lane count. All modes
+use the shared 32 sequencer voices. **Octaves** stacks one to four copies
+a tuning period apart. Unisons merge and keys above 127 drop out.
+
+**Rate** runs from 1/4 to 1/32. A **T** marks triplets. Steps follow the
+track's speed, swing and humanize settings, the meter, tempo changes
+and scene ramps. **Gate** sets 1–100% of the step before release.
+**Accent** plays the first step of each four at full level and the next
+three at 75%. Rhythm accents and velocity variation still apply.
+
+**Latch** keeps released notes in the pool. Release the whole chord,
+then play a new one to replace it. Turn Latch off to drop released keys.
+The sustain pedal holds MIDI input locally. **Retrigger → New Chord**
+restarts the pattern order on the next grid point after a fresh chord.
+**Free Run** keeps counting through rests. Scene entry starts a new grid
+and clears held notes. Stop clears them too.
+
+On PLAY the **right stick** steps through rates horizontally and changes
+gate vertically. Right is faster and up is longer. With buttons, press
+**Menu + R**, release Menu and keep holding **R** while using the D-pad.
+Tap **A** to hold or release the pad position. Centre restores the saved
+values. Recorded right-pad moves use these same controls while the
+arpeggiator is on. Sound's Echo and Space values still set the sends.
+
+**Record Notes** on a Tracker track with Keys / MIDI input saves the
+source pitches, velocities and held durations, including pedal holds.
+The usual grid and six-lane limits apply. Playback feeds these notes
+through the current pattern once. Generator takes also save source hits
+in the usual sixteenth bins. Switch to Phrases and leave Generator input
+selected to replay them. Jam REC captures the sounding mix.
+
+The arpeggiator replaces normal sequenced attacks, Role and Harmony
+layers on its track. It reads Tracker pitches, instruments, offsets and
+gates as source data. Tempo commands still work. Switch Mode to Off for
+ordinary phrase effects, including **ARP** (effect 1), the original
+three-tick tracker pitch cycle. **MIDI OUT** sends the generated notes
+and gates on the track route. Leave MIDI Thru off when playing back to
+the same piano. Keys / MIDI input sends no extra copy of the held chord.
+
 ## Sticks (and the same with buttons)
 
 On **PLAY**, select a track and press **Start**. Try pulling the left
@@ -713,6 +778,7 @@ and controller removal clear live latches.
 | --- | --- | --- |
 | Cutoff and resonance | Left stick, right and up increase | Menu + L, then D-pad |
 | Echo send and reverb send | Right stick, right and up increase | Menu + R, then D-pad |
+| Rate and gate with [Arpeggiator](#arpeggiator) on | Right stick, right and up increase | Menu + R, then D-pad |
 | Latch or release either pad | L3 or R3 | A while holding that pad's shoulder |
 | Switch the left pad between FX and Steer | Menu + X | Menu + X |
 | Edit or record moves | Menu + Y | Menu + Y |
@@ -733,7 +799,7 @@ still repeats.
 The left pad now steers the selected generator during playback. Returning
 to centre removes the force. The simulation continues from wherever it
 has reached. Tracker and LOOP have no generator to steer. The right pad
-always controls space.
+controls space or the active arpeggiator.
 
 | Generator | What changes |
 | --- | --- |
@@ -1034,7 +1100,7 @@ controls below Filter.
 | Pipe | Breath adds turbulence to a resonating air column. Overblow moves the jet toward the second harmonic. |
 | Membrane | Tension tunes the skin. Damping shortens the ring and Strike brings out the higher modes. |
 | Analog | Two oscillators plus a lower octave. Turn up Sub and Pitch Drop for a booming bass. Glide slides from the last note on this track and patch. Drive adds harmonics. |
-| Chip | Choose Pulse, Triangle or Noise. Duty selects four pulse widths. Crush holds each quantized sample for longer. Try a short release with ARP. |
+| Chip | Choose Pulse, Triangle or Noise. Duty selects four pulse widths. Crush holds each quantized sample for longer. Try a short release with the arpeggiator. |
 
 **Play a recording across the keys.** Choose Pitched on SAMPLE → USE and
 assign the track. In Advanced, select that track on Song, open Patch and
@@ -1477,6 +1543,15 @@ T1 a triad following one bar of I and two bars of vi.
   harmony (0 Off, 1 Third, 2 Fifth, 3 Triad, 4 Octave, 5 Power),
   role (0 Off, 1 Root, 2 Bass, 3 Drone) and octave (0–5).
   Omitted tracks use `0 0 0 2`.
+
+The optional v7/v8 comment `#tf-arpeg scene track mode input rate octaves gate latch retrigger accent`
+appears at most once per track and scene. Scene −1 means the base song.
+Scene records use zero-based indices and follow `#tf-order`. Track is 0–7.
+Modes 0–7 are Off, Up, Down, Up-Down, Down-Up, Random, As Played and Chord.
+Inputs 0–2 are Keys / MIDI, Harmony and Generator. Rates 0–7 are 1/4, 1/4T,
+1/8, 1/8T, 1/16, 1/16T, 1/32 and 1/32T. Octaves is 1–4 and Gate is 1–100.
+The last three fields are 0 or 1. Missing settings default to
+`0 0 4 1 75 0 1 0`. Older builds skip the comment and discard it on save.
 
 Neutral rhythm settings need no extra records. For example,
 `#tf-rhythm 4 0 35 0 20 15 5 0` selects 7/8 grouped 2+2+3 with 35%

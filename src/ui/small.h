@@ -38,6 +38,10 @@ static void small_play(const UI *u, SDL_Renderer *r) {
     if (!u->keys && (v || u->sticks.combo || u->prefs.steer || u->writing))
         snprintf(title,sizeof title,"%s T%d %s",u->writing ? "REC" : "STICK",u->sticks.take ? u->sticks.take : u->track+1,
                  (v&PAD_STEER) || (!(v&0x3fff) && u->prefs.steer) ? "STEER" : "FX");
+    if (!u->keys && arpeg_enabled(&u->song,u->track) && (v || u->sticks.combo==2)) {
+        const Arpeggiator *a=u->song.arpeg+u->track;
+        snprintf(title,sizeof title,"T%d %s %d%%",u->track+1,arpeg_rates[arpeg_rate(a,v)],arpeg_gate(a,v));
+    }
     small_header(u,r,title);
     Performance fx=u->playing ? u->live.fx : (Performance){.mute=u->mute,.solo=u->solo};
     bool draw[4]={0};
@@ -54,7 +58,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         int type=u->song.source[t].param[SOURCE_TYPE], bit=1<<t;
         int role=type==LOOP ? ROLE_OFF : u->song.harmony[t].role;
         bool muted=(fx.mute&bit) || (fx.solo && !(fx.solo&bit));
-        bool idle=!type && !role && !track_has_notes(&u->song,t);
+        bool idle=!type && !role && !arpeg_enabled(&u->song,t) && !track_has_notes(&u->song,t);
         const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
         bool pack=a->param[SLOT]>=SAMPLES && !u->bank->pack;
         bool missing=pack || (uses_sample(a->param[TYPE]) && !u->bank->slot[a->param[SLOT]].pcm);
@@ -67,7 +71,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
         if (strlen(label)>12) text(r,x+13,y+78,2,TEXT,"%s",label+12);
         const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? pack ? "NO PACK" : "NO SAMPLE" :
-            fx.solo&bit ? "SOLO" : role ? role_name[role] : "ON";
+            fx.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] : "ON";
         text(r,x+13,y+102,strlen(status)>8 ? 2 : 3,missing ? GOLD : tint,"%s",status);
         draw[i]=!muted && !idle && !missing;
         if (draw[i]) {
