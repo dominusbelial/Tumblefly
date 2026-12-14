@@ -1443,7 +1443,7 @@ static void help(SDL_Renderer *r, bool second, bool loop, bool bus, bool small) 
         "EXPORT START        WRITE WAV FILES",
         "SCENE EDITS         SAVED TO CURRENT LETTER",
         "SONG SELECT+A       ARRANGE / X CAPTURE",
-        "PLAY UP SCENE / ARRANGE UP CLEAR + A",
+        "MENU+LEFT UNDO      MENU+RIGHT REDO",
         "MENU+UP METRONOME   MENU+DOWN TAP TEMPO"
     };
     static const char *const lines[]={
@@ -2687,6 +2687,18 @@ static void indicators(const UI *u, SDL_Renderer *r) {
 
 static void small_overlay(const UI *u, SDL_Renderer *r, const char **items);
 
+static const char *menu_label(const UI *u, int i, const char **items, char buf[32]) {
+    int pages=menu_pages(u);
+    if (i>=pages) return items[i-pages];
+    if (u->history.count && i>=pages-2) {
+        bool redo=i==pages-1;
+        const Edit *e=history_next(&u->history,redo);
+        snprintf(buf,32,"%s %s",redo ? "REDO" : "UNDO",e ? e->label : "-");
+        return buf;
+    }
+    return u->simple ? simple_tabs[i] : i==EXPORT ? "SAMPLE" : tabs[i];
+}
+
 static void overlay(const UI *u, SDL_Renderer *r) {
     const char *items[]={u->writer ? "STOP REC WAV" : "REC JAM WAV","INPUT",
                          u->keys ? "LEAVE KEYS" : "KEYS",u->notes ? "END NOTES" : "RECORD NOTES",
@@ -2703,11 +2715,14 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         rect(r,87,93,850,552,BG);
         text(r,125,117,4,MINT,"PAGE MENU");
         for (int i=0; i<n; i++) {
-            int x=120+406*(i/10), y=182+44*(i%10);
-            const char *name=i>=pages ? items[i-pages] : u->simple ? simple_tabs[i] : i==EXPORT ? "SAMPLE" : tabs[i];
+            int rows=menu_rows(u);
+            int x=120+406*(i/rows), y=182+(rows==11 ? 41 : 44)*(i%rows);
+            char buf[32];
+            const char *name=menu_label(u,i,items,buf);
             if (i==u->item) rect(r,x-8,y-8,390,37,MINT);
             int tint=i<pages ? TEXT : i<pages+LOAD_SONG ? GOLD : MUTED;
-            text(r,x+10,y,3,i==u->item ? BG : tint,"%s",name);
+            bool compact=strlen(name)>18;
+            text(r,x+10,y+4*compact,compact ? 2 : 3,i==u->item ? BG : tint,"%s",name);
             if (i==u->item) text(r,x+350,y,3,BG,">");
         }
     } else if (u->menu==CONFIRM_CLEAR) {
@@ -2812,6 +2827,13 @@ static void hints(const UI *u, SDL_Renderer *r) {
     if (u->lead) {
         hint_line(r,small,0,"B / START","CANCEL COUNT-IN",NULL);
         hint_line(r,small,1,"BEAT 1",u->lead==LEAD_PLAY ? "PLAYBACK STARTS" : "RECORDING STARTS",NULL);
+    } else if (u->held[MENU] && !u->consumed[MENU] && !u->job.pending) {
+        hint_line(r,small,0,"LEFT","UNDO","RIGHT","REDO","UP","CLICK","DOWN","TAP BPM",NULL);
+        if (stick_home(u) && !u->add_tile)
+            hint_line(r,small,1,"MENU+L/R","XY","MENU+X","MODE","MENU+Y","MOVES",NULL);
+        else if (u->picker || u->menu || u->sampler.dialog)
+            hint_line(r,small,1,"MENU","RELEASE TO GO BACK",NULL);
+        else hint_line(r,small,1,"HOLD MENU","QUIT","START","REC WAV",NULL);
     } else if (u->picker==SAVE_SOUND || u->picker==RENAME_SOUND) {
         hint_line(r,small,0,"D-PAD","MOVE","A","TYPE","X","ERASE",NULL);
         hint_line(r,small,1,"START","SAVE","B","CANCEL",NULL);
@@ -2961,7 +2983,9 @@ static void hints(const UI *u, SDL_Renderer *r) {
     } else if (u->menu) {
         if (u->menu>=CONFIRM_NEW) hint_line(r,small,0,"A","CONFIRM","B","CANCEL",NULL);
         else hint_line(r,small,0,"D-PAD",u->menu==PAGES ? "MOVE" : "SLOT","A","CHOOSE","B","CLOSE",NULL);
-        if (u->menu==PAGES && u->item==menu_pages(u)+SETUP)
+        if (u->menu==PAGES && u->history.count && u->item>=menu_pages(u)-2 && u->item<menu_pages(u))
+            hint_line(r,small,1,"MENU+LEFT","UNDO","MENU+RIGHT","REDO",NULL);
+        else if (u->menu==PAGES && u->item==menu_pages(u)+SETUP)
             hint_line(r,small,1,"A","BUTTONS / STICKS","Y","HELP",NULL);
         else if (u->menu==PAGES && (u->item==HOME || (u->simple && (u->item==SIMPLE_SONG || u->item==SAMPLE_PAGE))))
             hint_line(r,small,1,"Y","HELP","HOLD MENU","QUIT",NULL);
@@ -3593,8 +3617,8 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "SOUND          ARPEGGIATOR / Y FOR HELP",
             "SONG           A ON CHORDS, RHYTHM, ARRANGE",
             "SCALE          A FOR LIST / THEN X TUNING",
-            "SONG           A ON MIDI OUT / Y FOR HELP",
-            "ADVANCED SONG  SELECT + X FOR MIDI OUT",
+            "MIDI OUT       SONG A / ADVANCED SELECT+X",
+            "MENU+LEFT UNDO      MENU+RIGHT REDO",
             "EXPORT         START ON EXPORT TIME OR SONG",
             "MENU+UP METRONOME   MENU+DOWN TAP TEMPO"
         };
@@ -3845,7 +3869,7 @@ static void arpeg_page(const UI *u, SDL_Renderer *r) {
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->deck.open || u->deck.prompt) {
         deck_draw(u,r);
-        if (u->lead && !u->deck.prompt) hint_bar(u,r);
+        if ((u->lead || u->held[MENU]) && !u->deck.prompt) hint_bar(u,r);
         SDL_RenderPresent(r);
         return;
     }

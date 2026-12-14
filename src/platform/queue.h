@@ -20,6 +20,7 @@ typedef struct {
     Tempo tempo;
     KeyMap *map;
     Looper *looper;
+    bool restore, restart; // History cancels picker previews. Rebuild changed orders from their base.
     int scene; // Edited letter + 1, zero for ordinary commands
 } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
@@ -157,7 +158,7 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     if (!s) {
         if (cmd.type==SYNC || cmd.type==SET_ORDER) return false;
     } else if (cmd.type==SYNC) {
-        cmd.id=q->editor_revision;
+        cmd.id=cmd.restart ? ++q->requested : q->editor_revision;
         // Arranged edits publish live parameters and their saved scene together.
         if (!s->arrangement.length) {
             memcpy(&q->snapshot[i],s,offsetof(Song,arrangement));
@@ -271,7 +272,14 @@ static inline void process_commands(Queue *q, Engine *e) {
                 e->scene_mute=e->song.arrangement.scene[e->letter].mute;
             break;
         case SYNC: {
-            if (e->finished) engine_stop(e);
+            if (c.restore) {
+                e->audition=NULL;
+                e->preview.count=0;
+                q->preview_scale=false;
+            }
+            // A restored order may invalidate every active and queued slot.
+            // Stop, replace and play in this single queue entry.
+            if (c.restart || e->finished) engine_stop(e);
             // If the audio clock crossed a bar, preserve the new live
             // mix. A repeat of the edited letter still owns the edit,
             // including any change from Previous to Captured.
@@ -300,6 +308,8 @@ static inline void process_commands(Queue *q, Engine *e) {
                 memcpy(&e->song,&q->snapshot[i],offsetof(Song,arrangement));
                 if (e->song.arrangement.length) memset(&e->song.arrangement,0,sizeof(Arrangement));
             }
+            if (c.restore && e->arranged && c.scene==e->letter+1)
+                e->scene_mute=e->song.arrangement.scene[e->letter].mute;
             // A recording may finish and publish an edit mid-audition.
             if (q->preview_scale) e->song.scale=scale;
             update_chord(e);
@@ -322,6 +332,11 @@ static inline void process_commands(Queue *q, Engine *e) {
                 generator_edit(e,t,&old[t],reseed);
             }
             arpeg_sync(e);
+            if (c.restart) {
+                q->pending_end=false;
+                q->started=c.id;
+                engine_play(e,0,0,EMPTY);
+            }
             break;
         }
         case PLAY:

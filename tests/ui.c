@@ -202,6 +202,242 @@ static float play_blocks(UI *u, Engine *e, int blocks) {
     return peak;
 }
 
+// Compare what Save Song sees, independently of history's own shadow.
+static void saved_mix(Song *s, const UI *u) {
+    *s=u->song;
+    if (u->in_scene) scene_restore(s,&u->base,true,0);
+}
+
+static void same_edit(const UI *u, const Song *expected) {
+    static Song actual;
+    static Engine a,b;
+    saved_mix(&actual,u);
+    assert(!memcmp(expected,&actual,sizeof actual));
+    assert(song_save(expected,"before.tfly") && song_save(&actual,"after.tfly"));
+    FILE *f=fopen("before.tfly","rb"), *g=fopen("after.tfly","rb");
+    assert(f && g);
+    int byte;
+    do { byte=fgetc(f); assert(byte==fgetc(g)); } while (byte!=EOF);
+    assert(feof(f) && feof(g) && !fclose(f) && !fclose(g));
+    engine_init(&a,expected,u->bank);
+    engine_init(&b,&actual,u->bank);
+    engine_play(&a,0,0,EMPTY);
+    engine_play(&b,0,0,EMPTY);
+    for (int i=0; i<24; i++) {
+        float x[512],y[512];
+        engine_render(&a,x,256);
+        engine_render(&b,y,256);
+        assert(!memcmp(x,y,sizeof x) && !memcmp(a.stem,b.stem,sizeof a.stem));
+    }
+}
+
+static void check_history(UI *u, Engine *e, const Song *before, int cursor, int line) {
+    static Song after;
+    saved_mix(&after,u);
+    if (!memcmp(before,&after,sizeof after) || u->history.cursor!=cursor+1)
+        fprintf(stderr,"Expected one song edit on line %d, got %d\n",line,u->history.cursor-cursor);
+    assert(memcmp(before,&after,sizeof after) && u->history.cursor==cursor+1);
+    bool running=u->playing;
+    play_blocks(u,e,1);
+    chord(u,MENU,LEFT);
+    assert(u->history.cursor==cursor && !strncmp(u->message,"UNDO: ",6));
+    play_blocks(u,e,1);
+    assert(e->playing==running && u->playing==running);
+    same_edit(u,before);
+    chord(u,MENU,RIGHT);
+    assert(u->history.cursor==cursor+1 && !strncmp(u->message,"REDO: ",6));
+    play_blocks(u,e,1);
+    assert(e->playing==running && u->playing==running);
+    same_edit(u,&after);
+    assert(!memcmp(&u->song,&e->song,sizeof(Song)));
+}
+
+static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    static Song song,before;
+    Bank bank={0};
+    char dir[]="build/history-XXXXXX";
+    assert(sample_load(&bank.slot[2],"app/samples/00.wav"));
+    assert(mkdtemp(dir) && !chdir(dir) && !mkdir("songs",0700));
+    song_init(&song);
+    song.enabled=1;
+    song.bpm=120;
+    song.instrument[0]=preset_sound(SUN_BELL);
+    for (int t=0; t<TRACKS; t++) song.source[t].param[PATCH_ID]=t;
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    History *h=&u.history;
+#define CHECK_EDIT(...) do { int cursor=h->cursor; saved_mix(&before,&u); \
+    __VA_ARGS__; check_history(&u,&e,&before,cursor,__LINE__); } while (0)
+    u.simple=false;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT)); // Tracker row
+    u.screen=CHAIN;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.screen=PHRASE;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    CHECK_EDIT(tap(&u,CLEAR));
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.screen=PATCH; u.cursor[PATCH]=PAN;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.screen=MATRIX;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.screen=BUS; u.cursor[BUS]=FEEDBACK;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.cursor[BUS]=SEND_DELAY;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.screen=EXPORT; u.cursor[EXPORT]=CENTISECONDS;
+    CHECK_EDIT(tap(&u,RIGHT));
+    u.screen=SOURCE; u.cursor[SOURCE]=TRACK_ROW; u.track=1;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    CHECK_EDIT(chord(&u,EDIT,LEFT));
+    u.track=0; u.cursor[SOURCE]=0;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.cursor[SOURCE]=8;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
+    u.simple=true; u.page=HOME; u.add_tile=true;
+    CHECK_EDIT(tap(&u,EDIT));
+    u.track=1;
+    CHECK_EDIT(choose(&u,REMOVE_TRACK); tap(&u,EDIT));
+    u.track=0; u.page=SOUND; u.sound_row=PRESET;
+    CHECK_EDIT(tap(&u,RIGHT));
+    assert(!strcmp(u.message,"REDO: PRESET TRACK 1"));
+    capture(&u,surface,r,"../redo-edit.bmp");
+    tap(&u,MENU);
+    u.item=menu_pages(&u)-2;
+    capture(&u,surface,r,"../undo-menu.bmp");
+    tap(&u,EDIT);
+    assert(!strcmp(u.message,"UNDO: PRESET TRACK 1"));
+    capture(&u,surface,r,"../undo-edit.bmp");
+    tap(&u,MENU);
+    u.item=menu_pages(&u)-1;
+    capture(&u,surface,r,"../redo-menu.bmp");
+    tap(&u,EDIT);
+    assert(!strcmp(u.message,"REDO: PRESET TRACK 1"));
+    u.sound_row=sound_controls(TUMBLER)+HARMONY_ROW;
+    CHECK_EDIT(tap(&u,RIGHT));
+    u.picker=ARPEG_EDITOR; u.pick=A_MODE;
+    CHECK_EDIT(tap(&u,RIGHT));
+    u.page=SIMPLE_SONG; u.song_row=SCALE_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT); tap(&u,EDIT));
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,AUDITION); tap(&u,DOWN); tap(&u,EDIT));
+    u.song_row=CHORDS_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,HELP));
+    u.song_row=RHYTHM_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT));
+    u.picker=RHYTHM_EDITOR; u.pick=RATE_ROW;
+    CHECK_EDIT(tap(&u,RIGHT));
+    u.song_row=MIDI_OUT_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT));
+    CHECK_EDIT(chord(&u,MENU,UP));
+    u.input_page=true; u.sampler.panel=USE_PANEL; u.sampler.slot=2;
+    CHECK_EDIT(tap(&u,EDIT));
+    assert(history_reserves(h,2));
+    u.input_page=false;
+    q.take=(NoteTake){.track=0,.count=1,.note={{0,TICK_UNITS,67,0,90}}};
+    CHECK_EDIT(atomic_store(&q.notes_ready,1); ui_receive(&u));
+    q.pass.count=1;
+    q.pass.move[0].fx.repeat=1;
+    CHECK_EDIT(atomic_store(&q.pass_ready,1); ui_receive(&u));
+    CHECK_EDIT(choose(&u,RANDOMISE));
+    u.page=SIMPLE_SONG; u.song_row=ARRANGE_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,AUDITION));
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,HELP));
+    CHECK_EDIT(tap(&u,EDIT); chord(&u,NAV,HELP));
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,DOWN); tap(&u,DOWN); tap(&u,RIGHT));
+    u.page=HOME;
+    CHECK_EDIT(tap(&u,EDIT)); // Saved scene mute
+    u.page=SIMPLE_SONG; u.song_row=TEMPO_ROW;
+    tap(&u,START); play_blocks(&u,&e,2);
+    assert(e.arranged && u.in_scene);
+    uint64_t frame=e.frame;
+    CHECK_EDIT(tap(&u,RIGHT));
+    assert(e.frame==frame+3*256);
+    u.page=HOME;
+    CHECK_EDIT(tap(&u,EDIT));
+    assert(e.scene_mute==u.song.arrangement.scene[0].mute);
+    u.page=SIMPLE_SONG;
+    u.song_row=ARRANGE_ROW;
+    CHECK_EDIT(tap(&u,AUDITION); tap(&u,EDIT));
+    assert(!e.arranged && !u.in_scene);
+    // Stale playback notifications cannot resurrect the cleared order.
+    chord(&u,MENU,LEFT);
+    process_commands(&q,&e); publish(&q,&e);
+    chord(&u,MENU,RIGHT);
+    play_blocks(&u,&e,2);
+    assert(!e.arranged && !u.in_scene && e.playing);
+    u.song_row=TEMPO_ROW;
+    frame=e.frame;
+    CHECK_EDIT(tap(&u,RIGHT));
+    assert(e.frame==frame+3*256);
+    tap(&u,START); play_blocks(&u,&e,1);
+    // Hold repeats, separate key presses, encoder reversal and re-centring.
+    CHECK_EDIT(ui_action(&u,RIGHT,true);
+        for (int i=0; i<5; i++) { u.repeat=0; ui_update(&u); }
+        ui_action(&u,RIGHT,false));
+    assert(u.song.bpm==before.bpm+6);
+    CHECK_EDIT(tap(&u,RIGHT));
+    CHECK_EDIT(stick_edit(&u,RIGHT,4); stick_edit(&u,LEFT,2); stick_edit(&u,RIGHT,3));
+    assert(u.song.bpm==before.bpm+5);
+    int count=h->cursor;
+    stick_edit(&u,RIGHT,2); stick_tick(&u); stick_edit(&u,RIGHT,2);
+    assert(h->cursor==count+2);
+    ui_action(&u,MENU,true);
+    capture(&u,surface,r,"../undo-shortcuts.bmp");
+    tap(&u,LEFT); ui_action(&u,MENU,false);
+    assert(!u.menu && h->cursor==count+1);
+    tap(&u,DOWN); tap(&u,UP);
+    assert(history_next(h,true));
+    tap(&u,LEFT);
+    assert(!history_next(h,true));
+    while (enqueue(&q,(Command){.type=PAD_LEAVE},NULL)) {}
+    count=h->cursor;
+    chord(&u,MENU,LEFT);
+    assert(h->cursor==count && strstr(u.message,"busy"));
+    play_blocks(&u,&e,1);
+    // File saves and failed loads retain both branches.
+    u.simple=false; u.screen=SONG; u.file=1;
+    chord(&u,NAV,HELP);
+    chord(&u,MENU,LEFT);
+    u.file=2; chord(&u,NAV,CLEAR);
+    assert(history_next(h,true) && history_next(h,false));
+    u.file=1; chord(&u,NAV,CLEAR);
+    assert(!h->count && !h->cursor);
+    play_blocks(&u,&e,1);
+    u.cursor[SONG]=1;
+    int bpm=u.song.bpm;
+    for (int i=0; i<HISTORY_STEPS+7; i++) { chord(&u,EDIT,RIGHT); process_commands(&q,&e); }
+    assert(h->cursor==HISTORY_STEPS && h->count==HISTORY_STEPS);
+    printf("History: song %zu, %d tempo steps %zu, limit %zu bytes\n",sizeof(Song),h->count,
+           history_bytes(h),history_limit());
+    assert(history_bytes(h)<sizeof(Song)+20000);
+    for (int i=0; i<HISTORY_STEPS; i++) { chord(&u,MENU,LEFT); process_commands(&q,&e); }
+    assert(!h->cursor && u.song.bpm==bpm+7);
+    for (int i=0; i<HISTORY_STEPS; i++) { chord(&u,MENU,RIGHT); process_commands(&q,&e); }
+    assert(h->cursor==HISTORY_STEPS && u.song.bpm==bpm+7+HISTORY_STEPS);
+    choose(&u,menu_pages(&u)+NEW_SONG); tap(&u,EDIT);
+    assert(!h->count && !history_reserves(h,2));
+    ui_finish(&u);
+    // Adversarial storage-only images. Change every chunk including the
+    // partial last one. Never feed synthetic bytes to the engine.
+    memset(&u.song,0,sizeof u.song);
+    history_reset(&u);
+    for (int i=0; i<HISTORY_STEPS+1; i++) {
+        memset(&u.song,1-i%2,sizeof u.song);
+        u.song.arrangement.count=0;
+        history_record(&u,"DENSE");
+        assert(history_bytes(h)<=history_limit());
+    }
+    assert(history_bytes(h)==history_limit() && history_limit()<110000000);
+    history_free(h);
+    bank_free(&bank);
+    remove("songs/01.tfly"); remove("before.tfly"); remove("after.tfly");
+    assert(!rmdir("songs") && !chdir("../..") && !rmdir(dir));
+    puts("Song edits, text, short renders, live undo/redo, gestures, queue, load and bounds passed");
+#undef CHECK_EDIT
+}
+
 static void shared_test(void) {
     static UI u;
     static Song before;
@@ -460,6 +696,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(!u.simple && !access("settings.cfg",F_OK) && access("settings.cfg.tmp",F_OK));
     choose(&u,menu_pages(&u)+MODE);
     assert(u.simple && !memcmp(&saved,&u.song,sizeof saved));
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&saved);
     assert(u.simple);
     choose(&u,menu_pages(&u)+SAVE_SONG);
@@ -706,6 +943,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     SDL_FreeSurface(still);
     press(&u,MENU);
     assert(!u.picker && !u.menu && !u.quit && !memcmp(&u.song,&song,sizeof song));
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
     assert(!u.prefs.preview && access("settings.cfg.tmp",F_OK));
     press(&u,START);
@@ -768,6 +1006,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
 
     song.enabled=1;
     engine_init(&e,&song,&bank);
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
     assert(u.prefs.preview);
     press(&u,AUDITION);
@@ -937,6 +1176,7 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !u.quit && !memcmp(&song,&e.song,sizeof song));
     press(&u,START); play_blocks(&u,&e,1);
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
     press(&u,AUDITION);
     assert(u.picker==SOURCE_PICKER && !u.prefs.preview);
@@ -2754,6 +2994,7 @@ static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
     process_commands(&q,&e);
     song=u.song;
     bank_free(&bank);
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
     assert(strstr(u.message,"Missing KEYS A"));
     capture(&u,surface,r,"../auto-missing.bmp");
@@ -3980,6 +4221,7 @@ int main(void) {
     controller_test();
     stick_test(s,r,&song);
     simple_test(s,r,&song);
+    history_test(s,r);
     track_test(s,r);
     picker_test(s,r);
     loop_test(s,r);
@@ -4096,6 +4338,7 @@ int main(void) {
     assert(!u.playing);
     process_commands(&q,&e);
     song_init(&song);
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
     u.simple=false;
     for (int i=0; i<4; i++) tap(&u,UP);
@@ -4146,6 +4389,7 @@ int main(void) {
     process_commands(&q,&e);
     assert(chdir("../..")==0);
     assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
+    history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
     u.simple=false;
     engine_init(&e,&song,&q.bank);

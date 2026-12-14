@@ -117,7 +117,7 @@ void ui_jobs(UI *u) {
         if (q->pass.count || u->sticks.take) {
             u->sticks.point=0;
             u->song.automation=q->pass;
-            ui_sync(u);
+            ui_sync_named(u,u->sticks.take ? "STICK TAKE" : "FX TAKE");
             ui_message(u,full ? "FX take full" : "FX take saved in song");
         }
         u->sticks.take=0;
@@ -141,6 +141,7 @@ void ui_finish(UI *u) {
     ui_record_finish(u);
     sample_finish(u);
     if (u->job.pending) finish_export(u);
+    history_free(&u->history);
     free(u->deck.audio.pool);
     u->deck.audio.pool=NULL;
     free(u->capture);

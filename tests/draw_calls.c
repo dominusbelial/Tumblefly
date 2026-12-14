@@ -219,6 +219,7 @@ int main(void) {
     for (int j=0; j<4; j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;
+        history_free(&u.history);
         ui_init(&u,&q,&bank,&song);
         engine_init(&e,&song,&bank);
         u.simple=true;
@@ -252,6 +253,7 @@ int main(void) {
             measure_samples(&u,&e,r);
         }
     }
+    history_free(&u.history);
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(s);
     bank_free(&bank);

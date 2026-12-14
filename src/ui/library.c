@@ -69,7 +69,7 @@ static void sort_library(UI *u) {
 }
 
 static bool in_use(const UI *u, int slot) {
-    return sample_reserved(&u->song,slot) ||
+    return sample_reserved(&u->song,slot) || history_reserves(&u->history,slot) ||
            (u->in_scene && instrument_reserved(u->base.instrument,slot));
 }
 
@@ -276,7 +276,7 @@ static void commit(UI *u) {
         if (patch!=EMPTY) {
             int *p=u->song.instrument[patch].param;
             p[TYPE]=SAMPLE; p[SLOT]=id; p[ATTACK]=p[DECAY]=0; p[SUSTAIN]=100;
-            ui_sync(u);
+            ui_sync_named(u,"TAPE PATCH");
             u->last_patch=patch;
             u->last_slot=id;
         }
@@ -406,7 +406,7 @@ void sample_finish(UI *u) {
 static void remove_sample(UI *u) {
     Sampler *a=&u->sampler;
     int slot=a->slot;
-    if (slot<2 || slot>=SAMPLES || in_use(u,slot)) { ui_message(u,"In use by current song"); return; }
+    if (slot<2 || slot>=SAMPLES || in_use(u,slot)) { ui_message(u,"In use by song or history"); return; }
     if (a->retired || !ui_room(u)) { ui_message(u,"Audio busy - try again"); return; }
     char path[280];
     path_for(u->bank,slot,path);
@@ -476,7 +476,7 @@ static void browse(UI *u, int action, int d) {
             a->dialog=RENAME;
             a->key=0;
             strcpy(a->draft,a->entry[a->slot].name);
-        } else if (in_use(u,a->slot)) ui_message(u,"In use by current song");
+        } else if (in_use(u,a->slot)) ui_message(u,"In use by song or history");
         else a->dialog=DELETE_SAMPLE;
     }
 }
@@ -572,7 +572,7 @@ static void assign(UI *u) {
     library_hear(u,false);
     u->octave=0;
     u->cursor[PATCH]=u->sound_row=0;
-    ui_sync(u);
+    ui_sync_named(u,"ASSIGN SAMPLE");
     ui_route(u);
     char msg[64];
     snprintf(msg,sizeof msg,"REC %s on T%d - Menu Keys to play",a->entry[a->slot].name,t+1);

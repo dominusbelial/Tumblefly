@@ -190,7 +190,7 @@ void ui_undo(UI *u) {
     if (u->notes || !notes_undo(&u->song,&u->undo)) {
         ui_message(u,"No unchanged take to undo"); return;
     }
-    ui_sync(u);
+    ui_sync_named(u,"REMOVE NOTE TAKE");
     ui_message(u,"Last note take undone");
 }
 
@@ -218,7 +218,7 @@ void ui_record_jobs(UI *u) {
     if (atomic_load(&q->notes_ready) && (u->quit || ui_room(u))) {
         int skipped=0;
         if (notes_apply(&u->song,&q->take,&u->undo,&skipped)) {
-            ui_sync(u);
+            ui_sync_named(u,"NOTE TAKE");
             char msg[96];
             snprintf(msg,sizeof msg,"%d notes saved  %d skipped%s",q->take.count-skipped,skipped,
                      q->take.full ? "  take full" : "");

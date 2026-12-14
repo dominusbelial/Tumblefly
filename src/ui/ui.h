@@ -171,7 +171,22 @@ typedef struct {
     bool open, help, mapping;
     int row, layer, bars, pick, prompt, slot, octave;
 } Deck;
+enum { HISTORY_STEPS=100, EDIT_LABEL=24, TURN_GESTURE=ACTIONS+1, MOVE_GESTURE };
 typedef struct {
+    struct Change *change;
+    int count;
+    int scene; // 0 shared, letter + 1 for a mix, EMPTY for an order rebuild
+    uint64_t samples;
+    char label[EDIT_LABEL];
+} Edit;
+typedef struct {
+    Song *current; // Canonical song, without the live scene overlay.
+    Edit step[HISTORY_STEPS];
+    int cursor, count, gesture;
+    bool join;
+} History;
+typedef struct {
+    History history;
     Deck deck;
     Song song;
     Queue *queue;
@@ -296,6 +311,17 @@ void ui_export(UI *u);
 void ui_restore_base(UI *u);
 void ui_select_scene(UI *u);
 void ui_sync(UI *u);
+void ui_sync_named(UI *u, const char *name);
+void history_reset(UI *u);
+void history_free(History *h);
+void history_record(UI *u, const char *name);
+const Edit *history_next(const History *h, bool redo);
+void history_apply(UI *u, bool redo);
+bool history_reserves(const History *h, int slot);
+size_t history_bytes(const History *h);
+size_t history_limit(void);
+void ui_history(UI *u, bool redo);
+static inline int menu_rows(const UI *u) { return menu_pages(u)+MENU_ITEMS>20 ? 11 : 10; }
 void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);

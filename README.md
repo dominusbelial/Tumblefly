@@ -180,6 +180,36 @@ Both use dummy SDL drivers. The second command also runs ASan and UBSan.
 After `./build.sh` and `make ui-test`, run `make packages` with Python 3,
 ShellCheck and binutils to assemble and test all three ZIPs in `build/`.
 
+## Undo and redo
+
+**Hold Menu and tap Left to undo or Right to redo** on any page in either
+mode. On desktop use Esc with the corresponding arrow. Release Menu after
+the shortcut. After the first edit, the page menu also names both actions.
+For example, choose **Undo Preset Track 2** with A to recover that track's
+previous sound. A dash means there is no step in that direction. Using
+the shortcut in a picker closes it and cancels the preview.
+
+The last **100 edits** travel with the open song across pages and modes.
+Hold a direction or turn the right stick for one step. Release the direction
+or centre the stick to finish. A new edit after undo replaces the redo
+steps. Saving keeps history in memory. Loading a song, starting a new one
+or quitting clears it. Song files and autosaves contain only the current
+version of the music.
+
+This includes Tracker links and notes, completed takes, sounds, track
+changes, sample assignments, FX and recorded moves, rhythm, key, tuning,
+chords, arpeggiators, MIDI routes, export settings and the entire
+arrangement. Even **Clear Arrangement** can be undone. During playback,
+ordinary edits keep the playhead moving. Restoring the order, scene timing,
+exit, Lift or sound inheritance restarts the running song from the top.
+Finish a note, generator or automation take before undoing. Finish a live
+loop take or tape capture before restoring an edit that restarts playback.
+
+Live gestures, ordinary mutes outside scenes, device preferences and
+library file operations stay separate. **Y in SAMPLE → EDIT** still goes
+back to the source WAV. Use **Undo Last Layer** and **Redo Layer** in the
+[looper](#live-audio-looper) for temporary audio layers.
+
 ## Metronome
 
 **Hold Menu and tap Up** on any page to switch the click on or off.
@@ -229,6 +259,7 @@ transport. The app remembers this choice in `settings.cfg` in the data folder.
 | X | C | Open the source picker for this track |
 | Y | H | Open SOUND for this track |
 | Start | Enter | Play from the top or stop |
+| Menu + left / right | Esc + left / right | [Undo / redo a song edit](#undo-and-redo) |
 | Menu + up / down | Esc + up / down | [Toggle metronome / tap tempo](#metronome) |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
@@ -446,7 +477,7 @@ first block. Manual Stop returns to that selection. A natural end selects
 the final block. Every occurrence of a letter shares its edits. The first
 change to each letter shows **SAVED TO SCENE A** (or its letter).
 This updates the scene in memory. **Save Song** writes the song to disk.
-Menu → Undo Note Take restores patterns and links only.
+[Undo and redo](#undo-and-redo) cover both scene and shared edits.
 
 | Scope | Settings |
 | --- | --- |
@@ -999,8 +1030,10 @@ line shows the device and last note. To test with a FIFO set
 **Overdub.** Start the song, then tap Select in Keys or choose Menu → Record
 Notes. With [Count-in](#metronome) enabled you can also do this from stopped.
 Play the pads or a USB keyboard. Tap Select again, choose End Notes,
-stop the song, or wait for the selected number of bars. Menu → Undo Note Take
-restores the previous patterns while their links and notes are unchanged.
+stop the song, or wait for the selected number of bars. The whole take
+counts as one edit. **Menu → Undo Note Take** can also remove just the
+last take after a mix change while its notes and links are unchanged.
+Menu + Left reverses that removal.
 Set Note Grid, Note Take and MIDI Channel in INPUT even without audio input.
 Off keeps timing to the nearest tracker tick. 1/16 and 1/8 snap both ends.
 The live instrument responds immediately. The saved take uses gates for
@@ -1136,8 +1169,9 @@ the current song. Left/right chooses an action. A runs it.
 - **Rename** uses the D-pad to select letters, digits, space and dash.
   A types, X erases, Start saves and B cancels. Names have up to 12 characters.
 - **Duplicate** makes a new user WAV, including from a factory sound.
-- **Delete** needs a second A. B cancels. The current song protects
-  every sample referenced by a patch, even an unassigned patch.
+- **Delete** needs a second A. B cancels. The current song and its undo
+  and redo steps protect WAV slots referenced by any patch, even an
+  unassigned patch.
   **Other saved songs can lose sounds if you delete their WAVs.**
 
 **EDIT.** Up/down moves through the left column, then the right.
@@ -1231,6 +1265,7 @@ gold arrow follows playback.
 | Action | Handheld | Keyboard |
 | --- | --- | --- |
 | Move between rows and columns | D-pad | Arrows |
+| [Undo / redo a song edit](#undo-and-redo) | Menu + left / right | Esc + left / right |
 | Decrease / increase by one | A + left / right | Z + left / right |
 | Increase / decrease by a larger amount | A + up / down | Z + up / down |
 | Previous / next screen | Select + left / right | Space + left / right |

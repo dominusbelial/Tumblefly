@@ -119,5 +119,7 @@ void stick_tick(UI *u) {
     }
     s->direction=d;
     int steps=encoder_turn(&s->knob,a[2],a[3]);
+    if ((u->history.gesture==TURN_GESTURE && !s->knob.tracking) ||
+        (u->history.gesture>=MOVE_GESTURE && !d)) u->history.join=false;
     if (steps) stick_edit(u,steps>0 ? RIGHT : LEFT,abs(steps));
 }

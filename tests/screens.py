@@ -26,7 +26,8 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("looper-help", "looper-map", "looper-count", "looper-record", "looper-dub", "looper-play",
+pages = ("undo-menu", "redo-menu", "undo-edit", "redo-edit", "undo-shortcuts",
+             "looper-help", "looper-map", "looper-count", "looper-record", "looper-dub", "looper-play",
              "looper-delete", "looper-clear", "looper-mix", "looper-quit", "looper-load", "tempo-library", "tempo-confirm",
              "tempo-sound", "tempo-source", "tap-bpm", "click-settings", "click-icon", "click-shortcuts", "count-in", "count-notes",
              "auto-row", "auto-setup", "auto-help", "auto-ports", "auto-input", "auto-channel", "auto-keys",
