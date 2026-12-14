@@ -498,6 +498,9 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     capture(&u,surface,renderer,"../setup-help.bmp");
     press(&u,LEFT);
     capture(&u,surface,renderer,"../simple-help.bmp");
+    press(&u,LEFT);
+    assert(u.pick==2);
+    capture(&u,surface,renderer,"../sound-help.bmp");
     press(&u,CLEAR);
     assert(u.menu==PAGES);
     press(&u,EDIT); press(&u,CLEAR);
@@ -1917,14 +1920,69 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         press(&u,UP);
     }
     for (int i=0; i<PRESETS; i++) assert(seen[i]);
+    song=u.song;
+    press(&u,EDIT);
+    assert(u.picker==PRESET_PICKER);
+    for (int i=0; i<RECORDINGS; i++) {
+        int list[PRESETS], n=preset_group(u.category,list);
+        assert(n && (u.category<CAT_808 || n==5));
+        int first=u.pick;
+        for (int j=0; j<n; j++) {
+            assert(u.pick==(first+j)%n);
+            press(&u,DOWN);
+        }
+        press(&u,RIGHT);
+    }
+    press(&u,CLEAR);
+    assert(!u.picker && !memcmp(&song,&u.song,sizeof song));
+    press(&u,DOWN);
+    press(&u,EDIT);
+    while (u.category!=CAT_808) press(&u,RIGHT);
+    press(&u,DOWN); press(&u,DOWN); press(&u,RIGHT);
+    assert(u.pick==2 && u.category==CAT_ROOM);
+    capture(&u,s,r,"../kit-picker.bmp");
+    while (u.category!=CAT_CHOIR) press(&u,LEFT);
+    press(&u,DOWN);
+    capture(&u,s,r,"../preset-picker.bmp");
+    press(&u,EDIT);
+    Instrument *inst=&u.song.instrument[simple_patch(&u.song,0)];
+    assert(!u.picker && inst->param[TYPE]==VOICE && inst->param[FILTER_TYPE]==LADDER);
+    press(&u,DOWN); press(&u,DOWN);
+    assert(u.sound_row==TONE_ROW);
+    capture(&u,s,r,"../sound-tone.bmp");
+    press(&u,EDIT);
+    assert(u.picker==TONE_EDITOR && !u.pick);
+    for (int i=0; i<FILTERS; i++) {
+        press(&u,RIGHT);
+        assert(inst->param[FILTER_TYPE]==i);
+    }
+    press(&u,DOWN); press(&u,DOWN); press(&u,RIGHT);
+    assert(inst->param[VOWEL]==30);
+    capture(&u,s,r,"../tone-editor.bmp");
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    assert(!u.picker && e.song.instrument[simple_patch(&e.song,0)].param[VOWEL]==30);
     press(&u,CLEAR);
     choose(&u,menu_pages(&u)+MODE);
     choose(&u,PATCH);
     assert(!u.simple && u.screen==PATCH);
-    const char *file[]={"sample","pluck","drum","wavetable","supersaw","organ","mallet","granular"};
+    press(&u,EDIT);
+    assert(u.picker==ENGINE_PICKER);
+    capture(&u,s,r,"../engine-picker.bmp");
+    press(&u,AUDITION);
+    assert(u.picker==PRESET_PICKER);
+    press(&u,CLEAR);
+    press(&u,EDIT);
+    while (u.pick!=CHIP) press(&u,RIGHT);
+    press(&u,EDIT);
+    assert(!u.picker && u.song.instrument[selected_instrument(&u)].param[TYPE]==CHIP);
+    play_blocks(&u,&e,1);
+    const char *file[]={"sample","pluck","drum","wavetable","supersaw","organ","mallet","granular",
+                        "ensemble","voice","pipe","membrane","analog","chip"};
     int *p=u.song.instrument[selected_instrument(&u)].param;
     for (int t=SAMPLE; t<TYPES; t++) {
         while (p[TYPE]!=t) chord(&u,EDIT,p[TYPE]<t ? RIGHT : LEFT);
+        play_blocks(&u,&e,1);
         assert(!u.cursor[PATCH]);
         int n=patch_rows(t);
         for (int i=1; i<n; i++) {

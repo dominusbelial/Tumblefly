@@ -2,28 +2,31 @@
 #include "presets.h"
 #include <string.h>
 
-const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX","Recordings"};
+const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX",
+    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Recordings"};
 
 // The common patch controls are followed by the engine's own controls,
 // in PATCH order. Unused controls keep the defaults when switching types.
 #define SOUND(name,cat,type,gain,pan,a,d,s,r,hz,q,...) \
-    {name,CAT_##cat,{type,gain,pan,a,d,s,r,hz,q,50,2,25,0},{__VA_ARGS__}}
+    {name,CAT_##cat,{type,gain,pan,a,d,s,r,hz,q,50,2,25,0},{__VA_ARGS__},LP}
+#define PATCH(name,cat,type,gain,a,d,s,r,hz,q,filter,...) \
+    {name,CAT_##cat,{type,gain,0,a,d,s,r,hz,q,50,2,25,0},{__VA_ARGS__},filter}
 const Preset preset[PRESETS]={
-    {"Reed bass",CAT_BASS,{SAW,46,0,9,150,32,235,940,36,50,2,25,0},{0}},
-    {"Deep bass",CAT_BASS,{SINE,88,0,4,210,70,120,1250,8,50,2,25,0},{0}},
-    {"Rubber bass",CAT_BASS,{FM,65,0,4,120,38,150,740,19,50,1,12,0},{0}},
-    {"Arc lead",CAT_LEAD,{PULSE,42,0,6,160,50,155,2600,25,39,2,25,0},{0}},
-    {"Air lead",CAT_LEAD,{TRIANGLE,72,0,18,210,70,190,4300,8,50,2,25,0},{0}},
-    {"Dusk pad",CAT_PAD,{PULSE,34,-14,42,320,43,310,820,28,32,2,25,0},{0}},
-    {"Haze pad",CAT_PAD,{SAW,38,8,96,360,42,680,1300,14,50,2,25,0},{0}},
-    {"Sun bell",CAT_MALLET,{FM,58,0,3,200,33,815,6300,16,50,3,15,0},{0}},
-    {"Ice bell",CAT_MALLET,{FM,45,7,2,315,16,660,8200,9,50,5,21,0},{0}},
-    {"Oak pluck",CAT_PLUCK,{TRIANGLE,80,0,2,180,9,170,3300,28,50,2,25,0},{0}},
-    {"Soft keys",CAT_KEYS,{FM,54,0,9,350,28,290,3600,12,50,2,7,0},{0}},
-    {"Marimba",CAT_MALLET,{SINE,79,-5,3,200,8,140,7600,8,50,2,25,0},{0}},
-    {"Kick",CAT_DRUMS,{SAMPLE,100,0,0,0,100,0,9500,0,50,2,25,0},{0}},
-    {"Snare",CAT_DRUMS,{SAMPLE,94,0,0,0,100,0,14000,12,50,2,25,1},{0}},
-    {"Hat",CAT_DRUMS,{NOISE,30,24,1,38,0,30,15500,10,50,2,25,0},{0}},
+    {"Reed bass",CAT_BASS,{SAW,46,0,9,150,32,235,940,36,50,2,25,0},{0},LP},
+    {"Deep bass",CAT_BASS,{SINE,88,0,4,210,70,120,1250,8,50,2,25,0},{0},LP},
+    {"Rubber bass",CAT_BASS,{FM,65,0,4,120,38,150,740,19,50,1,12,0},{0},LP},
+    {"Arc lead",CAT_LEAD,{PULSE,42,0,6,160,50,155,2600,25,39,2,25,0},{0},LP},
+    {"Air lead",CAT_LEAD,{TRIANGLE,72,0,18,210,70,190,4300,8,50,2,25,0},{0},LP},
+    {"Dusk pad",CAT_PAD,{PULSE,34,-14,42,320,43,310,820,28,32,2,25,0},{0},LP},
+    {"Haze pad",CAT_PAD,{SAW,38,8,96,360,42,680,1300,14,50,2,25,0},{0},LP},
+    {"Sun bell",CAT_MALLET,{FM,58,0,3,200,33,815,6300,16,50,3,15,0},{0},LP},
+    {"Ice bell",CAT_MALLET,{FM,45,7,2,315,16,660,8200,9,50,5,21,0},{0},LP},
+    {"Oak pluck",CAT_PLUCK,{TRIANGLE,80,0,2,180,9,170,3300,28,50,2,25,0},{0},LP},
+    {"Soft keys",CAT_KEYS,{FM,54,0,9,350,28,290,3600,12,50,2,7,0},{0},LP},
+    {"Marimba",CAT_MALLET,{SINE,79,-5,3,200,8,140,7600,8,50,2,25,0},{0},LP},
+    {"Kick",CAT_DRUMS,{SAMPLE,100,0,0,0,100,0,9500,0,50,2,25,0},{0},LP},
+    {"Snare",CAT_DRUMS,{SAMPLE,94,0,0,0,100,0,14000,12,50,2,25,1},{0},LP},
+    {"Hat",CAT_DRUMS,{NOISE,30,24,1,38,0,30,15500,10,50,2,25,0},{0},LP},
     SOUND("Palm bass", BASS,PLUCK,97,0,1,320,62,185,2350,18, 47,32,61,8),
     SOUND("Tide bass", BASS,WAVETABLE,82,0,3,310,61,160,1330,32, 38),
     SOUND("Wire bass", BASS,SUPERSAW,84,0,4,220,55,120,1780,38, 3,23,44,26),
@@ -59,26 +62,116 @@ const Preset preset[PRESETS]={
     SOUND("Bent tine", FX,PLUCK,87,-4,1,450,60,840,14000,24, 3,99,4,100),
     SOUND("Beacon", FX,WAVETABLE,69,0,26,280,26,1040,6600,29, 100),
     SOUND("Jet stream", FX,SUPERSAW,94,0,115,690,73,1200,8800,23, 7,100,95,100),
-    {"Frost dust",CAT_FX,{GRANULAR,94,0,12,570,71,480,10300,16,50,2,25,1},{39,94,16,18,7}},
-    {"Undertow",CAT_FX,{GRANULAR,97,0,64,740,79,770,2300,22,50,2,25,0},{125,85,19,29,-12}}
+    {"Frost dust",CAT_FX,{GRANULAR,94,0,12,570,71,480,10300,16,50,2,25,1},{39,94,16,18,7},LP},
+    {"Undertow",CAT_FX,{GRANULAR,97,0,64,740,79,770,2300,22,50,2,25,0},{125,85,19,29,-12},LP},
+
+    // Bowed sections and brass share the section engine. Bite opens
+    // the filter during the attack and settles after the swell.
+    PATCH("Violas", STRINGS,ENSEMBLE,77,108,490,76,640,3100,14,LP, 19,26,12),
+    PATCH("Cello dark", STRINGS,ENSEMBLE,86,69,380,79,390,1220,22,LADDER, 14,12,8),
+    PATCH("High silk", STRINGS,ENSEMBLE,78,240,580,67,1150,330,9,HP, 39,65,0),
+    PATCH("Rosin", STRINGS,ENSEMBLE,82,28,265,66,225,1950,25,NOTCH, 20,16,35),
+    PATCH("Wide swell", STRINGS,ENSEMBLE,90,760,810,81,1690,2500,20,LP, 71,92,0),
+    PATCH("Pizzicato", STRINGS,PLUCK,83,2,210,8,140,3100,16,LADDER, 60,38,33,2),
+    PATCH("String box", STRINGS,SUPERSAW,80,180,650,71,930,475,13,NOTCH, 7,24,76,84),
+
+    PATCH("Open ah", CHOIR,VOICE,76,85,380,70,510,4100,8,LP, 0,9,18),
+    PATCH("Evening", CHOIR,VOICE,81,275,730,73,1190,3100,16,LADDER, 25,19,73),
+    PATCH("Silver ee", CHOIR,VOICE,78,180,460,65,910,170,8,HP, 50,23,48),
+    PATCH("Round oh", CHOIR,VOICE,72,125,580,74,740,2400,13,LP, 75,8,35),
+    PATCH("Low oo", CHOIR,VOICE,84,260,690,68,1250,1650,24,LADDER, 100,4,80),
+    PATCH("Whisper", CHOIR,VOICE,80,71,450,51,835,580,18,HP, 39,98,11),
+    PATCH("Vespers", CHOIR,VOICE,85,540,700,77,1630,1350,28,NOTCH, 87,12,97),
+
+    PATCH("Fanfare", BRASS,ENSEMBLE,81,16,280,70,220,1750,25,LP, 31,22,83),
+    PATCH("Velvet horn", BRASS,ENSEMBLE,85,113,530,74,520,730,18,LADDER, 21,40,48),
+    PATCH("Short stab", BRASS,ENSEMBLE,90,5,235,9,155,950,42,LADDER, 38,28,100),
+    PATCH("Cup mute", BRASS,ENSEMBLE,94,22,340,56,191,1210,54,BP, 10,8,34),
+    PATCH("Tuba", BRASS,ENSEMBLE,89,37,210,60,240,580,18,LP, 15,4,51),
+    PATCH("Parade", BRASS,SUPERSAW,85,20,175,66,310,2120,35,LADDER, 5,29,55,45),
+
+    PATCH("808 bloom", BASS,ANALOG,95,2,980,10,460,480,12,LADDER, 100,0,39,65),
+    PATCH("Port bass", BASS,ANALOG,79,5,240,62,180,1100,35,LADDER, 52,146,47,0),
+    PATCH("Dub step", BASS,ANALOG,84,4,430,34,235,760,24,LP, 80,55,19,17),
+    PATCH("Hot wire", BASS,ANALOG,71,2,135,52,105,1830,60,LADDER, 24,25,97,10),
+    PATCH("Byte bass", BASS,CHIP,89,1,180,61,81,2600,6,LP, CHIP_TRI,2,0),
+    PATCH("Coin slot", BASS,CHIP,91,1,210,37,64,1600,22,LADDER, CHIP_PULSE,1,2),
+    PATCH("Reef", BASS,WAVETABLE,80,7,300,52,130,840,44,LADDER, 68),
+
+    PATCH("Jet flute", LEAD,PIPE,85,37,230,75,310,6200,9,LP, 23,5),
+    PATCH("Bamboo", LEAD,PIPE,81,12,265,66,180,1460,19,NOTCH, 54,26),
+    PATCH("Piccolo", LEAD,PIPE,76,8,180,71,210,190,14,HP, 11,88),
+    PATCH("Clay pipe", LEAD,PIPE,89,55,470,63,420,2180,15,LADDER, 68,12),
+    PATCH("Gliss", LEAD,ANALOG,66,7,280,73,160,3800,30,LADDER, 5,204,63,0),
+    PATCH("Orbit lead", LEAD,ANALOG,70,13,370,58,299,1250,41,NOTCH, 19,87,35,4),
+    PATCH("Star jump", LEAD,CHIP,82,1,115,51,63,11000,7,LP, CHIP_PULSE,0,0),
+    PATCH("Bit sprint", LEAD,CHIP,78,1,240,67,89,3700,19,LP, CHIP_PULSE,2,3),
+    PATCH("Save point", LEAD,CHIP,95,3,154,42,186,1600,47,BP, CHIP_PULSE,3,7),
+
+    PATCH("Cloud bank", TEXTURE,VOICE,80,365,830,77,1840,940,45,BP, 12,89,95),
+    PATCH("Steam", TEXTURE,PIPE,88,360,570,65,1270,460,24,HP, 100,48),
+    PATCH("Ice shelf", TEXTURE,ENSEMBLE,89,530,650,74,1720,1800,60,BP, 86,100,15),
+    PATCH("Dark stars", TEXTURE,WAVETABLE,78,170,730,60,1330,225,21,HP, 98),
+    PATCH("Old radio", TEXTURE,NOISE,68,420,770,43,1160,1150,76,BP, 0),
+    PATCH("Tin ocean", TEXTURE,CHIP,65,295,640,57,1260,780,66,LADDER, CHIP_NOISE,2,13),
+    PATCH("Dust halo", TEXTURE,GRANULAR,96,160,660,69,1040,340,27,NOTCH, 190,93,10,21,-7),
+    PATCH("Soft prism", TEXTURE,ORGAN,78,450,730,81,1390,610,34,NOTCH, 70,81,15,7,43,0,78),
+
+    PATCH("Palm drum", MALLET,MEMBRANE,91,0,570,42,430,5800,10,LP, 32,36,74),
+    PATCH("Tabla", MALLET,MEMBRANE,84,0,340,52,310,2950,25,NOTCH, 84,29,98),
+    PATCH("Frame drum", MALLET,MEMBRANE,86,1,460,50,480,1970,25,LADDER, 17,16,41),
+    PATCH("Log tap", MALLET,MEMBRANE,98,0,183,12,100,1120,36,BP, 61,68,79),
+
+    // Each kit uses the same five slots: kick, snare, hat, tom and accent.
+    PATCH("808 kick", 808,DRUM,89,0,0,100,590,4700,6,LP, KICK,75,13,30,98,96),
+    PATCH("808 snare", 808,DRUM,73,0,0,100,240,11700,13,LP, SNARE,36,40,39,62,65),
+    PATCH("808 hat", 808,DRUM,63,0,0,100,87,6100,18,HP, CLOSED_HAT,0,24,16,80,51),
+    PATCH("808 tom", 808,DRUM,79,0,0,100,410,6600,7,LP, TOM,47,17,29,85,79),
+    PATCH("808 clap", 808,DRUM,78,0,0,100,250,830,17,HP, CLAP,0,58,21,67,80),
+    PATCH("Room kick", ROOM,MEMBRANE,94,0,220,8,270,920,10,LP, 0,49,33),
+    PATCH("Room snare", ROOM,DRUM,78,0,0,100,290,540,16,NOTCH, SNARE,25,65,9,44,72),
+    PATCH("Room hat", ROOM,NOISE,53,1,87,0,89,5100,17,HP, 0),
+    PATCH("Room tom", ROOM,MEMBRANE,81,0,380,21,310,7300,5,LP, 27,32,86),
+    PATCH("Room rim", ROOM,DRUM,72,0,0,100,130,750,11,HP, RIM,0,67,5,79,51),
+    PATCH("Dust kick", LOFI,DRUM,83,0,0,100,370,870,34,LADDER, KICK,40,80,86,65,61),
+    PATCH("Dust snare", LOFI,DRUM,79,0,0,100,210,1600,54,BP, SNARE,17,96,81,48,45),
+    PATCH("Dust hat", LOFI,CHIP,63,0,112,0,75,3400,43,BP, CHIP_NOISE,2,6),
+    PATCH("Dust tom", LOFI,MEMBRANE,90,0,250,16,220,980,43,LADDER, 44,69,84),
+    PATCH("Dust bell", LOFI,DRUM,68,0,0,100,210,2100,54,LADDER, COWBELL,0,47,77,87,63),
+    PATCH("Zap kick", GLITCH,DRUM,85,0,0,100,240,520,55,NOTCH, KICK,100,89,89,73,38),
+    PATCH("Zap snare", GLITCH,CHIP,71,1,217,0,80,1200,54,NOTCH, CHIP_NOISE,1,15),
+    PATCH("Zap hat", GLITCH,DRUM,68,0,0,100,165,7100,61,BP, OPEN_HAT,0,95,69,82,26),
+    PATCH("Zap tom", GLITCH,MEMBRANE,95,0,186,3,125,380,61,BP, 93,56,94),
+    PATCH("Zap rim", GLITCH,CHIP,84,0,73,0,53,690,25,HP, CHIP_PULSE,0,12)
 };
+
+int preset_group(int category, int list[PRESETS]) {
+    int n=0;
+    for (int i=0; i<PRESETS; i++) if (preset[i].category==category) list[n++]=i;
+    return n;
+}
 
 Instrument preset_sound(int id) {
     static const int start[]={ [PLUCK]=DAMPING,[DRUM]=DRUM_MODEL,[WAVETABLE]=POSITION,
-        [SUPERSAW]=UNISON,[ORGAN]=BAR1,[MALLET]=MATERIAL,[GRANULAR]=GRAIN_MS,[TYPES]=PARAMS };
+        [SUPERSAW]=UNISON,[ORGAN]=BAR1,[MALLET]=MATERIAL,[GRANULAR]=GRAIN_MS,
+        [ENSEMBLE]=SECTION_SPREAD,[VOICE]=VOWEL,[PIPE]=BREATH,[MEMBRANE]=TENSION,
+        [ANALOG]=SUB_LEVEL,[CHIP]=CHIP_WAVE,[TYPES]=PARAMS };
     Instrument a=default_instrument;
     const Preset *r=preset+id;
     memcpy(a.param,r->core,sizeof r->core);
     int t=a.param[TYPE];
-    if (t>=PLUCK) memcpy(a.param+start[t],r->extra,(start[t+1]-start[t])*sizeof(int));
+    int end=t==GRANULAR ? FILTER_TYPE : start[t+1];
+    if (t>=PLUCK) memcpy(a.param+start[t],r->extra,(end-start[t])*sizeof(int));
+    a.param[FILTER_TYPE]=r->filter;
     return a;
 }
 
-// Tone is independent of preset selection.
+// Tone and filter are independent of preset selection.
 int preset_id(const Instrument *inst) {
     for (int i=0; i<PRESETS; i++) if (preset[i].core[TYPE]==inst->param[TYPE]) {
         Instrument a=preset_sound(i);
         a.param[CUTOFF]=inst->param[CUTOFF];
+        a.param[FILTER_TYPE]=inst->param[FILTER_TYPE];
         if (!memcmp(inst,&a,sizeof a)) return i;
     }
     return EMPTY;
@@ -90,7 +183,11 @@ int preset_category(const Instrument *inst) {
     if (uses_sample(t) && inst->param[SLOT]>=2) return RECORDINGS;
     if (t==DRUM || t==SAMPLE || t==NOISE) return CAT_DRUMS;
     if (t==PLUCK) return CAT_PLUCK;
-    if (t==MALLET) return CAT_MALLET;
+    if (t==MALLET || t==MEMBRANE) return CAT_MALLET;
+    if (t==VOICE) return CAT_CHOIR;
+    if (t==ENSEMBLE) return CAT_STRINGS;
+    if (t==ANALOG) return CAT_BASS;
+    if (t==CHIP || t==PIPE) return CAT_LEAD;
     if (t==GRANULAR) return CAT_FX;
     return CAT_KEYS;
 }

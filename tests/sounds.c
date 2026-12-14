@@ -225,6 +225,159 @@ static void stability(void) {
     }
 }
 
+// Sweep the full MIDI range with both endpoints of every new control.
+// Sample stems before the master can hide runaway resonance. Keep all
+// other tracks silent, including the unrelated FX sends.
+static void palette(void) {
+    for (int type=ENSEMBLE; type<TYPES; type++) {
+        int *p=setup(type);
+        float high=0, low=1;
+        for (int f=LP; f<FILTERS; f++) for (int extreme=0; extreme<2; extreme++) {
+            for (int j=SECTION_SPREAD; j<PARAMS; j++) p[j]=extreme ? param_max[j] : param_min[j];
+            p[FILTER_TYPE]=f;
+            p[CUTOFF]=extreme ? 20000 : 30;
+            p[RESONANCE]=100;
+            for (int key=0; key<128; key++) {
+                clear_lanes(e.voice[0]);
+                note_on(&e,0,key,0,100);
+                float max=0;
+                for (int block=0; block<16; block++) {
+                    engine_render(&e,audio,256);
+                    max=fmaxf(max,peak(audio,256));
+                    for (int c=0; c<2; c++) {
+                        float x=e.stem[0][c];
+                        assert(isfinite(x) && fabsf(x)<4 && fpclassify(x)!=FP_SUBNORMAL);
+                        assert(!e.stem[1][c]);
+                    }
+                }
+                assert(max>1e-10f && max<1);
+                high=fmaxf(max,high);
+                low=fminf(max,low);
+            }
+        }
+        printf("%-10s 128 keys x 5 filters x 2 extremes, peak %.7f..%.4f\n",type_name[type],low,high);
+    }
+
+    // Existing sources (including stereo and sample players) use the same
+    // five responses. Check both axes of the pad and the LFO independently.
+    for (int f=LP; f<FILTERS; f++) {
+        for (int type=SINE; type<TYPES; type++) {
+            int *p=setup(type);
+            p[FILTER_TYPE]=f;
+            p[CUTOFF]=800;
+            p[SLOT]=1;
+            note_on(&e,0,61,0,100);
+            engine_render(&e,audio,4096);
+            assert(peak(audio,4096)>.0001f);
+        }
+        for (int pad=0; pad<2; pad++) {
+            int *p=setup(SAW);
+            p[CUTOFF]=900;
+            p[FILTER_TYPE]=f;
+            e.song.order[0][0]=e.song.chain[0][0]=0;
+            engine_play(&e,0,0,EMPTY);
+            note_on(&e,0,55,0,100);
+            ref=e;
+            if (pad) {
+                e.pad[0].live=pad_set(pad_set(PAD_LEFT,0,55),1,45);
+                e.pads_active=true;
+            } else {
+                e.song.lfo[0][SHAPE]=LFO_SQUARE;
+                e.song.mod[0][AMOUNT]=100;
+            }
+            float change=0;
+            for (int i=0; i<64; i++) {
+                engine_render(&e,audio,64);
+                engine_render(&ref,audio+128,64);
+                change=fmaxf(change,fabsf(e.stem[0][0]-ref.stem[0][0]));
+            }
+            assert(e.mod[0][MOD_CUTOFF] && (!pad || e.mod[0][MOD_RES]));
+            assert(change>.001f);
+        }
+    }
+    puts("All engine/filter pairs, LFO and XY stem changes passed");
+}
+
+static void transitions(void) {
+    int *p=setup(SINE);
+    p[CUTOFF]=600;
+    p[RESONANCE]=55;
+    note_on(&e,0,42,0,95);
+    engine_render(&e,audio,1200);
+    assert(e.voice[0][0].cache);
+    ref=e;
+    float prev=e.stem[0][0], step=0;
+    for (int i=0; i<25; i++) {
+        int mode=(i%5+i/5)%5;
+        ref.song.instrument[0].param[FILTER_TYPE]=p[FILTER_TYPE]=mode;
+        engine_render(&ref,audio,257);
+        for (int j=0; j<257; j++) {
+            float a[2];
+            engine_render(&e,a,1);
+            assert(!memcmp(a,audio+2*j,sizeof a));
+            step=fmaxf(step,fabsf(e.stem[0][0]-prev));
+            prev=e.stem[0][0];
+        }
+        Voice *v=&e.voice[0][0];
+        assert(v->filter.mode==mode && !v->filter.fade && (!i || !v->cache));
+    }
+    assert(step<.03f);
+    printf("Held-note switches out of cache, peak stem step %.6f\n",step);
+
+    // Hit resonance at every integer cutoff, then let a maximum-Q impulse
+    // ring down at the slowest cutoff while the voice is still running.
+    p=setup(MEMBRANE);
+    p[FILTER_TYPE]=LADDER;
+    p[RESONANCE]=100;
+    for (int hz=30; hz<=20000; hz++) {
+        p[CUTOFF]=hz;
+        clear_lanes(e.voice[0]);
+        note_on(&e,0,69,0,100);
+        engine_render(&e,audio,128);
+        assert(peak(audio,128)>0 && fabsf(e.stem[0][0])<2);
+    }
+    p[CUTOFF]=30;
+    p[SKIN_DAMP]=100;
+    clear_lanes(e.voice[0]);
+    note_on(&e,0,43,0,100);
+    for (int i=0; i<40; i++) {
+        engine_render(&e,audio,RATE);
+        assert(peak(audio,RATE)<1);
+    }
+    for (int i=0; i<4; i++) assert(!e.voice[0][0].filter.z[0][i]);
+    puts("Ladder sweep and maximum resonance decay passed");
+}
+
+static void controls(void) {
+    static const int first[]={SECTION_SPREAD,VOWEL,BREATH,TENSION,SUB_LEVEL,CHIP_WAVE,PARAMS};
+    for (int t=ENSEMBLE; t<TYPES; t++) {
+        for (int f=first[t-ENSEMBLE]; f<first[t-ENSEMBLE+1]; f++) {
+            int *p=setup(t);
+            p[CUTOFF]=1200;
+            p[f]=param_min[f];
+            ref=e;
+            ref.song.instrument[0].param[f]=param_max[f];
+            for (int i=0; i<2; i++) {
+                Engine *a=i ? &ref : &e;
+                note_on(a,0,48,0,100);
+                engine_render(a,audio+16384,2048);
+                note_on(a,0,67,0,100);
+                engine_render(a,audio+8192*i,4096);
+            }
+            assert(memcmp(audio,audio+8192,8192*sizeof(float)));
+            assert(e.stem[0][0]!=ref.stem[0][0]);
+        }
+    }
+    int *p=setup(ANALOG);
+    p[GLIDE]=100;
+    note_on(&e,0,48,0,100);
+    note_on(&e,0,60,0,100);
+    assert(e.voice[0][1].synth.glide==-.5f);
+    engine_render(&e,audio,4800);
+    assert(fabsf(e.voice[0][1].synth.glide)<.006f);
+    puts("New engine controls and octave glide passed");
+}
+
 static void storage(void) {
     const char *path="build/pack.tfly";
     char error[100];
@@ -233,11 +386,15 @@ static void storage(void) {
         int *p=a.instrument[t].param;
         for (int i=0; i<PARAMS; i++) p[i]=param_max[i];
         p[TYPE]=t;
-        a.mod[t-SAMPLE][DEST]=DESTS-1-(t-SAMPLE);
+        if (t-SAMPLE<MODS) a.mod[t-SAMPLE][DEST]=DESTS-1-(t-SAMPLE);
     }
+    assert(scene_add(&a,0)==0);
+    a.arrangement.scene[0].sounds=1;
+    a.arrangement.scene[0].state.instrument[CHIP].param[FILTER_TYPE]=BP;
+    a.arrangement.scene[0].state.instrument[VOICE].param[VOWEL]=17;
     assert(song_save(&a,path) && song_load(&loaded,path,error,sizeof error));
     assert(!memcmp(&loaded,&a,sizeof a));
-    int bad[]={TYPE,LOOP_END,SPLIT3,ZONES,ROOT4,DRUM_MODEL,UNISON,MATERIAL,GRAIN_MS,POSITION,TRANSPOSE};
+    int bad[]={TYPE,LOOP_END,SPLIT3,ZONES,ROOT4,DRUM_MODEL,UNISON,MATERIAL,GRAIN_MS,POSITION,TRANSPOSE,FILTER_TYPE,GLIDE,VOWEL,CHIP_WAVE};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         int *p=a.instrument[7].param, k=bad[i], old=p[k];
         p[k]=k==LOOP_END || k==SPLIT3 ? old-1 : param_max[k]+1;
@@ -245,7 +402,8 @@ static void storage(void) {
         p[k]=old;
         assert(!memcmp(&loaded,&a,sizeof a));
     }
-    puts("v5 full patch round trip, malformed and crossed ranges passed");
+    assert(song_save(&a,path));
+    puts("Patch and scene round trip, malformed and crossed ranges passed");
 }
 
 static void render_presets(void) {
@@ -258,14 +416,20 @@ static void render_presets(void) {
         assert(preset[i].name && preset_id(&patch)==i && preset_category(&patch)==preset[i].category);
         for (int j=0; j<i; j++) assert(strcmp(preset[i].name,preset[j].name));
         count[preset[i].category]++;
-        a.instrument[i]=patch;
-        engine_stop(&e);
-        e.song=s;
+        if (i && !(i%INSTRUMENTS)) {
+            assert(song_save(&a,"build/presets-first.tfly") && song_load(&loaded,"build/presets-first.tfly",error,sizeof error));
+            assert(!memcmp(&loaded,&a,sizeof a));
+            a=s;
+        }
+        a.instrument[i%INSTRUMENTS]=patch;
+        engine_init(&e,&s,&bank);
         e.song.instrument[0]=patch;
         int n=0;
         for (int j=0; j<4; j++) {
             const int degree[]={0,3,7,12};
             int key=scale_note(&s,degree[j]);
+            if (preset[i].category>=CAT_808) key=60;
+            if (patch.param[TYPE]==ANALOG && preset[i].category==CAT_BASS) key-=12;
             note_on(&e,0,key,0,100);
             engine_render(&e,audio+2*n,RATE/2);
             note_off(&e,0);
@@ -313,6 +477,9 @@ int main(void) {
     morph();
     modulation();
     stability();
+    palette();
+    controls();
+    transitions();
     render_presets();
     bank_free(&bank);
 }

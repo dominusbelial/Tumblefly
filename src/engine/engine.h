@@ -11,7 +11,8 @@
 enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
        INSTRUMENTS=64, SAMPLES=64, PADS=8, SLICES=16, SLICE_C3=48, WAV_LIMIT=8388608, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
-enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, PLUCK, DRUM, WAVETABLE, SUPERSAW, ORGAN, MALLET, GRANULAR, TYPES };
+enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, PLUCK, DRUM, WAVETABLE, SUPERSAW, ORGAN, MALLET, GRANULAR,
+       ENSEMBLE, VOICE, PIPE, MEMBRANE, ANALOG, CHIP, TYPES };
 enum { KICK, SNARE, CLOSED_HAT, OPEN_HAT, TOM, CLAP, RIM, COWBELL, DRUMS };
 enum { WOOD, VIBES, CRYSTAL, BELL, MATERIALS };
 enum { NONE, ARP, PITCH, VOLUME, RETRIG, CUT, TEMPO, GATE, EFFECTS };
@@ -23,7 +24,13 @@ enum { TYPE, GAIN, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF, RESONANCE,
        DRUM_MODEL, SWEEP, CLICK, DRIVE, BODY, LENGTH,
        POSITION, UNISON, DETUNE, SAW_MIX, STEREO,
        BAR1, BAR2, BAR3, BAR4, BAR6, KEY_CLICK, ROTARY,
-       MATERIAL, HARDNESS, RING, GRAIN_MS, GRAIN_DENSITY, GRAIN_POS, SPRAY, TRANSPOSE, PARAMS };
+       MATERIAL, HARDNESS, RING, GRAIN_MS, GRAIN_DENSITY, GRAIN_POS, SPRAY, TRANSPOSE,
+       FILTER_TYPE, SECTION_SPREAD, CHORUS, BITE, VOWEL, AIR, CHOIR_SIZE, BREATH, OVERBLOW,
+       TENSION, SKIN_DAMP, STRIKE, SUB_LEVEL, GLIDE, SATURATION, DROP,
+       CHIP_WAVE, CHIP_DUTY, CHIP_CRUSH, PARAMS };
+enum { LP, HP, BP, NOTCH, LADDER, FILTERS };
+enum { CHIP_PULSE, CHIP_TRI, CHIP_NOISE };
+extern const char *const filter_name[FILTERS];
 enum { V4_PARAMS=SLOT+1 };
 static inline int zone_slot(int z) { return z ? SLOT2+3*(z-1) : SLOT; }
 static inline bool uses_sample(int type) { return type==SAMPLE || type==GRANULAR; }
@@ -310,6 +317,7 @@ enum { IDLE, RISE, FALL, HOLD, TAIL };
 enum { A1, A2, A3, LEFT_GAIN, RIGHT_GAIN, DEPTH, DUTY, COEFFS };
 enum { WAVES=5, MIPS=7, TABLE=512, STRING_SIZE=2048 };
 typedef struct {
+    uint32_t phase;
     int write, delay, divider, sub;
     float gain, blur, dispersion, fraction, z[2], prev, next;
     double pitch;
@@ -339,7 +347,26 @@ typedef struct {
     int next;
 } Cloud;
 typedef struct {
+    float z[2][4], g, feedback, k, dg, df, dk;
+    int mode, previous, fade;
+} PatchFilter;
+typedef struct {
+    uint32_t phase[3], lfo;
+    int mip;
+    float spread, chorus, bite;
+} Section;
+typedef struct {
+    uint32_t phase[2];
+    float low[3], band[3], g[3], gain[3], spread, air;
+} Choir;
+typedef struct {
+    uint32_t phase, second;
+    float glide, decay, drop, drive, sub, held;
+    int countdown;
+} Synth;
+typedef struct {
     Instrument patch;
+    PatchFilter filter;
     int stage, age, note, instrument, level, effect, value, pitch, arp, gate, stream, pan;
     double phase, position, increment, base, delta;
     float env, release_start, low[2], band[2], coeff[COEFFS], slope[COEFFS];
@@ -356,6 +383,9 @@ typedef struct {
         DrumVoice drum;
         SampleVoice sample;
         Cloud cloud;
+        Section section;
+        Choir choir;
+        Synth synth;
         struct { uint32_t phase, rotor; float bar[5], click; } organ;
     };
 } Voice;
@@ -466,6 +496,7 @@ typedef struct Engine {
     float stem[TRACKS][2], peak[TRACKS];
     const Bank *bank;
     Voice voice[TRACKS][VOICES];
+    double last_pitch[TRACKS][INSTRUMENTS];
     Generator generator[TRACKS];
     LoopPlayer player[TRACKS];
     LfoState lfo[LFOS];

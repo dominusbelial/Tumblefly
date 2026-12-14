@@ -198,7 +198,7 @@ At least one track must stay enabled. A muted track stays in sync and
 appears grey with no animation or meter.
 
 Randomise skips disabled tracks and empty Tracker tiles. It changes melodic
-presets and varies the room send slightly on Sample, Granular, Drum and Noise Tracker tracks
+presets and varies the room send slightly on Sample, Granular, Drum, Membrane, Noise and kit Tracker tracks
 to preserve percussion. On Orrery through Rings it also varies the generator controls.
 Drawn Life grids and custom Rain layouts stay in the song.
 
@@ -215,17 +215,34 @@ engages the effect immediately. Hold through a sixteenth boundary, longer
 for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
-Press Y on PLAY to land on **Preset**. Go up to **Category** for Bass, Lead,
-Pad, Keys, Pluck, Mallet, Drums or FX. Changing category loads its first
-sound. Left/right on Preset cycles within that group. The engine appears at
-the top right. Recordings appears when your sample bank has takes in slots
-02–3F. There are 52 built-in presets. Adjust volume, tone, space and echo. Tumbler adds balls,
+Press **Y** on PLAY to land on **Preset**. Press **A** on Preset or
+Category to browse the **120 built-in sounds**. Left/right moves between
+groups, up/down highlights a sound, **A** loads it and **B** cancels.
+Each entry shows its engine and filter. On SOUND itself, left/right on
+Category loads the first sound in a group and left/right on Preset steps
+through that group. Recordings joins this quick cycle when slots 02–3F
+contain takes. LOOP keeps its own sample picker.
+
+The groups are Bass, Lead, Pad, Keys, Pluck, Mallet, Drums, FX, Strings,
+Choir, Brass, Texture, Kit 808, Kit Room, Kit Lo-fi and Kit Glitch. Each
+kit has a kick, snare, hat, tom and accent in that order. In the browser,
+move left/right between kits to keep the same part highlighted. Load one
+part at a time. To build a multi-instrument pattern, choose the patch for
+each drum step in Advanced. Try C4 as the starting pitch.
+
+Left/right on **Tone** sets cutoff. Press **A** there to change filter
+type, resonance and the current engine's sound controls on the six new
+engines. Use up/down for rows and left/right to edit. **B** returns with
+your changes. Volume, Space and Echo stay on SOUND. Open **Menu → Y**
+and go to help page 3 for the sound controls.
+
+Tumbler adds balls,
 spin and gravity. Butterfly adds chaos, speed and density. Orrery adds planets,
 ratio set and spread. Fireflies adds count, coupling and spread. Press **X**
 on Fireflies SOUND to scatter their phases. Life adds rule, density and
 generation rate. Changing density starts a fresh random or mirrored grid.
 Preset and tone affect the main instrument on a Tracker track, leaving other kit voices alone.
-Changes to an instrument take effect on the next note. B returns to PLAY.
+Filter type changes crossfade on held notes. Other patch edits take effect on the next note. B returns to PLAY.
 
 | Source | Extra SOUND controls | X on SOUND |
 | --- | --- | --- |
@@ -929,10 +946,24 @@ Brick test.
 ### Edit an instrument
 
 From Song, choose **Menu → Patch** for the assigned instrument. From Phrase,
-**Select + right** opens the instrument on that step. Use **A + left/right**
-on TYPE to change engines. Up/down moves between the envelope, filter and
-engine controls. Hold X to preview. Edits apply to the next note and affect
+**Select + right** opens the instrument on that step. Tap **A** on
+TYPE for the engine grid. Use the D-pad and **A** to pick an engine or
+**X** to open the preset browser. **A + left/right** still steps through
+engines. Up/down moves between envelope, cutoff, resonance, filter type
+and engine controls. Hold **X** on Patch to preview. Advanced edits affect
 every use of this instrument.
+
+**Filter** applies to all 20 engines and to LOOP. LP keeps frequencies
+below cutoff, HP keeps those above it, BP emphasizes a band around cutoff
+and Notch removes that band. Ladder is a warmer four-pole low-pass with
+a soft drive stage. Resonance emphasizes the cutoff region. The cutoff
+and resonance modulation destinations, LFO routes, left XY pad and
+optional MIDI CC 74 / 71 output work with every type. The master filter
+is separate. Existing songs start with LP.
+
+The first seven engines are Sine, Pulse (adjustable width), Saw, Triangle,
+Noise, FM (ratio and index) and Sample. The other engines have their own
+controls below Filter.
 
 | Engine | Try this |
 | --- | --- |
@@ -943,6 +974,12 @@ every use of this instrument.
 | Organ | Set five harmonic levels, then add Key Click and Rotary motion. |
 | Mallet | Choose Marimba, Vibes, Glass or Bell. Hardness adds upper modes and Ring extends the decay. |
 | Granular | Choose a sample slot. Adjust Grain MS, Density, Position, Spray and Semitones. Try modulating GRAIN POS and DENSITY. |
+| Ensemble | Spread detunes the section. Chorus adds slow movement. For strings, raise Attack. For brass, lower Cutoff and add Bite for a bright attack. |
+| Voice | Vowel moves through A, E, I, O and U at 0, 25, 50, 75 and 100. Breath adds air. Size spreads the singers apart in pitch. |
+| Pipe | Breath adds turbulence to a resonating air column. Overblow moves the jet toward the second harmonic. |
+| Membrane | Tension tunes the skin. Damping shortens the ring and Strike brings out the higher modes. |
+| Analog | Two oscillators plus a lower octave. Turn up Sub and Pitch Drop for a booming bass. Glide slides from the last note on this track and patch. Drive adds harmonics. |
+| Chip | Choose Pulse, Triangle or Noise. Duty selects four pulse widths. Crush holds each quantized sample for longer. Try a short release with ARP. |
 
 **Play a recording across the keys.** Choose Pitched on SAMPLE → USE and
 assign the track. In Advanced, select that track on Song, open Patch and
@@ -1069,7 +1106,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
    In [degree mode](#choose-a-tuning), these become the root, degrees and periods.
 4. Move across to choose instrument, note volume, effect and value. Select + right opens
    **Patch** for that step. Edit the sound, then hold X to preview. Preview uses the
-   selected track, playing C4 for empty or off cells. Patch changes apply on the next trigger.
+   selected track, playing C4 for empty or off cells. Filter type changes crossfade immediately. Other patch edits apply on the next trigger.
 5. A + Start loops this phrase in isolation. Stop, then Start plays the full arrangement.
    Edit track volumes on MIX and starting tempo on BPM above the Song grid.
 
@@ -1251,7 +1288,7 @@ The sequencer advances six ticks per step, four steps per quarter note. An integ
 the fractional time between frames. Each song row spans its longest enabled chain through the last
 linked phrase. Interior gaps take time and an absent phrase releases that track. After the
 last linked song row playback returns to row 00. Voices have individual ADSR envelopes,
-resonant low-pass filters and stereo balance. The soft clipper or limiter bounds the master output.
+selectable resonant filters and stereo balance. The soft clipper or limiter bounds the master output.
 
 ## File formats
 
@@ -1509,6 +1546,26 @@ Unless marked otherwise each new control runs from 0 to 100.
 | 12 Mallet | material 0–3 (marimba, vibes, glass, bell), hardness, ring | `0 60 50` |
 | 13 Granular | grain size 10–250 ms, density, position, spray, transpose −24 to +24 semitones. Uses the first sample slot and root. | `80 80 40 20 0` |
 
+An optional v7/v8 comment follows the matching instrument and any slice
+map. Its form is `#tf-sound scene instrument type filter ...`. Scene is −1
+for the song or the current zero-based scene index inside its block.
+Use the tag on its own line, including inside scenes. The type is 0–19.
+Filter is 0–4 in LP, HP, BP, Notch, Ladder order. Append all six control
+groups below, even for inactive engines. Controls run from 0 to 100
+unless specified. The tag is omitted for an original engine with LP and
+default extensions. Older readers ignore it and play the fallback type
+in the unchanged 58-parameter `inst` record. Saving again in an older
+build drops the extensions.
+
+| Type | Fields in order | Defaults | Fallback |
+| --- | --- | --- | --- |
+| 14 Ensemble | spread, chorus, bite | `38 55 12` | Supersaw |
+| 15 Voice | vowel, breath, size | `0 12 55` | Organ |
+| 16 Pipe | breath, overblow | `32 15` | Triangle |
+| 17 Membrane | tension, damping, strike | `50 40 65` | Mallet |
+| 18 Analog | sub, glide 0–500 ms, drive, pitch drop | `50 0 20 0` | Saw |
+| 19 Chip | wave 0–2 (pulse, triangle, noise), duty 0–3 (12.5, 25, 50, 75%), crush 0–15 | `0 2 0` | Pulse |
+
 Mod destinations 20–30 target tracks. In order they control pluck brightness
 and damping, drum drive and body, wave position, saw detune and mix, rotary,
 mallet hardness, grain position and grain density. IDs 0–19 are unchanged.
@@ -1549,7 +1606,9 @@ After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
 `tests/fixtures/{prism-drift,owner-4tools}.tfly`, `app/samples/{00,01}.wav`
 and a writable `build/record-fixture/`. The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement
-times silent engine blocks after Stop. The FX tests compare the heaviest
+times silent engine blocks after Stop. The instrument tests measure each
+engine, compare filters against the same Saw patch and run the most
+expensive new engine with Ladder, full effects and recording. The FX tests compare the heaviest
 32-voice mix with effects off and on, then time the owner song through
 Cut and Fade with tempo ramps and active sends. The last rows give
 nanoseconds per stereo frame above a dry eight-track mixer.

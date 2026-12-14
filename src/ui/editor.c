@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
+#include "../engine/presets.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -254,15 +255,27 @@ static const int extra[TYPES][16]={
     [WAVETABLE]={POSITION}, [SUPERSAW]={UNISON,DETUNE,SAW_MIX,STEREO},
     [ORGAN]={BAR1,BAR2,BAR3,BAR4,BAR6,KEY_CLICK,ROTARY},
     [MALLET]={MATERIAL,HARDNESS,RING},
-    [GRANULAR]={SLOT,ROOT_NOTE,GRAIN_MS,GRAIN_DENSITY,GRAIN_POS,SPRAY,TRANSPOSE}
+    [GRANULAR]={SLOT,ROOT_NOTE,GRAIN_MS,GRAIN_DENSITY,GRAIN_POS,SPRAY,TRANSPOSE},
+    [ENSEMBLE]={SECTION_SPREAD,CHORUS,BITE}, [VOICE]={VOWEL,AIR,CHOIR_SIZE},
+    [PIPE]={BREATH,OVERBLOW}, [MEMBRANE]={TENSION,SKIN_DAMP,STRIKE},
+    [ANALOG]={SUB_LEVEL,GLIDE,SATURATION,DROP}, [CHIP]={CHIP_WAVE,CHIP_DUTY,CHIP_CRUSH}
 };
 int patch_rows(int type) {
     int n=0;
     while (n<16 && extra[type][n]) n++;
-    return WIDTH+n;
+    return WIDTH+1+n;
 }
 int patch_field(int type, int row) {
-    return row<WIDTH ? row : extra[type][row-WIDTH];
+    if (row==WIDTH) return FILTER_TYPE;
+    return row<WIDTH ? row : extra[type][row-WIDTH-1];
+}
+int tone_rows(const UI *u, int type) {
+    if (type<ENSEMBLE || u->song.source[u->track].param[SOURCE_TYPE]==LOOP) return 2;
+    return 2+patch_rows(type)-(WIDTH+1);
+}
+int tone_field(int type, int row) {
+    if (row<2) return row ? RESONANCE : FILTER_TYPE;
+    return extra[type][row-2];
 }
 
 static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS};
@@ -1427,7 +1440,7 @@ static void stick_panel(UI *u, int action) {
 static void setup_action(UI *u, int action) {
     bool back=action==CLEAR || action==MENU;
     if (u->picker==PAGE_HELP) {
-        if (action<=RIGHT) u->pick^=1;
+        if (action<=RIGHT) u->pick=(u->pick+(action==UP || action==LEFT ? 2 : 1))%3;
         if (!back && action!=HELP) return;
     } else if (u->picker==BUTTON_CONFIRM) {
         if (!back && action!=EDIT) return;
@@ -1465,8 +1478,88 @@ static void setup_action(UI *u, int action) {
     transition(u);
 }
 
+static void sound_picker(UI *u, int kind) {
+    int id=u->simple ? simple_patch(&u->song,u->track) : selected_instrument(u);
+    const Instrument *a=&u->song.instrument[id];
+    u->picker=kind;
+    u->pick=0;
+    if (kind==ENGINE_PICKER) u->pick=a->param[TYPE];
+    if (kind==PRESET_PICKER) {
+        int cat=preset_category(a);
+        u->category=cat==RECORDINGS ? CAT_KEYS : cat;
+        int current=preset_id(a);
+        for (int i=0; i<current; i++)
+            if (preset[i].category==u->category) u->pick++;
+    }
+    u->message_until=0;
+    transition(u);
+}
+
+static void sound_action(UI *u, int action) {
+    int kind=u->picker, t=u->track;
+    int id=u->simple ? simple_patch(&u->song,t) : selected_instrument(u);
+    int type=u->song.instrument[id].param[TYPE];
+    if (action==START) { transport(u); return; }
+    if (action==CLEAR || action==MENU || (kind==TONE_EDITOR && action==EDIT)) {
+        u->picker=NO_PICKER;
+        transition(u);
+        return;
+    }
+    if (kind==ENGINE_PICKER && action==AUDITION) {
+        sound_picker(u,PRESET_PICKER);
+        return;
+    }
+    int d=action==UP || action==LEFT ? -1 : 1;
+    if (kind==TONE_EDITOR) {
+        int rows=tone_rows(u,type);
+        if (u->pick>=rows) u->pick=0;
+        if (action<=DOWN) u->pick=(u->pick+rows+d)%rows;
+        else if (action<=RIGHT) {
+            Instrument *a=simple_editable(u,t,false);
+            if (!a) return;
+            int field=tone_field(type,u->pick);
+            int step=field==GLIDE ? 10 : param_max[field]>=100 ? 5 : 1;
+            int n=a->param[field]+step*d;
+            if (step==1) n=(n+param_max[field]+1)%(param_max[field]+1);
+            a->param[field]=bound(n,param_min[field],param_max[field]);
+            send_command(u,(Command){.type=SYNC});
+        }
+        return;
+    }
+    int list[PRESETS], count=TYPES;
+    if (kind==PRESET_PICKER) {
+        if (action==LEFT || action==RIGHT) {
+            int cat=(u->category+RECORDINGS+d)%RECORDINGS;
+            if (cat<CAT_808 || u->category<CAT_808) u->pick=0;
+            u->category=cat;
+            return;
+        }
+        count=preset_group(u->category,list);
+    }
+    if (action<=RIGHT) {
+        if (kind==ENGINE_PICKER && action<=DOWN) d*=4;
+        u->pick=(u->pick+count+d)%count;
+    } else if (action==EDIT) {
+        Instrument *a=u->simple ? simple_editable(u,t,false) : &u->song.instrument[id];
+        if (a && kind==ENGINE_PICKER) {
+            if (type!=u->pick) a->slices=(SliceMap){0};
+            a->param[TYPE]=u->pick;
+        } else if (a) {
+            *a=preset_sound(list[u->pick]);
+            if (u->simple) {
+                u->song.pad_count[t]=0;
+                memset(u->song.pads[t],0,sizeof u->song.pads[t]);
+            }
+        }
+        u->picker=NO_PICKER;
+        if (a) send_command(u,(Command){.type=SYNC});
+        transition(u);
+    }
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker>=PRESET_PICKER) { sound_action(u,action); return; }
     if (u->picker>=SETUP_PICKER) { setup_action(u,action); return; }
     if (u->picker>=STICK_EDITOR) { stick_panel(u,action); return; }
     if (u->picker==TUNING_PICKER) { tuning_action(u,action); return; }
@@ -1627,6 +1720,10 @@ static void draw_action(UI *u, int action) {
 static void simple_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (u->page==SOUND && u->sound_row==sound_rows(type)-1 && action==EDIT) open_rhythm(u,true);
+    else if (u->page==SOUND && action==EDIT && u->sound_row==TONE_ROW)
+        sound_picker(u,TONE_EDITOR);
+    else if (u->page==SOUND && action==EDIT && type!=LOOP && u->sound_row<=PRESET)
+        sound_picker(u,PRESET_PICKER);
     else if (u->page==SOUND && type==LOOP && (action==EDIT || action==AUDITION)) {
         if (u->sound_row==CATEGORY || action==AUDITION) loop_picker(u,SAMPLE_PICKER);
         else if (u->sound_row==EXTRA) loop_picker(u,LENGTH_PICKER);
@@ -1830,7 +1927,8 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (!down) {
         if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
-            if (u->screen==BUS) {
+            if (u->screen==PATCH) sound_picker(u,ENGINE_PICKER);
+            else if (u->screen==BUS) {
                 u->picker=FX_PICKER;
                 u->pick=fx_choice(&u->song,u->cursor[BUS]);
                 transition(u);
@@ -1864,7 +1962,8 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (u->screen==BUS && action==EDIT && fx_list(u->cursor[BUS])) u->pick_tap=true;
+    } else if (u->screen==PATCH && !u->cursor[PATCH] && action==EDIT) u->pick_tap=true;
+    else if (u->screen==BUS && action==EDIT && fx_list(u->cursor[BUS])) u->pick_tap=true;
     else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
              (action==AUDITION || (action==EDIT && u->cursor[SOURCE]==LOOP_SAMPLE_ROW)))
         loop_picker(u,SAMPLE_PICKER);

@@ -26,7 +26,9 @@ normal = {
     "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
 }
 
-pages = ("setup-menu", "setup-choice", "button-confirm", "setup-help", "simple-help",
+pages = ("sound-help", "preset-picker", "kit-picker", "sound-tone", "tone-editor", "engine-picker",
+             "patch-ensemble", "patch-voice", "patch-pipe", "patch-membrane", "patch-analog", "patch-chip",
+             "setup-menu", "setup-choice", "button-confirm", "setup-help", "simple-help",
              "input-remembered", "input-fallback", "simple-midi-row", "simple-midi", "stick-setup", "stick-click", "stick-buttons", "stick-xy", "stick-steer", "stick-help", "stick-editor", "stick-knob",
              "tuning", "tuning-scale", "tuning-phrase", "tuning-scala",
              "midi-out", "midi-devices", "midi-channel", "midi-program", "midi-help", "midi-loop",

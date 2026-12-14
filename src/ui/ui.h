@@ -13,7 +13,7 @@ enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
 enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER,
        ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
-       SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP };
+       SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR };
 enum { SETUP_BUTTONS, SETUP_STICKS, SETUP_BACK };
 enum { ST_MODE, ST_CC, ST_POINT, ST_X, ST_Y, ST_ECHO, ST_ROOM, ST_DEST, ST_LATCH, ST_ROWS };
 enum { ST_AXES=32 };
@@ -155,7 +155,7 @@ typedef struct {
     int octave, armed_track;
     bool compact_output, letterbox, simple, setup, effect[2], add_tile;
     bool pick_tap;
-    int picker, pick, chord, rhythm_track;
+    int picker, pick, chord, rhythm_track, category;
     TuningList tunings;
     int block, arrange_row;
     bool in_scene;
@@ -259,6 +259,8 @@ void ui_prepare_picker(SDL_Renderer *r);
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned position);
 int patch_field(int type, int row);
 int patch_rows(int type);
+int tone_field(int type, int row);
+int tone_rows(const UI *u, int type);
 int source_rows(int type);
 int source_field(const UI *u, int y);
 int selected_chain(const UI *u);

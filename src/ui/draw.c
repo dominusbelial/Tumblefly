@@ -21,7 +21,23 @@ static const char *const names[]={"TYPE","GAIN %","PAN","ATTACK MS","DECAY MS","
     "MODEL","PITCH SWEEP","CLICK","DRIVE","BODY","LENGTH","POSITION",
     "SAWS","DETUNE","MIX","STEREO SPREAD","HARMONIC 1","HARMONIC 2","HARMONIC 3",
     "HARMONIC 4","HARMONIC 6","KEY CLICK","ROTARY","MATERIAL","HARDNESS","RING",
-    "GRAIN MS","DENSITY","POSITION","SPRAY","SEMITONES"};
+    "GRAIN MS","DENSITY","POSITION","SPRAY","SEMITONES",
+    "FILTER","SPREAD","CHORUS","BITE","VOWEL","BREATH","SIZE","BREATH","OVERBLOW",
+    "TENSION","DAMPING","STRIKE","SUB","GLIDE MS","DRIVE","PITCH DROP","WAVE","DUTY","CRUSH"};
+_Static_assert(sizeof names/sizeof *names==PARAMS,"Label every patch field");
+
+static void patch_value(char *s, size_t n, int field, int value) {
+    static const char *const wave[]={"Pulse","Triangle","Noise"};
+    static const char *const duty[]={"12.5%","25%","50%","75%"};
+    if (field==FILTER_TYPE) snprintf(s,n,"%s",filter_name[value]);
+    else if (field==CHIP_WAVE) snprintf(s,n,"%s",wave[value]);
+    else if (field==CHIP_DUTY) snprintf(s,n,"%s",duty[value]);
+    else if (field==VOWEL) {
+        int i=value/25;
+        if (value%25) snprintf(s,n,"%c-%c %d%%","AEIOU"[i],"AEIOU"[i+1],4*(value%25));
+        else snprintf(s,n,"%c","AEIOU"[i]);
+    } else snprintf(s,n,"%d",value);
+}
 static const char *const drums[]={"Kick","Snare","Hat shut","Hat open","Tom","Clap","Rim","Cowbell"};
 static const char *const material[]={"Marimba","Vibes","Glass","Bell"};
 
@@ -239,6 +255,7 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
             int f=patch_field(p[TYPE],i), v=p[f];
             text(r,130,y,3,TEXT,"%s",names[f]);
             if (f==TYPE) snprintf(s,sizeof s,"%s",type_name[v]);
+            else if (f>=FILTER_TYPE) patch_value(s,sizeof s,f,v);
             else if (f==DRUM_MODEL) snprintf(s,sizeof s,"%s",drums[v]);
             else if (f==MATERIAL) snprintf(s,sizeof s,"%s",material[v]);
             else if (f==LOOP_ON) snprintf(s,sizeof s,"%s",v ? "ON" : "OFF");
@@ -2020,6 +2037,8 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             }
             if (i==CATEGORY) snprintf(buf,sizeof buf,"%s",category_name[preset_category(a)]);
             else if (i==PRESET) snprintf(buf,sizeof buf,"%s",sound_label(u,a));
+            else if (i==TONE_ROW && (a->param[FILTER_TYPE] || u->sound_row==i))
+                snprintf(buf,sizeof buf,"%s %d HZ",filter_name[a->param[FILTER_TYPE]],a->param[CUTOFF]);
             else if (i==TONE_ROW) snprintf(buf,sizeof buf,"%d HZ",a->param[CUTOFF]);
             else if (i<EXTRA) snprintf(buf,sizeof buf,"%d%%",i==LEVEL_ROW ? s->volume[u->track] :
                                       s->send[u->track][i==SPACE]);
@@ -2599,7 +2618,16 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     if (screen==EXPORT && u->cursor[screen]==CENTISECONDS) move="ROW / MINUTES";
     if (screen==CHAIN || (screen==SONG && u->cursor[screen]>=3)) clear="UNLINK";
     if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
-    if (u->picker==PAGE_HELP) {
+    if (u->picker==PRESET_PICKER) {
+        hint_line(r,small,0,"LEFT/RIGHT","CATEGORY","UP/DOWN","SOUND","A","PICK","B","CANCEL",NULL);
+        hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
+    } else if (u->picker==ENGINE_PICKER) {
+        hint_line(r,small,0,"D-PAD","ENGINE","A","PICK","X","PRESETS","B","CANCEL",NULL);
+        hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
+    } else if (u->picker==TONE_EDITOR) {
+        hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","CHANGE","A / B","DONE",NULL);
+        hint_line(r,small,1,"START",start,"MENU","BACK",NULL);
+    } else if (u->picker==PAGE_HELP) {
         hint_line(r,small,0,"LEFT / RIGHT","HELP PAGE","Y / B","BACK",NULL);
         hint_line(r,small,1,"MENU","PAGE MENU",NULL);
     } else if (u->picker==SETUP_PICKER) {
@@ -2799,6 +2827,10 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         else if ((u->page==SOUND && u->sound_row==sound_rows(source_type)-1) ||
             (u->page==SIMPLE_SONG && u->song_row==RHYTHM_ROW))
             hint_line(r,small,0,"UP / DOWN","ROW","A","EDIT RHYTHM","B","PLAY PAGE",NULL);
+        else if (u->page==SOUND && u->sound_row==TONE_ROW)
+            hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","CUTOFF","A","FILTER / SOUND","B","BACK",NULL);
+        else if (u->page==SOUND && u->sound_row==CATEGORY && source_type!=LOOP)
+            hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","CATEGORY","A","PRESETS","B","BACK",NULL);
         else if (u->page==SOUND && source_type==LOOP) {
             if (u->sound_row==CATEGORY) hint_line(r,small,0,"UP / DOWN","ROW","A / X","PICK SAMPLE","B","BACK",NULL);
             else if (u->sound_row==EXTRA || u->sound_row==EXTRA+L_START-L_LENGTH)
@@ -2833,6 +2865,9 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
         if (source_type==RAIN) hint_line(r,small,0,"D-PAD","MOVE","A","PLACE / REMOVE","X / B","PARAMETERS",NULL);
         else hint_line(r,small,0,"D-PAD","MOVE","A","TOGGLE","B","CLEAR ALL","Y","RE-SEED","X","PARAMETERS",NULL);
         hint_line(r,small,1,"L/R","PAGE","SELECT","SHORTCUTS","START",start,"MENU","PAGES",NULL);
+    } else if (screen==PATCH && !u->cursor[PATCH] && !u->held[EDIT]) {
+        hint_line(r,small,0,"A","ENGINES","A + LEFT/RIGHT","CHANGE","X","PREVIEW","Y","HELP",NULL);
+        hint_line(r,small,1,"UP/DOWN","ROW","B","RESET","SELECT","SHORTCUTS","START",start,NULL);
     } else if (screen==BUS && fx_list(u->cursor[BUS])) {
         hint_line(r,small,0,"A","PICK","A + LEFT / RIGHT","CHANGE","D-PAD","ROW / TRACK","X","HOLD FX",NULL);
         hint_line(r,small,1,"L/R","PAGE","B","RESET","SELECT","SHORTCUTS","START",start,"Y","HELP",NULL);
@@ -3191,9 +3226,28 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
             "REVIEW     NEW A SAVE / NEW B REDO",
             "CANCEL     WAIT 15 S OR HOLD ANY INPUT 3 S"
         };
-        text(r,x,x,z+1,MINT,"%s",u->pick ? "HELP  2/2   SAMPLE AND SETUP" : "HELP  1/2   PLAY AND SONG");
+        static const char *const sounds[]={
+            "SOUND    A ON CATEGORY OR PRESET TO BROWSE",
+            "LEFT / RIGHT GROUP     UP / DOWN SOUND",
+            "A LOADS ONE SOUND      B CANCELS",
+            "KITS     808 / ROOM / LO-FI / GLITCH",
+            "ORDER    KICK, SNARE, HAT, TOM, ACCENT",
+            "TONE     LEFT / RIGHT CUTOFF IN HZ",
+            "TONE     A FOR FILTER, RES AND CONTROLS",
+            "LP LOW PASS   HP HIGH PASS   BP BAND PASS",
+            "NOTCH CUTS A BAND    LADDER WARM LOW PASS",
+            "ENSEMBLE BITE OPENS THE FILTER AT ATTACK",
+            "VOICE    MORPH BETWEEN A E I O U",
+            "PIPE     OVERBLOW FOR THE UPPER REGISTER",
+            "MEMBRANE TENSION TUNES THE DRUM",
+            "ANALOG   GLIDE IN MS     CHIP   PULSE DUTY",
+            "PATCH    A ON TYPE FOR ENGINES / X PRESETS"
+        };
+        const char *const *lines=u->pick==2 ? sounds : u->pick ? tools : music;
+        text(r,x,x,z+1,MINT,"%s",u->pick==2 ? "HELP  3/3   SOUNDS" :
+             u->pick ? "HELP  2/3   SAMPLE AND SETUP" : "HELP  1/3   PLAY AND SONG");
         for (int i=0; i<15; i++)
-            text(r,x,top-4+i*(small ? 22 : 36),z,i==0 || i==10 ? GOLD : TEXT,"%s",u->pick ? tools[i] : music[i]);
+            text(r,x,top-4+i*(small ? 22 : 36),z,i==0 || i==10 ? GOLD : TEXT,"%s",lines[i]);
     } else if (u->picker==BUTTON_CONFIRM) {
         text(r,x,x,z+1,MINT,"SETUP / BUTTONS");
         text(r,x,top,z+3,TEXT,"REDO ALL BUTTONS?");
@@ -3217,7 +3271,80 @@ static void setup_page(const UI *u, SDL_Renderer *r) {
     hint_bar(u,r);
 }
 
+// Category rail with a scrolling bank. Moving the cursor never mutates
+// the song, so cancel is safe even when several tracks share a patch.
+static void sounds_page(const UI *u, SDL_Renderer *r) {
+    bool small=small_ui(u);
+    int z=small ? 2 : 3, x=small ? 16 : 28, w=small ? 608 : 968;
+    int top=small ? 66 : 102, dy=small ? 39 : 62;
+    int id=u->simple ? simple_patch(&u->song,u->track) : selected_instrument(u);
+    const Instrument *a=&u->song.instrument[id];
+    const int *p=a->param;
+    ui_canvas(r,small);
+    color(r,BG);
+    SDL_RenderClear(r);
+    const char *title=u->picker==ENGINE_PICKER ? "ENGINE" : u->picker==PRESET_PICKER ? "PRESETS" : "TONE";
+    text(r,x,x,z+1,MINT,"%s / T%d",title,u->track+1);
+    if (u->picker==ENGINE_PICKER) {
+        for (int i=0; i<TYPES; i++) {
+            bool active=i==u->pick;
+            int left=x+i%4*w/4, y=top+i/4*dy*7/4;
+            rect(r,left,y,w/4-3*z,dy*7/4-3*z,active ? MINT : PANEL);
+            text(r,left+6*z,y+7*z,z,active ? BG : TEXT,"%s",type_name[i]);
+            if (p[TYPE]==i) text(r,left+6*z,y+18*z,z,active ? BG : GOLD,"NOW");
+        }
+    } else if (u->picker==TONE_EDITOR) {
+        text(r,x+w-68*z,x,z+1,TEXT,"%s",type_name[p[TYPE]]);
+        int rows=tone_rows(u,p[TYPE]);
+        for (int i=0; i<rows; i++) {
+            int f=tone_field(p[TYPE],i), y=top+dy*(1+i);
+            bool active=i==u->pick;
+            char buf[32];
+            patch_value(buf,sizeof buf,f,p[f]);
+            rect(r,x,y,w,dy-2*z,active ? MINT : PANEL);
+            text(r,x+7*z,y+5*z,z,active ? BG : TEXT,"%s",names[f]);
+            if (i && param_max[f]>=100) {
+                rect(r,x+w/3,y+7*z,w/3,3*z,active ? BG : LINE);
+                rect(r,x+w/3,y+7*z,w/3*p[f]/param_max[f],3*z,active ? TEXT : MINT);
+            }
+            text(r,x+w-64*z,y+5*z,z,active ? BG : GOLD,"%s",buf);
+        }
+        static const char *const desc[]={"LOW PASS","HIGH PASS","BAND PASS","BAND REJECT","FOUR-POLE LOW PASS"};
+        text(r,x,top,z,MUTED,"%s   /   %d HZ",desc[p[FILTER_TYPE]],p[CUTOFF]);
+        text(r,x,top+8*dy,z,GOLD,"LEFT / RIGHT ON TONE SETS CUTOFF");
+    } else {
+        int list[PRESETS], n=preset_group(u->category,list), current=preset_id(a);
+        int first=u->pick<4 || n<=8 ? 0 : u->pick>n-5 ? n-8 : u->pick-3;
+        int col=x+w/4;
+        text(r,x+w*40/100,x,z+1,TEXT,"%s",category_name[u->category]);
+        text(r,x+w-42*z,x+z,z,GOLD,"%02d / %02d",u->pick+1,n);
+        for (int i=0; i<RECORDINGS; i++) {
+            int y=top+i*dy/2;
+            if (i==u->category) rect(r,x,y,w/4-4*z,dy/2-1,GOLD);
+            text(r,x+3*z,y+z,z,i==u->category ? BG : MUTED,"%s",category_name[i]);
+        }
+        for (int i=first; i<first+8 && i<n; i++) {
+            const Preset *b=&preset[list[i]];
+            bool active=i==u->pick;
+            int y=top+dy*(i-first);
+            rect(r,col,y,3*w/4,dy-2*z,active ? MINT : PANEL);
+            text(r,col+4*z,y+5*z,z,active ? BG : TEXT,"%s",b->name);
+            text(r,col+w*29/100,y+5*z,z,active ? BG : MUTED,"%s",type_name[b->core[TYPE]]);
+            text(r,col+w*52/100,y+5*z,z,active ? BG : GOLD,"%s",filter_name[b->filter]);
+            if (list[i]==current) text(r,x+w-22*z,y+5*z,z,active ? BG : MINT,"NOW");
+        }
+        text(r,col,top+8*dy+2*z,z,MUTED,u->category>=CAT_808 ?
+             "KICK / SNARE / HAT / TOM / ACCENT" : "NAME          ENGINE     FILTER");
+    }
+    hint_bar(u,r);
+}
+
 void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
+    if (u->picker>=PRESET_PICKER) {
+        sounds_page(u,r);
+        SDL_RenderPresent(r);
+        return;
+    }
     if (u->picker>=SETUP_PICKER) {
         setup_page(u,r);
         SDL_RenderPresent(r);

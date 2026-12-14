@@ -361,7 +361,7 @@ static void instruments(void) {
         }
     }
     bank_free(&bank);
-    puts("All 112 generator/instrument pairs produced finite nonzero audio");
+    printf("All %d generator/instrument pairs produced finite nonzero audio\n",(RINGS-ORRERY+1)*TYPES);
 }
 
 static void waves(void) {

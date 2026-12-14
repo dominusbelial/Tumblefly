@@ -137,16 +137,19 @@ void scene_queue(Engine *e, int slot) {
         e->queued=slot;
 }
 
-// Only Pluck owns the 8 KiB delay line. Preserve all common fields and
+// Pluck and Pipe own the 8 KiB delay line. Preserve all common fields and
 // the active union member without pulling unused lines through the cache.
 static void copy_voice(Voice *dst, const Voice *src) {
     size_t n=offsetof(Voice,string);
     switch (src->patch.param[TYPE]) {
-    case PLUCK: n=sizeof *src; break;
+    case PLUCK: case PIPE: n=sizeof *src; break;
     case SAMPLE: n+=sizeof src->sample; break;
     case GRANULAR: n+=sizeof src->cloud; break;
     case ORGAN: n+=sizeof src->organ; break;
-    case MALLET: n+=sizeof src->modes; break;
+    case ENSEMBLE: n+=sizeof src->section; break;
+    case VOICE: n+=sizeof src->choir; break;
+    case ANALOG: case CHIP: n+=sizeof src->synth; break;
+    case MALLET: case MEMBRANE: n+=sizeof src->modes; break;
     case DRUM: n+=sizeof src->drum; break;
     case WAVETABLE: case SUPERSAW: n+=sizeof src->saw; break;
     }
@@ -190,6 +193,7 @@ static void preserve(Engine *e) {
     // Both render serially and evict_wave detaches borrowed readers too.
     o->borrowed=e->cache;
     o->bank=e->bank;
+    memcpy(o->last_pitch,e->last_pitch,sizeof o->last_pitch);
     o->enabled=e->enabled;
     o->pending=e->pending;
     o->preview=e->preview;

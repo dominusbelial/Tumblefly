@@ -288,6 +288,19 @@ static void stereo(void) {
         }
         assert(peak>.05f);
     }
+    // Same stereo player, live changes through every filter. The control
+    // block starts at frame zero and the crossfade takes exactly 64 frames.
+    song.instrument[0].param[CUTOFF]=540;
+    start();
+    advance(4096);
+    for (int f=HP; f<=FILTERS; f++) {
+        e.song.instrument[0].param[FILTER_TYPE]=f%FILTERS;
+        advance(32);
+        assert(player->filter.filter.mode==f%FILTERS && player->filter.filter.fade==32);
+        advance(32);
+        assert(!player->filter.filter.fade && e.stem[0][0]==-e.stem[0][1]);
+        assert(isfinite(e.stem[0][0]) && e.stem[0][0]!=0);
+    }
     // Near the shortest possible slice, high sample rate and rapid wraps.
     p[L_START]=999;
     bank.slot[SLOT_ID]=(Sample){384000,2,10,pcm};

@@ -32,11 +32,12 @@ static void *writer(void *arg) {
 // Same eight-track mixer and 32 sustained notes for each source. Subtract
 // the no-voice run to exclude bus and transport overhead. Retrigger drum
 // transients and other voices at the same 64 ms interval.
-static double measure(const Bank *bank, int type) {
+static double measure(const Bank *bank, int type, int filter) {
     Song s;
     song_init(&s);
     int *p=s.instrument[0].param;
     p[TYPE]=type;
+    p[FILTER_TYPE]=filter;
     p[SUSTAIN]=100;
     p[LOOP_ON]=1;
     p[GRAIN_MS]=10; p[GRAIN_DENSITY]=100;
@@ -265,15 +266,28 @@ int main(void) {
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
     owner(&bank);
-    double idle=measure(&bank,EMPTY), worst=0;
+    double idle=measure(&bank,EMPTY,LP), worst=0, most=0;
+    int modern=ENSEMBLE;
     int heavy=PLUCK;
     for (int i=0; i<TYPES; i++) {
-        double sec=measure(&bank,i);
+        double sec=measure(&bank,i,LP);
         printf("%-10s %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
-        if (i>=PLUCK && sec>worst) { worst=sec; heavy=i; }
+        if (i>=PLUCK && i<=GRANULAR && sec>worst) { worst=sec; heavy=i; }
     }
-    for (int pass=0; pass<9; pass++) {
-        if (pass==8) full_fx(&s);
+    // Saw never uses the wave cache. Report filter cost against its old LP.
+    double lp=0;
+    for (int f=0; f<FILTERS; f++) {
+        double cost=(measure(&bank,SAW,f)-idle)*1e9/(RATE*4*VOICE_BUDGET);
+        if (!f) lp=cost;
+        printf("Saw + %-7s %.2f ns/voice/sample (increment %+.2f)\n",filter_name[f],cost,cost-lp);
+    }
+    for (int i=ENSEMBLE; i<TYPES; i++) {
+        double sec=measure(&bank,i,LADDER);
+        printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
+        if (sec>most) { most=sec; modern=i; }
+    }
+    for (int pass=0; pass<10; pass++) {
+        if (pass>=8) full_fx(&s);
         int tracks=pass==4 ? 3 : pass>=3 ? TRACKS : 4;
         // Pass 4 leaves five expensive generators in the song but switches them off.
         s.enabled=(1<<tracks)-1;
@@ -312,6 +326,13 @@ int main(void) {
                     p[DRAWN]=1;
                     for (int i=0; i<STEPS; i++) s.source[t].cells[i]=255;
                 }
+            }
+            if (pass==9) {
+                heavy=modern;
+                s.instrument[1]=default_instrument;
+                s.instrument[1].param[TYPE]=heavy;
+                s.instrument[1].param[FILTER_TYPE]=LADDER;
+                s.instrument[1].param[SUSTAIN]=100;
             }
             if (pass==5) {
                 s.instrument[1]=default_instrument;
@@ -374,7 +395,8 @@ int main(void) {
             assert(!atomic_load(&jam.drops) && jam.frames==RATE*seconds);
             remove(jam.path);
         }
-        if (pass==8) printf("Full FX + ");
+        if (pass==9) printf("Ladder + ");
+        if (pass>=8) printf("Full FX + ");
         if (pass>=7) printf("Motion + ");
         if (pass==6) printf("New sources + ");
         if (pass>=5) printf("%s 32 voices + ",type_name[heavy]);

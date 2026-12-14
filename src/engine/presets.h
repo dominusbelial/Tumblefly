@@ -3,15 +3,17 @@
 #define TUMBLEFLY_PRESETS_H
 #include "engine.h"
 
-enum { CAT_BASS, CAT_LEAD, CAT_PAD, CAT_KEYS, CAT_PLUCK, CAT_MALLET, CAT_DRUMS, CAT_FX, RECORDINGS };
+enum { CAT_BASS, CAT_LEAD, CAT_PAD, CAT_KEYS, CAT_PLUCK, CAT_MALLET, CAT_DRUMS, CAT_FX,
+       CAT_STRINGS, CAT_CHOIR, CAT_BRASS, CAT_TEXTURE, CAT_808, CAT_ROOM, CAT_LOFI, CAT_GLITCH, RECORDINGS };
 enum { REED, SUB, RUBBER, LEAD, FLUTE, PAD, HAZE, SUN_BELL, ICE_BELL, OAK, KEYS, MARIMBA,
-       OLD_KICK, OLD_SNARE, HAT, PRESETS=52 };
+       OLD_KICK, OLD_SNARE, HAT, PRESETS=120 };
 typedef struct {
     const char *name;
-    int category, core[V4_PARAMS], extra[7];
+    int category, core[V4_PARAMS], extra[7], filter;
 } Preset;
 extern const Preset preset[PRESETS];
 extern const char *const category_name[];
+int preset_group(int category, int list[PRESETS]);
 Instrument preset_sound(int id);
 int preset_id(const Instrument *inst);
 int preset_category(const Instrument *inst);

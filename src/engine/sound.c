@@ -118,12 +118,17 @@ static void modes_control(Voice *v, double pitch, bool init) {
     static const float ratio[][4]={{1,4,9.92f,15.8f},{1,3,6.08f,10.2f},
                                      {1,2.71f,5.14f,8.56f},{1,2.01f,2.41f,4.18f}};
     static const float loss[]={2.4f,1.4f,1,.8f};
+    // Circular membrane modes (relative zeros of the Bessel functions).
+    static const float skin[]={1,1.5933f,2.1355f,2.2954f};
+    bool drum=p[TYPE]==MEMBRANE;
+    if (drum) pitch=fmin(.43,pitch*(.38+.0124*p[TENSION]));
     if (pitch==b->pitch) return;
     b->pitch=pitch;
     for (int i=0; i<4; i++) {
-        double freq=pitch*ratio[p[MATERIAL]][i];
+        double freq=pitch*(drum ? skin[i] : ratio[p[MATERIAL]][i]);
         if (init) {
             float rate=loss[p[MATERIAL]]*(1+i*.92f)/(.055f+.009f*p[RING]);
+            if (drum) rate=(2.5f+.005f*p[SKIN_DAMP]*p[SKIN_DAMP])*(1+.65f*i);
             b->decay[i]=expf(-rate/RATE);
             b->x[i]=i==0 ? .66f : .42f/i;
         }
@@ -199,10 +204,146 @@ static float drum(const float *sine, Voice *v) {
     return x/(1+drive*.22f*fabsf(x));
 }
 
+// The returning air column reinforces a periodic jet. The fractional
+// round trip tracks the key, with a slower clock for the longest pipes.
+static void pipe_control(Voice *v, double pitch) {
+    StringVoice *s=&v->string;
+    s->divider=pitch<1./1900 ? 4 : 1;
+    double period=fmax(2.1,fmin(STRING_SIZE-2,1/(pitch*s->divider)));
+    s->delay=(int)period;
+    s->fraction=period-s->delay;
+    s->gain=.0014f*v->patch.param[BREATH];
+    s->blur=.009f*v->patch.param[OVERBLOW]*unit((.49-pitch*2)*10);
+}
+
+static float pipe_frame(const float *sine, Voice *v, uint32_t inc) {
+    StringVoice *s=&v->string;
+    if (!s->sub) {
+        int i=s->write-s->delay;
+        float a=s->line[i&(STRING_SIZE-1)];
+        float back=a+s->fraction*(s->line[(i-1)&(STRING_SIZE-1)]-a);
+        uint32_t phase=s->phase;
+        float jet=lookup(sine,phase)*(1-s->blur)+s->blur*lookup(sine,2*phase);
+        float x=.84f*back+.21f*jet+s->gain*noise(v);
+        s->prev=s->next;
+        s->next=x/(1+.12f*x*x);
+        s->line[s->write]=s->next;
+        s->write=(s->write+1)&(STRING_SIZE-1);
+        s->sub=s->divider;
+    }
+    s->phase+=inc;
+    return s->next+(s->prev-s->next)*((float)--s->sub/s->divider);
+}
+
+// Parallel vocal tract resonances, interpolated between the five vowels.
+// A little direct sound keeps the pitch audible above the formant region.
+static void vocal_start(Voice *v) {
+    static const int formant[][3]={{800,1150,2900},{500,1800,2550},{280,2240,3100},
+                                   {510,820,2600},{325,690,2250}};
+    Choir *c=&v->choir;
+    const int *p=v->patch.param;
+    int i=p[VOWEL]==100 ? 3 : p[VOWEL]/25;
+    float f=p[VOWEL]*.04f-i;
+    for (int j=0; j<3; j++) {
+        float hz=formant[i][j]+f*(formant[i+1][j]-formant[i][j]);
+        c->g[j]=2*sinf((TAU*.5f/RATE)*hz);
+        c->gain[j]=j==0 ? .32f : j==1 ? .22f : .11f;
+    }
+    c->spread=.00009f*p[CHOIR_SIZE];
+    c->air=.0025f*p[AIR];
+    v->noise^=(uint32_t)v->serial*0x9e3779b9u;
+}
+
+static float vocal_frame(Voice *v, uint32_t inc) {
+    Choir *c=&v->choir;
+    int d=(int)(inc*c->spread);
+    c->phase[0]+=inc-d;
+    c->phase[1]+=inc+d;
+    float x=c->phase[0]*(1.f/TURN)+c->phase[1]*(1.f/TURN)-1+c->air*noise(v);
+    float y=.19f*x;
+    for (int j=0; j<3; j++) {
+        c->low[j]+=c->g[j]*c->band[j];
+        c->band[j]+=c->g[j]*(x-c->low[j]-.17f*c->band[j]);
+        y+=c->gain[j]*c->band[j];
+    }
+    return y/(1+.38f*fabsf(y));
+}
+
+static float section_frame(const Engine *e, Section *s, uint32_t inc) {
+    const float *saw=e->table[s->mip][3];
+    // Modulate the two outside players in opposite directions. Integrating
+    // the modulation in phase gives a continuously moving chorus delay.
+    s->lfo+=68935;
+    float drift=s->chorus*lookup(e->table[0][0],s->lfo);
+    int d=(int)(inc*(s->spread+drift));
+    s->phase[0]+=inc;
+    s->phase[1]+=inc-d;
+    s->phase[2]+=inc+d;
+    return .39f*lookup(e->table[s->mip][2],s->phase[0])+
+           .35f*(lookup(saw,s->phase[1])+lookup(saw,s->phase[2]));
+}
+
+static float analog_frame(const float *sine, Voice *v) {
+    Synth *s=&v->synth;
+    double pitch=v->increment*(1+s->glide)*(1+s->drop);
+    s->glide=clean(s->glide*s->decay);
+    s->drop=clean(s->drop*.9984f);
+    uint32_t inc=(uint32_t)(TURN*(pitch>.46 ? .46 : pitch));
+    s->phase+=inc/2;
+    s->second+=inc+inc/253;
+    float a=lookup(sine,2*s->phase), b=2*(s->second*(1.f/TURN))-1;
+    float x=(.68f*a+.32f*b)*(1-.72f*s->sub)+s->sub*.82f*lookup(sine,s->phase);
+    return x*(1+s->drive)/(1+s->drive*fabsf(x));
+}
+
+static float chip_frame(Voice *v, uint32_t inc) {
+    Synth *s=&v->synth;
+    const int *p=v->patch.param;
+    s->phase+=inc;
+    if (!s->countdown) {
+        static const float duty[]={.125f,.25f,.5f,.75f};
+        float width=duty[p[CHIP_DUTY]], x=s->phase*(1.f/TURN);
+        float y=p[CHIP_WAVE]==CHIP_NOISE ? noise(v) : p[CHIP_WAVE]==CHIP_TRI ?
+            1-4*fabsf(x-.5f) : (x<width ? 1.f : 0.f)-width;
+        // The console DAC has 32 steps. Crush holds it for 1..16 clocks.
+        s->held=(int)(y*16)*.0625f;
+        s->countdown=p[CHIP_CRUSH];
+    } else s->countdown--;
+    return s->held;
+}
+
 void sound_control(Voice *v, const float *mod, double pitch, bool init) {
     const int *p=v->patch.param;
     float color=0;
     switch (p[TYPE]) {
+    case ENSEMBLE:
+        v->section.mip=mip(pitch*1.025);
+        if (init) {
+            Section *s=&v->section;
+            s->phase[1]=0x32000000;
+            s->phase[2]=0xb5000000;
+            s->lfo=(uint32_t)v->serial*0x9e3779b9u;
+            s->spread=.00015f*p[SECTION_SPREAD];
+            s->chorus=.000075f*p[CHORUS];
+        }
+        return;
+    case VOICE:
+        if (init) vocal_start(v);
+        return;
+    case PIPE: pipe_control(v,pitch); return;
+    case ANALOG:
+        if (init) {
+            v->synth.sub=.01f*p[SUB_LEVEL];
+            v->synth.drive=.05f*p[SATURATION];
+            v->synth.drop=.035f*p[DROP];
+            if (p[GLIDE]) v->synth.decay=expf(-4.6f/(p[GLIDE]*(RATE/1000)));
+        }
+        return;
+    case CHIP: return;
+    case MEMBRANE:
+        modes_control(v,pitch,init);
+        v->color=.01f*p[STRIKE];
+        return;
     case PLUCK: string_control(v,mod,pitch,init); return;
     case DRUM:
         if (init) drum_start(v);
@@ -304,9 +445,16 @@ int sound_frame(const Engine *e, Voice *v, float *out) {
     if (type==PLUCK) { out[0]=pluck(&v->string); return 1; }
     v->color+=v->color_step;
     if (type==GRANULAR) return granular(e->bank,v,out);
-    if (type==MALLET) { out[0]=mallet(v); return 1; }
+    if (type==MALLET || type==MEMBRANE) { out[0]=mallet(v); return 1; }
     if (type==DRUM) { out[0]=drum(sine,v); return 1; }
     uint32_t inc=(uint32_t)(TURN*(v->increment>.48 ? .48 : v->increment));
+    switch (type) {
+    case ENSEMBLE: out[0]=section_frame(e,&v->section,inc); return 1;
+    case VOICE: out[0]=vocal_frame(v,inc); return 1;
+    case PIPE: out[0]=pipe_frame(sine,v,inc); return 1;
+    case ANALOG: out[0]=analog_frame(sine,v); return 1;
+    case CHIP: out[0]=chip_frame(v,inc); return 1;
+    }
     if (type==SUPERSAW) {
         supersaw(e->table[v->saw.mip][3],v,inc,out);
         return 2;

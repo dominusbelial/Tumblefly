@@ -160,11 +160,13 @@ static void scenes(void) {
     puts("Scene restart including fade and latch release passed");
 }
 
-static void midi(void) {
+static void midi(int filter) {
     phrase();
+    song.instrument[0].param[FILTER_TYPE]=filter;
     song.midi[0]=(MidiRoute){OUT_BOTH,3,0,"dummy"};
     start(&e,&song);
     static MidiOut out;
+    memset(&out,0,sizeof out);
     e.midi=&out;
     e.pad[0].target=xy(42,-23,0,0,0);
     midi_out_sync(&e);
@@ -188,5 +190,5 @@ int main(void) {
     takes();
     sources();
     scenes();
-    midi();
+    for (int f=LP; f<FILTERS; f++) midi(f);
 }

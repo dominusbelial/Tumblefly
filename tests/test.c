@@ -8,7 +8,7 @@
 #include <string.h>
 
 static void start(Engine *e, int bpm, int fx, int value) {
-    Song s;
+    static Song s;
     song_init(&s);
     s.bpm=bpm;
     s.order[0][0]=s.chain[0][0]=0;
@@ -333,7 +333,7 @@ static void migration(void) {
     char error[128];
     const char *v1="BRICKSYNTH 1\nmix 120 80 70 60 50\norder 15 3 7\nchain 7 15 5\n"
                    "step 5 2 64 9 88 1 71\nend\n";
-    Song a,b;
+    static Song a,b;
     write_file(path,v1,strlen(v1));
     assert(song_load(&a,path,error,sizeof error));
     assert(a.enabled==8);

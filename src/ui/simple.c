@@ -286,7 +286,8 @@ void simple_randomise(UI *u) {
         int patch=main_sound(s,t);
         if (patch==EMPTY) continue;
         int wave=s->instrument[patch].param[TYPE];
-        if (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM)) {
+        if (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM || wave==MEMBRANE ||
+                      preset_category(&s->instrument[patch])>=CAT_808)) {
             // Vary the room send slightly without replacing a kit or recording.
             int *room=&s->send[t][1], step=1+s->seed/(t+1)%5;
             bool increase=*room<step || (*room+step<=100 && (s->seed&(1<<t)));
@@ -296,7 +297,8 @@ void simple_randomise(UI *u) {
         Instrument *a=simple_editable(u,t,false);
         if (!a) continue;
         int id=(s->seed/(t+1))%PRESETS, old=preset_id(a);
-        while (id==old || preset[id].category>=CAT_DRUMS ||
+        while (id==old || preset[id].category==CAT_DRUMS || preset[id].category==CAT_FX ||
+               preset[id].category>=CAT_808 ||
                ((type==TUMBLER || type>=ORRERY) && preset[id].category<CAT_KEYS) ||
                (type==BUTTERFLY && preset[id].category>CAT_PAD)) id=(id+1)%PRESETS;
         *a=preset_sound(id);

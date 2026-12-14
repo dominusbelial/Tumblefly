@@ -58,17 +58,39 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     const float *m=e->mod[t];
     static const float zero[DESTS]={0};
     bool plain=v->stream<0 && !memcmp(m,zero,sizeof zero);
-    if (!init && plain && v->steady) return;
+    bool bite=p[TYPE]==ENSEMBLE && p[BITE];
+    if (!init && plain && v->steady && !bite) return;
     float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
     if (v->stream>=0 && e->generator[t].scene.type==BUTTERFLY) {
         Lorenz l=e->generator[t].scene.orbit[v->stream];
         oct+=2.661f*clamp(l.y/27,-1,1);
         index+=40*(clamp(l.z/50,0,1)-0.5f);
     }
+    if (bite) {
+        if (init) v->section.bite=p[BITE]*.036f;
+        else if (v->stage!=RISE) v->section.bite*=.989f;
+        if (v->section.bite<1e-6f) v->section.bite=0;
+        oct+=v->section.bite;
+    }
     float hz=clamp(p[CUTOFF]*exp2f(oct),30,20000);
     float g=tanf((float)(TAU/2)*hz/RATE);
     float k=2-0.018f*clamp(p[RESONANCE]+100*m[MOD_RES],0,100);
     float a=1/(1+g*(g+k));
+    PatchFilter *f=&v->filter;
+    float pole=g/(1+g), feedback=(2-k)*2.05f;
+    // LP only needs the original SVF ramps. Keep the other targets
+    // ready for a live switch without advancing three extra ramps.
+    if (init) f->mode=p[FILTER_TYPE];
+    if (init || (f->mode==LP && !f->fade)) {
+        f->dg=f->df=f->dk=0;
+        f->k=k;
+        f->g=pole;
+        f->feedback=feedback;
+    } else {
+        f->dk=(k-f->k)/CONTROL;
+        f->dg=(pole-f->g)/CONTROL;
+        f->df=(feedback-f->feedback)/CONTROL;
+    }
     float pan=clamp((p[PAN]+v->pan)*0.01f+m[MOD_PAN],-1,1);
     float gain=clamp(p[GAIN]+100*m[MOD_GAIN],0,100);
     float target[COEFFS]={a,g*a,g*g*a,gain*(pan>0 ? 1-pan : 1),gain*(pan<0 ? 1+pan : 1),
@@ -113,7 +135,7 @@ static int wave_slot(Engine *e, const Voice *v) {
     const int *p=v->patch.param;
     int type=p[TYPE];
     if (type!=FM && type!=SINE && type!=WAVETABLE) return 0;
-    if (!v->steady) return 0;
+    if (!v->steady || p[FILTER_TYPE]!=LP) return 0;
     int ratio=type==FM ? p[RATIO] : 0;
     float color=type==FM ? v->coeff[DEPTH] : v->color;
     int oldest=0;
@@ -146,6 +168,11 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
     tune(e,t,v);
     coefficients(e,t,v,true);
+    if (v->patch.param[TYPE]==ANALOG) {
+        double *previous=&e->last_pitch[t][inst];
+        if (v->patch.param[GLIDE] && *previous>0) v->synth.glide=*previous/v->base-1;
+        *previous=v->base;
+    }
     v->cache=wave_slot(e,v);
 }
 
@@ -395,6 +422,7 @@ void engine_stop(Engine *e) {
     e->preview.count=0;
     e->chord=EMPTY;
     notes_finish(e);
+    memset(e->last_pitch,0,sizeof e->last_pitch);
     memset(e->live,0,sizeof e->live);
     for (int t=0; t<TRACKS; t++) e->delayed[t].count=0;
     e->live_count=0;
@@ -770,17 +798,82 @@ static inline float oscillator(const Engine *e, Voice *v, int type) {
     }
 }
 
+// Four trapezoidal one-poles. Solve the feedback loop at the current
+// sample rather than adding a delay. Loop gain stays below the four-pole
+// oscillation threshold of 4, even at the highest cutoff.
+static inline float ladder(PatchFilter *f, int ch, float x) {
+    float *z=f->z[ch], g=f->g, k=f->feedback;
+    float memory=((z[0]*g+z[1])*g+z[2])*g+z[3];
+    float gg=g*g;
+    x=x/(1+.32f*fabsf(x));
+    x=(x*(1+.55f*k)-k*(1-g)*memory)/(1+k*gg*gg);
+    for (int i=0; i<4; i++) {
+        float d=g*(x-z[i]);
+        x=z[i]+d;
+        z[i]=x+d;
+    }
+    return x;
+}
+
+static inline float response(int mode, float x, float low, float band, float k, float warm) {
+    switch (mode) {
+    case HP: return x-low-k*band;
+    case BP: return band;
+    case NOTCH: return x-k*band;
+    case LADDER: return warm;
+    default: return low;
+    }
+}
+
 static inline float filtered(Voice *v, int ch, float x) {
+    PatchFilter *f=&v->filter;
+    if (f->mode==LADDER && !f->fade) return ladder(f,ch,x);
     const float *c=v->coeff;
-    const int *p=v->patch.param;
     float diff=x-v->low[ch];
     float band=c[A1]*v->band[ch]+c[A2]*diff;
     float low=v->low[ch]+c[A2]*v->band[ch]+c[A3]*diff;
     v->band[ch]=2*band-v->band[ch];
     v->low[ch]=2*low-v->low[ch];
-    if (p[TYPE]>=PLUCK && fabsf(low)+fabsf(band)<1e-20f && !x)
+    if ((v->patch.param[TYPE]>=PLUCK || f->mode) && fabsf(low)+fabsf(band)<1e-20f && !x)
         v->band[ch]=v->low[ch]=0;
-    return low;
+    if (!f->mode && !f->fade) return low;
+    if (!f->fade) return response(f->mode,x,low,band,f->k,0);
+    float warm=f->mode==LADDER || f->previous==LADDER ? ladder(f,ch,x) : 0;
+    float y=response(f->mode,x,low,band,f->k,warm);
+    float old=response(f->previous,x,low,band,f->k,warm);
+    return y+(old-y)*(f->fade*(1.f/CONTROL));
+}
+
+static inline void filter_step(PatchFilter *f, bool moving) {
+    if (f->fade) f->fade--;
+    if (moving) {
+        f->g+=f->dg;
+        f->feedback+=f->df;
+        f->k+=f->dk;
+    }
+}
+
+// Finish a crossfade before accepting another change. Both channels use
+// the same ramp. Never bring an old ladder or SVF tail back into the mix.
+static void switch_filter(Voice *v, int mode) {
+    PatchFilter *f=&v->filter;
+    if (f->fade) return;
+    if (mode==LADDER) memset(f->z,0,sizeof f->z);
+    if (f->mode==LADDER) {
+        memset(v->band,0,sizeof v->band);
+        memset(v->low,0,sizeof v->low);
+    }
+    v->cache=0;
+    f->previous=f->mode;
+    f->mode=mode;
+    f->fade=CONTROL;
+}
+
+// Clear decaying ladder tails once per control block, before they can
+// fall into subnormal arithmetic. Do not tie the threshold to callback size.
+static void ladder_clean(PatchFilter *f) {
+    for (int ch=0; ch<2; ch++) for (int i=0; i<4; i++)
+        if (fabsf(f->z[ch][i])<1e-20f) f->z[ch][i]=0;
 }
 
 static void mix_loop(Engine *e, int t, float out[][2], int n) {
@@ -796,6 +889,8 @@ static void mix_loop(Engine *e, int t, float out[][2], int n) {
             v->patch.param[TYPE]=SAMPLE;
             v->steady=false;
         }
+        if (v->stage && v->filter.mode!=a->param[FILTER_TYPE]) switch_filter(v,a->param[FILTER_TYPE]);
+        if (v->filter.mode==LADDER) ladder_clean(&v->filter);
         v->stream=EMPTY;
         coefficients(e,t,v,!v->stage);
         v->stage=HOLD;
@@ -809,6 +904,7 @@ static void mix_loop(Engine *e, int t, float out[][2], int n) {
         }
         out[i][0]+=raw[i][0]*v->coeff[LEFT_GAIN];
         out[i][1]+=raw[i][channels-1]*v->coeff[RIGHT_GAIN];
+        filter_step(&v->filter,!v->steady);
         if (!v->steady) for (int j=0; j<COEFFS; j++) v->coeff[j]+=v->slope[j];
     }
 }
@@ -834,6 +930,7 @@ static inline void mix(Engine *e, int t, Voice *v, float *out, int type, bool st
     }
     out[0]+=src[0]*c[LEFT_GAIN];
     out[1]+=src[channels-1]*c[RIGHT_GAIN];
+    if (v->filter.mode || v->filter.fade) filter_step(&v->filter,!steady);
     if (steady) return;
     for (int i=0; i<COEFFS; i++) c[i]+=v->slope[i];
     v->increment+=v->delta;
@@ -899,6 +996,8 @@ static void cached_block(Engine *e, int t, Voice *restrict v, float (*restrict o
 }
 
 static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], int n) {
+    int mode=e->song.instrument[v->instrument].param[FILTER_TYPE];
+    if (mode!=v->filter.mode) switch_filter(v,mode);
     if (v->cache && v->cursor+n<=WAVE_LENGTH) {
         cached_block(e,t,v,out,n);
         return;
@@ -907,6 +1006,8 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
     // Dispatch once per span so the steady and modulated FM loops can
     // drop zero ramps or stereo/source tests respectively.
     int type=v->patch.param[TYPE];
+    if (mode==LADDER && !(e->bus.frames%CONTROL)) ladder_clean(&v->filter);
+    if (!e->playing && type==ENSEMBLE && !(e->bus.frames%CONTROL)) coefficients(e,t,v,false);
     if (v->steady) {
         for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],type,true);
     } else if (type==FM) {
@@ -929,6 +1030,7 @@ void engine_tail(Engine *e) {
             Voice *v=&e->live[i].voice;
             live_release(e,&e->live[i]);
             memset(v->slope,0,sizeof v->slope);
+            v->filter.dg=v->filter.df=v->filter.dk=0;
             v->delta=v->color_step=0;
         }
         if (e->writing) { e->writing=false; e->pass_ready=true; }
@@ -947,6 +1049,7 @@ void engine_tail(Engine *e) {
         for (int k=0; k<VOICES; k++) {
             Voice *v=&e->voice[t][k];
             memset(v->slope,0,sizeof v->slope);
+            v->filter.dg=v->filter.df=v->filter.dk=0;
             v->delta=0;
             v->color_step=0;
         }
@@ -1020,6 +1123,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->first_step=e->first_step;
     a->independent=0;
     memcpy(a->mod[t],e->mod[t],sizeof a->mod[t]);
+    memcpy(a->last_pitch[t],e->last_pitch[t],sizeof a->last_pitch[t]);
     generator_reset(a,t);
     e->audition=a;
 }
@@ -1038,6 +1142,7 @@ void engine_choose(Engine *e, int t) {
         source_fade(e,t);
         return;
     }
+    memcpy(e->last_pitch[t],a->last_pitch[t],sizeof e->last_pitch[t]);
     e->generator[t]=a->generator[t];
     e->rhythm[t]=a->rhythm[t];
     e->delayed[t]=a->delayed[t];
