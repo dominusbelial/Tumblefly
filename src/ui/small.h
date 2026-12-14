@@ -305,7 +305,7 @@ static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
     bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
     int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
     text(r,49,150,4,TEXT,"%s",file==NEW_FILE ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
-    if (file && file<MODELS_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
+    if (file && file<FORCES_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
     else text(r,49,207,5,MINT,"%s",file==NEW_FILE ? u->simple ? "STARTER SONG" : "BLANK SONG" : file_label(file,NULL,0));
     if (u->menu>=CONFIRM_NEW) text(r,40,269,3,GOLD,"%s",save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
 }
@@ -330,9 +330,12 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
             miniature(u,r,type,(x+75)*8/5,(y+60)*8/5,sel ? SDL_GetTicks()*.001 : 0,sel);
             ui_canvas(r,true);
         }
-        const char *name=type==EMPTY ? "REMOVE TRACK" : sources[type];
+        const char *name=type==EMPTY ? "REMOVE TRACK" : type==SPRING_CHAIN ? "SPRING CHAIN" : sources[type];
         int size=strlen(name)>8 ? 2 : 3;
-        centre(r,x+75,y+110+(35-7*size)/2,size,sel ? BG : type==EMPTY ? ink : TEXT,name);
+        if (type==MAGNET_PENDULUM) {
+            centre(r,x+75,y+112,2,sel ? BG : TEXT,"MAGNET");
+            centre(r,x+75,y+129,2,sel ? BG : TEXT,"PENDULUM");
+        } else centre(r,x+75,y+110+(35-7*size)/2,size,sel ? BG : type==EMPTY ? ink : TEXT,name);
         if (type==current) {
             rect(r,x+103,y+3,43,20,GOLD);
             text(r,x+107,y+6,2,BG,"NOW");

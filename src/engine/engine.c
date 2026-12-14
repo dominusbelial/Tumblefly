@@ -541,6 +541,7 @@ void engine_tracks(Engine *e) {
         memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
         memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
         memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
+        memset(e->input+force_base(t),0,FORCE_SIGNALS*sizeof(float));
         // Preserve the shared bus destinations on track zero.
         memset(e->mod[t],0,MOD_TIME*sizeof(float));
         memset(e->mod[t]+MOD_BRIGHT,0,(DESTS-MOD_BRIGHT)*sizeof(float));

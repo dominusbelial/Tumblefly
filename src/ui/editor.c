@@ -346,13 +346,14 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
     else if (u->file==MODELS_FILE) strcpy(path,"songs/models.tfly");
     else if (u->file==MOTION_FILE) strcpy(path,"songs/motion.tfly");
     else if (u->file==TOOLS_FILE) strcpy(path,"songs/tools.tfly");
     else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file>=MODELS_FILE) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=FORCES_FILE) ui_message(u,"Choose slot 01-16");
         else {
             SceneState state;
             if (u->in_scene) {
@@ -392,7 +393,7 @@ static void file_action(UI *u, bool save) {
         u->page=HOME;
         if (u->simple) select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<MODELS_FILE) u->save_slot=u->file;
+        if (u->file>0 && u->file<FORCES_FILE) u->save_slot=u->file;
         u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? u->simple ? "New song" : "Blank song" : "Loaded");
         bank_warning(u);
@@ -447,12 +448,13 @@ int tone_field(int type, int row) {
     return extra[type][row-2];
 }
 
-static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS,L_LENGTH,BALL_COUNT,MAP_R,CELL_RULE,ROW_LOW};
+static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS,L_LENGTH,BALL_COUNT,MAP_R,CELL_RULE,MASSES,MAGNETS,GRID_SIZE,SETTINGS};
 
 int source_rows(int type) {
     if (type==LOOP) return LOOP_LENGTH_ROW+BALL_COUNT-L_LENGTH;
     if (type==RINGS) return 8+2+RING_FIELDS;
     if (type==LIFE) return 8+SCATTER-RULE;
+    if (type==AUTOMATON) return 8+ROW_LOW-CELL_RULE;
     return type ? 8+first_field[type+1]-first_field[type] : 8;
 }
 
@@ -618,7 +620,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int i=u->mod_column;
         if (y<MODS) {
             v=&u->song.mod[y][i]; min=route_min[i]; max=route_max[i]; def=0;
-            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=MODEL_BASE ? MODEL_SIGNALS : *v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
+            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=FORCE_BASE ? FORCE_SIGNALS : *v>=MODEL_BASE ? MODEL_SIGNALS : *v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
         } else {
             v=&u->song.lfo[y-MODS][i]; min=lfo_min[i]; max=lfo_max[i]; def=default_lfo[i];
             jump=i==HZ100 ? 100 : 4;
@@ -1156,7 +1158,8 @@ const int pick_order[SOURCES+1]={
     PHRASE_SOURCE,BUTTERFLY,DOUBLE_PENDULUM,TUMBLER,
     PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
     RAIN,SWARM,LIFE,AUTOMATON,
-    ORRERY,RINGS,FIREFLIES,EMPTY
+    ORRERY,RINGS,FIREFLIES,SANDPILE,
+    SPRING_CHAIN,MAGNET_PENDULUM,EMPTY
 };
 
 bool picker_remove(const UI *u) {

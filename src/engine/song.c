@@ -63,7 +63,8 @@ const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
     1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0, 1,0,0,0,1,0,0,
     [L_START]=-SLICES,1,0,1,0,1,0,1,0,
     [BALL_COUNT]=1,50,1,0,0,-100,2,-4, 0,0,0,0,
-    [MAP_R]=2800,0,1,0,1,0, [CELL_RULE]=0,8,0,1,0,0,0, 0,0};
+    [MAP_R]=2800,0,1,0,1,0, [CELL_RULE]=0,8,0,1,0,0,0, 0,0,
+    [MASSES]=6,1,1,0,0,0, [MAGNETS]=3,1,1,1, [GRID_SIZE]=6,0,0,1,0};
 const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
                                 45,30,2,4,100,1,1,
     PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
@@ -71,14 +72,17 @@ const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1
     32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100, 32,32,31,24,100,100,100,
     LENGTH_DETECT,FIT_REPITCH,999,1000,RESTART_FREE,64,100,4,KEY_CHORD,10,1,
     [BALL_COUNT]=4,95,16,1,DROP_BAR,100,4,4, 24,24,24,24,
-    [MAP_R]=4000,2,4,MAP_BOTH,99,1, [CELL_RULE]=255,32,2,VOICES,1,CELL_PREVIOUS,1, 65535,65535};
+    [MAP_R]=4000,2,4,MAP_BOTH,99,1, [CELL_RULE]=255,32,2,VOICES,1,CELL_PREVIOUS,1, 65535,65535,
+    [MASSES]=MAX_MASSES,100,100,100,5,100, [MAGNETS]=MAX_MAGNETS,100,100,8,
+    [GRID_SIZE]=MAX_GRID,2,GRAIN_STICK,VOICES,GRAIN_DRUMS};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
     3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
     [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
     8,3,0,0,83,100,15, 16,5,2,4,67,85,20, 12,5,1,7,55,75,25, 16,7,3,10,50,70,20,
     0,FIT_TRIM,0,1000,RESTART_LOOP,4,100,1,KEY_OFF,4,0,
     [BALL_COUNT]=2,76,3,1,DROP_BEAT,0,3,0, 0,2,4,7,
-    [MAP_R]=3820,2,2,MAP_MELODY,60,0, [CELL_RULE]=30,16,1,3,1,CELL_RANDOM,0, 256,0},
+    [MAP_R]=3820,2,2,MAP_MELODY,60,0, [CELL_RULE]=30,16,1,3,1,CELL_RANDOM,0, 256,0,
+    [MASSES]=10,42,45,30,2,50, [MAGNETS]=3,60,10,2, [GRID_SIZE]=8,2,GRAIN_CENTRE,3,GRAIN_ROWS},
     .stone={34,92,82,44,71,23,105,54}};
 
 void pond_layout(Source *src) {
@@ -298,7 +302,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
-    unsigned tuned=0, models[SCENES+1]={0}, model_mod=0;
+    unsigned tuned=0, models[2][SCENES+1]={{0}}, model_mod=0;
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
     bool fx=false, dynamics=false, scene_mix=false, scene_key=false, order=false;
@@ -322,7 +326,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
+            strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -426,19 +431,24 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (inst->slices.count && v[2]!=SAMPLE) goto bad;
             inst->param[TYPE]=v[2];
             memcpy(inst->param+FILTER_TYPE,v+3,(n-3)*sizeof(int));
-        } else if (!strcmp(key,"#tf-model")) {
-            if (n!=3+SETTINGS-BALL_COUNT || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
-                (unsigned)v[1]>=TRACKS || (v[2] && (v[2]<BOUNCING_BALL || v[2]>=SOURCES)) ||
-                !valid(v+3,source_min+BALL_COUNT,source_max+BALL_COUNT,n-3)) goto bad;
+        } else if (!strcmp(key,"#tf-model") || !strcmp(key,"#tf-force")) {
+            bool force=!strcmp(key,"#tf-force");
+            int start=force ? MASSES : BALL_COUNT, end=force ? SETTINGS : MASSES;
+            int low=force ? SPRING_CHAIN : BOUNCING_BALL, high=force ? SOURCES : SPRING_CHAIN;
+            if (n!=3+end-start || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
+                (unsigned)v[1]>=TRACKS || (v[2] && (v[2]<low || v[2]>=high)) ||
+                !valid(v+3,source_min+start,source_max+start,n-3)) goto bad;
             unsigned bit=1u<<v[1];
-            if (models[v[0]+1]&bit) goto bad;
-            models[v[0]+1]|=bit;
+            if (models[force][v[0]+1]&bit) goto bad;
+            models[force][v[0]+1]|=bit;
             Source *src=v[0]<0 ? tmp->source : a->scene[v[0]].state.source;
             int *p=src[v[1]].param;
+            if (v[2] && p[SOURCE_TYPE]>=BOUNCING_BALL) goto bad;
             if (v[2]) p[SOURCE_TYPE]=v[2];
-            memcpy(p+BALL_COUNT,v+3,(n-3)*sizeof(int));
-        } else if (!strcmp(key,"#tf-model-mod")) {
-            if (n!=1+ROUTE_FIELDS || (unsigned)v[0]>=MODS || v[1]<MODEL_BASE ||
+            memcpy(p+start,v+3,(n-3)*sizeof(int));
+        } else if (!strcmp(key,"#tf-model-mod") || !strcmp(key,"#tf-force-mod")) {
+            bool force=!strcmp(key,"#tf-force-mod");
+            if (n!=1+ROUTE_FIELDS || (unsigned)v[0]>=MODS || v[1]<MODEL_BASE || (v[1]>=FORCE_BASE)!=force ||
                 !valid(v+1,route_min,route_max,ROUTE_FIELDS) || (model_mod&(1u<<v[0]))) goto bad;
             model_mod|=1u<<v[0];
             memcpy(tmp->mod[v[0]],v+1,sizeof tmp->mod[0]);
@@ -692,7 +702,7 @@ bool song_save(const Song *s, const char *path) {
     for (int i=0; i<LFOS; i++)
         fprintf(f,"lfo %d %d %d %d\n",i,s->lfo[i][0],s->lfo[i][1],s->lfo[i][2]);
     for (int i=0; i<MODS; i++)
-        fprintf(f,"%s %d %d %d %d %d\n",s->mod[i][FROM]>=MODEL_BASE ? "#tf-model-mod" : "mod",i,s->mod[i][0],s->mod[i][1],s->mod[i][2],s->mod[i][3]);
+        fprintf(f,"%s %d %d %d %d %d\n",s->mod[i][FROM]>=FORCE_BASE ? "#tf-force-mod" : s->mod[i][FROM]>=MODEL_BASE ? "#tf-model-mod" : "mod",i,s->mod[i][0],s->mod[i][1],s->mod[i][2],s->mod[i][3]);
     for (int i=0; i<ROWS; i++)
         for (int j=0; j<TRACKS; j++)
             if (s->order[i][j]!=EMPTY) fprintf(f,"order %d %d %d\n",i,j,s->order[i][j]);
@@ -732,10 +742,13 @@ bool song_save(const Song *s, const char *path) {
         for (int j=0; j<TRACKS; j++) {
             const Source *src=i<0 ? s->source : a->scene[i].state.source;
             const int *v=src[j].param;
-            int type=v[SOURCE_TYPE]>=BOUNCING_BALL ? v[SOURCE_TYPE] : 0;
-            if (type || memcmp(v+BALL_COUNT,default_source.param+BALL_COUNT,(SETTINGS-BALL_COUNT)*sizeof(int))) {
-                fprintf(f,"#tf-model %d %d %d",i,j,type);
-                for (int k=BALL_COUNT; k<SETTINGS; k++) fprintf(f," %d",v[k]);
+            for (int force=0; force<2; force++) {
+                int start=force ? MASSES : BALL_COUNT, end=force ? SETTINGS : MASSES;
+                int type=v[SOURCE_TYPE];
+                if (type<BOUNCING_BALL || (type>=SPRING_CHAIN)!=force) type=0;
+                if (!type && !memcmp(v+start,default_source.param+start,(end-start)*sizeof(int))) continue;
+                fprintf(f,"%s %d %d %d",force ? "#tf-force" : "#tf-model",i,j,type);
+                for (int k=start; k<end; k++) fprintf(f," %d",v[k]);
                 fputc('\n',f);
             }
             if (src[j].param[L_LENGTH]==LENGTH_DETECT) fprintf(f,"#tf-detect %d %d\n",i,j);

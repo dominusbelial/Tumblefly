@@ -1003,7 +1003,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
-    assert(u.pick==11); press(&u,DOWN); assert(u.pick==SOURCES);
+    assert(u.pick==11); press(&u,R); assert(u.pick==SOURCES);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_REMOVE);
     capture(&u,s,r,"../picker-remove.bmp");
@@ -1022,8 +1022,9 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,AUDITION);
     assert(!picker_remove(&u));
     press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==11);
+    press(&u,DOWN); assert(u.pick==15);
     press(&u,DOWN); assert(u.pick==3);
-    press(&u,UP); assert(u.pick==11);
+    press(&u,UP); assert(u.pick==15);
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
@@ -1047,6 +1048,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     play_blocks(&u,&e,1);
     for (int i=SWARM; i<SOURCES; i++) chord(&u,EDIT,RIGHT);
     assert(!u.picker && u.song.source[0].param[SOURCE_TYPE]==PHRASE_SOURCE);
+    play_blocks(&u,&e,1); // Drain the 16-command queue between sweeps.
     for (int i=SOURCES; i>LOOP; i--) chord(&u,EDIT,LEFT);
     assert(u.song.source[0].param[SOURCE_TYPE]==LOOP); chord(&u,EDIT,LEFT);
     assert(u.song.source[0].param[SOURCE_TYPE]==RINGS);
@@ -3559,7 +3561,7 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     puts("Tools menu, cycle, SOUND, advanced controls, scatter, Life drawing, Mods and Randomise passed");
 }
 
-static void models_song(SDL_Surface *surface, SDL_Renderer *r) {
+static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
     static Queue q;
     static Engine e;
     static UI u;
@@ -3571,14 +3573,16 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,menu_pages(&u)+LOAD_SONG);
-    for (int i=0; i<4; i++) press(&u,LEFT);
-    assert(u.choice==MODELS_FILE);
+    int file=forces ? FORCES_FILE : MODELS_FILE, base=forces ? SPRING_CHAIN : BOUNCING_BALL;
+    for (int i=0; i<(forces ? 5 : 4); i++) press(&u,LEFT);
+    assert(u.choice==file);
     press(&u,EDIT); press(&u,EDIT);
-    assert(u.file==MODELS_FILE && u.song.enabled==7 && song_bars(&u.song)==12);
+    assert(u.file==file && u.song.enabled==7 && song_bars(&u.song)==12);
     press(&u,START);
-    assert(play_blocks(&u,&e,1160)>.01f);
+    assert(play_blocks(&u,&e,forces ? 47 : 1160)>.01f);
     u.message_until=0;
-    capture(&u,surface,r,"../models-play.bmp");
+    capture(&u,surface,r,forces ? "../forces-play.bmp" : "../models-play.bmp");
+    if (forces) play_blocks(&u,&e,1160-47);
     // The right pad must steer and latch without adding a send.
     u.prefs.steer=true;
     u.sticks.axis[3]=-30000;
@@ -3592,35 +3596,45 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r) {
     stick_reset(&u);
     u.prefs.steer=false;
     press(&u,AUDITION);
-    assert(pick_order[u.pick]==BOUNCING_BALL);
-    capture(&u,surface,r,"../models-picker-1.bmp");
-    press(&u,R); press(&u,UP); press(&u,RIGHT);
-    assert(pick_order[u.pick]==AUTOMATON);
+    assert(pick_order[u.pick]==base && picker_pages(&u)==3);
+    if (forces) {
+        capture(&u,surface,r,"../forces-picker-3.bmp");
+        press(&u,RIGHT);
+        play_blocks(&u,&e,140);
+        assert(e.audition && u.live.scene[0].type==MAGNET_PENDULUM);
+        press(&u,LEFT); press(&u,LEFT);
+    } else {
+        capture(&u,surface,r,"../models-picker-1.bmp");
+        press(&u,R); press(&u,UP); press(&u,RIGHT);
+    }
+    assert(pick_order[u.pick]==base+2);
     play_blocks(&u,&e,1120);
-    assert(e.audition && u.live.scene[0].type==AUTOMATON);
-    capture(&u,surface,r,"../models-picker-2.bmp");
+    assert(e.audition && u.live.scene[0].type==base+2);
+    capture(&u,surface,r,forces ? "../forces-picker-2.bmp" : "../models-picker-2.bmp");
     press(&u,HELP); play_blocks(&u,&e,1);
     assert(!u.prefs.preview && !e.audition);
-    press(&u,L); press(&u,DOWN); press(&u,LEFT); press(&u,LEFT);
-    assert(pick_order[u.pick]==LOGISTIC);
+    if (forces) { press(&u,RIGHT); press(&u,RIGHT); }
+    else { press(&u,L); press(&u,DOWN); press(&u,LEFT); press(&u,LEFT); }
+    assert(pick_order[u.pick]==base+1);
     press(&u,HELP); play_blocks(&u,&e,64);
-    assert(u.prefs.preview && u.live.scene[0].type==LOGISTIC);
+    assert(u.prefs.preview && u.live.scene[0].type==base+1);
     press(&u,CLEAR); play_blocks(&u,&e,1);
-    assert(!e.audition && u.live.scene[0].type==BOUNCING_BALL);
-    const char *name[]={"bounce","logistic","automaton"};
+    assert(!e.audition && u.live.scene[0].type==base);
+    const char *name[]={"bounce","logistic","automaton","spring","magnet","sandpile"};
     char path[64];
     for (int t=0; t<3; t++) {
         if (t) press(&u,RIGHT);
-        int type=BOUNCING_BALL+t, *p=u.song.source[t].param;
+        int type=base+t, *p=u.song.source[t].param;
         assert(u.track==t && p[SOURCE_TYPE]==type);
         press(&u,HELP);
         for (int j=PRESET; j<EXTRA; j++) press(&u,DOWN);
-        snprintf(path,sizeof path,"../sound-%s.bmp",name[t]);
+        snprintf(path,sizeof path,"../sound-%s.bmp",name[type-BOUNCING_BALL]);
         capture(&u,surface,r,path);
         for (int j=EXTRA; j<EXTRA+3; j++) {
             int f=sound_field(type,j), old=p[f];
-            press(&u,RIGHT); assert(p[f]>old);
-            press(&u,LEFT); assert(p[f]==old);
+            int direction=old==source_max[f] ? LEFT : RIGHT;
+            press(&u,direction); assert(p[f]!=old);
+            press(&u,direction==LEFT ? RIGHT : LEFT); assert(p[f]==old);
             press(&u,DOWN);
         }
         if (type==AUTOMATON) {
@@ -3632,21 +3646,38 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r) {
         press(&u,CLEAR);
         play_blocks(&u,&e,1);
     }
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,SONG);
+    u.message_until=0;
+    capture(&u,surface,r,forces ? "../forces-song.bmp" : "../models-song.bmp");
+    choose(&u,SOURCE);
     press(&u,LEFT); press(&u,LEFT);
     for (int t=0; t<3; t++) {
         if (t) press(&u,RIGHT);
-        int type=BOUNCING_BALL+t, *p=u.song.source[t].param;
-        int first=(int[]){BALL_COUNT,MAP_R,CELL_RULE}[t];
+        int type=base+t, *p=u.song.source[t].param;
+        int first=forces ? (int[]){MASSES,MAGNETS,GRID_SIZE}[t] : (int[]){BALL_COUNT,MAP_R,CELL_RULE}[t];
         assert(u.track==t && u.screen==SOURCE && p[SOURCE_TYPE]==type);
         u.cursor[SOURCE]=8;
         play_blocks(&u,&e,1060);
+        if (forces) {
+            // Capture a moving trail or an active avalanche.
+            int j=0;
+            while (j++<1500) {
+                Scene *s=u.live.scene+t;
+                if (type==SPRING_CHAIN && s->mass[3]>.25) break;
+                if (type==MAGNET_PENDULUM && s->magnet.count>24 &&
+                    e.input[force_base(1)+BOB_SPEED]>.4) break;
+                if (type==SANDPILE && s->pile.topples>3 && s->pile.flash[s->pile.drop]>9) break;
+                play_blocks(&u,&e,1);
+            }
+            assert(j<=1500);
+        }
         u.message_until=0;
-        snprintf(path,sizeof path,"../%s.bmp",name[t]);
+        snprintf(path,sizeof path,"../%s.bmp",name[type-BOUNCING_BALL]);
         capture(&u,surface,r,path);
         if (!t) {
             press(&u,HELP); assert(u.help);
-            capture(&u,surface,r,"../models-help.bmp");
+            capture(&u,surface,r,forces ? "../forces-help.bmp" : "../models-help.bmp");
             press(&u,CLEAR); assert(!u.help);
         }
         for (int j=8; j<source_rows(type); j++) {
@@ -3661,17 +3692,20 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r) {
             press(&u,DOWN);
         }
     }
-    u.cursor[SOURCE]=8+CELL_SEED-CELL_RULE;
-    play_blocks(&u,&e,120);
-    uint32_t row=u.live.scene[2].ca.row[0];
-    press(&u,AUDITION);
-    int *p=u.song.source[2].param;
-    assert(p[CELL_SEED]==CELL_PREVIOUS && p[ROW_LOW]==(int)(row&65535) && p[ROW_HIGH]==(int)(row>>16));
-    play_blocks(&u,&e,1);
+    if (!forces) {
+        u.cursor[SOURCE]=8+CELL_SEED-CELL_RULE;
+        play_blocks(&u,&e,120);
+        uint32_t row=u.live.scene[2].ca.row[0];
+        press(&u,AUDITION);
+        int *p=u.song.source[2].param;
+        assert(p[CELL_SEED]==CELL_PREVIOUS && p[ROW_LOW]==(int)(row&65535) && p[ROW_HIGH]==(int)(row>>16));
+        play_blocks(&u,&e,1);
+    }
     chord(&u,NAV,LEFT);
-    capture(&u,surface,r,"../models-mods.bmp");
+    u.message_until=0;
+    capture(&u,surface,r,forces ? "../forces-mods.bmp" : "../models-mods.bmp");
     chord(&u,EDIT,UP);
-    assert(u.song.mod[0][FROM]==model_base(1)+BALL_HEIGHT);
+    assert(u.song.mod[0][FROM]==(forces ? force_base(1)+DISPLACEMENT : model_base(1)+BALL_HEIGHT));
     choose(&u,menu_pages(&u)+NOTE_RECORD);
     assert(u.notes);
     play_blocks(&u,&e,256);
@@ -3686,7 +3720,8 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r) {
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Models load, previews across pages, all editor rows, presets, undo, takes, Mods and Randomise passed");
+    printf("%s load, previews across pages, all editor rows, undo, takes, Mods and Randomise passed\n",
+           forces ? "Forces" : "Models");
 }
 
 static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
@@ -4631,7 +4666,8 @@ int main(void) {
     cc0_pack(s,r);
     tools_song(s,r);
     motion_song(s,r);
-    models_song(s,r);
+    models_song(s,r,false);
+    models_song(s,r,true);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

@@ -132,12 +132,14 @@ static void cell_plot(SDL_Renderer *r, const int *p, const Scene *s, int x, int 
 }
 
 static void model_scene(SDL_Renderer *r, int type, const int *p, const Scene *s, int x, int y, bool full) {
+    if (type>=SPRING_CHAIN) { force_scene(r,type,p,s,x,y,full,0); return; }
     if (type==BOUNCING_BALL) bouncing_balls(r,p,s,x,y,full);
     else if (type==LOGISTIC) map_plot(r,p,s,x,y,full);
     else cell_plot(r,p,s,x,y,full);
 }
 
 static void model_miniature(SDL_Renderer *r, int type, const int *p, int x, int y, double time) {
+    if (type>=SPRING_CHAIN) { force_scene(r,type,p,NULL,x,y,false,time); return; }
     Scene demo={0};
     if (type==BOUNCING_BALL) {
         for (int i=0; i<p[BALL_COUNT]; i++) {

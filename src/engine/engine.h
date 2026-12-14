@@ -61,7 +61,8 @@ extern const Progression progressions[PROGRESSIONS];
 extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
-enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON, SOURCES };
+enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
+       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -84,7 +85,13 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        BALL_1, BALL_2, BALL_3, BALL_4,
        MAP_R, MAP_RATE, MAP_RANGE, MAP_MODE, MAP_THRESHOLD, MAP_PERIOD,
        CELL_RULE, CELL_WIDTH, CELL_RATE, CELL_CAP, CELL_WRAP, CELL_SEED, CELL_DRUMS,
-       ROW_LOW, ROW_HIGH, SETTINGS };
+       ROW_LOW, ROW_HIGH,
+       MASSES, SPRING_TENSION, SPRING_DAMP, PLUCK_POS, PLUCK_RATE, PROBE_POS,
+       MAGNETS, MAGNET_PULL, MAGNET_DRAG, RELEASE_BARS,
+       GRID_SIZE, GRAIN_RATE, DROP_POS, GRAIN_CAP, GRAIN_MAP, SETTINGS };
+enum { MAX_MASSES=24, MAX_MAGNETS=5, BOB_TRAIL=64, MAX_GRID=12, GRID_CELLS=MAX_GRID*MAX_GRID };
+enum { GRAIN_CENTRE, GRAIN_RANDOM, GRAIN_STICK };
+enum { GRAIN_ROWS, GRAIN_COLUMNS, GRAIN_DRUMS };
 enum { DROP_NOW, DROP_BEAT, DROP_BAR };
 enum { MAP_MELODY, MAP_RHYTHM, MAP_BOTH };
 enum { CELL_SINGLE, CELL_RANDOM, CELL_PREVIOUS, ROW_HISTORY=24, MAP_HISTORY=25 };
@@ -120,7 +127,10 @@ enum { IN_PHASE, MEAN_ANGLE, INNER_SIN, OUTER_SIN, INNER_SPEED, OUTER_SPEED, ENE
        DROPLETS, RIPPLE_ENERGY, COMPACTNESS, DISPERSION, HEADING, RING_PHASE,
        HIT_DENSITY=RING_PHASE+LOOPS, MOTION_SIGNALS, MODEL_BASE=V6_INPUTS+TRACKS*MOTION_SIGNALS };
 enum { IMPACT_SPEED, BALL_HEIGHT, MAP_X, MAP_PARAMETER, CELL_DENSITY, CELL_CHANGE,
-       MODEL_SIGNALS, INPUTS=MODEL_BASE+TRACKS*MODEL_SIGNALS };
+       MODEL_SIGNALS, FORCE_BASE=MODEL_BASE+TRACKS*MODEL_SIGNALS };
+enum { CHAIN_ENERGY, DISPLACEMENT, MAGNET_DISTANCE, BOB_SPEED, AVALANCHE, GRID_FILL,
+       FORCE_SIGNALS, INPUTS=FORCE_BASE+TRACKS*FORCE_SIGNALS };
+static inline int force_base(int t) { return FORCE_BASE+t*FORCE_SIGNALS; }
 static inline int model_base(int t) { return MODEL_BASE+t*MODEL_SIGNALS; }
 static inline int motion_base(int t) { return V6_INPUTS+t*MOTION_SIGNALS; }
 static inline int signal_base(int t) { return V5_INPUTS+t*SIGNALS; }
@@ -318,6 +328,7 @@ void bank_free(Bank *bank);
 typedef struct { double x,y,z; } Lorenz;
 typedef struct { double a,b,u,v; } DoubleBob;
 typedef struct { float x,y,vx,vy; } Boid;
+typedef struct { double x,y,vx,vy; } MagnetBob;
 typedef struct { float x,y; double r; } Ripple;
 typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
 typedef struct {
@@ -330,6 +341,16 @@ typedef struct {
     union {
         struct { double x[MAP_HISTORY], r; int n, period; } map;
         struct { uint32_t row[ROW_HISTORY], hits; float density, change; } ca;
+        double mass[MAX_MASSES+2]; // fixed ends at 0 and n+1
+        struct {
+            MagnetBob bob;
+            float x[MAX_MAGNETS], y[MAX_MAGNETS], trail[BOB_TRAIL][2];
+            int head, count, nearest, settled;
+        } magnet;
+        struct {
+            uint8_t sand[GRID_CELLS], flash[GRID_CELLS];
+            int drop, grains, topples;
+        } pile;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -355,6 +376,7 @@ typedef struct {
     uint32_t flashes;
     unsigned steps, generation;
     union {
+        double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];
     };
@@ -664,6 +686,7 @@ int role_note(const Song *s, int note, int octave);
 int follow_note(const Engine *e, int t, int note);
 int harmony_notes(const Engine *e, int t, int note, int extra[2]);
 int scale_note(const Song *s, int degree);
+int ascending_note(const Song *s, int degree, int count);
 int life_note(const Song *s, int row);
 int snap_note(const Song *s, int note);
 void lorenz_step(Lorenz *l, double rho, double h);

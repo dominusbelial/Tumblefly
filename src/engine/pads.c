@@ -74,7 +74,7 @@ void pad_control(Engine *e, float sum[][DESTS]) {
         e->pads_active=true;
         v=p->target;
         float x=pad_axis(v,0)/(float)PAD_RANGE, y=pad_axis(v,1)/(float)PAD_RANGE;
-        // The three newer tools can also be played with the right pad.
+        // The newer tools can also be played with the right pad.
         // An active arpeggiator retains that pad for rate and gate.
         bool steer_right=(v&PAD_STEER) && e->generator[t].scene.type>=BOUNCING_BALL &&
                          !arpeg_enabled(&e->song,t) && (v&right);

@@ -9,6 +9,9 @@ static inline uint32_t random_word(uint32_t *seed) {
     return *seed=x;
 }
 
+void force_reset(Engine *e, int t);
+void force_control(Engine *e, int t);
+void force_step(Engine *e, int t);
 void model_reset(Engine *e, int t);
 void model_edit(Engine *e, int t, const Source *old, bool reseed);
 void model_control(Engine *e, int t);

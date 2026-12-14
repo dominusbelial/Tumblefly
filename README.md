@@ -15,7 +15,8 @@ attractor (**Butterfly**), orbiting planets (**Orrery**), coupled oscillators
 a chaotic **Double Pendulum**, ripples (**Rain**), a flock (**Swarm**),
 Euclidean rhythms (**Rings**), accelerating rolls (**Bouncing Ball**),
 a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
-notes or drums (**1D Automaton**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
+wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -282,8 +283,9 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 
 | Page and groups | Top row | Bottom row |
 | --- | --- | --- |
-| 1/2 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
-| 2/2 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Remove Track |
+| 1/3 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
+| 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
+| 3/3 · Physics | Spring Chain, Magnet Pendulum, Remove Track | |
 
 **Y** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted generator
@@ -307,8 +309,8 @@ empty Trackers. The source picker opens immediately. Cancelling leaves the
 new or restored track enabled with its starting source. On PLAY, use
 **Y** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
 
-**Remove a track.** Press down from 1D Automaton or up from Tumbler to select
-**Remove Track** on page 2, or use **Menu → Remove Track**. A confirms and B goes back.
+**Remove a track.** Press down from Fireflies or up from Double Pendulum to select
+**Remove Track** on page 3, or use **Menu → Remove Track**. A confirms and B goes back.
 The picker hides removal when only one track is enabled.
 Removal keeps notes, links, sounds and generator settings. It stops the
 track's voices and simulation, and takes the track out of playback and
@@ -322,6 +324,8 @@ presets and varies the room send slightly on Sample, Granular, Drum, Membrane, N
 to preserve percussion. On Orrery through Rings it also varies the generator controls.
 On the [three Models tracks](#explore-the-new-sources) it varies the bounce,
 the map's range and movement, or the rule, row width and note count.
+On Forces it changes the string and its plucks, the magnetic field and
+release interval, or the grid, grain drops and burst size.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on PLAY and Advanced shows the smoothed percentage of
@@ -380,15 +384,22 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Bouncing Ball | Balls, Restitution, Drop Height | |
 | Logistic Map | R, Rate, Octaves | |
 | 1D Automaton | Rule, Rate, Max Notes | Next rule preset |
+| Spring Chain | Masses, Tension, Pluck Rate | |
+| Magnet Pendulum | Magnets, Strength, Friction | |
+| Sandpile | Grid, Drop Rate, Max Notes | |
 | Loop | Sample, Root Note and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
-for **Motion** or four times for **Models**, then A twice and Start. Tools plays Orrery, Fireflies and Life
+for **Motion**, four times for **Models** or five times for **Forces**,
+then A twice and Start. Tools plays Orrery, Fireflies and Life
 over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Models puts Bouncing Ball on marimba, Logistic
 Map on keys and 1D Automaton on a plucked sound for 12 bars in A minor
-pentatonic. Save your current edits to a numbered slot first if you want to keep them.
+pentatonic. [Forces](app/songs/forces.tfly) pairs a nine-mass Oak Pluck
+with Sun Bell following minor chords and a seven-by-seven Marimba grid.
+Try muting two tracks with **A** to hear the third on its own.
+Save your current edits to a numbered slot first if you want to keep them.
 
 **SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
 slot and export time. [Pump and Compressor](#make-the-pads-breathe) follow
@@ -594,7 +605,8 @@ or eighth. At 120 BPM, 50% on 1/16 delays the second sixteenth by 62.5 ms.
 Ticks move proportionally, and the next pair still starts on time.
 An unmatched last eighth in 7/8 stays straight. Each track can use the
 song amount, turn it off or set its own percentage. Tracker, Butterfly
-melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, tempo-locked Orrery crossings and
+melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, Spring Chain plucks,
+Sandpile drops, tempo-locked Orrery crossings and
 quantised events follow swing. Orrery’s own crossing swing is applied
 first. Rain quantises the drops and lets the ripples travel freely.
 Free hits, wing changes and Golden orbits keep their own attack times.
@@ -1045,7 +1057,8 @@ still repeats.
 The left pad now steers the selected generator during playback. Returning
 to centre removes the force. The simulation continues from wherever it
 has reached. Tracker and LOOP have no generator to steer.
-On Bouncing Ball, Logistic Map and 1D Automaton you can also steer with the
+On Bouncing Ball, Logistic Map, 1D Automaton, Spring Chain, Magnet
+Pendulum and Sandpile you can also steer with the
 **right stick** or **Menu + R** and the D-pad. The right pad takes priority
 while in use. If the arpeggiator is on, the right pad still sets rate and
 gate, so steer with the left pad. Other sources keep their usual right-pad sends.
@@ -1065,6 +1078,9 @@ gate, so steer with the left pad. Other sources keep their usual right-pad sends
 | Bouncing Ball | Aim left/right, then push down to throw one ball harder. Release before throwing again |
 | Logistic Map | Sweep R smoothly toward 2.8 on the left or 4.0 on the right |
 | 1D Automaton | Flip one cell per generation at the horizontal position. Push up or down to flip the middle cell |
+| Spring Chain | Aim left/right, then push up or down to pluck that mass. Return to the horizontal axis to rearm |
+| Magnet Pendulum | Push in any direction to nudge the bob. Let go before the next nudge |
+| Sandpile | Hold over a cell to add four grains each local sixteenth. In Stick mode, use the chosen drop rate instead |
 
 **Edit pages.** Move the left stick like the D-pad in lists, menus and
 editors. Circle the right stick clockwise to increase the highlighted
@@ -1187,7 +1203,8 @@ The live instrument responds immediately. The saved take uses gates for
 note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
-**Record a generator.** On Bouncing Ball, Logistic Map or 1D Automaton,
+**Record a generator.** On Bouncing Ball, Logistic Map, 1D Automaton,
+Spring Chain, Magnet Pendulum or Sandpile,
 choose **Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Generator first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
@@ -1433,7 +1450,7 @@ gold arrow follows playback.
 | Play from the selected song row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
 | Save to the selected file slot | Select + Y | Space + H |
-| Load a slot, Demo, Sounds, Tools, Motion, Models or New | Select + B | Space + X |
+| Load a slot, Demo, Sounds, Tools, Motion, Models, Forces or New | Select + B | Space + X |
 | Exit after one second | Menu or Select + Start | Esc or Space + Enter |
 
 ### Play an external instrument
@@ -1591,6 +1608,29 @@ Each source plays the assigned instrument in the song key. **Phrase Lock**
 applies to Tracker playback. A generator can trigger more notes at once than
 the six lanes can hold. Recording retains the last note per lane in each bin.
 
+- **Spring Chain** sends a wave along 6–24 masses between two fixed ends.
+  The wave reflects and meets the next pluck. Each mass plays its scale
+  degree as it crosses the line, low on the left and high on the right.
+  Faster crossings sound louder. Faint crossings fall silent. Try nine
+  masses, Tension 22 and a pluck every bar for a run that dies away.
+  In SOURCE set Damping, the pink pluck position and the mint probe for
+  displacement modulation. Choose Manual to pluck only with [Steer](#sticks-and-the-same-with-buttons).
+- **Magnet Pendulum** swings over three to five magnets. A close pass
+  strikes the magnet's note with a velocity that follows the bob's speed.
+  With a progression and chord follow or harmony on, the poles play
+  successive chord tones. Try four magnets and Friction 55 with a bell
+  sound. Listen for the louder final note when the bob settles. It starts
+  again from a seeded position after settling or after 1–8 local bars.
+  Turn friction down for longer, more irregular runs.
+- **Sandpile** drops grains into a seeded grid. Four grains topple into
+  the four neighbouring cells, and grains that cross an edge disappear.
+  Pink marks topples and gold marks attacks. The white dot tracks the
+  last drop. Max Notes limits each step while the avalanche runs to
+  completion. Try a 7 × 7 grid, random sixteenths and two notes per step
+  with marimba. In SOURCE choose Centre, Random or Stick. Stick waits for
+  steering. Rows rise from the bottom, columns rise from the left, and
+  Drum Lanes maps four column groups to the first four pads with the
+  track sound as fallback.
 - **Bouncing Ball** drops one to four balls. Drop Height sets the first
   ball's fall time in sixteenths or 100 ms units. The others start lower.
   Each bounce keeps a fraction (Restitution) of the impact speed, so hits
@@ -1691,7 +1731,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS and NEW are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES and NEW are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2226,6 +2266,26 @@ impact speed, maximum ball height, x, R scaled from 2.8–4.0, fraction
 of live cells and fraction changed. All range from zero to one. Unused
 signals are zero.
 
+In v7 and v8, `#tf-force scene track type` takes the 15 integers below.
+The scene and track numbering and Tracker fallback match `#tf-model`.
+Use type 15 for Spring Chain, 16 for Magnet Pendulum, 17 for Sandpile
+or 0 for inactive settings. Both records may be present on one track.
+An older build ignores force records and loses them on resave. No live
+simulation state is saved. Restarting repeats the seeded conditions.
+
+| Fields in order | Ranges | Defaults |
+| --- | --- | --- |
+| Masses, tension %, damping %, pluck position %, pluck rate, probe position % | 6–24, 1–100, 1–100, 0–100, 0–5 (manual, bar, 1/2, 1/4, 1/8, 1/16), 0–100 | `10 42 45 30 2 50` |
+| Magnets, strength %, friction %, release after bars | 3–5, 1–100, 1–100, 1–8 | `3 60 10 2` |
+| Grid side, rate, position, max notes, mapping | 6–12, 0–2 (1/4, 1/8, 1/16), 0–2 (centre, random, stick), 1–6, 0–2 (rows, columns, drums) | `8 2 0 3 0` |
+
+`#tf-force-mod` uses the same fields as `mod` for inputs 410–457. For
+zero-based track `t`, add offsets 0–5 to `410 + 6*t` for chain energy
+(Spring), displacement (Probe), magnet distance (Nearest), bob speed
+(Speed), last avalanche size (Topples) and grid fill (Fill). Displacement runs from −1 to 1. The others run from
+zero to one, with avalanche size reaching one at a grid's worth of
+topples. Unused inputs are zero.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -2312,6 +2372,7 @@ project license. Run `python3 tools/demo.py` from the root to regenerate them us
 standard library. The original Sounds showcase is generated by
 [`tools/sounds.c`](tools/sounds.c). [`tools/tools.c`](tools/tools.c) builds the Tools showcase.
 [`tools/motion.c`](tools/motion.c) builds Motion and [`tools/models.c`](tools/models.c) builds Models.
+[`tools/forces.c`](tools/forces.c) builds Forces.
 
 After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
 `make test`. Run `build/budget-aarch64` from a directory containing

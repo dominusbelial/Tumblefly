@@ -27,11 +27,15 @@ static int scale_pitch(const Song *s, int degree) {
     return s->root+12*(degree/n)+scales[s->scale].semitone[degree%n];
 }
 
-int life_note(const Song *s, int row) {
-    // Transpose the whole grid together so row order survives high roots.
-    int top=scale_pitch(s,LIFE_ROWS-1), note=scale_pitch(s,row);
+int ascending_note(const Song *s, int degree, int count) {
+    // Transpose the whole range together so order survives high roots.
+    int top=scale_pitch(s,count-1), note=scale_pitch(s,degree);
     while (top>127) { top-=s->tuning.n; note-=s->tuning.n; }
     return note;
+}
+
+int life_note(const Song *s, int row) {
+    return ascending_note(s,row,LIFE_ROWS);
 }
 
 int scale_note(const Song *s, int degree) {
@@ -278,6 +282,7 @@ static void control(Engine *e) {
         memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
         memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
         memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
+        memset(e->input+force_base(t),0,FORCE_SIGNALS*sizeof(float));
     } else {
         memset(e->input,0,sizeof e->input);
         for (int i=0; i<LFOS; i++) lfo(e,i);

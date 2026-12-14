@@ -294,6 +294,16 @@ void simple_randomise(UI *u) {
             if (p[CELL_RULE]==cell_presets[i]) i=(i+1)%6;
             p[CELL_RULE]=cell_presets[i]; p[CELL_RATE]=1+roll/7%2;
             p[CELL_CAP]=1+roll/11%3; p[CELL_WIDTH]=12+4*(roll/17%4);
+        } else if (type==SPRING_CHAIN) {
+            p[MASSES]=6+(p[MASSES]-6+1+roll%9)%10; p[SPRING_TENSION]=15+roll/5%60;
+            p[SPRING_DAMP]=35+roll/19%61; p[PLUCK_RATE]=1+roll/31%3;
+            p[PLUCK_POS]=10+roll/7%81;
+        } else if (type==MAGNET_PENDULUM) {
+            p[MAGNETS]=3+(p[MAGNETS]-3+1+roll%2)%3; p[MAGNET_PULL]=28+roll/5%70;
+            p[MAGNET_DRAG]=5+roll/11%66; p[RELEASE_BARS]=1+roll/17%4;
+        } else if (type==SANDPILE) {
+            p[GRID_SIZE]=6+(p[GRID_SIZE]-6+1+roll%6)%7; p[GRAIN_RATE]=1+roll/7%2;
+            p[DROP_POS]=roll/3%2; p[GRAIN_CAP]=1+roll/19%4;
         } else if (type==RINGS) {
             for (int i=0; i<p[N_RINGS]; i++) {
                 int *r=p+i*RING_FIELDS;
@@ -332,7 +342,9 @@ int sound_field(int type, int row) {
                           {DROP_RATE,RIPPLE_SPEED,N_STONES},{N_BOIDS,COHESION,FLOCK_SPEED},
                           {SELECT_RING,R_HITS,PROBABILITY},
                           [BOUNCING_BALL]={BALL_COUNT,RESTITUTION,DROP_HEIGHT},
-                          {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP}};
+                          {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP},
+                          {MASSES,SPRING_TENSION,PLUCK_RATE},{MAGNETS,MAGNET_PULL,MAGNET_DRAG},
+                          {GRID_SIZE,GRAIN_RATE,GRAIN_CAP}};
     return fields[type][row-EXTRA];
 }
 
@@ -534,6 +546,7 @@ bool simple_change(UI *u, int d) {
         }
         if (field==START_ANGLE || field==ARM_RATIO || field==RIPPLE_SPEED ||
             field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) jump=5;
+        if (field==SPRING_TENSION || field==MAGNET_PULL || field==MAGNET_DRAG) jump=5;
         if (field==MAP_R) jump=10;
         if (field>=R_STEPS && field<L_LENGTH) field+=ring_offset(p);
         int max=field==SELECT_RING ? p[N_RINGS] : ring_field(field)==R_HITS ?

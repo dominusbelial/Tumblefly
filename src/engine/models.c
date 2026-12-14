@@ -168,7 +168,8 @@ void model_reset(Engine *e, int t) {
     Generator *g=e->generator+t;
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
-    if (s->type==BOUNCING_BALL) {
+    if (s->type>=SPRING_CHAIN) force_reset(e,t);
+    else if (s->type==BOUNCING_BALL) {
         g->last_clock=p[HEIGHT_SYNC] ? e->tempo_clock : e->frame;
         for (int i=0; i<p[BALL_COUNT]; i++) {
             s->x[i]=(i+.2+.6*(random_word(&g->rng)&65535)/65535.)/p[BALL_COUNT];
@@ -194,7 +195,10 @@ void model_reset(Engine *e, int t) {
 
 void model_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=e->song.source[t].param, *q=old->param;
-    if (reseed || (p[SOURCE_TYPE]==BOUNCING_BALL &&
+    if (reseed || (p[SOURCE_TYPE]==SPRING_CHAIN && p[MASSES]!=q[MASSES]) ||
+        (p[SOURCE_TYPE]==MAGNET_PENDULUM && p[MAGNETS]!=q[MAGNETS]) ||
+        (p[SOURCE_TYPE]==SANDPILE && p[GRID_SIZE]!=q[GRID_SIZE]) ||
+        (p[SOURCE_TYPE]==BOUNCING_BALL &&
         (p[BALL_COUNT]!=q[BALL_COUNT] || p[HEIGHT_SYNC]!=q[HEIGHT_SYNC] || p[DROP_HEIGHT]!=q[DROP_HEIGHT])) ||
         (p[SOURCE_TYPE]==AUTOMATON && (p[CELL_WIDTH]!=q[CELL_WIDTH] || p[CELL_SEED]!=q[CELL_SEED] ||
          p[ROW_LOW]!=q[ROW_LOW] || p[ROW_HIGH]!=q[ROW_HIGH]))) generator_reset(e,t);
@@ -203,6 +207,7 @@ void model_edit(Engine *e, int t, const Source *old, bool reseed) {
 void model_control(Engine *e, int t) {
     Scene *s=&e->generator[t].scene;
     const int *p=e->song.source[t].param;
+    if (s->type>=SPRING_CHAIN) { force_control(e,t); return; }
     float *out=e->input+model_base(t);
     for (int i=0; i<4; i++) if (s->glow[i]>0) s->glow[i]=fmaxf(0,s->glow[i]-7.f*CONTROL/RATE);
     if (s->type==BOUNCING_BALL) bounce(e,t,out);
@@ -223,6 +228,7 @@ void model_control(Engine *e, int t) {
 void model_step(Engine *e, int t) {
     Generator *g=e->generator+t;
     const int *p=e->song.source[t].param;
+    if (g->scene.type>=SPRING_CHAIN) { force_step(e,t); return; }
     uint64_t step=local_step(e,t);
     if (g->scene.type==BOUNCING_BALL) {
         int unit=p[REDROP]==DROP_BAR ? bar_steps(&e->song) : meters[e->song.rhythm.meter].unit;

@@ -138,7 +138,8 @@ static void repeat(int type, int mode) {
     p[RAIN_GRID]=p[FLOCK_GRID]=mode%3; p[DROP_RATE]=33; p[N_BOIDS]=48; p[FLOCK_SPEED]=90;
     p[N_RINGS]=LOOPS;
     const int signal[]={IN_PHASE,ENERGY,RIPPLE_ENERGY,COMPACTNESS,HIT_DENSITY};
-    song.mod[0][FROM]=type>=BOUNCING_BALL ? model_base(0)+2*(type-BOUNCING_BALL) :
+    song.mod[0][FROM]=type>=SPRING_CHAIN ? force_base(0)+2*(type-SPRING_CHAIN) :
+                      type>=BOUNCING_BALL ? model_base(0)+2*(type-BOUNCING_BALL) :
                       type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
     song.mod[0][DEST]=MOD_PAN;
     song.mod[0][AMOUNT]=60;
@@ -621,7 +622,10 @@ static void format(void) {
         "mod 0 226 0 0 100","cells 0 1","cells 0 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 256",
         "source 0 6 0 0 6 6 900 1 70 100 2 0 28 5 2 2 100 1 0 3 0 2 1 0 0 12 34 70 1 0 28 1 3 0 1 0 0 0",
         "motion 0 4", "rings 8", "mod 0 362 0 0 100", "#tf-model -1 0 13",
-        "#tf-model-mod 0 361 0 0 100", "#tf-model-mod 0 410 0 0 100"};
+        "#tf-model-mod 0 361 0 0 100", "#tf-model-mod 0 410 0 0 100",
+        "#tf-force-mod 0 409 0 0 100", "#tf-force-mod 0 458 0 0 100", "#tf-force -1 0 15",
+        "#tf-force -1 0 14 10 42 45 30 2 50 3 60 30 2 8 2 0 3 0",
+        "#tf-force 0 0 15 10 42 45 30 2 50 3 60 30 2 8 2 0 3 0"};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         FILE *file=fopen(path,"w");
         assert(file);
@@ -658,6 +662,9 @@ static void model_run(int type) {
     p[BALL_COUNT]=4; p[RESTITUTION]=95; p[DROP_HEIGHT]=1; p[REDROP]=DROP_NOW;
     p[FLOOR_TILT]=-100; p[PITCH_DRIFT]=4;
     p[MAP_R]=4000; p[CELL_WIDTH]=32; p[CELL_RATE]=2; p[CELL_CAP]=VOICES;
+    p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[SPRING_DAMP]=1; p[PLUCK_RATE]=5;
+    p[MAGNETS]=MAX_MAGNETS; p[MAGNET_PULL]=100; p[MAGNET_DRAG]=1;
+    p[GRID_SIZE]=MAX_GRID; p[GRAIN_CAP]=VOICES;
     song.bpm=300;
     song.feel[0].speed=QUAD_RATE;
     song.instrument[7]=default_instrument;
@@ -669,17 +676,39 @@ static void model_run(int type) {
         engine_render(&e,audio,256);
         for (int j=0; j<512; j++) assert(isfinite(audio[j]));
         for (int j=0; j<MODEL_SIGNALS; j++) {
-            float v=e.input[model_base(0)+j];
-            assert(v>=0 && v<=1 && fpclassify(v)!=FP_SUBNORMAL);
-            if (v) seen|=1u<<j;
+            float a=e.input[model_base(0)+j], b=e.input[force_base(0)+j];
+            assert(a>=0 && a<=1 && fpclassify(a)!=FP_SUBNORMAL);
+            assert(b>=(j==DISPLACEMENT ? -1 : 0) && b<=1 && fpclassify(b)!=FP_SUBNORMAL);
+            if (a) seen|=1u<<j;
+            if (b) seen|=1u<<(MODEL_SIGNALS+j);
         }
         Scene *s=&e.generator[0].scene;
         if (type==BOUNCING_BALL) for (int j=0; j<4; j++)
             assert(s->x[j]>=0 && s->x[j]<=1 && s->y[j]>=0 && s->y[j]<=1);
         if (type==LOGISTIC) assert(s->map.x[0]>=0 && s->map.x[0]<=1 && s->map.n<=MAP_HISTORY);
         if (type==AUTOMATON) assert(__builtin_popcount(s->ca.hits)<=p[CELL_CAP]);
+        if (type==SPRING_CHAIN) {
+            assert(!s->mass[0] && !s->mass[MAX_MASSES+1]);
+            for (int j=1; j<=MAX_MASSES; j++) {
+                double v=e.generator[0].velocity[j];
+                assert(fabs(s->mass[j])<=3 && fabs(v)<=4);
+                assert(fpclassify(s->mass[j])!=FP_SUBNORMAL && fpclassify(v)!=FP_SUBNORMAL);
+            }
+        } else if (type==MAGNET_PENDULUM) {
+            MagnetBob z=s->magnet.bob;
+            assert(fabs(z.x)<=1.25 && fabs(z.y)<=1.25 && fabs(z.vx)<=12 && fabs(z.vy)<=12);
+            assert(s->magnet.count<=BOB_TRAIL && (unsigned)s->magnet.nearest<MAX_MAGNETS);
+        } else if (type==SANDPILE) {
+            int sum=0;
+            for (int j=0; j<GRID_CELLS; j++) {
+                assert(s->pile.sand[j]<=3);
+                sum+=s->pile.sand[j];
+            }
+            assert(sum==s->pile.grains && events<=p[GRAIN_CAP]);
+        }
     }
-    unsigned limit=type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 : 80*VOICES;
+    unsigned limit=type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
+                   type==SPRING_CHAIN || type==MAGNET_PENDULUM ? 24 : 80*VOICES;
     assert(seen==(3u<<(2*(type-BOUNCING_BALL))) && e.serial && e.serial<=600*limit);
     printf("Model %d: 600s at 300 BPM x4, %llu notes, signals and finite PCM passed\n",
            type,(unsigned long long)e.serial);
@@ -777,10 +806,115 @@ static void cells_test(void) {
     puts("All elementary rules, fixed/wrap, 32-bit seeds, cap, drum groups and row history passed");
 }
 
-static void model_files(void) {
+static void forces_test(void) {
+    int *p=setup(SPRING_CHAIN);
+    p[MASSES]=9; p[PLUCK_POS]=p[PROBE_POS]=50; p[PLUCK_RATE]=0;
+    start();
+    render(RATE/8,256,NULL);
+    assert(!events && !e.input[force_base(0)+CHAIN_ENERGY]);
+    e.pad[0].y=1;
+    render(CONTROL,64,NULL);
+    e.pad[0].y=0;
+    Scene *s=&e.generator[0].scene;
+    assert(s->mass[5]>.6 && s->mass[4]>0 && !s->mass[3]);
+    float energy=e.input[force_base(0)+CHAIN_ENERGY];
+    assert(energy>0 && e.input[force_base(0)+DISPLACEMENT]==(float)s->mass[5]);
+    bool edge=false, reflected=false;
+    for (int i=0; i<750; i++) {
+        render(CONTROL,64,NULL);
+        for (int j=0; j<5; j++) assert(s->mass[j]==s->mass[10-j]);
+        if (s->mass[1]>.1) edge=true;
+        if (edge && s->mass[1]<-.1) reflected=true;
+    }
+    assert(reflected && events && logbook[0].step.field[NOTE]==scale_note(&song,4));
+    assert(e.input[force_base(0)+CHAIN_ENERGY]<energy);
+    for (int scale=0; scale<SCALES; scale++) {
+        song.scale=scale; song.root=127;
+        int last=-1;
+        for (int j=0; j<MAX_MASSES; j++) {
+            int pitch=ascending_note(&song,j,MAX_MASSES);
+            assert(pitch>last && pitch<=127 && snap_note(&song,pitch)==pitch);
+            last=pitch;
+        }
+    }
+
+    p=setup(MAGNET_PENDULUM);
+    p[MAGNET_DRAG]=75; p[RELEASE_BARS]=8;
+    song.bpm=120;
+    start();
+    uint32_t seed=e.generator[0].rng;
+    for (int i=0; i<5*750 && !s->magnet.settled; i++) render(CONTROL,64,NULL);
+    assert(s->magnet.settled && events>1 && e.generator[0].rng==seed);
+    assert(logbook[events-1].step.field[LEVEL]==100);
+    assert(logbook[events-1].step.field[NOTE]==scale_note(&song,2*s->magnet.nearest));
+    render(RATE/4,256,NULL);
+    assert(seed!=e.generator[0].rng && !s->magnet.settled);
+    p[MAGNET_DRAG]=1; p[RELEASE_BARS]=1;
+    start();
+    render(2*RATE,256,NULL);
+    assert(seed==e.generator[0].rng);
+    render(1,1,NULL);
+    assert(seed!=e.generator[0].rng && !s->magnet.count);
+    // A triad without Follow still assigns poles to the active chord.
+    song.harmony[0].harmony=TRIAD;
+    song.progression=progressions[5];
+    start();
+    render(RATE*2,256,NULL);
+    assert(events);
+    for (int i=0; i<events; i++) {
+        int d=logbook[i].step.field[NOTE]-song.root;
+        assert(d==0 || d==3 || d==7);
+    }
+
+    p=setup(SANDPILE);
+    p[GRID_SIZE]=6; p[GRAIN_MAP]=GRAIN_DRUMS;
+    song.pad_count[0]=4;
+    for (int i=0; i<4; i++) song.pads[0][i]=i;
+    start();
+    memset(&s->pile,0,sizeof s->pile);
+    s->pile.sand[21]=s->pile.grains=3;
+    force_step(&e,0);
+    assert(events==1 && s->pile.grains==4 && !s->pile.sand[21]);
+    assert(s->pile.sand[15] && s->pile.sand[20] && s->pile.sand[22] && s->pile.sand[27]);
+    assert(logbook[0].step.field[INSTRUMENT]==2);
+    e.song.source[0].param[DROP_POS]=GRAIN_STICK;
+    e.pad[0].x=-1; e.pad[0].y=1;
+    force_step(&e,0);
+    assert(s->pile.drop==0 && s->pile.grains==6 && s->pile.sand[1] && s->pile.sand[6]);
+    assert(events==2 && logbook[1].step.field[INSTRUMENT]==0);
+
+    // Stabilise an overfull board by repeated full scans as an independent
+    // reference for the queue. Capping sound must leave every grain intact.
+    int ref[GRID_CELLS], n=MAX_GRID, topples=0;
+    for (int i=0; i<n*n; i++) ref[i]=3;
+    ref[n/2*n+n/2]++;
+    bool changed;
+    do {
+        changed=false;
+        for (int i=0; i<n*n; i++) if (ref[i]>=4) {
+            changed=true; topples++; ref[i]-=4;
+            if (i%n) ref[i-1]++;
+            if (i%n<n-1) ref[i+1]++;
+            if (i>=n) ref[i-n]++;
+            if (i<n*n-n) ref[i+n]++;
+        }
+    } while (changed);
+    for (int cap=1; cap<=VOICES; cap++) {
+        p[GRID_SIZE]=n; p[GRAIN_CAP]=cap;
+        start();
+        memset(s->pile.sand,3,sizeof s->pile.sand);
+        s->pile.grains=3*n*n;
+        force_step(&e,0);
+        assert(events==cap && s->pile.topples==topples && topples>n*n);
+        for (int i=0; i<n*n; i++) assert(s->pile.sand[i]==ref[i]);
+    }
+    printf("Reflected waves, settling and timed releases, chord tones, drum lanes, edge loss and %d topples at caps 1-6 passed\n",topples);
+}
+
+static void model_files(bool forces) {
     static Song copy;
     char error[96];
-    assert(song_load(&song,"app/songs/models.tfly",error,sizeof error));
+    assert(song_load(&song,forces ? "app/songs/forces.tfly" : "app/songs/models.tfly",error,sizeof error));
     song.output[STEMS]=1;
     song.output[LENGTH_MODE]=BY_TIME;
     Plan plan;
@@ -789,10 +923,10 @@ static void model_files(void) {
     for (int run=0; run<3; run++) {
         if (run==2) song.seed++;
         engine_init(&e,&song,NULL);
-        assert(export_wav(&e,"build/models.wav",&plan,NULL,NULL));
+        assert(export_wav(&e,forces ? "build/forces.wav" : "build/models.wav",&plan,NULL,NULL));
         for (int i=0; i<4; i++) {
             char path[64];
-            snprintf(path,sizeof path,"build/models%s.wav",(const char *[]){"","-T1","-T2","-T3"}[i]);
+            snprintf(path,sizeof path,"build/%s%s.wav",forces ? "forces" : "models",(const char *[]){"","-T1","-T2","-T3"}[i]);
             Sample sample={0};
             assert(sample_load(&sample,path) && sample.frames==5*RATE);
             if (!run) { base[i]=sample; continue; }
@@ -807,11 +941,16 @@ static void model_files(void) {
     scene_capture(&a->scene[0].state,&song);
     song.source[2].param[SOURCE_TYPE]=LOOP;
     song.source[1].param[MAP_R]=2900;
-    assert(song_save(&song,"build/models-scene.tfly") && song_load(&copy,"build/models-scene.tfly",error,sizeof error));
+    song.source[0].param[PLUCK_POS]=65;
+    const char *path=forces ? "build/forces-scene.tfly" : "build/models-scene.tfly";
+    assert(song_save(&song,path) && song_load(&copy,path,error,sizeof error));
     assert(!memcmp(&copy,&song,sizeof song));
     start(); render(64,64,NULL);
-    assert(e.generator[2].scene.type==AUTOMATON && e.generator[1].scene.map.r>3.8);
-    puts("Models scene and inactive settings round trip, seeded master and three stems passed");
+    if (forces) {
+        assert(e.generator[0].scene.type==SPRING_CHAIN && e.song.source[0].param[PLUCK_POS]==25);
+        assert(e.generator[1].scene.type==MAGNET_PENDULUM && e.generator[2].scene.type==SANDPILE);
+    } else assert(e.generator[2].scene.type==AUTOMATON && e.generator[1].scene.map.r>3.8);
+    printf("%s scene and inactive settings round trip, seeded master and three stems passed\n",forces ? "Forces" : "Models");
 }
 
 int main(void) {
@@ -822,7 +961,9 @@ int main(void) {
     bounce_test();
     maps_test();
     cells_test();
-    model_files();
+    model_files(false);
+    model_files(true);
+    forces_test();
     all_scales();
     all_chords();
     for (int i=0; i<=GOLDEN; i++) repeat(ORRERY,i);

@@ -210,9 +210,9 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models"};
-    for (int j=0; j<5; j++) {
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces"};
+    for (int j=0; j<6; j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;
         history_free(&u.history);
@@ -231,7 +231,7 @@ int main(void) {
             render_block(&q,&e,audio,256);
             ui_receive(&u);
             if (i+1<TRAIL) continue;
-            if (j!=4) assert(u.count[j ? 1 : 3]==TRAIL);
+            if (j<4) assert(u.count[j ? 1 : 3]==TRAIL);
             calls=0;
             clock_t start=clock();
             ui_draw(&u,r,u.live.position);
@@ -242,7 +242,7 @@ int main(void) {
         printf("%s playing peak over 257 frames: %u\n",label[j],peak);
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
-        if (j==2 || j==4) measure_small(&u,&e,label[j]);
+        if (j==2 || j>=4) measure_small(&u,&e,label[j]);
         if (j==2) {
             measure_picker(&u,&e,r,false);
             measure_picker(&u,&e,r,true);
