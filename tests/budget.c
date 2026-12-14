@@ -454,7 +454,7 @@ int main(void) {
             atomic_store(&input.gain,80);
             assert(!pthread_create(&thread,NULL,writer,NULL));
         }
-        double start=now();
+        double start=now(), waited=0;
         for (int i=0; i<seconds*RATE/256; i++) {
             if (pass) {
                 // Re-arm the brake every other beat so its interpolator stays busy.
@@ -464,6 +464,14 @@ int main(void) {
             if (pass>=2) {
                 capture_feed(&input,src,256);
                 monitor_mix(&input,out,256);
+                // This loop measures render throughput, far faster than real
+                // time. Let the WAV writer drain instead of counting a slow
+                // shared disk as drops, and keep the wait out of the timing.
+                // Real-time drops are checked by the paced REC run above.
+                double w=now();
+                while (atomic_load(&jam.head)-atomic_load(&jam.tail)>=BLOCKS/2)
+                    nanosleep(&(struct timespec){.tv_nsec=1000000},NULL);
+                waited+=now()-w;
                 jam_push(&jam,out,256);
             }
             int count=0;
@@ -473,7 +481,7 @@ int main(void) {
             if (count==(tracks==TRACKS ? VOICE_BUDGET : tracks*VOICES)) full++;
             for (int j=0; j<512; j++) assert(isfinite(out[j]) && fabsf(out[j])<=1);
         }
-        double elapsed=now()-start;
+        double elapsed=now()-start-waited;
         if (pass>=2) {
             atomic_store(&jam.enabled,0);
             assert(!pthread_join(thread,NULL));
