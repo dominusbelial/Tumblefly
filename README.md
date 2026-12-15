@@ -272,12 +272,14 @@ Predator-Prey. The TOOL title and picker show the full names.
 | PHRASE | Edit notes, instruments, effects, lanes and [step conditions](#ratchets-and-step-conditions). |
 | MODS | Route tool signals and LFOs to track controls. |
 | FX | Edit [master effects](#master-effects), perform and resample. |
+| VIEW | [Watch the music](#view) in EQ, Waterfall, Scope or Orbit. |
 
 Tap **L / R** (Q / E) for adjacent tabs in either layout, including on
-PLAY and ARRANGE. **Select + left/right** also changes tabs except on
+PLAY and ARRANGE. Tabs wrap both ways. **L** on PLAY goes straight to
+VIEW and **R** on VIEW returns to PLAY. **Select + left/right** also changes tabs except on
 FX, where it jumps between effect groups. The strip
 scrolls with the selection. Arrows mark more tabs. **Menu → Pages** jumps
-directly to a tab.
+directly to a tab. Scroll down past FX for VIEW.
 
 **Hold either L or R and press up/down** for larger jumps. Keep the
 shoulder held for successive jumps. Releasing it leaves the tab in place.
@@ -345,8 +347,8 @@ Older interface mode preferences in `settings.cfg` are ignored.
 | Hold Menu + up | Hold Esc + up | Open metronome settings |
 | Menu + A | Esc + Z | Hold for [Fill](#ratchets-and-step-conditions). Release either button to end it. |
 | Menu + Start | Esc + Enter | Start or finish a jam WAV |
-| Menu + X / Y | Esc + C / H | Change stick mode or open Moves on PLAY |
-| Menu + L / R | Esc + Q / E | Use the D-pad as the left or right stick on PLAY |
+| Menu + X / Y | Esc + C / H | Change stick mode or open Moves on PLAY or VIEW |
+| Menu + L / R | Esc + Q / E | Use the D-pad as the left or right stick on PLAY or VIEW |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
 | Hold B | X | Tape stop |
@@ -501,6 +503,50 @@ Press **A** to review, then **A** to confirm or **B** to cancel.
 **Menu → New Song** asks before creating four bars of bass, bells, drums
 and chords at your tempo, key and scale. Tracks 5–8 start disabled.
 File operations are available through the menu.
+
+### VIEW
+
+Select a track on **PLAY**, tap **L** once and press **Start**. VIEW
+shows the stereo output after master effects. There are no rows to edit.
+The small readout keeps the song or slot, transport, bar.beat, BPM, key,
+scale, current chord and scene in sight. Bar numbers restart with each
+scene. The picture pulses on each beat, most strongly on beat one.
+
+| Button | On VIEW |
+| --- | --- |
+| Left / Right | Cycle through four pictures. Tumblefly remembers the last one in `settings.cfg`. |
+| Start | Play from the top or stop. |
+| X | Toggle fullscreen. The music readout stays visible. |
+| A | Show the tabs, header and hints for a moment in fullscreen. |
+| Y | Open help. Left / Right switches to More Controls. |
+| B | Return to PLAY. |
+| L / R | Go to FX / PLAY. |
+| Menu | Open the menu. The usual metronome, tap tempo, undo, redo, Fill and jam recording shortcuts work here. |
+
+In fullscreen, any button except **X**, **Start**, **Left** or **Right**
+also brings the controls back briefly. Both [sticks](#sticks-and-the-same-with-buttons)
+play the selected track. **Menu + X** switches between FX and STEER.
+**Menu + L / R** gives the D-pad the same performance controls.
+
+- **EQ** has 28 columns spaced a third of an octave apart from 31 Hz
+  to 16 kHz. Read bass on the left and treble on the right. The colours
+  follow enabled tracks in number order, with each track's level lighting
+  up its part of the gradient. Heights show the whole mix. Bright caps
+  hold the peaks, then fall toward the reflected bars.
+- **WATERFALL** uses the same frequency axis. New sound appears at the
+  bottom and scrolls up. Dark blue gives way to mint, gold and pale
+  highlights as the sound grows louder.
+- **SCOPE** traces left in mint and right in pink. In the stereo display
+  beside it, matching channels make a vertical line. Opposite polarity
+  makes a horizontal line. Fading traces show how the sound is changing.
+- **ORBIT** gives each enabled track a coloured ring. The levels move
+  the rings, the spectrum surrounds them and the centre flashes in time.
+
+To see a live piano, mic or USB input with playback stopped, use headphones,
+turn on **Monitor** in [SAMPLE](#sample) and return to VIEW. The picture
+follows the monitored sound, including through the looper. When playback
+has stopped and Monitor is off, VIEW slows to four frames per second and shows
+**PRESS START**.
 
 ### Make the pads breathe
 
@@ -1114,7 +1160,7 @@ A gold dot and border mark a latch. Click again to let go. Latches
 stay with their tracks across tile and page changes. Stop, focus loss
 and controller removal clear live latches.
 
-| PLAY | With sticks | With buttons |
+| PLAY or VIEW | With sticks | With buttons |
 | --- | --- | --- |
 | Cutoff and resonance | Left stick, right and up increase | Menu + L, then D-pad |
 | Echo send and reverb send | Right stick, right and up increase | Menu + R, then D-pad |
@@ -1129,7 +1175,7 @@ the point or hold to travel. Release the shoulder to spring back.
 To release a latch later, enter the same combo and tap A again.
 On desktop, use Esc for Menu, Q / E for L / R, Z for A, C for X and H for Y.
 
-The PLAY header shows the selected track and **STICK FX** or **STICK STEER**.
+The PLAY and VIEW headers show the selected track and **STICK FX** or **STICK STEER**.
 Only tracks in Steer mode have a gold **STEER** tag on their tile.
 **Menu + X** switches modes. FX is the initial setting. The preference
 lives in `settings.cfg`. A signed percentage shows how far a control is

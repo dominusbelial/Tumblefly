@@ -43,6 +43,9 @@ static void run(int n, float signal) {
         capture_feed(&q.input,src,m);
         render_block(&q,&e,out,m);
         rendering=false;
+        float copy[2*BLOCK];
+        assert(view_pull(&q.view,copy,m)==(unsigned)m);
+        assert(!memcmp(copy,out,2*m*sizeof(float)));
         atomic_store(&q.read,atomic_load(&q.write));
         n-=m;
     }
@@ -305,6 +308,7 @@ static void midi(void) {
 }
 
 int main(void) {
+    atomic_store(&q.view.enabled,1);
     assert(looper_init(&loop));
     assert(4*LIVE_POOL+WAV_LIMIT+sizeof loop+CAPACITY*sizeof(LoopView)<64000000);
     timing();

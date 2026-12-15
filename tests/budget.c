@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
-#include "../src/engine/looper.h"
+#include "../src/platform/queue.h"
 #include "../src/engine/presets.h"
 #include <pthread.h>
 #include <unistd.h>
@@ -58,6 +58,48 @@ static double measure(const Bank *bank, int type, int filter) {
         engine_render(&e,out,256);
     }
     return now()-start;
+}
+
+// Measure the live callback's render_block, including command polling,
+// monitor, jam copies and snapshot publication. Drain queues and compare
+// float PCM outside the timer. Alternate order to reduce warm-up bias.
+static void view_budget(const Song *song, const Bank *bank) {
+    static Queue q;
+    enum { N=RATE*10/256 };
+    static float reference[N][512];
+    float src[512], out[512], window[4096];
+    for (int i=0; i<512; i++) src[i]=.15f*sinf(.025f*i);
+    atomic_store(&q.jam.enabled,JAM_RUNNING);
+    atomic_store(&q.input.gain,80);
+    for (int trial=0; trial<4; trial++) {
+        int on=trial==1 || trial==2;
+        atomic_store(&q.view.enabled,on);
+        engine_init(&e,song,bank);
+        engine_play(&e,0,0,EMPTY);
+        double total=0, max=0;
+        int late=0;
+        for (int i=0; i<N; i++) {
+            capture_feed(&q.input,src,256);
+            double start=now();
+            render_block(&q,&e,out,256);
+            double dt=now()-start;
+            total+=dt;
+            if (dt>max) max=dt;
+            late+=dt*RATE>256;
+            if (!trial) memcpy(reference[i],out,sizeof out);
+            else assert(!memcmp(reference[i],out,sizeof out));
+            if (on && i%6==5) {
+                assert(view_pull(&q.view,window,2048)==1536);
+                assert(!memcmp(window+3584,out,sizeof out));
+            }
+            atomic_store(&q.jam.tail,atomic_load(&q.jam.head));
+            atomic_store(&q.read,atomic_load(&q.write));
+        }
+        view_pull(&q.view,NULL,0);
+        assert(!atomic_load(&q.jam.drops));
+        printf("8-track REC + monitor VIEW %s: %.3f us/callback, max %.3f ms, %d late, 0 drops\n",
+               on ? "on" : "off",1e6*total/N,1e3*max,late);
+    }
 }
 
 static void owner(const Bank *bank) {
@@ -464,6 +506,7 @@ int main(void) {
                 if (pass==14) s.rule[0][i][k]=(StepRule){.hits=4,.ramp=RAMP_UP};
             }
         }
+        if (pass==3 && !looping) view_budget(&s,&bank);
         engine_init(&e,&s,&bank);
         engine_play(&e,0,0,EMPTY);
         float out[512];

@@ -143,6 +143,40 @@ static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
     }
 }
 
+static void measure_view(UI *u, Engine *e, SDL_Renderer *r) {
+    const char *names[]={"EQ","WATERFALL","SCOPE","ORBIT"};
+    int w,h;
+    SDL_GetRendererOutputSize(r,&w,&h);
+    tap(u,L);
+    ui_update(u);
+    assert(u->screen==VIEW && u->view.active);
+    unsigned now=500;
+    for (int mode=0; mode<VIEW_MODES; mode++) {
+        u->prefs.view_mode=mode;
+        unsigned peak=0;
+        clock_t fft=0, cpu=0;
+        for (int i=0; i<256; i++) {
+            float audio[512];
+            for (int j=0; j<6; j++) render_block(u->queue,e,audio,256);
+            ui_receive(u);
+            u->view.fullscreen=i>=128;
+            calls=0;
+            clock_t start=clock();
+            view_frame(u,now+=33);
+            fft+=clock()-start;
+            ui_draw(u,r,u->live.position);
+            cpu+=clock()-start;
+            if (calls>peak) peak=calls;
+        }
+        printf("VIEW %dx%d %s peak %u calls, analysis %.1f us, total %.1f us/frame\n",
+               w,h,names[mode],peak,1e6*fft/CLOCKS_PER_SEC/256,1e6*cpu/CLOCKS_PER_SEC/256);
+        assert(peak<=842);
+    }
+    tap(u,CLEAR);
+    ui_update(u);
+    assert(!u->view.active);
+}
+
 static void measure_small(UI *u, Engine *e, const char *label) {
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,640,480,32,SDL_PIXELFORMAT_ARGB8888);
     assert(s);
@@ -243,6 +277,18 @@ int main(void) {
         assert(peak<=842);
         if (j==2 || j>=4) measure_small(&u,&e,label[j]);
         if (j==2) {
+            measure_view(&u,&e,r);
+            for (int k=0; k<2; k++) {
+                SDL_Surface *view=SDL_CreateRGBSurfaceWithFormat(0,k ? 720 : 640,k ? 720 : 480,32,SDL_PIXELFORMAT_ARGB8888);
+                assert(view);
+                SDL_Renderer *renderer=SDL_CreateSoftwareRenderer(view);
+                assert(renderer);
+                ui_layout(&u,renderer);
+                measure_view(&u,&e,renderer);
+                SDL_DestroyRenderer(renderer);
+                SDL_FreeSurface(view);
+            }
+            ui_layout(&u,r);
             measure_picker(&u,&e,r,false);
             measure_picker(&u,&e,r,true);
             measure_samples(&u,&e,r);

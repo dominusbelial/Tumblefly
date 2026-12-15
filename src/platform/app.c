@@ -96,7 +96,7 @@ static void log_timing(Audio *a, UI *u, Uint32 ms) {
     fflush(stdout);
 }
 
-int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool setup) {
+int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool setup, bool autosave) {
     SDL_Window *win=NULL;
     SDL_Renderer *ren=NULL;
     SDL_Joystick *joy=NULL;
@@ -150,6 +150,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     a->frequency=SDL_GetPerformanceFrequency();
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
+    if (autosave) ui.active_file=EMPTY;
     input_sticks(&ui,map,joy,pad,"buttons.cfg");
     ui_layout(&ui,ren);
     a->engine.bank=&a->queue.bank;
@@ -217,12 +218,13 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             log_timing(a,&ui,now-logged);
             logged=now;
         }
-        if (ui.playing || ui.picker || ui.writer || ui.screen==SAMPLE_PAGE || ui.keys || ui.job.pending) dirty=true;
+        if (ui.view.active || ui.playing || ui.picker || ui.writer || ui.screen==SAMPLE_PAGE || ui.keys || ui.job.pending) dirty=true;
         for (int i=0; i<ACTIONS; i++) if (ui.held[i]) dirty=true;
         for (int t=0; t<TRACKS; t++) if (ui.meter[t]>0.001f) dirty=true;
         if (now-drawn>=(dirty ? 33u : 250u)) {
             dirty=false;
             drawn=now;
+            if (ui.screen==VIEW) view_frame(&ui,now);
             ui_draw(&ui,ren,ui.live.position);
         }
         if (demo_seconds && SDL_GetTicks()-start>=(Uint32)demo_seconds*1000) break;

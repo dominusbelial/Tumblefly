@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
     if (missing) fprintf(stderr,"Missing instrument: %s. Using triangle. Restore instruments/%s and restart.\n",missing,missing);
     if (!pack_load(&bank,base) && song_needs_pack(&song))
         fprintf(stderr,"CC0 sound pack missing or incomplete. Using triangle tones. Install Tumblefly-SoundPack-CC0.zip beside the app and restart.\n");
-    status=offline ? offline_render(argc,argv,&song,&bank) : run_app(&song,&bank,demo,joystick,setup);
+    status=offline ? offline_render(argc,argv,&song,&bank) : run_app(&song,&bank,demo,joystick,setup,!strcmp(path,"songs/autosave.tfly"));
 done:
     bank_free(&bank);
     SDL_free(base);

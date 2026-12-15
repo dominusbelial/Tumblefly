@@ -4,10 +4,11 @@
 #include "../platform/devices.h"
 #include "my_sounds.h"
 #include "transfer.h"
+#include "view.h"
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
-enum { HOME, SOUND, SOURCE, SAMPLE_PAGE, SONG, ARRANGE, SEQUENCE, CHAIN, PHRASE, MATRIX, BUS,
+enum { HOME, SOUND, SOURCE, SAMPLE_PAGE, SONG, ARRANGE, SEQUENCE, CHAIN, PHRASE, MATRIX, BUS, VIEW,
        TABS, EXPORT=TABS, SCREENS, TRAIL=1024 };
 enum { UI_AUTO, UI_NORMAL, UI_SMALL, UI_SCALES };
 #ifdef UI_BOUNDS
@@ -116,7 +117,7 @@ typedef struct {
 } SampleJob;
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
-    int mode, db, duck, ui_scale, steer;
+    int mode, db, duck, ui_scale, steer, view_mode;
     ClickSettings click;
     int latency, mapping[2];
     char device[256];
@@ -210,6 +211,8 @@ typedef struct {
     MidiList ports;
     int midi_row;
     Preferences prefs;
+    View view;
+    int active_file;
     int lead, remaining, taps;
     Uint32 tap[8], tap_until;
     Sticks sticks;
@@ -309,6 +312,7 @@ int free_patch(const Song *s);
 Instrument *simple_editable(UI *u, int t, bool fresh);
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song);
 void ui_cancel_input(UI *u);
+void view_frame(UI *u, Uint32 now);
 int sound_rows(const UI *u);
 void simple_new(Song *s);
 int simple_tiles(const Song *s, int tiles[TRACKS]);

@@ -95,7 +95,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"tab-",4)) {
+    if (!strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -602,7 +602,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(!u.menu && u.screen==HOME && !u.quit);
     press(&u,R); assert(u.screen==SOUND);
     press(&u,L); assert(u.screen==HOME);
-    press(&u,L); assert(u.screen==BUS);
+    press(&u,L); assert(u.screen==VIEW);
     press(&u,R); assert(u.screen==HOME);
     choose(&u,SAMPLE_PAGE); press(&u,R); assert(u.screen==SONG);
     press(&u,L); assert(u.screen==SAMPLE_PAGE);
@@ -4653,7 +4653,8 @@ static void check_hints(bool small) {
         Label *key=&labels[i];
         if (key->box.y<k*(small ? 442 : 712)) continue;
         int j=0;
-        while (j<9 && strncmp(key->label,keys[j],strlen(keys[j]))) j++;
+        if (strcmp(key->label,"LEFT/RIGHT"))
+            while (j<9 && strncmp(key->label,keys[j],strlen(keys[j]))) j++;
         assert(j<9 && j>last && i+1<label_count);
         Label *value=&labels[++i];
         assert(key->box.y==k*((small ? 442 : 712)+(j>=5 ? (small ? 21 : 34) : 0)));
@@ -4765,6 +4766,152 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
     puts("Page jumps, quick metronome return, hint widths, tool tags and mint selection passed");
 }
 
+// Freeze both the signal history and UI clock, including the reflection,
+// gravity, phosphor decay and track levels. No capture device is opened.
+static void view_test(SDL_Surface *s, SDL_Renderer *r) {
+    static Queue q;
+    static UI u;
+    static Engine engine;
+    static Song song;
+    Bank bank={0};
+    char dir[]="build/view-XXXXXX", path[64];
+    assert(mkdtemp(dir) && !chdir(dir));
+    song_init(&song);
+    song.enabled=15;
+    song.root=62;
+    song.scale=DORIAN;
+    song.bpm=112;
+    song.progression=(Progression){1,{{0,1,4}}};
+    assert(scene_add(&song,0)==0);
+    engine_init(&engine,&song,&bank);
+    ui_init(&u,&q,&bank,&song);
+    freeze_ticks=true;
+    tap(&u,L);
+    assert(u.screen==VIEW && !u.prefs.view_mode && !atomic_load(&q.view.enabled));
+    ui_update(&u);
+    view_frame(&u,500);
+    capture(&u,s,r,"../view-idle.bmp");
+    assert(shown("PRESS START"));
+    tap(&u,EDIT); tap(&u,DOWN); tap(&u,UP);
+    tap(&u,LEFT);
+    assert(u.prefs.view_mode==VIEW_ORBIT);
+    settings_load(&u);
+    assert(u.prefs.view_mode==VIEW_ORBIT);
+    tap(&u,RIGHT);
+    assert(!memcmp(&u.song,&song,sizeof song) && u.screen==VIEW && u.cursor[VIEW]==0);
+    tap(&u,START);
+    ui_update(&u);
+    assert(u.playing && atomic_load(&q.view.enabled));
+    u.live.position=song.bpm<<16;
+    u.live.transport=q.requested;
+    u.live.slot=0;
+    u.live.queued=EMPTY;
+    u.live.bar=2;
+    u.live.tempo_clock=2*bar_units(&song)+4*STEP_UNITS;
+    view_frame(&u,500);
+    assert(u.view.bar==3 && u.view.beat==2 && u.view.pulse==.48f);
+    u.live.tempo_clock=2*bar_units(&song);
+    u.meter[0]=.82f; u.meter[1]=.29f; u.meter[2]=.15f; u.meter[3]=.51f;
+    for (int frame=0; frame<HISTORY_ROWS; frame++) {
+        float pcm[FFT_N*2];
+        float pitch=110*exp2f((int[]){0,7,10,12,14,10,7,3}[(frame/9)%8]/12.f);
+        for (int i=0; i<FFT_N; i++) {
+            double t=6.28318530718*i/RATE;
+            float bass=.32f*sin(55*t+frame*.3)*expf(-(frame%18)*.08f);
+            float l=bass+.18f*sin(pitch*t), h=bass+.15f*sin(pitch*t+1.3);
+            for (int j=2; j<44; j++) {
+                float gain=.17f/j*expf(-(frame%9)*.19f);
+                l+=gain*sin(t*pitch*j+j*.6);
+                h+=gain*sin(t*pitch*j+j);
+            }
+            pcm[2*i]=l;
+            pcm[2*i+1]=h;
+        }
+        view_push(&q.view,pcm,FFT_N);
+        view_frame(&u,533+frame*33);
+    }
+    assert(u.view.beat==1 && u.view.pulse==1);
+    u.live.queued=0;
+    ui_draw(&u,r,0);
+    assert(shown("3.1 D@") && shown("A 3/4  NEXT A"));
+    u.live.queued=EMPTY;
+    const char *names[]={"eq","waterfall","scope","orbit"};
+    for (int i=0; i<VIEW_MODES; i++) {
+        assert(u.prefs.view_mode==i);
+        for (int full=0; full<=1; full++) {
+            snprintf(path,sizeof path,"../view-%s%s.bmp",names[i],full ? "-full" : "");
+            capture(&u,s,r,path);
+            assert(shown("3.1") && shown("D DORIAN") && shown("CPU   0%")==!full);
+            tap(&u,AUDITION);
+        }
+        tap(&u,RIGHT);
+    }
+    tap(&u,AUDITION);
+    tap(&u,RIGHT);
+    view_frame(&u,600);
+    ui_draw(&u,r,0);
+    assert(u.view.fullscreen && !shown("VIEW"));
+    tap(&u,EDIT);
+    ui_draw(&u,r,0);
+    assert(shown("VIEW"));
+    view_frame(&u,3000);
+    ui_draw(&u,r,0);
+    assert(!shown("VIEW"));
+    tap(&u,HELP);
+    ui_update(&u);
+    assert(u.help && !atomic_load(&q.view.enabled));
+    tap(&u,CLEAR);
+    tap(&u,AUDITION);
+    chord(&u,MENU,AUDITION);
+    assert(u.prefs.steer && !u.view.fullscreen);
+    u.sticks.axis[0]=24000;
+    stick_tick(&u);
+    assert(atomic_load(&q.pad[u.track])&PAD_STEER);
+    chord(&u,MENU,AUDITION);
+    assert(!u.prefs.steer && !(atomic_load(&q.pad[u.track])&PAD_STEER));
+    ui_action(&u,MENU,true);
+    ui_action(&u,EDIT,true);
+    assert(atomic_load(&q.fill));
+    ui_action(&u,EDIT,false);
+    ui_action(&u,MENU,false);
+    assert(!atomic_load(&q.fill));
+    tap(&u,MENU);
+    ui_update(&u);
+    assert(u.item==VIEW && !atomic_load(&q.view.enabled));
+    capture(&u,s,r,"../view-menu.bmp");
+    tap(&u,CLEAR);
+    tap(&u,START);
+    ui_update(&u);
+    assert(!u.playing && u.view.active); // Live track peaks can outlast Stop.
+    memset(u.meter,0,sizeof u.meter);
+    ui_update(&u);
+    assert(!u.view.active);
+    u.sampler.monitor=true;
+    atomic_store(&q.input.gain,75);
+    ui_update(&u);
+    assert(u.view.active);
+    float pcm[512], out[512];
+    for (int i=0; i<512; i++) pcm[i]=.4f*sinf(.08f*i);
+    for (int i=0; i<8; i++) {
+        capture_feed(&q.input,pcm,256);
+        render_block(&q,&engine,out,256);
+    }
+    view_frame(&u,3500);
+    assert(!memcmp(out,&u.view.analysis.pcm[2*FFT_N-512],sizeof out));
+    assert(u.view.analysis.level[15]>.1f);
+    tap(&u,L);
+    ui_update(&u);
+    assert(u.screen==BUS && !atomic_load(&q.view.enabled));
+    tap(&u,R); tap(&u,CLEAR);
+    assert(u.screen==HOME);
+    freeze_ticks=false;
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    rmdir(dir);
+    puts("VIEW modes, clock, fullscreen, monitoring, stick, Fill, overlays and visibility passed");
+}
+
 static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
     static Queue q;
@@ -4790,7 +4937,7 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(!strstr(data,"mode=") && !strstr(data,"\nmode ") && strstr(data,"gain 93"));
     confirm_test(&u,s,r);
     reach_test(&u,s,r);
-    const char *names[TABS]={"play","sound","tool","sample","song","arrange","sequence","chain","phrase","mods","fx"};
+    const char *names[TABS]={"play","sound","tool","sample","song","arrange","sequence","chain","phrase","mods","fx","view"};
     for (int i=0; i<TABS; i++) {
         u.song.order[0][0]=u.song.chain[0][0]=0;
         choose(&u,i);
@@ -5070,7 +5217,7 @@ static void layout_test(void) {
     assert(!u.add_tile && u.track==2);
     u.song.enabled=63;
     u.track=0;
-    tap(&u,L); assert(u.screen==BUS);
+    tap(&u,L); assert(u.screen==VIEW);
     tap(&u,R); assert(u.screen==HOME && u.track==0);
     tap(&u,R); assert(u.screen==SOUND);
     tap(&u,L); assert(u.screen==HOME && u.track==0);
@@ -5549,6 +5696,7 @@ int main(void) {
     controller_test();
     stick_test(s,r,&song);
     simple_test(s,r,&song);
+    view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);
     history_test(s,r);

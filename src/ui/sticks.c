@@ -60,6 +60,7 @@ void stick_mode(UI *u) {
 
 void stick_click(UI *u, int side) {
     if (!stick_home(u) || u->add_tile) return;
+    if (u->screen==VIEW && u->view.fullscreen) u->view.reveal=SDL_GetTicks()+2400;
     Sticks *s=&u->sticks;
     unsigned v=s->word[u->track], flag=side ? PAD_RIGHT : PAD_LEFT;
     if (v&flag) {

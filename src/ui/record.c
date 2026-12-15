@@ -28,6 +28,7 @@ void settings_load(UI *u) {
             }
         }
         struct { const char *key; int *value, lo, hi; } fields[]={
+            {"view_mode",&p->view_mode,0,VIEW_MODES-1},
             {"steer",&p->steer,0,1},{"preview",&p->preview,0,1},{"gain",&p->gain,0,200},{"channel",&p->channel,0,16},{"quantise",&p->grid,0,2},
             {"input_mode",&p->mode,INPUT_AUTO,INPUT_STEREO},{"input_db",&p->db,MIN_DB,MAX_DB},
             {"loop_offset",&p->latency,0,500},{"loop_cycle",&p->mapping[0],0,256},
@@ -63,6 +64,7 @@ void settings_save(UI *u) {
         ClickSettings *c=&p->click;
         if (fprintf(f,"click_level %d\nclick_sound %d\ncount_bars %d\npractice_click %d\nrecord_click %d\n",
                     c->level,c->sound,c->bars,c->practice,c->record)<0) ok=false;
+        if (p->view_mode && fprintf(f,"view_mode %d\n",p->view_mode)<0) ok=false;
         if (p->steer && fprintf(f,"steer 1\n")<0) ok=false;
         if (fprintf(f,"ui_scale %s\n",scale_label[p->ui_scale])<0) ok=false;
         for (int i=0; i<MIDI_PORTS; i++) {

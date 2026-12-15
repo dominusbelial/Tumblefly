@@ -1602,7 +1602,7 @@ static void sidebar(const UI *u, SDL_Renderer *r, unsigned pos) {
     }
 }
 
-static const char *const tabs[SCREENS]={"PLAY","SOUND","TOOL","SAMPLE","SONG","ARRANGE","SEQUENCE","CHAIN","PHRASE","MODS","FX","EXPORT"};
+static const char *const tabs[SCREENS]={"PLAY","SOUND","TOOL","SAMPLE","SONG","ARRANGE","SEQUENCE","CHAIN","PHRASE","MODS","FX","VIEW","EXPORT"};
 static const int accents[]={MINT,BLUE,0xff99c7,0xe0a6ff,0xff9985,0x71dafa,0xb5eb77,0xffa9d3};
 
 static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accent, int step) {
@@ -1828,7 +1828,7 @@ static void scale_tiles(SDL_Renderer *r, int top, const UI *u, bool cached) {
 
 // Build the fixed illustrations once before opening audio. Upload a
 // regular opaque texture so this also works without GPU render targets.
-static SDL_Texture *picker_grid[PICK_PAGES], *scale_grid;
+static SDL_Texture *picker_grid[PICK_PAGES], *scale_grid, *view_grid;
 static SDL_Renderer *picker_owner;
 
 void ui_prepare_picker(SDL_Renderer *r) {
@@ -1861,6 +1861,7 @@ void ui_prepare_picker(SDL_Renderer *r) {
             SDL_DestroyTexture(scale_grid);
             scale_grid=NULL;
         }
+        view_grid=SDL_CreateTexture(r,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,FREQS,HISTORY_ROWS);
         picker_owner=r;
     }
     SDL_FreeSurface(surface);
@@ -2699,7 +2700,12 @@ static void page_menu(const UI *u, SDL_Renderer *r) {
     for (int g=0; g<5; g++) {
         int x=(small ? 10 : 24)+w*col[g], y=(small ? 64 : 91)+dy*row[g];
         text(r,x+5*z,y+3*z,z,MINT,"%s",group[g]);
-        for (int i=first[g]; i<first[g+1]; i++) {
+        // Keep the eleven-row window. Expose VIEW as the cursor
+        // approaches the bottom, before it moves past FX.
+        bool tail=!g && (u->item==MATRIX || u->item==BUS || u->item==VIEW);
+        int begin=first[g]+tail, end=first[g+1]-(!g && !tail);
+        if (tail) scrollbar(r,x+w-4*z,y+dy,11*dy-z,1,11,TABS);
+        for (int i=begin; i<end; i++) {
             y+=dy;
             bool focus=u->item==i;
             rect(r,x,y,w-4*z,dy-z,focus ? MINT : PANEL);
@@ -2942,6 +2948,9 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
     case MATRIX:
         select="SELECT+B"; what="RESET";
         break;
+    case VIEW:
+        pad="MODE"; a=NULL; b="TO PLAY"; x="FULL"; edit=false;
+        break;
     case BUS:
         pad="ROW/TRACK";
         edit=!fx_list(row);
@@ -2950,7 +2959,7 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         select="SELECT"; what="MORE";
         break;
     }
-    const char *key[]={"D-PAD",edit ? "A+D-PAD" : "A","B","X","Y","START","L/R",select ? select : "MENU"};
+    const char *key[]={screen==VIEW ? "LEFT/RIGHT" : "D-PAD",edit ? "A+D-PAD" : "A","B","X","Y","START","L/R",select ? select : "MENU"};
     const char *label[]={pad,a,b,x,"HELP",u->playing ? "STOP" : "PLAY","TAB",select ? what : "PAGES"};
     int at=0;
     for (int i=0; i<8; i++) {
@@ -3319,7 +3328,9 @@ static void status_header(const UI *u, SDL_Renderer *r) {
         const char *hint=u->screen==BUS ? u->layer ? "X LIVE FX" : "SELECT+LEFT/RIGHT GROUP" :
             u->screen==EXPORT ? "START RENDER" :
             u->screen==SOUND || u->screen==SOURCE || u->screen==SONG ? "HOLD L/R + UP/DOWN PAGE" : "L/R TAB";
-        if (small && u->screen==BUS && u->capture)
+        if (u->screen==VIEW)
+            text(r,w-184,line,2,stick_steer(u,u->track) ? GOLD : BLUE,"T%d STICK %s",u->track+1,stick_steer(u,u->track) ? "STEER" : "FX");
+        else if (small && u->screen==BUS && u->capture)
             text(r,430,line,2,GOLD,"TAPE %5.1F SEC",u->live.captured/(double)RATE);
         else text_fit(r,small ? 343 : 660,line,small ? 287 : 350,2,MUTED,ALIGN_RIGHT,hint);
     }
@@ -3375,7 +3386,7 @@ static void hint_bar(const UI *u, SDL_Renderer *r) {
     bool small=small_ui(u);
     if (!u->picker && !u->deck.open && !u->transfer.open) tab_header(u,r);
     status_header(u,r);
-    if (u->song_end && !u->menu && !u->lead) {
+    if (u->song_end && !u->menu && !u->lead && u->screen!=VIEW) {
         rect(r,0,small ? 419 : 678,small ? 640 : 1024,small ? 61 : 90,0x080e19);
         text(r,small ? 12 : 24,small ? 442 : 710,small ? 2 : 3,GOLD,"SONG END  /  PRESS START ON PLAY TO REPLAY");
         text(r,small ? 12 : 24,small ? 462 : 742,2,TEXT,"ARRANGE  /  UP TO CLEAR ARRANGEMENT");
@@ -4139,6 +4150,14 @@ static void page_help(const UI *u, SDL_Renderer *r) {
             {"HOLD L/R + UP/DOWN","JUMP GROUP"}, {"SELECT+LEFT/RIGHT","JUMP GROUP"},
             {"SELECT+UP/DOWN","RESAMPLE / REPLACE FX PASS"}, {"SELECT+X","PLAY LAST TAPE"}
         },
+        [VIEW]={
+            {"LEFT/RIGHT","EQ / WATERFALL / SCOPE / ORBIT"},
+            {"X","TOGGLE FULLSCREEN"}, {"A","SHOW CONTROLS BRIEFLY"},
+            {"START","PLAY OR STOP"}, {"STICKS","PERFORM ON SELECTED TRACK"},
+            {"MENU + X","SWITCH FX / STEER"}, {"B","RETURN TO PLAY"},
+            {"L/R","CHANGE TAB / WRAP AT ENDS"}, {"MENU","OPEN PAGES"},
+            {"SAMPLE MONITOR","WATCH INPUT WHEN STOPPED"}
+        },
         [EXPORT]={
             {"UP/DOWN","ROW"}, {"A+D-PAD","EDIT LENGTH, RATE OR DEPTH"},
             {"LEFT/RIGHT","MINUTES ON TIME ROW"}, {"SCORE","FIT TIME WITHIN BPM LIMITS"},
@@ -4224,6 +4243,8 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     hint_pair(r,small,0,next,"B / Y","BACK");
 }
 
+#include "view_draw.h"
+
 static void content(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (u->help) { page_help(u,r); return; }
     if (u->transfer.open) { transfer_page(u,r); return; }
@@ -4239,6 +4260,10 @@ static void content(const UI *u, SDL_Renderer *r, unsigned pos) {
         SDL_RenderClear(r);
         page_menu(u,r);
         hint_bar(u,r);
+        return;
+    }
+    if (u->screen==VIEW && !u->picker) {
+        view_page(u,r);
         return;
     }
     if (u->picker>=STEP_EDITOR) {
@@ -4327,7 +4352,7 @@ void ui_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     ui_layer(r,small_ui(u));
 #endif
     content(u,r,pos);
-    if (!u->help || u->deck.prompt) {
+    if ((!u->help || u->deck.prompt) && !view_full(u)) {
 #ifdef UI_BOUNDS
         bool small=small_ui(u);
         ui_bounds(r,0,small ? 422 : 682,small ? 640 : 1024,small ? 14 : 21,NULL);

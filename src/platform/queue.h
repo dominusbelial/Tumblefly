@@ -5,6 +5,7 @@
 #include "../engine/midi_out.h"
 #include "../engine/sound.h"
 #include "../engine/tools.h"
+#include "view_tap.h"
 #include <stdatomic.h>
 #include <string.h>
 
@@ -31,7 +32,7 @@ typedef struct {
     unsigned revision, transport;
     int slot, letter, queued, bar;
     bool finished;
-    uint64_t frame;
+    uint64_t frame, tempo_clock;
     Scene scene[TRACKS];
     float input[INPUTS], peak[TRACKS], cpu, reduction;
     int recorded, captured, chord, bar_step, remaining;
@@ -82,6 +83,7 @@ typedef struct {
     SceneState state[CAPACITY]; // Only written at scene changes
     Command cmd[CAPACITY];
     Song snapshot[CAPACITY];
+    ViewTap view;
 } Queue;
 
 static inline void callback_load(Queue *q, double seconds, int frames) {
@@ -123,6 +125,7 @@ static inline void publish(Queue *q, Engine *e) {
     Snapshot *s=&q->live[i];
     s->position=e->bpm<<16 | e->row<<8 | e->chain_row<<4 | (e->step&15);
     s->frame=e->frame;
+    s->tempo_clock=e->tempo_clock;
     s->remaining=q->count.remaining;
     if (e->looper) s->loop=e->looper->view;
     s->revision=e->revision;
@@ -536,6 +539,8 @@ static inline void render_mix(Queue *q, Engine *e, float *samples, int count) {
 }
 
 static inline void render_block(Queue *q, Engine *e, float *samples, int count) {
+    const float *master=samples;
+    int frames=count;
     process_commands(q,e);
     e->metronome=true;
     if (q->count.remaining) {
@@ -565,6 +570,7 @@ static inline void render_block(Queue *q, Engine *e, float *samples, int count) 
         count-=n;
         samples+=2*n;
     }
+    view_push(&q->view,master,frames);
     publish(q,e);
 }
 #endif

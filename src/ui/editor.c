@@ -78,6 +78,9 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     u->live.slot=u->live.queued=EMPTY;
     u->sticks.click[0]=u->sticks.click[1]=EMPTY;
     for (int i=0; i<TRACKS; i++) atomic_init(&q->pad[i],0);
+    atomic_init(&q->view.enabled,0);
+    atomic_init(&q->view.head,0);
+    atomic_init(&q->view.tail,0);
     atomic_init(&q->controls,0);
     atomic_init(&q->fill,0);
     atomic_init(&q->pass_ready,0);
@@ -218,7 +221,7 @@ static void send_command(UI *u, Command c) {
 
 static void scene_cursor(UI *u) {
     int previous=u->track;
-    if (u->screen==HOME || u->screen==SOUND) select_visible(u);
+    if (u->screen==HOME || u->screen==SOUND || u->screen==VIEW) select_visible(u);
     if (u->track!=previous || u->add_tile || selected_phrase(u)==EMPTY) u->step_sound=false;
     if (u->track!=previous || u->add_tile) {
         if (u->picker>=STEP_EDITOR) u->picker=NO_PICKER;
@@ -382,7 +385,9 @@ static void file_action(UI *u, bool save) {
                 scene_capture(&state,&u->song);
                 scene_restore(&u->song,&u->base,true,0);
             }
-            ui_message(u,song_save(&u->song,path) ? "Saved" : "Save failed");
+            bool saved=song_save(&u->song,path);
+            if (saved) u->active_file=u->file;
+            ui_message(u,saved ? "Saved" : "Save failed");
             if (u->in_scene) scene_restore(&u->song,&state,true,0);
         }
     } else {
@@ -415,7 +420,7 @@ static void file_action(UI *u, bool save) {
         select_visible(u);
         u->sound_row=0;
         if (u->file>0 && u->file<DIALOGUE_FILE) u->save_slot=u->file;
-        u->choice=u->file;
+        u->active_file=u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? "New song" : "Loaded");
         bank_warning(u);
     }
@@ -538,7 +543,7 @@ static void set_track(UI *u, bool on) {
         u->solo&=u->song.enabled;
         u->meter[t]=0;
         u->count[t]=0;
-        if (u->screen==HOME || u->screen==SOUND) select_visible(u);
+        if (u->screen==HOME || u->screen==SOUND || u->screen==VIEW) select_visible(u);
         controls(u);
     }
     send_command(u,(Command){.type=SYNC});
@@ -804,7 +809,8 @@ static void direction(UI *u, int action) {
 }
 
 bool stick_home(const UI *u) {
-    return !u->transfer.open && !u->picker && !u->keys && !u->deck.open && !u->deck.prompt && !u->help && u->screen==HOME && !u->menu && !u->job.pending;
+    return (u->screen==HOME || u->screen==VIEW) && !u->transfer.open && !u->picker &&
+           !u->keys && !u->deck.open && !u->deck.prompt && !u->help && !u->menu && !u->job.pending;
 }
 
 static void controls(UI *u) {
@@ -817,7 +823,7 @@ static void controls(UI *u) {
         else if (u->held[DOWN]) bits|=4;
         flags=u->held[EDIT]*TAPE_STOP+u->held[CLEAR]*CRUSH+u->held[HELP]*THROW;
         sweep=u->sweep;
-    } else if (stick_home(u)) {
+    } else if (u->screen==HOME && stick_home(u)) {
         if (u->effect[0]) bits|=u->division;
         if (u->effect[1]) sweep=u->filter ? u->filter : u->sweep;
         if (u->held[CLEAR] && !u->consumed[CLEAR]) flags|=TAPE_STOP;
@@ -828,7 +834,7 @@ static void controls(UI *u) {
 
 void ui_sweep(UI *u, int value) {
     u->sweep=bound(value,-100,100);
-    if (stick_home(u) && u->held[R] && !u->consumed[R] && value) {
+    if (u->screen==HOME && stick_home(u) && u->held[R] && !u->consumed[R] && value) {
         u->effect[1]=true;
         u->filter=0;
     }
@@ -880,7 +886,8 @@ static void page(UI *u, int index) {
     u->keys=false;
     u->step_sound=u->add_tile=false;
     u->screen=index;
-    if (index==HOME || index==SOUND) select_visible(u);
+    if (index==HOME || index==SOUND || index==VIEW) select_visible(u);
+    if (index==VIEW) u->view.fullscreen=false;
     if (index==SOUND && u->sound_row>=sound_rows(u)) u->sound_row=CATEGORY;
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (index==SOURCE && u->cursor[SOURCE]>=source_rows(type)+source_extra(type)+2) u->cursor[SOURCE]=0;
@@ -2415,6 +2422,7 @@ static void move(UI *u, int action) {
     else if (u->deck.open) deck_action(u,action);
     else if (u->screen==SAMPLE_PAGE) ui_input_action(u,action);
     else if (u->screen==ARRANGE) arrange_action(u,action);
+    else if (u->screen==VIEW) return;
     else if (page_list(u) && !u->drawing && action<=DOWN && (u->held[L] || u->held[R])) {
         u->consumed[L]=u->held[L];
         u->consumed[R]=u->held[R];
@@ -2490,6 +2498,8 @@ void ui_action(UI *u, int action, bool down) {
     u->history.gesture=down && action<=RIGHT ? action+1 : 0;
     if (down) u->song_end=false;
     Uint32 now=SDL_GetTicks();
+    if (down && u->screen==VIEW && u->view.fullscreen && action!=AUDITION &&
+        action!=START && action!=LEFT && action!=RIGHT) u->view.reveal=now+2400;
     u->held[action]=down;
     bool consumed=u->consumed[action];
     if (!down) u->consumed[action]=false;
@@ -2721,6 +2731,20 @@ void ui_action(UI *u, int action, bool down) {
         u->consumed[NAV]=false;
         return;
     }
+    if (!u->menu && u->screen==VIEW) {
+        if (!down) return;
+        if (action==LEFT || action==RIGHT) {
+            int d=action==LEFT ? -1 : 1;
+            u->prefs.view_mode=(u->prefs.view_mode+VIEW_MODES+d)%VIEW_MODES;
+            settings_save(u);
+        } else if (action==AUDITION) {
+            u->view.fullscreen=!u->view.fullscreen;
+            u->view.reveal=now;
+        } else if (action==CLEAR) page(u,HOME);
+        else if (action==L || action==R) cycle(u,action==L ? -1 : 1);
+        else if (action==START && ui_room(u)) transport(u);
+        return;
+    }
     if (!u->menu && u->screen==SAMPLE_PAGE) {
         Sampler *a=&u->sampler;
         if (action==L || action==R) {
@@ -2867,8 +2891,45 @@ void ui_action(UI *u, int action, bool down) {
     }
 }
 
+// Called once per presented frame. The transport clock already accounts
+// for tempo changes, meter, phrase loops and scene restarts.
+void view_frame(UI *u, Uint32 now) {
+    View *v=&u->view;
+    v->now=now;
+    uint64_t clock=u->playing ? u->live.tempo_clock : 0;
+    const Meter *m=&meters[u->song.rhythm.meter];
+    unsigned unit=m->unit*STEP_UNITS;
+    v->bar=clock/bar_units(&u->song)+1;
+    v->beat=clock/unit%m->beats+1;
+    v->pulse=u->playing ? (v->beat==1 ? 1 : .48f)*expf(-6.f*(clock%unit)/unit) : 0;
+    if (!v->active) return;
+    float dt=v->last ? fminf(.25f,(now-v->last)*.001f) : 1.f/30;
+    v->last=now;
+    if (view_pull(&u->queue->view,v->analysis.pcm,FFT_N)) view_analyse(&v->analysis,dt);
+}
+
+static void view_sync(UI *u) {
+    View *v=&u->view;
+    bool active=false;
+    if (u->screen==VIEW && stick_home(u)) {
+        active=u->playing || u->lead || u->sampler.monitor || u->live.loop.state!=LP_STOP;
+        // MIDI and release tails can sound with the transport stopped.
+        for (int t=0; !active && t<TRACKS; t++) active=u->meter[t]>.001f;
+    }
+    if (active==v->active) return;
+    v->active=active;
+    ViewTap *tap=&u->queue->view;
+    if (active) view_pull(tap,NULL,0);
+    atomic_store_explicit(&tap->enabled,active,memory_order_relaxed);
+    if (!active) {
+        memset(&v->analysis,0,sizeof v->analysis);
+        v->last=0;
+    }
+}
+
 void ui_update(UI *u) {
     ui_receive(u);
+    view_sync(u);
     if (u->lead || u->deck.prompt) return;
     Uint32 now=SDL_GetTicks();
     Sticks *s=&u->sticks;
@@ -2889,7 +2950,7 @@ void ui_update(UI *u) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) { ui_request_quit(u); return; }
     } else u->exit_since=0;
-    if (stick_home(u)) for (int i=L; i<=R; i++) {
+    if (u->screen==HOME && stick_home(u)) for (int i=L; i<=R; i++) {
         if (u->held[i] && !u->consumed[i] && !u->effect[i-L] && now-u->shoulder[i-L]>=HOLD_MS) {
             u->effect[i-L]=true;
             controls(u);

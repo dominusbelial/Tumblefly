@@ -73,13 +73,13 @@ normal = {
     "help-arrange": "8d95cf7aa1f7782879eb59e51b9f4f83579d6f42325a9ac007a605f2555d5529",
     "tab-sequence": "64f1e00acce6fc3236a152f41bd4851b55f69ccabb3e35f4d274f3f0994ff87e",
     "help-sequence": "1ce1d9750c26f3dcc6058085aca4376fe58b7890d8e6f63505817a133b076a85",
-    "tab-chain": "ab35c827476cd2d998356efd843eab15e9fa4e9a4e57bc2acb7210465a406d2c",
+    "tab-chain": "dcacfbc938ff67207fe81976c5bfe06c325de3d25798b5834e257c4f7475e21e",
     "help-chain": "78e5706129c22bd43ae90586e0f9de1f77584c55f9faab0ccadd3a84cf7c464f",
-    "tab-phrase": "bc897f1ed0efa164dbe801e962313ed5e952b1771223eb3abc9d187293f89746",
+    "tab-phrase": "3c60e871267a5e7873a38365b89b206c11a32eed61edaf291c9996bc4b05911a",
     "help-phrase": "68199efd8e360b1679463fd751ab94438cb569c0c0b718d0b67bf1f6eb5b7765",
-    "tab-mods": "2cc59ae312ae1e09c4abb0d7dc94bbca2054fe83faf2516e44a9501a4c907853",
+    "tab-mods": "e0e099efc5b3adfb1b3d9fc50507503aba80ded74bd771898fe593c559520653",
     "help-mods": "a1efcfc8688120aa2e4781311588655db24822e57e455f158567e32f29be62ab",
-    "tab-fx": "d57d14970695a8d536b923b4681b290047967fa4de449b850134f2f6662fd3cf",
+    "tab-fx": "c80d8d590e36d684450be2ccf8c4a1f783dc770aa54d70311d7c8bf109050a6f",
     "help-fx": "d92ea078d451a38fef6eb23cb55071825c34e2e5954bf2b088539fea23d3fdff",
     "keys": "a4d816727810ab6684ee47e5f855d4b6da972fe26b29dea93d48278fb16d528a",
     "help-keys": "23f68b376ca3f36b06f71a6955f7a32edf16bd36d72c32a6935b0184f519cf20",
@@ -103,11 +103,11 @@ normal = {
     "small-help-sequence": "3a2131cf281c76891c898f2c2c1f79d1cd742229fb581a308c1250901e62e0aa",
     "small-tab-chain": "b4f0a89f2615426475c03b3543d33689a4f135fdede23de6ccb2ac909552bd97",
     "small-help-chain": "5d01f9e811a7454c781c1ad40bd5f284f099ab1a9160c3ac6f221e1dabb9b9ef",
-    "small-tab-phrase": "639a3a479674fc36009d6667d00e04f8ee3436a310d24a72e6aa5d9cabc630cf",
+    "small-tab-phrase": "6f783dd6d9beb29ade5ea380a359521bf3521e8eb426eaf7e71f75142f319e73",
     "small-help-phrase": "d40babee9f8fdb5251c199eb8e0e0fdc2cd53731609c669630d2b6ecf200e6d3",
-    "small-tab-mods": "57b27e180d180aa8c4a97ae6d0d78010a2d447cdeb6ac8522d3f7b5e712e3042",
+    "small-tab-mods": "7aa99f029ad0628286307362031b014b6143b3701a08fe2fcf2d1309fbba3530",
     "small-help-mods": "a1958243456e42baab40bb214bba7195e62a8aefa7267c58223b86768cc6f3c0",
-    "small-tab-fx": "4c74be72b7aff0d1b4e5b3855ddc52be3d34ef0fe00a035fb40d2f02f7823da4",
+    "small-tab-fx": "21b39b21f1e4624d8aa1b8cdc5bd20b71e491f0d71c0c2011acea18ef3851528",
     "small-help-fx": "8aa8c0f1ecc6a51425f88ac343b05f53ebbe134384040b8322abf72df013801a",
     "small-keys": "cd2143be71fbbfa5859acbe3ba0536be3120bc47a5ef128622cc71bb6b451e02",
     "small-help-keys": "8d09d234ed11b32d21301e78137fdb4affd244989de4f72676a11167790e217f",
@@ -117,6 +117,30 @@ normal = {
     "small-tools-3": "8b33c5444638c1a6708dc40adf673b6c03c4df1f84cc4c9255df366e970d3e6b",
     "small-play-1": "1ad64db736bedbb6eed725fafcb56262aaea1e660b2aebf447b71885b146c2dd",
     "small-play-2": "878cf5496c8e63f8744560838b66f0a3f43b1d75dbbdc052103afc09500ce215",
+    "tab-view": "96e4044c4a84eb93d0be77dd0fa595a79f6cc4682816162868bbfebad94febdd",
+    "help-view": "c20178bbd923ab76b0cdfa4aeba0f4a06fde283225518f47bedfa41e4adc7e44",
+    "view-eq": "d733b089096f2a5183ee788c3be5f2dfa72169dfceda7de7e4ca01893a210ba9",
+    "view-eq-full": "f5fe5ee897854b3388bc5257ea3d3d8c86ac8dbfb9a630ab84dd83f1eca11c3a",
+    "view-waterfall": "2f53f665b3ef217a92d7f03510e0bcf19974897a09c0d2f7625ab6cbcde58006",
+    "view-waterfall-full": "5895c71218a6340038b692ba0b53e9e05af3da4a9c0374ced8be1afdab231cc6",
+    "view-scope": "219cc29d986cbefe84f6ed14daee93b8e2f6ee08cf67d69fa75dca0f8eb37b7e",
+    "view-scope-full": "ab36c9458c9f8a75f0c5256a573b8af203a46e515221eb95b0ae4aaf9eaf61c1",
+    "view-orbit": "74d6351de57daf3f89b7bee4535b6b8874cb3965e22f14140b8d11f26777fc90",
+    "view-orbit-full": "bee024dd2631fcd4f4b8651c25b97d5ed9f4f0b5c9894f758be6d4a0629a15b2",
+    "view-idle": "2d3f93a87e45c12d17d4e8ea0b7938a0d5d8a2a7a13fab096df85771528cc042",
+    "view-menu": "de7aecfe9f1fcbfcb3cf0994b3f1da8d11bc625926f716ab26da5e352b6ca543",
+    "small-tab-view": "290bc4ef31ed2b891bf61faf87ea001f8df65e1f78311baf65c3a3ac1248698e",
+    "small-help-view": "1315be3b61e9176a891d05c8e25b67b05050fe90f5c6327594f702201cb4e6c1",
+    "small-view-eq": "bef8aae565e2cbd1633b4ac3c43566799fa963b64e35f9e93e19bfb2f2c6e368",
+    "small-view-eq-full": "183bbce2fc583cad8794a98ed35da01cae3c87f27dcd7414be5bc00f45b3a3cb",
+    "small-view-waterfall": "01a0a3f837cf393cdb19322d819b5bf49be6ae212218cfa8b71899119de0ce21",
+    "small-view-waterfall-full": "c920e1850b3522984a4ea87fdcaa3d527ebcb0ead48e323d2686fdcaca737393",
+    "small-view-scope": "0ed768602ff3f87b925eb55bc13539c8849c5b77530d9d229699edb71e0a0af8",
+    "small-view-scope-full": "d7671f37cc650a904fd56141a37d5290b9e650dccbfb4328d57d046498cdbf0f",
+    "small-view-orbit": "3db433b0f42ddbcf31e403173f10561ae991098055b681dbcf6aaa4c9eef7571",
+    "small-view-orbit-full": "740cef0c257e063f468ac1a5d186408ab617c5f7884052b42fb8ba411ba20c2a",
+    "small-view-idle": "078983cc78e186ead04b4ea69ce64cd4dff018abae8f89c489ed1e2e3f6191b4",
+    "small-view-menu": "ce436f67fd7baa85616059225f8453251c9824f02cd1922bb8b7a342811f85df",
 }
 
 confirmations = tuple("confirm-" + name for name in (
@@ -124,7 +148,7 @@ confirmations = tuple("confirm-" + name for name in (
     "markov", "moves", "replace", "scene", "rings", "seed", "buttons", "sound", "sample"))
 status = ("play-loop", "header-worst", "categories-19")
 pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arrange", "tab-sequence",
-         "tab-chain", "tab-phrase", "tab-mods", "tab-fx", "menu-export", "quit",
+         "tab-chain", "tab-phrase", "tab-mods", "tab-fx", "tab-view", "menu-export", "quit",
          "stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "predator", "markov", "sound-predator", "sound-markov",
              "dialogue-help", "dialogue-mods", "forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
              "forces-picker-2", "forces-picker-3", "sound-spring", "sound-magnet", "sound-sandpile",
@@ -167,8 +191,11 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-more", "progress")
 pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3")
 pages += confirmations + status
+view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
+             for suffix in ("", "-full")) + ("view-idle", "view-menu")
+pages += view
 paths = [Path("build", p + ".bmp") for p in pages]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith("tab-")]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith("tab-") or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]
@@ -205,9 +232,10 @@ for path in paths:
         assert sha256(rows).hexdigest() == normal[path.stem], path
     if path.stem.startswith("small-"):
         assert (w, h) == (640, 480)
-        for y in range(421, h):
-            end = (y + 1) * (1 + 3*w)
-            assert rows[end-3:end] == b"\x08\x0e\x19", (path, y)
+        if not (path.stem[6:] in view and path.stem.endswith("-full")):
+            for y in range(421, h):
+                end = (y + 1) * (1 + 3*w)
+                assert rows[end-3:end] == b"\x08\x0e\x19", (path, y)
     header = pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     path.with_suffix(".png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
                                          + chunk(b"IDAT", compress(rows)) + chunk(b"IEND", b""))
