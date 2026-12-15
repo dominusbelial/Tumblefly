@@ -18,7 +18,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         int t=tiles[first+i], x=12+312*(i%2), y=65+163*(i/2);
         bool sel=t==(u->add_tile ? EMPTY : u->track);
         int tint=t==EMPTY ? MINT : accents[t];
-        rect(r,x,y,304,155,sel ? tint : LINE);
+        rect(r,x,y,304,155,sel ? MINT : LINE);
         rect(r,x+3,y+3,298,149,sel ? 0x203149 : PANEL);
         if (t==EMPTY) {
             centre(r,x+152,y+69,3,sel ? MINT : MUTED,"+ ADD TRACK");
@@ -28,7 +28,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         stick_badge(u,r,t,x+226,y+10);
         int role=type==LOOP ? ROLE_OFF : u->song.harmony[t].role;
         bool muted=(fx.mute&bit) || (fx.solo && !(fx.solo&bit));
-        bool idle=!type && !role && !arpeg_enabled(&u->song,t) && !track_has_notes(&u->song,t);
+        bool idle=!u->keys && !type && !role && !arpeg_enabled(&u->song,t) && !track_has_notes(&u->song,t);
         const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
         bool pack=a->param[SLOT]>=SAMPLES && !u->bank->pack;
         bool missing=pack || (uses_sample(a->param[TYPE]) && (*a->folder ? map_find(u->bank,a->folder)==EMPTY : !u->bank->slot[a->param[SLOT]].pcm));
@@ -93,7 +93,7 @@ static void small_record(const UI *u, SDL_Renderer *r, bool armed, int mode) {
     const Capture *c=&u->queue->input;
     int red=0xff6372;
     bool focus=a->row==RECORD_KEY, mono=mode!=INPUT_STEREO;
-    rect(r,12,81,157,60,armed ? red : focus ? MINT : PANEL);
+    rect(r,12,81,157,60,focus ? MINT : armed ? red : PANEL);
     centre(r,91,100,3,armed || focus ? BG : TEXT,armed ? "STOP" : "RECORD");
     if (!a->device && !a->resample) {
         text(r,188,85,3,GOLD,"NO INPUT");
@@ -119,11 +119,11 @@ static void small_record(const UI *u, SDL_Renderer *r, bool armed, int mode) {
     else text(r,183,122,2,MUTED,"MONITOR %s  /  MAX %d S",a->monitor ? "ON" : "OFF",u->prefs.seconds);
 }
 
-static void small_tabs(SDL_Renderer *r, const char *const *names, int n, int row, int y, int tint) {
+static void small_tabs(SDL_Renderer *r, const char *const *names, int n, int row, int y) {
     int w=624/n;
     for (int i=0; i<n; i++) {
         int x=12+w*i, size=(int)strlen(names[i])*18<=w-10 ? 3 : 2;
-        rect(r,x,y,w-7,30,i==row ? tint : LINE);
+        rect(r,x,y,w-7,30,i==row ? MINT : LINE);
         centre(r,x+(w-7)/2,y+(30-7*size)/2,size,i==row ? BG : TEXT,names[i]);
     }
 }
@@ -135,7 +135,7 @@ static void small_library(const UI *u, SDL_Renderer *r) {
     int first=pos>4 ? pos-4 : 0;
     char label[64];
     tempo_label(u,a->slot,label);
-    text_fit(r,14,84,482,2,GOLD,ALIGN_LEFT,label);
+    text_fit(r,14,84,482,2,BLUE,ALIGN_LEFT,label);
     if (atomic_load(&u->queue->listening)) text(r,510,84,2,GOLD,"PLAYING");
     scrollbar(r,632,106,266,first,5,a->total);
     for (int k=first; k<a->total && k<first+5; k++) {
@@ -160,19 +160,19 @@ static void small_library(const UI *u, SDL_Renderer *r) {
         text(r,510,y+7,2,sel ? BG : MUTED,"TRACKS");
         text(r,510,y+29,2,sel ? BG : TEXT,"%s",n ? tracks : "-");
     }
-    if (u->picker) text(r,15,388,2,GOLD,"%s",a->total ? "A  USE ON THIS TRACK" : "RECORD A SAMPLE FIRST");
+    if (u->picker) text(r,15,388,2,BLUE,"%s",a->total ? "A  USE ON THIS TRACK" : "RECORD A SAMPLE FIRST");
     else {
         const char *actions[]={"PLAY","RENAME","DUPLICATE","DELETE"};
-        small_tabs(r,actions,LIB_ACTIONS,a->action,381,GOLD);
+        small_tabs(r,actions,LIB_ACTIONS,a->action,381);
     }
 }
 
 static void small_name(const Sampler *a, SDL_Renderer *r, const char *title) {
     text(r,18,99,3,TEXT,"%s",title);
     text(r,18,144,4,MINT,"%s",a->draft);
-    rect(r,18+24*strlen(a->draft),178,21,3,GOLD);
+    rect(r,18+24*strlen(a->draft),178,21,3,MINT);
     for (int i=0; i<40; i++) {
-        int x=12+i%10*62, y=200+i/10*54, ink=i==a->key ? BG : i>=36 ? GOLD : TEXT;
+        int x=12+i%10*62, y=200+i/10*54, ink=i==a->key ? BG : i>=36 ? BLUE : TEXT;
         rect(r,x,y,59,49,i==a->key ? MINT : LINE);
         if (i==36 || i>=38) centre(r,x+30,y+18,2,ink,i==36 ? "SPC" : i==38 ? "DEL" : "OK");
         else text(r,x+20,y+11,4,ink,"%c",keyboard[i]);
@@ -215,7 +215,7 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
             for (int i=0; i<=v->count; i++) {
                 int at=!i ? a->start : i==v->count ? a->end : v->cuts[i];
                 if (at>=v->first && at<=v->last)
-                    rect(r,80+(int64_t)(at-v->first)*479/span,105,2,78,!i || i==v->count ? TEXT : GOLD);
+                    rect(r,80+(int64_t)(at-v->first)*479/span,105,2,78,!i || i==v->count ? TEXT : BLUE);
             }
         }
         if (a->panel==EDIT_PANEL) edit_panel(u,r);
@@ -223,7 +223,7 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
             const char *modes[]={"ONE-SHOT","PITCHED","LOOPED","GRANULAR","SLICES"};
             const char *tip[]={"FIXED PITCH / PLAYS TO END","C4 ROOT / 100% KEY TRACKING","EDIT MARKERS / CROSSFADE",
                                "GRAINS / C4 ROOT","C3 AND UP / L AND R IN KEYS"};
-            small_tabs(r,modes,USE_MODES,a->mode,193,a->use_row==USE_TYPE ? MINT : GOLD);
+            small_tabs(r,modes,USE_MODES,a->mode,193);
             text(r,16,233,2,MUTED,"%s",tip[a->mode]);
             char value[32];
             snprintf(value,sizeof value,"T%d %s",u->track+1,sources[u->song.source[u->track].param[SOURCE_TYPE]]);
@@ -243,17 +243,19 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
 static void small_sources(const UI *u, SDL_Renderer *r) {
     int current=u->song.source[u->track].param[SOURCE_TYPE];
     int page=u->pick/PICK_PAGE, first=page*PICK_PAGE;
-    scrollbar(r,632,79,298,page,1,picker_pages(u));
+    char groups[64];
+    page_groups(first,groups);
+    scrollbar(r,632,79,298,page,1,PICK_PAGES);
     SDL_Texture *grid=picker_owner==r ? picker_grid[page] : NULL;
     text(r,16,52,2,MINT,"T%d  %s   %d/%d   %s",u->track+1,track_enabled(&u->song,u->track) ?
-         "TOOL" : "TRACK OFF",page+1,picker_pages(u),page_groups[page]);
-    for (int j=0; j<PICK_PAGE && first+j<SOURCES+picker_remove(u); j++) {
+         "TOOL" : "TRACK OFF",page+1,PICK_PAGES,groups);
+    for (int j=0; j<PICK_PAGE && first+j<SOURCES; j++) {
         int x=12+j%4*156, y=79+j/4*153, type=pick_order[first+j];
         bool sel=first+j==u->pick;
-        int ink=type==EMPTY ? 0xff889b : MINT;
-        rect(r,x,y,149,145,sel ? ink : LINE);
+        int g=tool_group[type];
+        rect(r,x,y,149,145,sel ? MINT : LINE);
         rect(r,x+2,y+2,145,108,PANEL);
-        if (!sel && grid && type!=EMPTY) {
+        if (!sel && grid) {
             SDL_Rect from={30+j%4*248,153+j/4*250,220,114};
             SDL_RenderCopy(r,grid,&from,&(SDL_Rect){x+6,y+25,137,71});
         } else {
@@ -261,17 +263,17 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
             miniature(u,r,type,(x+75)*8/5,(y+60)*8/5,sel ? SDL_GetTicks()*.001 : 0,sel);
             ui_canvas(r,true);
         }
-        const char *name=type==EMPTY ? "REMOVE TRACK" : type==SPRING_CHAIN ? "SPRING CHAIN" : sources[type];
-        int size=strlen(name)>8 ? 2 : 3;
-        if (type==PREDATOR_PREY || type==MARKOV) {
-            centre(r,x+75,y+112,2,sel ? BG : TEXT,type==MARKOV ? "MARKOV" : "PREDATOR");
-            centre(r,x+75,y+129,2,sel ? BG : TEXT,type==MARKOV ? "LEARNER" : "PREY");
-        } else if (type==MAGNET_PENDULUM) {
-            centre(r,x+75,y+112,2,sel ? BG : TEXT,"MAGNET");
-            centre(r,x+75,y+129,2,sel ? BG : TEXT,"PENDULUM");
-        } else centre(r,x+75,y+110+(35-7*size)/2,size,sel ? BG : type==EMPTY ? ink : TEXT,name);
+        text(r,x+6,y+6,2,group_ink[g],"%s",group_name[g]);
+        const char *name=tool_name(type);
+        const char *split=strpbrk(name," -");
+        if (strlen(name)>12 && split) {
+            char word[16];
+            snprintf(word,sizeof word,"%.*s",(int)(split-name),name);
+            centre(r,x+75,y+112,2,sel ? BG : TEXT,word);
+            centre(r,x+75,y+129,2,sel ? BG : TEXT,split+1);
+        } else text_fit(r,x+3,y+120,143,2,sel ? BG : TEXT,ALIGN_CENTRE,name);
         if (type==current) {
-            rect(r,x+103,y+3,43,20,GOLD);
+            rect(r,x+103,y+3,43,20,BLUE);
             text(r,x+107,y+6,2,BG,"NOW");
         }
     }
@@ -281,20 +283,20 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
 static void small_scales(const UI *u, SDL_Renderer *r) {
     const SceneState *scene=scale_scene(u);
     const Tuning *t=scene ? &scene->tuning : &u->song.tuning;
-    text(r,16,54,2,GOLD,"%s  /  %s  %d HZ",scene ? "SCENE" : "SONG",tuning_name[t->id],t->hz);
+    text(r,16,54,2,BLUE,"%s  /  %s  %d HZ",scene ? "SCENE" : "SONG",tuning_name[t->id],t->hz);
     for (int i=0; i<SCALE_GROUPS; i++) {
         const ScaleGroup *g=scale_groups+i;
         for (int j=0; j<g->count; j++) {
             int id=g->id[j], w=624/g->count, x=12+j*w, y=79+i*42;
             const char *name=scale_info[id].name;
             int size=(int)strlen(name)*18>w-12 ? 2 : 3;
-            rect(r,x,y,w-5,37,id==u->pick ? scale_tint[i] : PANEL);
-            if (id==(scene ? scene->scale : u->song.scale)) rect(r,x,y+34,w-5,3,GOLD);
+            rect(r,x,y,w-5,37,id==u->pick ? MINT : PANEL);
+            if (id==(scene ? scene->scale : u->song.scale)) rect(r,x,y+34,w-5,3,BLUE);
             text_fit(r,x+5,y+(37-size*7)/2,w-15,size,id==u->pick ? BG : TEXT,ALIGN_CENTRE,name);
         }
     }
     if (degree_mode(t)) {
-        text(r,20,344,3,GOLD,"%d DEGREES / %.1F CENTS",t->n,t->cents[t->n]);
+        text(r,20,344,3,BLUE,"%d DEGREES / %.1F CENTS",t->n,t->cents[t->n]);
         centre(r,320,388,2,TEXT,"TUNING OVERRIDES SCALE / X TO CHANGE");
     } else {
         char notes[36];
@@ -313,7 +315,7 @@ static void small_chords(const UI *u, SDL_Renderer *r) {
         for (int i=0; i<p->count; i++) bars+=p->chord[i].bars;
         rect(r,12,46,156,29,u->chord<0 ? MINT : LINE);
         text(r,23,54,2,u->chord<0 ? BG : TEXT,"X  PRESETS");
-        text(r,195,54,2,GOLD,"%d/16   %d BARS   KEY %s",p->count,bars,chord_pitch[root%12]);
+        text(r,195,54,2,BLUE,"%d/16   %d BARS   KEY %s",p->count,bars,chord_pitch[root%12]);
         for (int i=0; i<CHORDS; i++) {
             int x=12+156*(i%4), y=82+76*(i/4);
             bool sel=u->chord==i;
@@ -347,17 +349,17 @@ static void small_chords(const UI *u, SDL_Renderer *r) {
             text(r,x+10,y+12,3,i==q ? BG : TEXT,"%s",quality_name[i]);
             text(r,x+293-12*strlen(name),y+16,2,i==q ? BG : MINT,"%s",name);
             if (p->count && p->chord[u->chord].degree==degree && p->chord[u->chord].quality==i)
-                rect(r,x,y+42,304,4,GOLD);
+                rect(r,x,y+42,304,4,BLUE);
         }
         const Scale *s=chord_tones+q;
-        for (int i=0; i<s->n; i++) centre(r,320+(2*i+1-s->n)*57,369,4,GOLD,chord_pitch[(root+degree+s->semitone[i])%12]);
+        for (int i=0; i<s->n; i++) centre(r,320+(2*i+1-s->n)*57,369,4,BLUE,chord_pitch[(root+degree+s->semitone[i])%12]);
     } else for (int i=0; i<PROGRESSIONS; i++) {
         int x=12+i%2*312,y=49+i/2*91;
         bool sel=u->pick==i;
         rect(r,x,y,304,85,sel ? MINT : PANEL);
-        text(r,x+8,y+9,3,sel ? BG : GOLD,"%s",progression_name[i]);
+        text(r,x+8,y+9,3,sel ? BG : BLUE,"%s",progression_name[i]);
         const Progression *preset=progressions+i;
-        if (!memcmp(preset,p,sizeof *p)) text(r,x+256,y+12,2,sel ? BG : GOLD,"NOW");
+        if (!memcmp(preset,p,sizeof *p)) text(r,x+256,y+12,2,sel ? BG : BLUE,"NOW");
         for (int j=0; j<preset->count; j++) {
             char name[32];
             chord_label(name,root,preset->chord[j],false);
@@ -379,7 +381,7 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     case TUNING_PICKER:
         n=first_file(list)+list->files;
         current=list->current.id;
-        text(r,15,51,3,GOLD,"A4  %d HZ",list->hz);
+        text(r,15,51,3,BLUE,"A4  %d HZ",list->hz);
         text(r,252,54,2,MUTED,"L/R 415  432  440  442");
         break;
     case PORT_PICKER:
@@ -393,7 +395,7 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     case FX_PICKER:
         n=time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
         current=comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
-        text(r,15,52,3,GOLD,"%s",time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
+        text(r,15,52,3,BLUE,"%s",time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
         break;
     }
     int first=u->pick>4 ? u->pick-4 : 0;
@@ -451,12 +453,12 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
             int y=51+i*60, group=now ? u->song.rhythm.group : 0;
             rect(r,12,y,616,54,sel ? MINT : PANEL);
             text(r,26,y+13,4,sel ? BG : TEXT,"%s",m->name);
-            text(r,143,y+17,3,sel ? BG : GOLD,"%s",m->group[group]);
+            text(r,143,y+17,3,sel ? BG : BLUE,"%s",m->group[group]);
             for (int j=0; j<m->beats; j++) {
                 int h=m->starts[group]&(1u<<j) ? 31 : 17;
                 rect(r,291+21*j,y+42-h,15,h,sel ? BG : MINT);
             }
-            if (now) text(r,559,y+17,3,sel ? BG : GOLD,"NOW");
+            if (now) text(r,559,y+17,3,sel ? BG : BLUE,"NOW");
         }
         break;
     case TRANSITION_PICKER: {
@@ -464,7 +466,7 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
         for (int i=0; i<TRANSITIONS; i++) {
             int y=59+115*i;
             rect(r,12,y,616,105,i==u->pick ? MINT : PANEL);
-            text(r,30,y+15,4,i==u->pick ? BG : GOLD,"%s",transition_name[i]);
+            text(r,30,y+15,4,i==u->pick ? BG : BLUE,"%s",transition_name[i]);
             text(r,30,y+67,2,i==u->pick ? BG : TEXT,"%s",hint[i]);
         }
         break;
@@ -478,7 +480,7 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
             if (i>=a->count) continue;
             const SongScene *c=&a->scene[i];
             text(r,x+48,y+16,2,sel ? BG : TEXT,"%d BPM",c->state.bpm);
-            text(r,x+9,y+44,2,sel ? BG : GOLD,"%s",meters[c->state.rhythm.meter].name);
+            text(r,x+9,y+44,2,sel ? BG : BLUE,"%s",meters[c->state.rhythm.meter].name);
             text(r,x+9,y+65,2,sel ? BG : TEXT,c->bars ? "%d BARS" : "HOLD",c->bars);
         }
         break;

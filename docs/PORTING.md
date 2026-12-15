@@ -9,9 +9,11 @@ Start with the [package for your firmware](../README.md#install).
    a setting and saving a song. Confirm that your bank and settings survive
    an update. Keep the launcher log from each run.
 2. Check the reported output dimensions and AUTO choice. Try both overrides
-   with **X** on **Menu → Mode**. Look for centred bars, readable hints,
+   with **A** on **Menu → Display Size**. Look for centred bars, readable hints,
    complete pickers and a visible selection. In SMALL add tracks up to T8,
-   mute it, change pages, hold L or R for effects, then record and export.
+   mute it and cross tile pages with the D-pad. Tap L/R to change tabs,
+   then hold a shoulder with up/down to jump through SOUND or FX.
+   Check Menu + Up for both a tap and a hold, then record and export.
 3. Try Start, Menu, Select and both shoulders. Report SDL's controller
    name, GUID and which printed labels disagree. Test the wizard too.
    Prefer an upstream SDL mapping or a local database next to the binary.

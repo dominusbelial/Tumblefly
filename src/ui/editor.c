@@ -853,7 +853,7 @@ void ui_cancel_input(UI *u) {
     if (u->keys && !enqueue(u->queue,(Command){.type=PAD_RESET},NULL)) atomic_store(&u->queue->panic,1);
     memset(u->held,0,sizeof u->held);
     memset(u->consumed,0,sizeof u->consumed);
-    u->pick_tap=u->layer=false;
+    u->click_pending=u->pick_tap=u->layer=false;
     u->effect[0]=u->effect[1]=false;
     u->filter=u->sweep=u->exit_since=0;
     controls(u);
@@ -864,11 +864,11 @@ static void transition(UI *u) {
     stick_leave(u);
     library_hear(u,false);
     release_preview(u);
-    if (u->keys && u->menu==PAGES) {
+    if (u->keys) {
         int action=arpeg_enabled(&u->song,u->track) ? PAD_LEAVE : PAD_RESET;
         if (!enqueue(u->queue,(Command){.type=action},NULL)) atomic_store(&u->queue->panic,1);
     }
-    u->pick_tap=u->drawing=u->help=u->layer=false;
+    u->click_pending=u->pick_tap=u->drawing=u->help=u->layer=false;
     u->filter=0;
     memcpy(u->consumed,u->held,sizeof u->held);
     u->effect[0]=u->effect[1]=false;
@@ -904,17 +904,6 @@ static void select_tile(UI *u, int t) {
 }
 
 static void cycle(UI *u, int d) {
-    if (stick_home(u) && small_ui(u)) {
-        int tiles[TRACKS], count=simple_tiles(&u->song,tiles);
-        if (count>4) {
-            int pos=tile_position(u,tiles,count);
-            // With two pages either shoulder swaps halves. Keep the same
-            // grid position when possible, including the final Add tile.
-            int next=pos<4 ? pos+4 : pos-4;
-            select_tile(u,tiles[bound(next,0,count-1)]);
-            return;
-        }
-    }
     page(u,(u->screen+TABS+d)%TABS);
 }
 
@@ -1106,10 +1095,17 @@ static void quick_direction(UI *u, int action) {
         } else {
             int tiles[TRACKS], n=simple_tiles(&u->song,tiles);
             int pos=tile_position(u,tiles,n), cols=small_ui(u) ? 2 : 4;
-            if (action==UP && (cols==2 ? pos%4<2 : pos<4)) { live_scene(u); return; }
+            if (action==UP && pos<cols) { live_scene(u); return; }
             int next=pos+(action<=DOWN ? cols : 1)*d;
-            if (next<0 || next>=n || (action>=LEFT && next/cols!=pos/cols) ||
-                (cols==2 && next/4!=pos/4)) return;
+            // SMALL is two rows per page. Cross horizontally into the
+            // same row, or vertically into the same column. A short
+            // final page ends at the last visible tile (often Add).
+            if (action>=LEFT && next/cols!=pos/cols) {
+                if (cols!=2 || (d>0 ? pos>=4 || n<=4 : pos<4)) return;
+                next=pos+3*d;
+            }
+            if (cols==2 && pos<4 && next>=4 && n>4 && next>=n) next=n-1;
+            if (next<0 || next>=n) return;
             select_tile(u,tiles[next]);
         }
     } else if (u->screen==SOUND && u->sound_row>=ENGINE_ROW &&
@@ -1160,17 +1156,13 @@ static void transport(UI *u) {
     controls(u);
 }
 
-const int pick_order[SOURCES+1]={
+const int pick_order[SOURCES]={
     PHRASE_SOURCE,BUTTERFLY,DOUBLE_PENDULUM,TUMBLER,
     PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
     RAIN,SWARM,LIFE,AUTOMATON,
     ORRERY,RINGS,FIREFLIES,SANDPILE,
-    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,EMPTY
+    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV
 };
-
-bool picker_remove(const UI *u) {
-    return track_enabled(&u->song,u->track) && u->song.enabled!=(1<<u->track);
-}
 
 const ScaleGroup scale_groups[SCALE_GROUPS]={
     {3,{CHROMATIC,MAJOR,MINOR}},
@@ -1402,8 +1394,15 @@ static void click_action(UI *u, int action) {
     const int maximum[]={1,100,CLICK_SOUNDS-1,2,1,1};
     int i=u->pick, d=action==UP || action==LEFT ? -1 : 1;
     if (action==CLEAR || action==MENU) {
-        u->picker=RHYTHM_EDITOR;
-        u->pick=CLICK_ROW;
+        if (u->quick_click) {
+            u->quick_click=false;
+            u->picker=u->previous_picker;
+            u->pick=u->previous_pick;
+            transition(u);
+        } else {
+            u->picker=RHYTHM_EDITOR;
+            u->pick=CLICK_ROW;
+        }
     } else if (action<=DOWN) u->pick=(i+d+CLICK_ROWS)%CLICK_ROWS;
     else if (action<=EDIT || action==RESET_FIELD) {
         int v=*values[i];
@@ -1426,6 +1425,7 @@ static void rhythm_action(UI *u, int action) {
     if (action==START) { transport(u); return; }
     if (u->picker==CLICK_EDITOR) { click_action(u,action); return; }
     if (action==EDIT && u->picker==RHYTHM_EDITOR && u->pick==CLICK_ROW) {
+        u->quick_click=false;
         u->picker=CLICK_EDITOR;
         u->pick=CLICK_ON;
         return;
@@ -1579,8 +1579,7 @@ static void arrange_action(UI *u, int action) {
     } else if (action<=DOWN && !live) {
         u->arrange_row=(row+ARRANGE_ROWS+d)%ARRANGE_ROWS;
         return;
-    } else if ((action<=RIGHT && (live || row==TIMELINE)) || action==L || action==R) {
-        if (action==L) d=-1;
+    } else if (action<=RIGHT && (live || row==TIMELINE)) {
         if (live && action<=DOWN && n>8) d*=8;
         u->block=(i+n+d)%n;
         ui_select_scene(u);
@@ -2203,11 +2202,11 @@ static void picker_action(UI *u, int action) {
         int d=action==UP || action==LEFT || action==L ? -1 : 1;
         if (u->picker==SCALE_PICKER) u->pick=move_scale(u->pick,action,d);
         else if (action==L || action==R) {
-            int pages=picker_pages(u);
+            int pages=PICK_PAGES;
             int page=(u->pick/PICK_PAGE+d+pages)%pages;
-            u->pick=bound(page*PICK_PAGE+u->pick%PICK_PAGE,0,SOURCES-1+picker_remove(u));
+            u->pick=bound(page*PICK_PAGE+u->pick%PICK_PAGE,0,SOURCES-1);
         } else {
-            int n=SOURCES+picker_remove(u);
+            int n=SOURCES;
             if (action<=DOWN) {
                 int rows=(n+PICK_COLUMNS-1)/PICK_COLUMNS;
                 do u->pick=(u->pick+(rows+d)*PICK_COLUMNS)%(rows*PICK_COLUMNS);
@@ -2236,13 +2235,6 @@ static void picker_action(UI *u, int action) {
             return;
         }
         int type=pick_order[u->pick];
-        if (action==EDIT && type==EMPTY) {
-            if (can_remove(u)) {
-                u->menu=CONFIRM_REMOVE;
-                transition(u);
-            }
-            return;
-        }
         int *current=&u->song.source[u->track].param[SOURCE_TYPE];
         if (action==EDIT && type==LOOP) {
             int id=simple_patch(&u->song,u->track);
@@ -2398,13 +2390,36 @@ static void quick_action(UI *u, int action) {
     }
 }
 
+// Treat the shoulder as a modifier from the first direction. A held
+// direction repeats the jump, and releasing the shoulder never changes tabs.
+static void jump_list(UI *u, int d) {
+    if (u->screen==BUS) {
+        int group=fx_group(u->cursor[BUS]);
+        u->cursor[BUS]=fx_first[(group+d+FX_GROUPS)%FX_GROUPS];
+    } else if (u->screen==SOUND) {
+        int y=u->sound_row, next=bound(y+SOUND_PAGE_ROWS*d,0,sound_rows(u)-1);
+        if ((y<ENGINE_ROW && next>ENGINE_ROW) || (y>ENGINE_ROW && next<ENGINE_ROW)) next=ENGINE_ROW;
+        u->sound_row=next;
+    } else if (u->screen==SONG) {
+        u->song_row=bound(u->song_row+4*d,0,SONG_ROWS-1);
+    } else {
+        int type=u->song.source[u->track].param[SOURCE_TYPE];
+        int last=source_rows(type)+source_extra(type)+1;
+        u->cursor[SOURCE]=bound(u->cursor[SOURCE]+d*tool_page_size(u),0,last);
+    }
+}
+
 static void move(UI *u, int action) {
     if (u->menu) menu_action(u,action);
     else if (u->picker) picker_action(u,action);
     else if (u->deck.open) deck_action(u,action);
     else if (u->screen==SAMPLE_PAGE) ui_input_action(u,action);
     else if (u->screen==ARRANGE) arrange_action(u,action);
-    else if (u->screen==HOME || u->screen==SONG || u->screen==SOUND) quick_direction(u,action);
+    else if (page_list(u) && !u->drawing && action<=DOWN && (u->held[L] || u->held[R])) {
+        u->consumed[L]=u->held[L];
+        u->consumed[R]=u->held[R];
+        jump_list(u,action==UP ? -1 : 1);
+    } else if (u->screen==HOME || u->screen==SONG || u->screen==SOUND) quick_direction(u,action);
     else direction(u,action);
 }
 
@@ -2446,6 +2461,26 @@ void ui_tap_tempo(UI *u, Uint32 now) {
     int bpm=elapsed ? (60000*(u->taps-1)+elapsed/2)/elapsed : 300;
     u->song.bpm=bound(bpm,40,300);
     send_command(u,(Command){.type=SYNC});
+}
+
+// Resolve on the first release too: an input event can precede the
+// frame that would detect the hold. Never toggle on the way to settings.
+static void click_shortcut(UI *u, Uint32 now) {
+    u->click_pending=false;
+    if (now-u->click_since<HOLD_MS) {
+        if (ui_room(u)) {
+            u->song.rhythm.click^=1;
+            send_command(u,(Command){.type=SYNC});
+        }
+    } else if (!u->menu && !u->deck.open && !u->sampler.dialog && !u->layer &&
+               u->picker!=CLICK_EDITOR && u->picker!=BUTTON_CONFIRM && u->picker!=STICK_SETUP) {
+        u->previous_picker=u->picker;
+        u->previous_pick=u->pick;
+        u->quick_click=true;
+        u->picker=CLICK_EDITOR;
+        u->pick=CLICK_ON;
+        transition(u);
+    }
 }
 
 void ui_action(UI *u, int action, bool down) {
@@ -2523,6 +2558,10 @@ void ui_action(UI *u, int action, bool down) {
     }
     // Menu is a modifier even in pickers. Defer their back action until
     // release, leaving the existing Menu + L/R virtual sticks in control.
+    if (u->click_pending && !down && (action==UP || action==MENU)) {
+        click_shortcut(u,now);
+        return;
+    }
     if (action==MENU && consumed) return;
     if (u->help) {
         if (down && (action==LEFT || action==RIGHT)) u->controls_help=!u->controls_help;
@@ -2547,8 +2586,8 @@ void ui_action(UI *u, int action, bool down) {
         if (action>=LEFT) { ui_history(u,action==RIGHT); return; }
         if (!ui_room(u)) return;
         if (action==UP) {
-            u->song.rhythm.click^=1;
-            send_command(u,(Command){.type=SYNC});
+            u->click_since=now;
+            u->click_pending=true;
         } else ui_tap_tempo(u,now);
         return;
     }
@@ -2587,7 +2626,7 @@ void ui_action(UI *u, int action, bool down) {
     }
 
     if (down && action==HELP && !u->layer && !u->job.pending && !d->open &&
-        (!u->keys || u->menu) && !(u->menu==PAGES && u->item==TRANSFER) &&
+        (!u->keys || u->menu || u->held[MENU] || u->picker) && !(u->menu==PAGES && u->item==TRANSFER) &&
         u->picker!=MIDI_EDITOR && u->picker!=MIDI_HELP && u->picker!=STICK_EDITOR &&
         u->picker!=STICK_HELP && u->picker!=STEP_EDITOR && u->picker!=STEP_HELP &&
         u->picker!=ARPEG_EDITOR && u->picker!=ARPEG_HELP &&
@@ -2595,7 +2634,7 @@ void ui_action(UI *u, int action, bool down) {
         bool drawing=u->drawing;
         transition(u);
         u->drawing=drawing;
-        u->controls_help=u->menu==PAGES;
+        u->controls_help=u->menu==PAGES && !(u->keys && u->item==KEYS_MODE);
         u->help=true;
         return;
     }
@@ -2714,13 +2753,11 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (action==L || action==R) {
         if (u->menu || u->screen==EXPORT) return;
-        if (u->screen==ARRANGE) {
-            if (down && ui_room(u)) arrange_action(u,action);
-            return;
-        }
         if (down) {
             u->shoulder[action-L]=now;
-            if (!stick_home(u)) cycle(u,action==L ? -1 : 1);
+            if (!stick_home(u) && !page_list(u)) cycle(u,action==L ? -1 : 1);
+        } else if (page_list(u) && !consumed) {
+            cycle(u,action==L ? -1 : 1);
         } else if (stick_home(u) && !consumed) {
             bool active=u->effect[action-L];
             u->effect[action-L]=false;
@@ -2842,6 +2879,7 @@ void ui_update(UI *u) {
         s->fraction-=1000;
         if (s->available || s->seen) stick_tick(u);
     }
+    if (u->click_pending && now-u->click_since>=HOLD_MS) click_shortcut(u,now);
     if (u->held[MENU] && !u->consumed[MENU] && now-u->menu_since>=1000) {
         ui_request_quit(u);
         return;

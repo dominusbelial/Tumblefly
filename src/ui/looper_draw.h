@@ -47,7 +47,7 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
             mapping_name(name,i);
             rect(r,x,y,w-2*x,16*z,sel ? MINT : PANEL);
             text(r,x+5*z,y+4*z,z,sel ? BG : TEXT,"%s",name);
-            if (i==193) text(r,w/2,y+4*z,z,sel ? BG : GOLD,"SUSTAIN PEDAL");
+            if (i==193) text(r,w/2,y+4*z,z,sel ? BG : BLUE,"SUSTAIN PEDAL");
         }
         if (d->prompt || u->lead || u->held[MENU]) return;
         hint_line(r,small,0,"UP/DOWN","PICK","LEFT/RIGHT","JUMP 16","X","OFF",NULL);
@@ -99,7 +99,7 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
         int y=51*z+(i-top)*step;
         rect(r,x,y,width,step-4,sel ? MINT : PANEL);
         text(r,x+5*z,y+5*z,z+1,sel ? BG : TEXT,"%s",labels[i]);
-        text(r,w-x-6*z-(int)strlen(value)*6*z,y+6*z,z,sel ? BG : GOLD,"%s",value);
+        text(r,w-x-6*z-(int)strlen(value)*6*z,y+6*z,z,sel ? BG : BLUE,"%s",value);
     }
     if (u->sampler.work.thread) text(r,x,bottom-13*z,z,GOLD,"SAVING WAV");
     else text(r,x,bottom-13*z,z,MUTED,"%d/%d   %s",d->row+1,DECK_ROWS,top ? "BOUNCE TO KEEP AUDIO BEFORE EXIT" : "UP FOR BOUNCE, MIDI AND MIX");

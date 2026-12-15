@@ -58,7 +58,7 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
         while (u->pick%4) tap(u,LEFT);
         while (u->pick) tap(u,UP);
     }
-    int tiles=scale ? SCALES : SOURCES+1;
+    int tiles=scale ? SCALES : SOURCES;
     calls=0;
     clock_t start=clock();
     ui_draw(u,r,u->live.position);

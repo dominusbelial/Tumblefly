@@ -125,7 +125,9 @@ static void contents(const char *file, char out[2048]) {
 
 Uint32 __real_SDL_GetTicks(void);
 void __real_SDL_Delay(Uint32 ms);
+static bool freeze_ticks;
 Uint32 __wrap_SDL_GetTicks(void) {
+    if (freeze_ticks) return 500;
     return wizard.joy ? wizard.now : __real_SDL_GetTicks();
 }
 
@@ -1119,13 +1121,14 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
-    assert(u.pick==11); press(&u,R); press(&u,RIGHT); assert(u.pick==SOURCES);
-    press(&u,EDIT);
-    assert(u.menu==CONFIRM_REMOVE);
-    capture(&u,s,r,"../picker-remove.bmp");
+    assert(u.pick==11); press(&u,R); assert(u.pick==SOURCES-1);
+    press(&u,RIGHT); assert(u.pick==0);
     press(&u,CLEAR);
-    assert(u.picker && !u.menu && !memcmp(&u.song,&song,sizeof song));
-    press(&u,EDIT); press(&u,EDIT);
+    choose(&u,REMOVE_TRACK);
+    assert(!u.picker && u.menu==CONFIRM_REMOVE);
+    press(&u,CLEAR);
+    assert(!u.menu && !memcmp(&u.song,&song,sizeof song));
+    choose(&u,REMOVE_TRACK); press(&u,EDIT);
     play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && u.track==1 && u.song.enabled==254 && !e.audition);
     press(&u,START); play_blocks(&u,&e,1);
@@ -1136,7 +1139,6 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     assert(u.prefs.preview);
     press(&u,AUDITION);
-    assert(!picker_remove(&u));
     press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==11);
     press(&u,DOWN); assert(u.pick==15);
     press(&u,DOWN); assert(pick_order[u.pick]==MARKOV);
@@ -1944,7 +1946,16 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
            !u.prefs.click.practice && !u.prefs.click.record);
     for (int page=0; page<SCREENS; page++) {
             u.screen=page;
-
+            button(&u,MENU,true); button(&u,UP,true);
+            assert(!u.song.rhythm.click && !u.picker);
+            u.click_since-=HOLD_MS;
+            u.menu_since-=1500;
+            ui_update(&u);
+            assert(u.picker==CLICK_EDITOR && u.pick==CLICK_ON && !u.song.rhythm.click && !u.deck.prompt);
+            button(&u,MENU,false); button(&u,UP,false);
+            assert(!u.song.rhythm.click && !u.menu);
+            press(&u,CLEAR);
+            assert(!u.picker && u.screen==page);
             for (int i=1; i>=0; i--) {
                 button(&u,MENU,true); press(&u,UP); button(&u,MENU,false);
                 render_block(&q,&e,out,BLOCK);
@@ -2999,6 +3010,11 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     press(&u,R);
     assert(u.octave==1 && u.keys && !u.screen);
     press(&u,L);
+    chord(&u,MENU,HELP);
+    assert(u.keys && u.help && !u.controls_help && !u.menu);
+    capture(&u,surface,renderer,"../help-keys.bmp");
+    assert(shown("HELP / KEYS"));
+    tap(&u,HELP); assert(!u.help && u.keys);
     press(&u,START);
     press(&u,NAV);
     assert(u.notes);
@@ -4077,7 +4093,7 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
     stick_reset(&u);
     u.prefs.steer=false;
     press(&u,AUDITION);
-    assert(pick_order[u.pick]==base && picker_pages(&u)==3);
+    assert(pick_order[u.pick]==base && PICK_PAGES==3);
     if (forces) {
         capture(&u,surface,r,"../forces-picker-3.bmp");
         press(&u,RIGHT);
@@ -4628,6 +4644,127 @@ static void simple_audit(SDL_Renderer *normal) {
     puts("NORMAL and SMALL row walks, nested MIDI and SAMPLE back paths and setup passed");
 }
 
+// UI_BOUNDS sees both halves of each rendered pair, after any fitting.
+// Check row, reading order, native glyph size and the last label's edge.
+static void check_hints(bool small) {
+    const char *keys[]={"D-PAD","A","B","X","Y","START","L/R","SELECT","MENU"};
+    int k=small ? 8 : 5, last=-1, count=0;
+    for (int i=0; i<label_count; i++) {
+        Label *key=&labels[i];
+        if (key->box.y<k*(small ? 442 : 712)) continue;
+        int j=0;
+        while (j<9 && strncmp(key->label,keys[j],strlen(keys[j]))) j++;
+        assert(j<9 && j>last && i+1<label_count);
+        Label *value=&labels[++i];
+        assert(key->box.y==k*((small ? 442 : 712)+(j>=5 ? (small ? 21 : 34) : 0)));
+        assert(key->box.y==value->box.y && key->box.h==14*k && value->box.h==14*k);
+        assert(value->box.x+value->box.w<=5120);
+        last=j;
+        count++;
+    }
+    assert(count>=6 && count<=8);
+}
+
+static void check_help(bool small) {
+    int k=small ? 8 : 5, z=small ? 2 : 3, x=small ? 24 : 54, rows=0;
+    for (int i=0; i<label_count; i++) {
+        Label *key=&labels[i];
+        if (key->box.y<k*30*z || key->box.y>=k*(small ? 419 : 678)) continue;
+        assert(key->box.x==k*x && i+1<label_count);
+        Label *value=&labels[++i];
+        assert(value->box.x==k*(x+114*z) && key->box.y==value->box.y);
+        rows++;
+    }
+    assert(rows>0 && rows<=10);
+}
+
+static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
+    static UI u;
+    u=*base;
+    for (int small=0; small<=1; small++) {
+        u.prefs.ui_scale=small ? UI_SMALL : UI_NORMAL;
+        SDL_Renderer *r=small ? small_renderer : normal;
+        u.screen=SOUND;
+        u.sound_row=0;
+        chord(&u,R,DOWN);
+        assert(u.screen==SOUND && u.sound_row==ENGINE_ROW);
+        ui_action(&u,L,true);
+        u.shoulder[0]-=HOLD_MS;
+        ui_update(&u);
+        tap(&u,DOWN); assert(u.sound_row>ENGINE_ROW && u.sound_row<sound_rows(&u));
+        tap(&u,UP); assert(u.sound_row==ENGINE_ROW);
+        tap(&u,UP); ui_action(&u,L,false);
+        assert(u.screen==SOUND && !u.sound_row);
+        u.screen=SONG;
+        chord(&u,L,DOWN); assert(u.song_row==4 && u.screen==SONG);
+        chord(&u,R,DOWN); assert(u.song_row==MIDI_OUT_ROW);
+        chord(&u,R,UP); assert(u.song_row==3);
+        u.song_row=0;
+        u.screen=BUS;
+        for (int i=1; i<=FX_GROUPS; i++) {
+            chord(&u,R,DOWN);
+            assert(u.screen==BUS && u.cursor[BUS]==fx_first[i%FX_GROUPS]);
+        }
+        chord(&u,L,UP); assert(u.cursor[BUS]==fx_first[FX_GROUPS-1]);
+        for (int i=0; i<BUS_ROWS; i++) {
+            u.cursor[BUS]=i;
+            ui_draw(&u,r,0); check_hints(small);
+        }
+        u.cursor[BUS]=0;
+        u.screen=SOURCE;
+        for (int t=0; t<SOURCES; t++) {
+            u.song.source[0].param[SOURCE_TYPE]=t;
+            int rows=source_rows(t)+source_extra(t)+2;
+            u.cursor[SOURCE]=0;
+            chord(&u,L,DOWN);
+            int jump=small ? 13 : 17;
+            assert(u.screen==SOURCE && u.cursor[SOURCE]==(rows<=jump ? rows-1 : jump));
+            chord(&u,R,UP); assert(!u.cursor[SOURCE]);
+            for (int j=0; j<rows; j++) {
+                u.cursor[SOURCE]=j;
+                ui_draw(&u,r,0); check_hints(small);
+            }
+            tap(&u,HELP); ui_draw(&u,r,0); check_help(small); tap(&u,CLEAR);
+        }
+        u.song.source[0].param[SOURCE_TYPE]=PHRASE_SOURCE;
+        u.screen=HOME;
+        tap(&u,AUDITION);
+        assert(u.picker==SOURCE_PICKER);
+        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE"};
+        const char *tags[]={"WRITE","CHAOS","CHAOS","PHYSICS","PHYSICS","CHAOS","PHYSICS","WRITE",
+            "TEXTURE","TEXTURE","TEXTURE","RHYTHM","RHYTHM","RHYTHM","RHYTHM","RHYTHM",
+            "PHYSICS","PHYSICS","PHYSICS","WRITE"};
+        for (int i=0; i<SOURCES; i++) {
+            u.pick=i;
+            if (!small && !(i%PICK_PAGE)) {
+                char path[48];
+                snprintf(path,sizeof path,"../tools-%d.bmp",i/PICK_PAGE+1);
+                freeze_ticks=true;
+                capture(&u,s,r,path);
+                freeze_ticks=false;
+            }
+            ui_draw(&u,r,0);
+            bool header=false;
+            for (int j=0; j<label_count; j++)
+                if (strstr(labels[j].label,groups[i/PICK_PAGE])) header=true;
+            assert(header && shown(tags[i]) && !shown("REMOVE TRACK"));
+            SDL_Surface *surface=small ? small_surface : s;
+            int x=small ? 12+i%4*156 : 22+i%4*248, y=small ? 79+i%8/4*153 : 100+i%8/4*250;
+            assert((((Uint32 *)surface->pixels)[y*(surface->pitch/4)+x]&0xffffff)==0x62ebc1);
+        }
+        // Release before the next update must still count as a hold.
+        ui_action(&u,MENU,true); ui_action(&u,UP,true);
+        u.click_since-=HOLD_MS;
+        ui_action(&u,UP,false); ui_action(&u,MENU,false);
+        assert(u.picker==CLICK_EDITOR && !u.song.rhythm.click);
+        tap(&u,CLEAR);
+        assert(u.picker==SOURCE_PICKER && u.pick==SOURCES-1);
+        tap(&u,CLEAR);
+    }
+    assert(!memcmp(&base->song,&u.song,sizeof u.song));
+    puts("Page jumps, quick metronome return, hint widths, tool tags and mint selection passed");
+}
+
 static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
     static Queue q;
@@ -4652,6 +4789,7 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     contents("settings.cfg",data);
     assert(!strstr(data,"mode=") && !strstr(data,"\nmode ") && strstr(data,"gain 93"));
     confirm_test(&u,s,r);
+    reach_test(&u,s,r);
     const char *names[TABS]={"play","sound","tool","sample","song","arrange","sequence","chain","phrase","mods","fx"};
     for (int i=0; i<TABS; i++) {
         u.song.order[0][0]=u.song.chain[0][0]=0;
@@ -4659,11 +4797,19 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
         assert(u.screen==i && !u.menu && !u.picker);
         snprintf(data,sizeof data,"../tab-%s.bmp",names[i]);
         capture(&u,s,r,data);
+        check_hints(true); // Square AUTO is drawn last.
+        ui_draw(&u,r,0); check_hints(false);
         tap(&u,HELP);
         assert(u.help && !u.controls_help);
+        snprintf(data,sizeof data,"../help-%s.bmp",names[i]);
+        capture(&u,s,r,data);
+        check_help(true);
+        ui_draw(&u,r,0); check_help(false);
         if (i==SOUND || i==ARRANGE) capture(&u,s,r,i==SOUND ? "../sound-help.bmp" : "../scene-help.bmp");
         tap(&u,RIGHT);
         assert(u.controls_help);
+        ui_draw(&u,r,0); check_help(false);
+        assert(shown("MORE CONTROLS"));
         tap(&u,CLEAR);
         assert(!u.help && u.screen==i);
         chord(&u,NAV,HELP);
@@ -4706,6 +4852,10 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
         assert(u.screen==CHAIN && selected_phrase(&u)==EMPTY);
     }
     choose(&u,ARRANGE);
+    tap(&u,R); assert(u.screen==SEQUENCE);
+    tap(&u,L); assert(u.screen==ARRANGE);
+    tap(&u,L); assert(u.screen==SONG);
+    tap(&u,R); assert(u.screen==ARRANGE);
     tap(&u,AUDITION);
     assert(u.song.arrangement.length==1);
     chord(&u,NAV,AUDITION);
@@ -4776,8 +4926,8 @@ static void tab_pixels(UI *u, SDL_Renderer *r, SDL_Surface *s, int lw) {
         for (int y=y0+z*scale; y<y0+11*z*scale; y++) {
             Uint32 *row=(Uint32 *)s->pixels+y*(s->pitch/4);
             for (int x=0; x<12*z*scale; x++) {
-                left|=(row[x0+x]&0xffffff)==0xffc96a;
-                right|=(row[s->w-1-x0-x]&0xffffff)==0xffc96a;
+                left|=(row[x0+x]&0xffffff)==0x91bcff;
+                right|=(row[s->w-1-x0-x]&0xffffff)==0x91bcff;
             }
         }
         assert(left==(first>0) && right==(first+n<TABS));
@@ -4878,12 +5028,14 @@ static void layout_test(void) {
     ui_layout(&u,small_renderer);
     u.prefs.ui_scale=UI_AUTO;
     small_capture(&u,"../small-play-1.bmp");
-    tap(&u,R);
+    assert(shown("1/2"));
+    tap(&u,DOWN); tap(&u,DOWN);
     assert(u.screen==HOME && u.track==4 && u.playing);
     small_capture(&u,"../small-play-2.bmp");
+    assert(shown("2/2"));
     tap(&u,DOWN); tap(&u,RIGHT); tap(&u,EDIT);
     assert(u.track==7 && u.mute==128);
-    tap(&u,L);
+    tap(&u,UP); tap(&u,UP);
     assert(u.track==3 && u.screen==HOME && u.playing);
     chord(&u,L,LEFT);
     chord(&u,R,RIGHT);
@@ -4912,10 +5064,24 @@ static void layout_test(void) {
     tap(&u,START);
     u.song.enabled=0x55;
     u.track=6;
-    tap(&u,R);
+    tap(&u,DOWN);
     assert(u.add_tile);
-    tap(&u,L);
-    assert(!u.add_tile && u.track==0);
+    tap(&u,LEFT);
+    assert(!u.add_tile && u.track==2);
+    u.song.enabled=63;
+    u.track=0;
+    tap(&u,L); assert(u.screen==BUS);
+    tap(&u,R); assert(u.screen==HOME && u.track==0);
+    tap(&u,R); assert(u.screen==SOUND);
+    tap(&u,L); assert(u.screen==HOME && u.track==0);
+    tap(&u,RIGHT); tap(&u,RIGHT); assert(u.track==4);
+    tap(&u,LEFT); assert(u.track==1);
+    tap(&u,DOWN); tap(&u,DOWN); assert(u.track==5);
+    tap(&u,UP); assert(u.track==3);
+    tap(&u,DOWN); tap(&u,LEFT); tap(&u,DOWN); assert(u.add_tile);
+    tap(&u,UP); tap(&u,UP); assert(u.track==2);
+    tap(&u,UP); tap(&u,UP); assert(u.picker==LIVE_SCENE);
+    tap(&u,CLEAR);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -5600,7 +5766,8 @@ int main(void) {
     assert(!u.writing && u.song.automation.count==2);
     tap(&u,HELP);
     tap(&u,RIGHT);
-    capture(&u,s,r,"build/help-fx.bmp");
+    capture(&u,s,r,"build/help-more.bmp");
+    assert(shown("MORE CONTROLS"));
     tap(&u,HELP);
     assert(chdir("build/ui-fixture")==0);
     remove("samples/02.wav");

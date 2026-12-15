@@ -82,12 +82,14 @@ the 4:3 canvas would shrink NORMAL below 75%. A 720×720 panel has room for
 720×540, so it gets SMALL like 640×480. A 1280×720 panel gets NORMAL with
 side bars. See [Porting](docs/PORTING.md) for the test procedure.
 
-**SMALL PLAY** fits four tiles per page in two rows. The D-pad moves within
-the group. With more than four tiles, including ADD TRACK, tap **L** or
-**R** to swap groups. **Select + left/right** changes tabs from PLAY.
-With one group, shoulder taps also switch tabs. Holding either
-shoulder still controls effects. All enabled tracks continue to play,
-record and export, including tracks on the other page.
+**SMALL PLAY** fits four tiles in two rows. With more than four tiles,
+including ADD TRACK, the header shows **1/2** or **2/2**. Move **right**
+past the right edge or **down** past the bottom of page one to reach
+page two. Move **left** or **up** past the corresponding edge to return.
+If the destination row is short, the cursor lands on the last available
+tile. Up from the top row of page one opens live scenes.
+All enabled tracks keep playing, recording and
+exporting across pages. Tap **L/R** to change tabs or hold for effects.
 
 ## Sound pack
 
@@ -216,13 +218,15 @@ to the original WAV. Use **Undo Last Layer** and **Redo Layer** in the
 
 ## Metronome
 
-**Hold Menu and tap Up** on any page to switch the click on or off.
+**Hold Menu and tap Up** on any tab to switch the click on or off.
+**Hold Menu + Up together for 200 ms** to open metronome settings
+directly. The click stays as it was. **B** returns to the previous screen.
 The metronome icon in the header means it’s on. **Menu + Down** taps
 the tempo, as does **X** on the SONG tempo row. Tap quarter notes.
 The message above the hints shows the BPM calculated from the last 2–8 taps, limited to
 40–300. A gap over two seconds starts a new set.
 
-Open **SONG → Rhythm → Metronome** and press **A**. Rhythm is also
+You can also open **SONG → Rhythm → Metronome** with **A**. Rhythm is also
 the last row of TOOL. Use up/down to select, left/right to adjust and
 **Select + B** to reset. The switch stays with the song or scene.
 The other settings apply across songs and save to `settings.cfg`.
@@ -250,6 +254,10 @@ input count and Auto-Sample timing are separate.
 Tumblefly opens on **PLAY**. A **tool** makes the notes. A **sound** is
 what the track plays. The **engine** is the synth type inside a sound.
 For example, Tumbler can play Oak Pluck using the Pluck engine.
+A **preset** is a ready-made sound. **Instrument** on a tracker step
+selects a numbered sound in the song. Compact tiles shorten some tool
+names. For example, Double means Double Pendulum and Pred-Prey means
+Predator-Prey. The TOOL title and picker show the full names.
 
 | Tab | What you can do |
 | --- | --- |
@@ -265,11 +273,28 @@ For example, Tumbler can play Oak Pluck using the Pluck engine.
 | MODS | Route tool signals and LFOs to track controls. |
 | FX | Edit [master effects](#master-effects), perform and resample. |
 
-Tap **L / R** (Q / E) for adjacent tabs. On SMALL PLAY they can page
-through tiles, and in ARRANGE they select blocks. **Select + left/right**
-changes tabs except on FX, where it jumps between effect groups. The strip
+Tap **L / R** (Q / E) for adjacent tabs in either layout, including on
+PLAY and ARRANGE. **Select + left/right** also changes tabs except on
+FX, where it jumps between effect groups. The strip
 scrolls with the selection. Arrows mark more tabs. **Menu → Pages** jumps
 directly to a tab.
+
+**Hold either L or R and press up/down** for larger jumps. Keep the
+shoulder held for successive jumps. Releasing it leaves the tab in place.
+
+| Tab | Up/down with a shoulder held |
+| --- | --- |
+| SOUND | Move nine rows, stopping at All Settings when crossing the divider. |
+| TOOL | Move a page of controls, 17 rows on NORMAL or 13 on SMALL. |
+| SONG | Move four rows, half the settings list. |
+| FX | Jump to the previous or next effect group, wrapping at the ends. |
+
+**Colour guide.** Mint marks the cursor and selected items, including
+muted tracks and picker tiles. Gold marks warnings and live state such
+as REC, STEER and playback position. Blue marks secondary text and the
+second hint row. Track colours identify tracks. In the tool picker the
+coloured tag on each tile names its group. The header lists the groups
+on the visible page.
 
 Below the tabs, the transport and BPM stay in place beside the metronome,
 Wi-Fi and CPU indicators. One badge shows the first active item in this order.
@@ -293,8 +318,10 @@ above the two button hints and clear automatically.
 Press **A** to open or edit. On grids hold **A** and use the D-pad.
 **B** closes the current editor or returns to PLAY. Hold **A** and tap
 **B**, or press **Select + B**, to clear or reset a field where indicated.
-**Y** opens help. Use left/right to switch between tab help and **Controls**.
-Press **B** or **Y** to close help. In Keys, all eight pads play notes.
+The two hint rows show the most used actions in button order.
+**Y** opens help for the tab. Press left/right for **More Controls**
+and again to return. Press **B** or **Y** to close help.
+In Keys, **Menu + Y** opens help so all eight pads can play notes.
 While holding X on FX, B and Y play effects.
 
 Tap **Menu** and use up/down for items, left/right for columns, **A** to
@@ -308,13 +335,14 @@ Older interface mode preferences in `settings.cfg` are ignored.
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
-| D-pad | Arrows | Move between visible tiles. Up from the top opens [Scene](#arrange-a-song). |
+| D-pad | Arrows | Move between tiles and across SMALL pages. Up from the first row opens [Scene](#arrange-a-song). |
 | A | Z | Toggle mute (saved to the current scene in an arrangement), or activate ADD TRACK |
 | X | C | Open the tool picker for this track |
 | Y | H | Open PLAY help |
 | Start | Enter | Play from the top or stop |
 | Menu + left / right | Esc + left / right | [Undo / redo a song edit](#undo-and-redo) |
 | Menu + up / down | Esc + up / down | [Toggle metronome / tap tempo](#metronome) |
+| Hold Menu + up | Hold Esc + up | Open metronome settings |
 | Menu + A | Esc + Z | Hold for [Fill](#ratchets-and-step-conditions). Release either button to end it. |
 | Menu + Start | Esc + Enter | Start or finish a jam WAV |
 | Menu + X / Y | Esc + C / H | Change stick mode or open Moves on PLAY |
@@ -339,7 +367,7 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | --- | --- | --- |
 | 1/3 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
 | 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
-| 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | Remove Track |
+| 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | — |
 
 **X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted tool
@@ -357,15 +385,14 @@ keeps all its tool settings in the song, including inactive tools.
 On the startup song move right three times from T1 on NORMAL, or down
 and right on SMALL, to **ADD TRACK** and press **A** for T4. The tile
 always brings back the lowest disabled number.
-After the first four tiles, move down from the first column on NORMAL or
-tap R on SMALL. At eight tracks the add tile disappears. New slots start as
+To reach the fifth tile, move down once from the first tile on NORMAL
+or twice on SMALL. At eight tracks the add tile disappears. New slots start as
 empty Trackers. The tool picker opens immediately. Cancelling leaves the
 new or restored track enabled with its starting tool. On PLAY, use
 **Select + right** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
 
-**Remove a track.** Press right from Markov Learner or up from Tracker to select
-**Remove Track** on page 3, or use **Menu → Remove Track**. A confirms and B goes back.
-The picker hides removal when only one track is enabled.
+**Remove a track.** Highlight its tile and choose **Menu → Remove Track**.
+**A** confirms and **B** goes back. The tool picker contains only tools.
 Removal keeps notes, links, sounds and tool settings. It stops the
 track's voices and simulation, and takes the track out of playback and
 export. Adding it during playback restarts it on the next sixteenth,
@@ -560,7 +587,7 @@ at the top if it was running. A stopped song stays stopped.
 
 | Arrange | Action |
 | --- | --- |
-| Left/right on the timeline or L/R anywhere in the editor | Select a block. The strip shows eight blocks at a time. |
+| Left/right on the timeline | Select a block. The strip shows eight blocks at a time. |
 | Up/down, then left/right | Choose a setting and edit it. The two columns read down the left side first. |
 | A on Scene, Exit or Scale | Pick a letter, transition or scale. Move with the D-pad, A to accept, B to cancel. |
 | X | Capture a new scene and append it to the order. Up to 16 scenes and 48 blocks. |
@@ -641,7 +668,7 @@ Try 10 ms Timing and 12% Velocity on one track.
 Press **A** on Meter for the list. Move with the D-pad, **A** to pick,
 **B / Menu** to cancel. BPM always counts quarter notes. Groups sets the
 pulse pattern in 5/4 and 7/8. The strip shows one bar, with the first
-beat in mint, group starts in gold and the playing step in white.
+beat in mint, group starts in blue and the playing step in white.
 
 | Meter | Sixteenths per bar | Grouping in denominator beats | Backbeat emphasis |
 | --- | ---: | --- | --- |
@@ -683,7 +710,7 @@ Double, rain and flock. Real-time note rate caps still apply. Use slower
 rates if a dense simulation pushes up CPU.
 
 **Phrases stay 16 steps long.** The Phrase page marks local downbeats in
-mint and group starts in gold as bars cross phrase boundaries. Whole Song
+mint and group starts in blue as bars cross phrase boundaries. Whole Song
 exports one order cycle at master speed. Use Bars for exact musical bars.
 Chords, metronome, resampling and note take length follow the song meter.
 
@@ -699,7 +726,7 @@ Use **L/R** to move between steps, **up/down** to choose a field and
 **left/right** to change it. **Lane** selects one of six voices. Each
 setting belongs to one lane at one position in the phrase. All links to
 that phrase share the edit. **X2**, **X3** or **X4** marks a roll and a
-gold underline marks a condition. **Select + B** resets a field, **Y** shows help,
+blue underline marks a condition. **Select + B** resets a field, **Y** shows help,
 **Start** plays or stops and **B / Menu** returns. Edits apply live and
 [undo and redo](#undo-and-redo) work in both editors.
 
@@ -1277,7 +1304,9 @@ press X, highlight Tracker and press A for a note take. To teach a melody
 choose Markov Learner and set Mode to Learn or Learn+Play instead.
 Menu → Keys opens the pad
 layout. Up, down, left, right, A, B, X, Y play the first eight scale degrees.
-Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
+Hold to sustain. The **Keys** header shows the track and **Menu + Y**
+opens Keys help. **L/R** shifts octave or changes slice bank. **Select**
+starts or ends the note take. **Menu → Leave Keys** returns to editing.
 MIDI works with Keys off too. The first readable raw MIDI port drives the
 track's main sound, with velocity, sustain and two-semitone bend. The MIDI
 line shows the device and last note. To test with a FIFO set
@@ -1290,7 +1319,7 @@ stop the song, or wait for the selected number of bars. The whole take
 counts as one edit. **Menu → Undo Note Take** can also remove just the
 last take after a mix change while its notes and links are unchanged.
 Menu + Left reverses that removal.
-Set Note Grid, Note Take and MIDI Channel in INPUT even without audio input.
+Set Note Grid, Note Take and MIDI Channel on SAMPLE → Record even without audio input.
 Off keeps timing to the nearest tracker tick. 1/16 and 1/8 snap both ends.
 The live instrument responds immediately. The saved take uses gates for
 note releases, including pedal holds. Repeated patterns are copied for the
@@ -1451,7 +1480,7 @@ The original stays intact. Press **A** on **Undo** to return to it.
 The edited copy remains available.
 
 For slices, set Equal and 2, 4, 8 or 16, or use Transient with that
-maximum and adjust Sensitivity. Gold lines show the cuts. Go directly
+maximum and adjust Sensitivity. Blue lines show the cuts. Go directly
 to USE for a slice instrument. Applying other edits recalculates cuts on
 the new WAV. Moving to another sample resets the markers.
 
@@ -1541,6 +1570,7 @@ gold arrow follows playback.
 | Insert note-off in an empty note cell | A + B or Select + B | Z + X or Space + X |
 | Audition the selected step while held, or tap tempo on the SEQUENCE BPM row | X | C |
 | [Toggle metronome / tap tempo](#metronome) | Menu + up / down | Esc + up / down |
+| Open metronome settings | Hold Menu + up | Hold Esc + up |
 | Show or close help | Y | H |
 | Play from the selected SEQUENCE row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
@@ -1690,7 +1720,7 @@ order. Entering a pitched note on PHRASE also enables its track.
   Save the song to keep it. Switch the track to Tracker to play the take in the song,
   or loop a linked phrase directly. Recording keeps notes, levels, instruments and
   gates. Live movement of controls and twin panning are outside the note data.
-- On Phrase, **Select + up/down** switches among six note lanes. Gold squares show
+- On Phrase, **Select + up/down** switches among six note lanes. Blue squares show
   other populated lanes. Set Phrase Lock on TOOL for in-key playback without
   rewriting the stored notes.
 
@@ -1828,7 +1858,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   On TOOL set Rings, then choose Edit Ring (1 is outermost). Move
   up/down to Steps, Hits, Rotation, Note Degree, Velocity, Probability
   or Accent. Use **A + D-pad** to edit. Positive rotation delays the
-  pattern. Accent adds velocity to the gold hit. **X** then **A** cycles 3 in 8,
+  pattern. Accent adds velocity to the blue hit. **X** then **A** cycles 3 in 8,
   5 in 8, 4 in 16, 5 in 16, 7 in 16, 5 in 12, 7 in 12 and 2 in 5,
   resetting rotation. All rings use the same instrument.
 
@@ -1856,7 +1886,8 @@ under a different name to reopen the demo.
 ### Master effects
 
 Open **Menu → FX** or press **Select + down** on SEQUENCE.
-Press **Select + left/right** to jump to the first row of Mix, Space,
+Use **Select + left/right** or hold **L or R** and press **up/down**
+to jump to the first row of Mix, Space,
 Dynamics, Comp or Pump. The highlighted group follows the cursor. The
 groups wrap in both directions. Tap **L / R** to leave FX for an adjacent
 tab. Move **up/down** one row at a time. Up from the first row
@@ -1916,7 +1947,7 @@ Glue control stays independent of the Compressor preset named Glue.
 **Pump.** Set Pump to On and tap **A** on Trigger to choose T1–T8.
 On Duck Track use left/right to select a target, **A + right** to
 include it and **A + left** to exclude it. Repeat for each target.
-Gold marks the trigger and mint marks the tracks that duck. Choose
+Blue marks the trigger and mint marks the tracks that duck. Choose
 Off on Trigger for no key. If you start on FX, choose at least
 one target and raise Depth above zero.
 

@@ -224,7 +224,9 @@ typedef struct {
     bool keys, notes;
     int octave, armed_track;
     bool compact_output, letterbox, setup, effect[2], add_tile;
-    bool pick_tap;
+    bool pick_tap, click_pending, quick_click;
+    Uint32 click_since;
+    int previous_picker, previous_pick;
     int picker, pick, chord, rhythm_track, category;
     TuningList tunings;
     int block, arrange_row;
@@ -263,11 +265,9 @@ bool deck_exists(const UI *u);
 void ui_request_quit(UI *u);
 void tempo_prompt(UI *u, int slot);
 void loop_change(UI *u, int field, int delta, bool reset);
-enum { PICK_COLUMNS=4, PICK_PAGE=8, PICK_PAGES=(SOURCES+PICK_PAGE)/PICK_PAGE };
+enum { PICK_COLUMNS=4, PICK_PAGE=8, PICK_PAGES=(SOURCES+PICK_PAGE-1)/PICK_PAGE };
 extern const int cell_presets[6];
-extern const int pick_order[SOURCES+1];
-bool picker_remove(const UI *u);
-static inline int picker_pages(const UI *u) { return (SOURCES+picker_remove(u)+PICK_PAGE-1)/PICK_PAGE; }
+extern const int pick_order[SOURCES];
 int midi_delay(const UI *u);
 void midi_adjust(UI *u, int delta);
 void settings_load(UI *u);
@@ -389,6 +389,11 @@ int patch_field(int type, int row);
 int patch_rows(int type);
 int tone_field(int type, int row);
 int tone_rows(const UI *u, int type);
+static inline bool page_list(const UI *u) {
+    return u->screen==SOUND || u->screen==SOURCE || u->screen==SONG || u->screen==BUS;
+}
+enum { SOUND_PAGE_ROWS=9 };
+static inline int tool_page_size(const UI *u) { return small_ui(u) ? 13 : 17; }
 int source_rows(int type);
 static inline bool arpeg_row(int type, int row) {
     return type!=LOOP && row==source_rows(type)+HARMONY_ROWS;
