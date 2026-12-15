@@ -3,6 +3,7 @@
 // below is also dedicated to the public domain under CC0 1.0.
 // Each byte is a row, most significant of the five bits on the left.
 static const unsigned char glyph[128][7]={
+ [1]={16,24,28,30,28,24,16}, // Play triangle
  ['A']={14,17,17,31,17,17,17}, ['B']={30,17,17,30,17,17,30},
  ['C']={15,16,16,16,16,16,15}, ['D']={30,17,17,17,17,17,30},
  ['E']={31,16,16,30,16,16,31}, ['F']={31,16,16,30,16,16,16},

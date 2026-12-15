@@ -749,6 +749,14 @@ sync:
     send_command(u,(Command){.type=SYNC});
 }
 
+const int fx_first[FX_GROUPS+1]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON,BUS_ROWS};
+
+int fx_group(int row) {
+    int i=0;
+    while (i+1<FX_GROUPS && row>=fx_first[i+1]) i++;
+    return i;
+}
+
 static void direction(UI *u, int action) {
     int d=action==UP || action==RIGHT ? 1 : -1;
     bool vertical=action<=DOWN;
@@ -960,7 +968,7 @@ void ui_history(UI *u, bool redo) {
     scene_cursor(u);
     if (u->screen==SAMPLE_PAGE && u->sampler.panel==LIB_PANEL && !u->sampler.dialog) library_open(u,LIB_PANEL);
     controls(u);
-    snprintf(u->message,sizeof u->message,"%s: %s",redo ? "REDO" : "UNDO",edit->label);
+    snprintf(u->message,sizeof u->message,"%s %s",redo ? "REDO" : "UNDO",edit->label);
     u->message_until=SDL_GetTicks()+1800;
 }
 
@@ -2668,7 +2676,9 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (down && !u->menu && !u->layer && u->held[NAV] && !u->consumed[NAV] &&
         (action==LEFT || action==RIGHT) && u->screen!=EXPORT) {
-        page(u,(u->screen+TABS+(action==LEFT ? -1 : 1))%TABS);
+        int d=action==LEFT ? -1 : 1;
+        if (u->screen==BUS) u->cursor[BUS]=fx_first[(fx_group(u->cursor[BUS])+FX_GROUPS+d)%FX_GROUPS];
+        else page(u,(u->screen+TABS+d)%TABS);
         u->consumed[NAV]=false;
         return;
     }

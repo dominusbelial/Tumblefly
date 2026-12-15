@@ -84,7 +84,7 @@ side bars. See [Porting](docs/PORTING.md) for the test procedure.
 
 **SMALL PLAY** fits four tiles per page in two rows. The D-pad moves within
 the group. With more than four tiles, including ADD TRACK, tap **L** or
-**R** to swap groups. **Select + left/right** always changes tabs.
+**R** to swap groups. **Select + left/right** changes tabs from PLAY.
 With one group, shoulder taps also switch tabs. Holding either
 shoulder still controls effects. All enabled tracks continue to play,
 record and export, including tracks on the other page.
@@ -219,7 +219,7 @@ to the original WAV. Use **Undo Last Layer** and **Redo Layer** in the
 **Hold Menu and tap Up** on any page to switch the click on or off.
 The metronome icon in the header means it’s on. **Menu + Down** taps
 the tempo, as does **X** on the SONG tempo row. Tap quarter notes.
-The hint bar shows the BPM calculated from the last 2–8 taps, limited to
+The message above the hints shows the BPM calculated from the last 2–8 taps, limited to
 40–300. A gap over two seconds starts a new set.
 
 Open **SONG → Rhythm → Metronome** and press **A**. Rhythm is also
@@ -267,8 +267,28 @@ For example, Tumbler can play Oak Pluck using the Pluck engine.
 
 Tap **L / R** (Q / E) for adjacent tabs. On SMALL PLAY they can page
 through tiles, and in ARRANGE they select blocks. **Select + left/right**
-always changes tabs. The strip scrolls with the selection. Arrows mark
-more tabs. **Menu → Pages** jumps directly to a tab.
+changes tabs except on FX, where it jumps between effect groups. The strip
+scrolls with the selection. Arrows mark more tabs. **Menu → Pages** jumps
+directly to a tab.
+
+Below the tabs, the transport and BPM stay in place beside the metronome,
+Wi-Fi and CPU indicators. One badge shows the first active item in this order.
+
+1. **REC** for a jam, tool, tape or input recording
+2. **NOTES REC** and the armed track
+3. **FILL** while held
+4. **LOOP** with playback position or deck state
+5. The kind of count-in and its remaining beats
+
+The transport also counts down during a count-in, even if another badge
+is active. The next line shows the scene and chord. A queued scene takes
+the chord's place until the jump.
+
+Scrollbars show your position in longer lists. In the preset picker, use
+left/right for categories and up/down for sounds. **OPEN** leads to more
+choices. In a confirmation box, press **A** for yes or **B** for no.
+Short messages such as **UNDO PRESET T1** and **SAVED TO SCENE A** appear
+above the two button hints and clear automatically.
 
 Press **A** to open or edit. On grids hold **A** and use the D-pad.
 **B** closes the current editor or returns to PLAY. Hold **A** and tap
@@ -366,8 +386,9 @@ Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on each tab shows the smoothed percentage of
 each audio buffer spent in the output callback. Gold starts at 75% and
-red at 100%. On NORMAL, every ten seconds, P95 shows the callback time in milliseconds
-that 95% of buffers met or beat. A 256-frame buffer at 48 kHz allows
+red at 100%. Every ten seconds, P95 shows the callback time in milliseconds
+that 95% of buffers met or beat. A jam with dropped buffers shows the drop
+count in that space. A 256-frame buffer at 48 kHz allows
 5.33 ms. The log gives p50, p95, maximum, missed deadlines and skipped
 timing measurements for each window. The exit line reports the total
 missed deadlines and longest callback.
@@ -524,7 +545,7 @@ B two semitones higher. New arrangements **Loop**. Set **End** to
 **Select + A** on SEQUENCE also jumps to ARRANGE.
 
 **Why did the song stop?** Check the header in either layout. **A
-3/4** means bar three of four in A. **ENDS NEXT BAR** and **ENDS THIS BAR**
+3/4** means bar three of four in A. **END NEXT** and **ENDS NOW**
 warn of a scheduled stop at the end of the last block. A queued jump
 shows **NEXT** instead. **SONG END** stays until the next button press.
 Press **Start** on PLAY to replay from the first block.
@@ -692,7 +713,7 @@ crash and snare so they can play together.
    plays on passes 1, 5, 9 and 13. Use a crash sample or a long Open Hat.
 3. Give an extra snare on **0F** the **Fill** condition and set it to
    **X4**. Hold **Menu**, then hold **A** as the playhead approaches it.
-   **FILL** appears in the header. Release either button for the usual
+   **FILL** appears unless a recording badge is active. Release either button for the usual
    beat. Set a regular hit to **Not Fill** to leave room for the snare.
 
 | Condition | When the step plays |
@@ -1081,8 +1102,8 @@ the point or hold to travel. Release the shoulder to spring back.
 To release a latch later, enter the same combo and tap A again.
 On desktop, use Esc for Menu, Q / E for L / R, Z for A, C for X and H for Y.
 
-The selected track and its **FX** or **STEER** mode appear in the header.
-Each PLAY tile shows its own mode, including latched and recorded moves.
+The PLAY header shows the selected track and **STICK FX** or **STICK STEER**.
+Only tracks in Steer mode have a gold **STEER** tag on their tile.
 **Menu + X** switches modes. FX is the initial setting. The preference
 lives in `settings.cfg`. A signed percentage shows how far a control is
 pushed from its saved setting. It leaves the patch and song settings intact.
@@ -1345,7 +1366,11 @@ A warning appears before discarding them, even after a bounce.
 The looper reserves 54.4 MB on first open and keeps it until exit.
 Every take fits the bank's 8 MiB WAV limit (43.69 s stereo at 48 kHz).
 Shorter loops fit eight layers including the first. The longest fit six.
-The header shows the layer limit, position and seconds left for the
+On any tab, **LOOP ▶ 3/8** means bar three of eight. The badge also
+shows **REC**, **DUB**, arming and stopped states when the deck is in use.
+Higher priority badges temporarily take its place.
+
+The looper page shows the layer limit, position and seconds left for the
 first take or additional complete layers. If the length won't fit,
 choose fewer bars. Free closes at the last whole bar that fits.
 
@@ -1511,7 +1536,7 @@ gold arrow follows playback.
 | Hold for Fill | Menu + A | Esc + Z |
 | Decrease / increase by one | A + left / right | Z + left / right |
 | Increase / decrease by a larger amount | A + up / down | Z + up / down |
-| Previous / next screen | Select + left / right | Space + left / right |
+| Previous / next tab (group on FX) | Select + left / right | Space + left / right |
 | Reset a field, clear a link or clear a note | A + B or Select + B | Z + X or Space + X |
 | Insert note-off in an empty note cell | A + B or Select + B | Z + X or Space + X |
 | Audition the selected step while held, or tap tempo on the SEQUENCE BPM row | X | C |
@@ -1831,7 +1856,10 @@ under a different name to reopen the demo.
 ### Master effects
 
 Open **Menu → FX** or press **Select + down** on SEQUENCE.
-Move **up/down** through Mix, Space, Dynamics, Comp and Pump. Up from the first row
+Press **Select + left/right** to jump to the first row of Mix, Space,
+Dynamics, Comp or Pump. The highlighted group follows the cursor. The
+groups wrap in both directions. Tap **L / R** to leave FX for an adjacent
+tab. Move **up/down** one row at a time. Up from the first row
 wraps to the last. **Left/right** selects a track. Hold **A** and use
 left/right for fine changes or up/down for larger steps. **Select + B** resets
 the selected field. Tap **A** on Delay Time, Reverb or either trigger to

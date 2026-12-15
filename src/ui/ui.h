@@ -10,6 +10,11 @@ enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, 
 enum { HOME, SOUND, SOURCE, SAMPLE_PAGE, SONG, ARRANGE, SEQUENCE, CHAIN, PHRASE, MATRIX, BUS,
        TABS, EXPORT=TABS, SCREENS, TRAIL=1024 };
 enum { UI_AUTO, UI_NORMAL, UI_SMALL, UI_SCALES };
+#ifdef UI_BOUNDS
+void ui_bounds(SDL_Renderer *r, int x, int y, int width, int height, const char *label);
+void ui_layer(SDL_Renderer *r, bool small);
+void ui_check_rect(SDL_Renderer *r, int y, int height);
+#endif
 extern const char *const scale_label[UI_SCALES];
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
 enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER, CLICK_EDITOR,
@@ -146,6 +151,9 @@ enum { HOLD_MS=200 };
 enum { SEND_DELAY=BUS_FIELDS, SEND_ROOM, TAPE_LENGTH,
        FX_BASE=TAPE_LENGTH, SPACE_ROW=FX_BASE+FREE_MS, DYNAMICS_ROW=FX_BASE+DUCK_KEY,
        BUS_ROWS=FX_BASE+FX_FIELDS };
+enum { FX_GROUPS=5 };
+extern const int fx_first[FX_GROUPS+1];
+int fx_group(int row);
 static inline bool fx_list(int row) {
     return row==DELAY_TIME || row==FX_BASE+REVERB || row==FX_BASE+DUCK_KEY || row==FX_BASE+PUMP_KEY;
 }
@@ -271,7 +279,7 @@ void ui_devices(UI *u);
 void ui_scan(UI *u, int delta);
 void ui_record_jobs(UI *u);
 void ui_record_finish(UI *u);
-bool input_label(const UI *u, char label[52]);
+bool input_label(const UI *u, char label[288]);
 const char *monitor_warning(const Sampler *a);
 extern const char keyboard[];
 bool name_action(Sampler *a, int action);

@@ -12,6 +12,66 @@
 #include <sys/stat.h>
 #include <stdlib.h>
 
+// Observe the actual strings after formatting and fitting. A few screens
+// mix two logical canvases, so compare in common 1/5120-width coordinates.
+typedef struct { SDL_Rect box; char label[96]; } Label;
+static Label labels[384];
+static int label_count, collisions, frames;
+static SDL_Renderer *checking;
+static SDL_Surface *square;
+static SDL_Renderer *square_renderer;
+
+static int toast_top,toast_bottom;
+
+void ui_layer(SDL_Renderer *r, bool small) {
+    toast_top=small ? 422*8 : 682*5;
+    toast_bottom=small ? 436*8 : 703*5;
+    label_count=0;
+    checking=r;
+    frames++;
+}
+
+// Check row backgrounds and highlights too, even with no message pending.
+void ui_check_rect(SDL_Renderer *r, int y, int height) {
+    if (r!=checking || height<=0) return;
+    int w,h;
+    SDL_RenderGetLogicalSize(r,&w,&h);
+    if (!w) assert(!SDL_GetRendererOutputSize(r,&w,&h));
+    int k=5120/w;
+    if (k*y<toast_bottom && k*(y+height)>toast_top) {
+        fprintf(stderr,"Collision %d rectangle y=%d h=%d with toast line\n",w,y,height);
+        collisions++;
+    }
+}
+
+void ui_bounds(SDL_Renderer *r, int x, int y, int width, int height, const char *label) {
+    if (r!=checking) return; // Exclude the off-screen texture cache and platform wizard.
+    int w,h;
+    SDL_RenderGetLogicalSize(r,&w,&h);
+    if (!w) { assert(!SDL_GetRendererOutputSize(r,&w,&h)); }
+    assert(w==640 || w==1024);
+    const char *name=label ? label : "RESERVED TOAST LINE";
+    int k=5120/w;
+    SDL_Rect box={k*x,k*y,k*width,k*height};
+    if (x<0 || y<0 || x+width>w || y+height>h) {
+        fprintf(stderr,"Bounds %d %d,%d %dx%d [%s]\n",w,x,y,width,height,name);
+        collisions++;
+    }
+    for (int i=0; i<label_count; i++) if (SDL_HasIntersection(&box,&labels[i].box)) {
+        fprintf(stderr,"Collision %d %d,%d [%s] with [%s]\n",w,x,y,name,labels[i].label);
+        collisions++;
+    }
+    if (!label) return; // Check the empty band before drawing the actual toast.
+    assert(label_count<(int)SDL_arraysize(labels));
+    labels[label_count].box=box;
+    snprintf(labels[label_count++].label,96,"%s",label);
+}
+
+static bool shown(const char *label) {
+    for (int i=0; i<label_count; i++) if (!strcmp(label,labels[i].label)) return true;
+    return false;
+}
+
 static void tap(UI *u, int action) {
     ui_action(u,action,true);
     ui_action(u,action,false);
@@ -30,6 +90,18 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     assert(name);
     snprintf(path,sizeof path,"%.*s/small-%s",(int)(name-file),file,name+1);
     small_capture(u,path);
+    int old=u->prefs.ui_scale;
+    bool compact=u->compact_output, bars=u->letterbox;
+    u->prefs.ui_scale=UI_AUTO;
+    u->compact_output=u->letterbox=true;
+    ui_draw(u,square_renderer,u->live.position);
+    if (!strncmp(name+1,"tab-",4)) {
+        snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
+        assert(!SDL_SaveBMP(square,path));
+    }
+    u->prefs.ui_scale=old;
+    u->compact_output=compact;
+    u->letterbox=bars;
 }
 // Drive the real blocking wizard with an SDL virtual pad. Only advance
 // virtual time during setup so the full timeout paths run deterministically.
@@ -263,12 +335,12 @@ static void check_history(UI *u, Engine *e, const Song *before, int cursor, int 
     bool running=u->playing;
     play_blocks(u,e,1);
     chord(u,MENU,LEFT);
-    assert(u->history.cursor==cursor && !strncmp(u->message,"UNDO: ",6));
+    assert(u->history.cursor==cursor && !strncmp(u->message,"UNDO ",5));
     play_blocks(u,e,1);
     assert(e->playing==running && u->playing==running);
     same_edit(u,before);
     chord(u,MENU,RIGHT);
-    assert(u->history.cursor==cursor+1 && !strncmp(u->message,"REDO: ",6));
+    assert(u->history.cursor==cursor+1 && !strncmp(u->message,"REDO ",5));
     play_blocks(u,e,1);
     assert(e->playing==running && u->playing==running);
     same_edit(u,&after);
@@ -329,19 +401,19 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     CHECK_EDIT(choose(&u,REMOVE_TRACK); tap(&u,EDIT));
     u.track=0; u.screen=SOUND; u.sound_row=PRESET;
     CHECK_EDIT(tap(&u,RIGHT));
-    assert(!strcmp(u.message,"REDO: PRESET TRACK 1"));
+    assert(!strcmp(u.message,"REDO PRESET T1"));
     capture(&u,surface,r,"../redo-edit.bmp");
     tap(&u,MENU);
     u.item=HISTORY_UNDO;
     capture(&u,surface,r,"../undo-menu.bmp");
     tap(&u,EDIT);
-    assert(!strcmp(u.message,"UNDO: PRESET TRACK 1"));
+    assert(!strcmp(u.message,"UNDO PRESET T1"));
     capture(&u,surface,r,"../undo-edit.bmp");
     tap(&u,MENU);
     u.item=HISTORY_REDO;
     capture(&u,surface,r,"../redo-menu.bmp");
     tap(&u,EDIT);
-    assert(!strcmp(u.message,"REDO: PRESET TRACK 1"));
+    assert(!strcmp(u.message,"REDO PRESET T1"));
     u.screen=SOURCE; u.cursor[SOURCE]=source_rows(TUMBLER)+HARMONY_ROW;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.picker=ARPEG_EDITOR; u.pick=A_MODE;
@@ -2646,6 +2718,172 @@ static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("LOOP picker, sample audition, cancel, assignment, controls, slice start and playhead passed");
 }
 
+// Use a frozen song, clock-independent loop position and a real jam writer.
+// Only the UI snapshot is modified. No frames are submitted during the test.
+static void status_test(SDL_Thread *writer, SDL_Surface *surface, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Bank bank;
+    song_init(&u.song);
+    u.song.enabled=1;
+    u.song.order[0][0]=u.song.chain[0][0]=0;
+    u.song.phrase[0][0][0].field[NOTE]=64;
+    u.cursor[SEQUENCE]=3;
+    u.sampler.slot=EMPTY;
+    u.queue=&q;
+    u.bank=&bank;
+    u.playing=true;
+    u.live.loop=(LoopView){.total=2,.layers=2,.state=LP_PLAY,.frames=800,.bars=8,.pos=200};
+    capture(&u,surface,r,"../play-loop.bmp");
+    for (int i=0; i<TABS; i++) {
+        u.screen=i;
+        ui_draw(&u,r,0);
+        assert(shown("LOOP \1 3/8"));
+    }
+    u.screen=HOME;
+    u.live.loop.state=LP_DUB;
+    ui_draw(&u,r,0);
+    assert(shown("LOOP DUB"));
+    u.live.loop.state=LP_REC;
+    ui_draw(&u,r,0);
+    assert(shown("LOOP REC"));
+    u.live.loop.state=LP_STOP;
+    ui_draw(&u,r,0);
+    assert(shown("LOOP STOP"));
+    atomic_store(&q.fill,1);
+    ui_draw(&u,r,0);
+    assert(shown("FILL") && !shown("LOOP STOP"));
+    u.armed_track=7;
+    u.notes=true;
+    ui_draw(&u,r,0);
+    assert(shown("NOTES REC T8") && !shown("FILL"));
+    u.song.rhythm.click=1;
+    u.song.root=60;
+    u.song.progression.count=1;
+    u.song.progression.chord[0]=(Chord){1,4,4};
+    u.live.position=300u<<16;
+    u.live.cpu=100;
+    u.p95=12.3;
+    atomic_store(&u.transfer.running,true);
+    u.writer=writer;
+    atomic_store(&q.jam.elapsed,3723*RATE);
+    capture(&u,surface,r,"../header-worst.bmp");
+    assert(shown("PLAY") && shown("300 BPM") && shown("CLICK") && shown("WIFI") && shown("CHORD C#MAJ7"));
+    assert(shown("REC 62:03") && !shown("NOTES REC T8") && !shown("FILL"));
+    u.writer=NULL;
+    u.notes=false;
+    atomic_store(&q.fill,0);
+    u.live.loop=(LoopView){0};
+    u.lead=LEAD_PLAY;
+    u.remaining=12;
+    ui_draw(&u,r,0);
+    assert(shown("IN12") && shown("PLAY IN 12"));
+    u.lead=0;
+    u.prefs.steer=1;
+    u.song.source[0].param[SOURCE_TYPE]=BUTTERFLY;
+    ui_draw(&u,r,0);
+    assert(shown("STEER") && shown("T1 STICK STEER") && shown("BUTTERFLY"));
+    u.prefs.steer=0;
+    ui_draw(&u,r,0);
+    assert(!shown("STEER") && shown("T1 STICK FX"));
+
+    u.screen=SOUND;
+    u.saved_letter=2;
+    u.saved_until=SDL_GetTicks()+3000;
+    ui_draw(&u,r,0);
+    assert(shown("SAVED TO SCENE C"));
+    u.saved_until=0;
+    ui_message(&u,"UNDO PRESET T1");
+    ui_draw(&u,r,0);
+    assert(shown(u.message));
+    u.message_until=SDL_GetTicks()-1;
+    ui_draw(&u,r,0);
+    assert(!shown(u.message));
+    u.screen=SAMPLE_PAGE;
+    u.sampler.device=1;
+    u.sampler.devices=1;
+    memset(u.sampler.name,'Z',sizeof u.sampler.name-1);
+    ui_draw(&u,r,0);
+    bool dots=false;
+    for (int i=0; i<label_count; i++) if (strstr(labels[i].label,"ZZZ...")) dots=true;
+    assert(dots);
+    u.sampler.dialog=AUTO_SETUP;
+    u.automatic.job.plan=(AutoPlan){.low=21,.high=108,.step=3,.layers=1,.hold=30,.tail=15};
+    u.compact_output=u.letterbox=true;
+    ui_draw(&u,square_renderer,0);
+    u.compact_output=u.letterbox=false;
+    u.sampler.dialog=DIALOG_NONE;
+    u.sampler.device=0;
+    u.screen=HOME;
+    u.song.arrangement=(Arrangement){.length=2,.count=2,.order={0,1}};
+    u.live.slot=0;
+    u.live.queued=1;
+    u.live.transport=q.requested;
+    ui_draw(&u,r,0);
+    assert(shown("PLAY") && shown("A HOLD  NEXT B") && !shown("CHORD C#MAJ7"));
+}
+
+static void confirm_test(const UI *base, SDL_Surface *s, SDL_Renderer *r) {
+    static UI u;
+    static Bank bank;
+    u=*base;
+    u.bank=&bank;
+    u.choice=2;
+    const char *menus[]={"new","load","save","remove","arrangement"};
+    const char *asks[]={"loop","layer","quit","change","tempo","markov","moves","replace","scene","rings","seed"};
+    _Static_assert(SDL_arraysize(menus)==CONFIRM_CLEAR-CONFIRM_NEW+1,"capture all file and edit confirms");
+    _Static_assert(SDL_arraysize(asks)==ASK_SEED,"capture all deck prompts");
+    for (int i=CONFIRM_NEW; i<=CONFIRM_CLEAR; i++) {
+        char path[80];
+        u.menu=i;
+        snprintf(path,sizeof path,"../confirm-%s.bmp",menus[i-CONFIRM_NEW]);
+        capture(&u,s,r,path);
+        assert(shown("A YES / B NO"));
+    }
+    u.menu=CLOSED;
+    bank.tempo[2]=(Tempo){.bpm=110,.cached=true};
+    bank.slot[2]=(Sample){.rate=RATE,.channels=2,.frames=RATE*2};
+    strcpy(u.sampler.entry[2].name,"FIELD TAKE");
+    u.deck.slot=2;
+    for (int i=ASK_CLEAR; i<=ASK_SEED; i++) {
+        char path[80];
+        u.deck.prompt=i;
+        u.deck.open=i==ASK_CLEAR || i==ASK_DELETE;
+        u.live.loop.total=u.live.loop.layers=u.deck.open || i==ASK_LOAD;
+        snprintf(path,sizeof path,"../confirm-%s.bmp",asks[i-1]);
+        capture(&u,s,r,path);
+        assert(shown("A YES / B NO"));
+    }
+    u.deck.prompt=ASK_QUIT;
+    u.help=true;
+    ui_draw(&u,r,0);
+    assert(shown("QUIT?"));
+    u.help=false;
+    u.transfer.open=true;
+    ui_draw(&u,r,0);
+    assert(shown("QUIT?"));
+    u.transfer.open=false;
+    u.deck.prompt=0;
+    u.picker=BUTTON_CONFIRM;
+    capture(&u,s,r,"../confirm-buttons.bmp");
+    assert(shown("A YES / B NO"));
+    u.picker=DELETE_SOUND;
+    u.category=MY_SOUNDS;
+    u.sounds.count=1;
+    strcpy(u.sounds.item[0].name,"DEEP BELL");
+    strcpy(u.sampler.draft,"DEEP BELL");
+    capture(&u,s,r,"../confirm-sound.bmp");
+    assert(shown("A YES / B NO"));
+    u.picker=NO_PICKER;
+    u.screen=SAMPLE_PAGE;
+    u.sampler.panel=LIB_PANEL;
+    u.sampler.slot=u.sampler.order[0]=2;
+    u.sampler.total=1;
+    u.sampler.dialog=DELETE_SAMPLE;
+    capture(&u,s,r,"../confirm-sample.bmp");
+    assert(shown("A YES / B NO"));
+}
+
 static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     static Queue q;
     static Engine e;
@@ -2830,6 +3068,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     }
     assert(atomic_load(&q.jam.elapsed)==2*RATE);
     capture(&u,surface,renderer,"../rec.bmp");
+    status_test(u.writer,surface,renderer);
     button(&u,MENU,true); press(&u,START); button(&u,MENU,false);
     assert(!u.writer && !u.menu && u.playing && !atomic_load(&q.jam.drops));
     assert(sample_load(&check,q.jam.path) && check.frames==2*RATE && !memcmp(check.pcm+300*BLOCK,expected,sizeof expected));
@@ -2884,7 +3123,7 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     Capture *c=&q.input;
     assert(a->device && !a->monitor && !monitor_warning(a) && !atomic_load(&c->duck));
     SDL_PauseAudioDevice(a->device,1);
-    char label[52], device[256];
+    char label[288], device[256];
     strcpy(device,a->name);
     strcpy(a->name,"PIANO (USB)");
     strcpy(u.prefs.device,a->name);
@@ -2955,7 +3194,7 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     for (int i=0; i<4; i++) press(&u,UP);
     press(&u,EDIT);
     assert(a->monitor && !strcmp(monitor_warning(a),"SPEAKER FEEDS THE MIC: USE HEADPHONES"));
-    u.message_until=0;
+    assert(!strcmp(u.message,monitor_warning(a)));
     capture(&u,surface,renderer,"../mic-warning.bmp");
     float hot[]={-0.75f,0};
     capture_feed(c,hot,1);
@@ -3309,6 +3548,21 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,DOWN);
     bank.pack=true;
     capture(&u,s,r,"../my-pack-ready.bmp");
+    static KeyMap map={.name="PIANO",.roots=4,.layers=2};
+    bank.map[0]=&map;
+    bank.maps=1;
+    assert(categories(&bank)+2==19);
+    capture(&u,s,r,"../categories-19.bmp");
+    assert(shown("MY SOUNDS") && shown("INSTRUMENTS") && shown("Kit Live") && !shown("Bass"));
+    press(&u,LEFT);
+    assert(u.category==CAT_MAPS);
+    ui_draw(&u,r,0);
+    assert(shown("PIANO"));
+    press(&u,RIGHT);
+    press(&u,DOWN);
+    assert(u.category==MY_SOUNDS && u.pick==1);
+    bank.maps=0;
+    bank.map[0]=NULL;
     bank.pack=false;
     capture(&u,s,r,"../my-picker.bmp");
     press(&u,EDIT);
@@ -4397,6 +4651,7 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     settings_save(&u);
     contents("settings.cfg",data);
     assert(!strstr(data,"mode=") && !strstr(data,"\nmode ") && strstr(data,"gain 93"));
+    confirm_test(&u,s,r);
     const char *names[TABS]={"play","sound","tool","sample","song","arrange","sequence","chain","phrase","mods","fx"};
     for (int i=0; i<TABS; i++) {
         u.song.order[0][0]=u.song.chain[0][0]=0;
@@ -4424,7 +4679,17 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     for (int d=-1; d<=1; d+=2) {
         ui_action(&u,NAV,true);
         for (int i=1; i<=TABS; i++) {
-            tap(&u,d>0 ? RIGHT : LEFT);
+            if (u.screen==BUS) {
+                const int group[]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON};
+                u.cursor[BUS]=SEND_DELAY;
+                for (int j=1; j<=5; j++) {
+                    tap(&u,d>0 ? RIGHT : LEFT);
+                    assert(u.screen==BUS && u.cursor[BUS]==group[(5+d*j)%5]);
+                }
+                ui_action(&u,NAV,false);
+                tap(&u,d>0 ? R : L);
+                ui_action(&u,NAV,true);
+            } else tap(&u,d>0 ? RIGHT : LEFT);
             assert(u.screen==(TABS+d*i)%TABS);
         }
         ui_action(&u,NAV,false);
@@ -4525,6 +4790,41 @@ static void tab_pixels(UI *u, SDL_Renderer *r, SDL_Surface *s, int lw) {
     u->screen=HOME;
 }
 
+static void crowded_tabs(const UI *base, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    u=*base;
+    u.queue=&q;
+    u.song.rhythm.click=1;
+    u.live.position=300u<<16;
+    u.p95=99.9f;
+    u.live.cpu=999;
+    u.notes=true;
+    u.armed_track=7;
+    u.song.progression.count=1;
+    u.song.progression.chord[0]=(Chord){1,4,4};
+    u.song.arrangement=(Arrangement){.length=2,.count=2,.order={0,1}};
+    u.live.slot=0;
+    u.live.transport=q.requested;
+    u.live.queued=1;
+    u.letter=0;
+    atomic_store(&q.fill,1);
+    atomic_store(&u.transfer.running,true);
+    ui_message(&u,"RESERVED TOAST");
+    for (int tab=0; tab<TABS; tab++) {
+        u.screen=tab;
+        ui_draw(&u,r,0);
+        assert(shown("PLAY") && shown("300 BPM") && shown("NOTES REC T8") && shown("WIFI"));
+        assert(shown("CLICK") && shown("CPU 999%") && shown("A HOLD  NEXT B") && shown("RESERVED TOAST"));
+    }
+    u.notes=false;
+    atomic_store(&q.fill,0);
+    u.live.loop=(LoopView){.state=LP_PLAY,.pos=1500,.frames=1600,.bars=16};
+    u.screen=HOME;
+    ui_draw(&u,r,0);
+    assert(shown("LOOP \1 16/16"));
+}
+
 static void layout_test(void) {
     static Queue q;
     static UI u;
@@ -4570,6 +4870,7 @@ static void layout_test(void) {
             assert(copy && !SDL_SaveBMP(copy,name));
             SDL_FreeSurface(copy);
             tab_pixels(&u,r,s,lw);
+            crowded_tabs(&u,r);
         }
         SDL_DestroyRenderer(r);
         SDL_DestroyWindow(window);
@@ -5072,6 +5373,10 @@ int main(void) {
     assert(small_surface);
     small_renderer=SDL_CreateSoftwareRenderer(small_surface);
     assert(small_renderer);
+    square=SDL_CreateRGBSurfaceWithFormat(0,720,720,32,SDL_PIXELFORMAT_ARGB8888);
+    assert(square);
+    square_renderer=SDL_CreateSoftwareRenderer(square);
+    assert(square_renderer);
     layout_test();
     shared_test();
     setup_test(s,r);
@@ -5353,6 +5658,10 @@ int main(void) {
     SDL_FreeSurface(s);
     SDL_DestroyRenderer(small_renderer);
     SDL_FreeSurface(small_surface);
+    SDL_DestroyRenderer(square_renderer);
+    SDL_FreeSurface(square);
+    printf("Checked %d label layers, %d collisions or overflows\n",frames,collisions);
+    assert(!collisions);
     SDL_Quit();
     puts("UI smoke passed");
 }

@@ -180,7 +180,7 @@ static void describe(const UI *u, const Song *old, char label[EDIT_LABEL]) {
         else name="SEQUENCE ROW";
 #undef CHANGED
     }
-    if (track) snprintf(label,EDIT_LABEL,"%s TRACK %c",track,'1'+t);
+    if (track) snprintf(label,EDIT_LABEL,"%s T%c",track,'1'+t);
     else snprintf(label,EDIT_LABEL,"%s",name);
 }
 

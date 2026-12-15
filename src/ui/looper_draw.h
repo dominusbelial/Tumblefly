@@ -17,38 +17,6 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
     color(r,BG);
     SDL_RenderClear(r);
     rect(r,0,bottom,w,100,0x080e19);
-    if (d->prompt) {
-        bool tempo=d->prompt==ASK_TEMPO;
-        const char *titles[]={"","CLEAR LOOP?","DELETE LAYER?","QUIT?","CHANGE SONG?","SET SONG TEMPO?",
-            "CLEAR MARKOV MEMORY?", "CLEAR MOVES?", "REPLACE MOVES?", "UPDATE SCENE?", "REPLACE RINGS?", "SAVE SEED ROW?"};
-        text(r,x,18*z,z+2,GOLD,"%s",titles[d->prompt]);
-        if (tempo) {
-            Tempo t=u->bank->tempo[d->slot];
-            int bpm=tempo_choice(t,d->octave);
-            int bars=loop_bars(&u->song,u->bank->slot+d->slot,u->bank->slot[d->slot].frames,bpm);
-            text(r,x,51*z,z,TEXT,"%s  /  %s",u->sampler.entry[d->slot].name,t.weak ? "LOW CONFIDENCE" : "DETECTED");
-            for (int i=-1; i<=1; i++) {
-                int a=x+(i+1)*(w-2*x)/3, b=tempo_choice(t,i);
-                bool sel=d->octave==i;
-                rect(r,a,74*z,(w-2*x)/3-5,38*z,sel ? MINT : PANEL);
-                text(r,a+6*z,80*z,z,sel ? BG : MUTED,"%s",i<0 ? "/2" : i ? "X2" : "ORIGINAL");
-                text(r,a+6*z,97*z,z,sel ? BG : b<40 || b>300 ? DIM : TEXT,"%d BPM",b);
-            }
-            text(r,x,132*z,z,MINT,"%d BPM  >  %d BPM    /    %d BAR%s",u->song.bpm,bpm,bars,bars==1 ? "" : "S");
-            text(r,x,153*z,z,MUTED,"ONLY TEMPO CHANGES. RANGE 40-300 BPM.");
-            hint_line(r,small,1,"LEFT/RIGHT","HALF / ORIGINAL / DOUBLE",NULL);
-        } else if (d->prompt>=ASK_FORGET) {
-            text(r,x,65*z,z,TEXT,"THIS REPLACES THE CURRENT SETTINGS.");
-        } else if (d->prompt==ASK_QUIT && !deck_exists(u)) {
-            text(r,x,65*z,z,TEXT,"EXIT TUMBLEFLY?");
-        } else {
-            text(r,x,65*z,z,TEXT,"%s",d->prompt==ASK_DELETE ? "REMOVE THE SELECTED LAYER?" : "LIVE LAYERS WILL BE LOST.");
-            text(r,x,90*z,z,MUTED,"BOUNCED WAV FILES STAY IN THE LIBRARY.");
-            if (d->prompt!=ASK_DELETE) text(r,x,120*z,z,GOLD,"CANCEL TO BOUNCE THE LOOP FIRST.");
-        }
-        hint_line(r,small,0,"A",d->prompt==ASK_QUIT ? "YES" : "CONFIRM","B",d->prompt==ASK_QUIT ? "NO" : "CANCEL",NULL);
-        return;
-    }
     if (d->help) {
         static const char *const lines[]={
             "CHOOSE INPUT AND GAIN ON SAMPLE / RECORD.",
@@ -62,14 +30,16 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
             "A   BOUNCE MIX TO A NEW WAV BEFORE QUITTING.",
             "ON LOOP SOUND OR LIBRARY   SELECT + A TEMPO."
         };
-        text(r,x,10*z,z+1,MINT,"LIVE LOOPER");
+        text(r,x,14*z,z,MINT,"LIVE LOOPER");
         for (unsigned i=0; i<SDL_arraysize(lines); i++) text(r,x,(32+17*i)*z,z,TEXT,"%s",lines[i]);
+        if (d->prompt || u->lead || u->held[MENU]) return;
         hint_line(r,small,0,"Y / B","BACK",NULL);
         return;
     }
     if (d->mapping) {
-        text(r,x,10*z,z+1,MINT,"MIDI / %s",d->row==DECK_CYCLE ? "CYCLE" : "STOP AND CLEAR");
+        text(r,x,14*z,z,MINT,"MIDI / %s",d->row==DECK_CYCLE ? "CYCLE" : "STOP AND CLEAR");
         int first=d->pick<4 ? 0 : d->pick>252 ? 248 : d->pick-4;
+        scrollbar(r,w-x+4,32*z,160*z,first,9,257);
         for (int i=first; i<first+9; i++) {
             int y=(32+(i-first)*18)*z;
             bool sel=d->pick==i;
@@ -79,6 +49,7 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
             text(r,x+5*z,y+4*z,z,sel ? BG : TEXT,"%s",name);
             if (i==193) text(r,w/2,y+4*z,z,sel ? BG : GOLD,"SUSTAIN PEDAL");
         }
+        if (d->prompt || u->lead || u->held[MENU]) return;
         hint_line(r,small,0,"UP/DOWN","PICK","LEFT/RIGHT","JUMP 16","X","OFF",NULL);
         hint_line(r,small,1,"A","CHOOSE","B","CANCEL",NULL);
         return;
@@ -87,9 +58,7 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
     int slots=v->frames ? LIVE_POOL/v->frames : LIVE_LAYERS;
     if (slots>LIVE_LAYERS) slots=LIVE_LAYERS;
     int ink=v->state==LP_REC || v->state==LP_DUB ? 0xff6372 : MINT;
-    text(r,x,8*z,z+1,TEXT,"LOOPER");
-    text(r,80*z,8*z,z+1,ink,"%s",loop_state[v->state]);
-    text(r,w-145*z,10*z,z,TEXT,"%d/%d LAYERS   BAR %d/%d",v->layers,slots,bar,v->bars);
+    text(r,x,14*z,z,ink,"LOOPER %s  %d/%d LAYERS",loop_state[v->state],v->layers,slots);
     int width=w-2*x;
     rect(r,x,26*z,width,5*z,LINE);
     if (v->frames) {
@@ -98,14 +67,15 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
     }
     double left=v->layers ? (slots-v->layers)*v->frames/(double)RATE :
         ((v->frames ? v->frames : LIVE_MAX)-v->pos)/(double)RATE;
-    text(r,x,37*z,z,MUTED,"%.21s",u->sampler.resample ? "SELECT MIC OR USB" : u->sampler.device ? u->sampler.name : "NO INPUT");
-    text(r,w-164*z,37*z,z,GOLD,"%d BPM   %.1F S LEFT",u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm,left);
+    text_fit(r,x,37*z,134*z,z,MUTED,ALIGN_LEFT,u->sampler.resample ? "SELECT MIC OR USB" : u->sampler.device ? u->sampler.name : "NO INPUT");
+    text(r,w-164*z,37*z,z,GOLD,"BAR %d/%d   %.1F S LEFT",bar,v->bars,left);
     static const char *const labels[]={"LENGTH","STOP / CLEAR","LAYER","LAYER LEVEL","LAYER MUTE","DELETE LAYER","UNDO LAST LAYER","REDO LAYER",
         "LOOP LEVEL","LOOP MUTE","ECHO + ROOM SEND","INPUT OFFSET","MIDI CYCLE","MIDI STOP / CLEAR","BOUNCE LOOP TO SAMPLE"};
     int top=d->row<4 ? 0 : d->row>DECK_ROWS-4 ? DECK_ROWS-7 : d->row-3;
     int step=small ? 40 : 67;
+    scrollbar(r,w-x+4,51*z,7*step-4,top,7,DECK_ROWS);
     for (int i=top; i<top+7; i++) {
-        char value[32]="A";
+        char value[32]="OPEN";
         const LoopLayer *a=&v->layer[d->layer];
         switch (i) {
         case DECK_LENGTH:
@@ -131,9 +101,9 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
         text(r,x+5*z,y+5*z,z+1,sel ? BG : TEXT,"%s",labels[i]);
         text(r,w-x-6*z-(int)strlen(value)*6*z,y+6*z,z,sel ? BG : GOLD,"%s",value);
     }
-    if (u->sampler.work.thread || !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until))
-        text(r,x,bottom-13*z,z,GOLD,"%.49s",u->sampler.work.thread ? "SAVING WAV" : u->message);
+    if (u->sampler.work.thread) text(r,x,bottom-13*z,z,GOLD,"SAVING WAV");
     else text(r,x,bottom-13*z,z,MUTED,"%d/%d   %s",d->row+1,DECK_ROWS,top ? "BOUNCE TO KEEP AUDIO BEFORE EXIT" : "UP FOR BOUNCE, MIDI AND MIX");
+    if (u->lead || u->held[MENU] || d->prompt) return;
     hint_line(r,small,0,"X","REC / PLAY / DUB","B","BACK","Y","HELP",NULL);
     hint_line(r,small,1,"PAD","EDIT","A","RUN","START","SONG","MENU","BACK",NULL);
 }

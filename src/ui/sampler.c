@@ -180,7 +180,13 @@ void ui_input_action(UI *u, int action) {
         return;
     }
     switch (a->row) {
-    case MONITOR: if (a->device) a->monitor=!a->monitor; break;
+    case MONITOR:
+        if (a->device) {
+            a->monitor=!a->monitor;
+            const char *warning=monitor_warning(a);
+            ui_message(u,warning ? warning : a->monitor ? "Monitor on" : "Monitor off");
+        }
+        break;
     case MON_GAIN: p->gain=clamp(p->gain+5*d,0,200); break;
     case CHANNEL_MODE: p->mode=(p->mode+d+4)%4; break;
     case INPUT_GAIN: p->db=clamp(p->db+d,MIN_DB,MAX_DB); break;
