@@ -36,16 +36,12 @@ void ui_export(UI *u) {
     if (u->sampler.work.thread || u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
         ui_message(u,"Finish recording first"); return;
     }
-    // Simple exports one complete arrangement, or scores an unarranged song.
     SceneState live;
     if (u->in_scene) {
         scene_capture(&live,&u->song);
         scene_restore(&u->song,&u->base,true,0);
     }
-    int mode=u->song.output[LENGTH_MODE];
-    if (u->simple) u->song.output[LENGTH_MODE]=u->song.arrangement.length ? WHOLE_SONG : SCORE;
     bool planned=export_plan(&u->song,0,&j->plan);
-    u->song.output[LENGTH_MODE]=mode;
     if (u->in_scene) scene_restore(&u->song,&live,true,0);
     if (!planned) { ui_message(u,"Too long for WAV"); return; }
     if (mkdir("exports",0755) && errno!=EEXIST) { ui_message(u,"Cannot create exports"); return; }
@@ -93,7 +89,7 @@ int free_patch(const Song *s) {
 void ui_tape(UI *u) {
     if (u->capture || !u->playing) { ui_message(u,"Play first - one tape at a time"); return; }
     if (u->sampler.work.thread || atomic_load(&u->queue->input.state) || !library_room(u)) return;
-    u->sampler.fx_tape=!u->input_page;
+    u->sampler.fx_tape=u->screen!=SAMPLE_PAGE;
     size_t bytes=(u->song.arrangement.length ? 24 : bar_steps(&u->song))*MAX_BEAT*u->bars;
     u->capture=malloc(bytes>WAV_LIMIT ? WAV_LIMIT : bytes);
     if (!u->capture) { ui_message(u,"Out of memory"); return; }

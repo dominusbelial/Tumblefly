@@ -44,9 +44,10 @@ static void spelling(void) {
 }
 
 static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
-    const char *label=scale ? "Scale" : "Source";
+    const char *label=scale ? "Scale" : "Tool";
     if (scale) {
-        tap(u,R); tap(u,R); tap(u,DOWN); tap(u,DOWN);
+        for (int i=0; i<SONG; i++) tap(u,R);
+        tap(u,DOWN); tap(u,DOWN);
         tap(u,EDIT);
         assert(u->picker==SCALE_PICKER);
         tap(u,START);
@@ -99,8 +100,8 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
 static void measure_samples(UI *u, Engine *e, SDL_Renderer *r) {
     for (int i=2; i<7; i++) assert(sample_load(&u->bank->slot[i],"app/samples/01.wav"));
     library_init(u);
-    tap(u,L);
-    assert(u->input_page);
+    for (int i=0; i<SAMPLE_PAGE; i++) tap(u,R);
+    assert(u->screen==SAMPLE_PAGE);
     if (!u->playing) tap(u,START);
     assert(u->playing);
     Sampler *a=&u->sampler;
@@ -195,7 +196,6 @@ int main(void) {
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&bank);
-    u.simple=true;
     ui_draw(&u,r,0);
     printf("Stopped PLAY draw calls: %u\n",calls);
     ui_action(&u,START,true);
@@ -218,7 +218,6 @@ int main(void) {
         history_free(&u.history);
         ui_init(&u,&q,&bank,&song);
         engine_init(&e,&song,&bank);
-        u.simple=true;
         calls=0;
         ui_draw(&u,r,0);
         printf("%s stopped PLAY draw calls: %u\n",label[j],calls);

@@ -7,15 +7,14 @@
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
-enum { SONG, CHAIN, PHRASE, PATCH, MATRIX, SOURCE, BUS, EXPORT, SCREENS, TRAIL=1024 };
+enum { HOME, SOUND, SOURCE, SAMPLE_PAGE, SONG, ARRANGE, SEQUENCE, CHAIN, PHRASE, MATRIX, BUS,
+       TABS, EXPORT=TABS, SCREENS, TRAIL=1024 };
 enum { UI_AUTO, UI_NORMAL, UI_SMALL, UI_SCALES };
 extern const char *const scale_label[UI_SCALES];
-enum { HOME, SOUND, SIMPLE_SONG, SAMPLE_PAGE, SIMPLE_PAGES };
-enum { RANDOMISE=SIMPLE_PAGES, REMOVE_TRACK, SIMPLE_ITEMS };
 enum { TRACK_ROW=1, SOURCE_SCALE_ROW=5 };
 enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_EDITOR, PORT_PICKER, CHANNEL_PICKER, PROGRAM_PICKER, MIDI_HELP, SAMPLE_PICKER, LENGTH_PICKER, SLICE_PICKER, CHORD_EDITOR, CHORD_PICKER, PROGRESSION_PICKER, RHYTHM_EDITOR, METER_PICKER, CLICK_EDITOR,
-       ARRANGE_EDITOR, SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
-       SETUP_PICKER, BUTTON_CONFIRM, PAGE_HELP, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR,
+       SCENE_PICKER, TRANSITION_PICKER, KEY_SCALE_PICKER, LIVE_SCENE, STICK_EDITOR, STICK_HELP, STICK_SETUP,
+       SETUP_PICKER, BUTTON_CONFIRM, PRESET_PICKER, ENGINE_PICKER, TONE_EDITOR,
        SAVE_SOUND, RENAME_SOUND, DELETE_SOUND,
        ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP,
        STEP_EDITOR, CONDITION_PICKER, STEP_HELP };
@@ -52,18 +51,18 @@ enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { DIALOGUE_FILE=17, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
-enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, EXTRA };
-enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, CHOOSE, SAVE_ROW, TARGET_TIME, PUMP_ROW, COMP_ROW, ARRANGE_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
+enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, SAVE_SOUND_ROW, ENGINE_ROW };
+enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, PUMP_ROW, COMP_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
-static inline int sound_controls(int type) { return EXTRA+(type==LOOP ? BALL_COUNT-L_LENGTH : type ? 3 : 0); }
-static inline int save_sound_row(int type) { return sound_controls(type)+(type==LOOP ? 0 : HARMONY_ROWS); }
-static inline int sound_rows(int type) { return save_sound_row(type)+(type==LOOP ? 2 : 3); }
 static inline int source_extra(int type) { return type==LOOP ? 0 : HARMONY_ROWS+1; }
 enum { LOOP_SAMPLE_ROW=3, LOOP_LENGTH_ROW=7 };
 
 void harmony_change(Harmony *h, int row, int d, bool reset);
 enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_SAVE, CONFIRM_REMOVE, CONFIRM_CLEAR };
-enum { REC_JAM, INPUT_PAGE, KEYS_MODE, NOTE_RECORD, UNDO_TAKE, LOAD_SONG, SAVE_SONG, NEW_SONG, EXPORT_WAV, MODE, SETUP, TRANSFER, QUIT, MENU_ITEMS };
+enum { LOAD_SONG=TABS, SAVE_SONG, NEW_SONG, EXPORT_WAV, TRANSFER,
+       REC_JAM, NOTE_RECORD, UNDO_TAKE, KEYS_MODE,
+       LOOPER_PAGE, MOVES_PAGE, RANDOMISE, REMOVE_TRACK, HISTORY_UNDO, HISTORY_REDO,
+       SETUP, DISPLAY_SIZE, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
        START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, AUTO_SAMPLE_ROW, INPUT_ROWS };
 enum { REC_PANEL, LIB_PANEL, EDIT_PANEL, USE_PANEL, PANELS };
@@ -167,9 +166,9 @@ typedef struct {
     int factory; // One-based preset before editing, for name suggestions.
     bool fallback;
 } SoundSelection;
-enum { DECK_LENGTH, DECK_LAYER, DECK_LEVEL, DECK_MUTE, DECK_DELETE, DECK_UNDO, DECK_REDO,
+enum { DECK_LENGTH, DECK_HALT, DECK_LAYER, DECK_LEVEL, DECK_MUTE, DECK_DELETE, DECK_UNDO, DECK_REDO,
        DECK_VOLUME, DECK_SILENT, DECK_SEND, DECK_LATENCY, DECK_CYCLE, DECK_STOP, DECK_SAVE, DECK_ROWS };
-enum { ASK_NONE, ASK_CLEAR, ASK_DELETE, ASK_QUIT, ASK_LOAD, ASK_TEMPO };
+enum { ASK_NONE, ASK_CLEAR, ASK_DELETE, ASK_QUIT, ASK_LOAD, ASK_TEMPO, ASK_FORGET, ASK_MOVES, ASK_REPLACE, ASK_UPDATE, ASK_PATTERN, ASK_SEED };
 typedef struct {
     Looper audio;
     unsigned serial, reported;
@@ -214,9 +213,9 @@ typedef struct {
     int pending_slot;
     char midi_name[48];
     Undo undo;
-    bool input_page, keys, notes;
+    bool keys, notes;
     int octave, armed_track;
-    bool compact_output, letterbox, simple, setup, effect[2], add_tile;
+    bool compact_output, letterbox, setup, effect[2], add_tile;
     bool pick_tap;
     int picker, pick, chord, rhythm_track, category;
     TuningList tunings;
@@ -225,17 +224,17 @@ typedef struct {
     int letter, notified, saved_letter;
     Uint32 saved_until;
     SceneState base, displayed;
-    int page, sound_row, song_row, time_unit, choice, save_slot;
+    int sound_row, song_row, choice, save_slot;
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;
     float meter[TRACKS], p95;
     int bars, sweep, mute, solo, last_slot, last_patch;
     int16_t *capture;
-    bool writing, layer, consumed[ACTIONS], help_fx;
+    bool writing, layer, consumed[ACTIONS], controls_help;
     int screen, cursor[SCREENS], track, column, file;
     int lane, step_phrase, mod_column, length, rec_row, rec_track;
     unsigned take_id;
-    bool recording, patch_source, drawing;
+    bool recording, drawing, step_sound;
     int cell_x, cell_y;
     Snapshot live;
     Lorenz trail[TRACKS][2][TRAIL];
@@ -302,7 +301,7 @@ int free_patch(const Song *s);
 Instrument *simple_editable(UI *u, int t, bool fresh);
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song);
 void ui_cancel_input(UI *u);
-int menu_pages(const UI *u);
+int sound_rows(const UI *u);
 void simple_new(Song *s);
 int simple_tiles(const Song *s, int tiles[TRACKS]);
 void simple_add(UI *u);
@@ -314,12 +313,11 @@ static inline int ring_field(int field) {
     return field>=R_STEPS && field<L_LENGTH ? R_STEPS+(field-R_STEPS)%RING_FIELDS : field;
 }
 void ring_preset(int *p);
-int sound_field(int type, int row);
 enum { COMP_PRESETS=4 };
 int compressor_preset(const Song *s);
 void set_compressor(Song *s, int preset);
 static inline int fx_picker_row(const UI *u) {
-    return u->simple ? FX_BASE+(u->song_row==COMP_ROW ? COMP_ON : PUMP_KEY) : u->cursor[BUS];
+    return u->screen==SONG ? FX_BASE+(u->song_row==COMP_ROW ? COMP_ON : PUMP_KEY) : u->cursor[BUS];
 }
 bool simple_change(UI *u, int delta);
 void ui_message(UI *u, const char *msg);
@@ -338,7 +336,6 @@ bool history_reserves(const History *h, int slot);
 size_t history_bytes(const History *h);
 size_t history_limit(void);
 void ui_history(UI *u, bool redo);
-static inline int menu_rows(const UI *u) { int n=menu_pages(u)+MENU_ITEMS; return n>22 ? 12 : n>20 ? 11 : 10; }
 void ui_tape(UI *u);
 void ui_jobs(UI *u);
 void ui_finish(UI *u);
@@ -385,8 +382,8 @@ int patch_rows(int type);
 int tone_field(int type, int row);
 int tone_rows(const UI *u, int type);
 int source_rows(int type);
-static inline bool arpeg_row(int type, int row, bool simple) {
-    return type!=LOOP && row==(simple ? save_sound_row(type)+1 : source_rows(type)+HARMONY_ROWS);
+static inline bool arpeg_row(int type, int row) {
+    return type!=LOOP && row==source_rows(type)+HARMONY_ROWS;
 }
 int source_field(const UI *u, int y);
 int selected_chain(const UI *u);

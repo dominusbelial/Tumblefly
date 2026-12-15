@@ -270,24 +270,27 @@ static void commit(UI *u) {
         a->transient=j->sensitivity!=0;
         if (a->transient) a->sensitivity=j->sensitivity;
     }
-    if (j->kind==BOUNCE) u->deck.open=false;
+    if (j->kind==BOUNCE && u->deck.open) {
+        u->deck.open=false;
+        u->screen=SAMPLE_PAGE;
+    }
     if (j->kind==TAKE_TAPE && a->fx_tape) {
         int patch=free_patch(&u->song);
         if (patch!=EMPTY) {
             int *p=u->song.instrument[patch].param;
             p[TYPE]=SAMPLE; p[SLOT]=id; p[ATTACK]=p[DECAY]=0; p[SUSTAIN]=100;
-            ui_sync_named(u,"TAPE PATCH");
+            ui_sync_named(u,"TAPE SOUND");
             u->last_patch=patch;
             u->last_slot=id;
         }
         if (patch==EMPTY) u->last_patch=EMPTY;
         ui_message(u,patch==EMPTY ? "Tape saved in library" : "Tape saved - Select + X to hear");
     } else {
-        if (u->input_page) {
+        if (u->screen==SAMPLE_PAGE) {
             a->panel=j->kind==PROCESS ? EDIT_PANEL : LIB_PANEL;
             usage(u);
         }
-        ui_message(u,j->kind==PROCESS ? "New WAV saved - Y to undo" : "Saved - Select + right to edit");
+        ui_message(u,j->kind==PROCESS ? "New WAV saved - A on Undo" : "Saved - Select + down to edit");
     }
 }
 
@@ -390,7 +393,7 @@ void sample_jobs(UI *u) {
             break;
         }
     }
-    if (!u->quit && u->input_page && !j->thread) {
+    if (!u->quit && u->screen==SAMPLE_PAGE && !j->thread) {
         if (a->panel==LIB_PANEL && !a->indexed) library_open(u,LIB_PANEL);
         if (a->panel>=EDIT_PANEL) analyse(u);
     }
@@ -484,8 +487,8 @@ static void browse(UI *u, int action, int d) {
 static void edit_sample(UI *u, int action, int d) {
     Sampler *a=&u->sampler;
     int n=u->bank->slot[a->slot].frames;
-    if (action==EDIT || action==HELP) library_hear(u,false);
-    if (action==HELP || (action==EDIT && a->edit_row==EDIT_UNDO)) {
+    if (action==EDIT) library_hear(u,false);
+    if (action==EDIT && a->edit_row==EDIT_UNDO) {
         if (a->undo==EMPTY) { ui_message(u,"No edit to undo"); return; }
         library_select(u,a->undo);
         a->undo=EMPTY;
@@ -571,7 +574,7 @@ static void assign(UI *u) {
     }
     library_hear(u,false);
     u->octave=0;
-    u->cursor[PATCH]=u->sound_row=0;
+    u->sound_row=0;
     ui_sync_named(u,"ASSIGN SAMPLE");
     ui_route(u);
     char msg[64];

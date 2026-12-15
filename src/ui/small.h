@@ -9,7 +9,7 @@ static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
     rect(r,0,0,640,44,BG);
     rect(r,12,39,616,2,LINE);
     if (u->song.arrangement.length && (u->writer || u->notes ||
-        (!u->input_page && atomic_load(&u->queue->input.state))))
+        (u->screen!=SAMPLE_PAGE && atomic_load(&u->queue->input.state))))
         text(r,14,3,2,MINT,"%s",title);
     else text(r,14,9,strlen(title)>13 ? 2 : 3,MINT,"%s",title);
     const Jam *j=&u->queue->jam;
@@ -22,7 +22,7 @@ static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
     } else if (!u->notes) text(r,278,13,2,u->playing ? MINT : MUTED,"%s %d BPM",u->playing ? "PLAY" : "STOP",bpm);
     if (u->notes && u->writer) text(r,417,21,2,GOLD,"REC T%d",u->armed_track+1);
     else if (u->notes) text(r,278,13,2,GOLD,"NOTES T%d",u->armed_track+1);
-    else if (!u->input_page && atomic_load(&u->queue->input.state)) text(r,421,21,2,GOLD,"ARMED");
+    else if (u->screen!=SAMPLE_PAGE && atomic_load(&u->queue->input.state)) text(r,421,21,2,GOLD,"ARMED");
     int cpu=(int)fminf(u->live.cpu+0.5f,999);
     text(r,521,3,2,cpu>=100 ? 0xff6372 : cpu>=75 ? GOLD : MINT,"CPU %3d%%",cpu);
     if (u->p95>0 && !atomic_load(&u->queue->fill))
@@ -36,13 +36,6 @@ static void small_header(const UI *u, SDL_Renderer *r, const char *title) {
 static void small_play(const UI *u, SDL_Renderer *r) {
     int tiles[TRACKS], n=simple_tiles(&u->song,tiles);
     int first=tile_position(u,tiles,n)/4*4;
-    char title[64];
-    snprintf(title,sizeof title,"%s  %d/%d",u->keys ? "KEYS" : "PLAY",first/4+1,(n+3)/4);
-    if (!u->keys && !u->add_tile) {
-        StickMap m=stick_map(u,u->track,stick_steer(u,u->track),false);
-        snprintf(title,sizeof title,"%s %d/%d T%d %s",u->writing ? "REC" : "PLAY",first/4+1,(n+3)/4,u->track+1,m.mode);
-    }
-    small_header(u,r,title);
     Performance fx=u->playing ? u->live.fx : (Performance){.mute=u->mute,.solo=u->solo};
     bool draw[4]={0};
     for (int i=0; i<4 && first+i<n; i++) {
@@ -67,7 +60,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         rect(r,x+11,y+10,45,31,tint);
         text(r,x+17,y+15,3,BG,"T%d",t+1);
         text(r,x+61,y+15,3,tint,"%s",idle ? "EMPTY" : sources[type]);
-        const char *label=idle ? "X SOURCE" : sound_label(u,a);
+        const char *label=idle ? "X TOOL" : sound_label(u,a);
         int size=strlen(label)>8 ? 2 : 3;
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
         if (strlen(label)>12) text(r,x+13,y+78,2,TEXT,"%s",label+12);
@@ -277,20 +270,7 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
     }
 }
 
-static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
-    if (u->menu==PAGES) {
-        int pages=menu_pages(u);
-        for (int i=0; i<pages+MENU_ITEMS; i++) {
-            int rows=menu_rows(u), dy=rows==12 ? 30 : rows==11 ? 33 : 36;
-            int x=12+i/rows*312, y=48+i%rows*dy;
-            char buf[32];
-            const char *name=menu_label(u,i,items,buf);
-            bool compact=strlen(name)>16;
-            rect(r,x,y,304,dy-3,i==u->item ? MINT : PANEL);
-            text(r,x+12,y+6+2*compact,compact ? 2 : 3,i==u->item ? BG : i<pages ? TEXT : i<pages+LOAD_SONG ? GOLD : MUTED,"%s",name);
-        }
-        return;
-    }
+static void small_overlay(const UI *u, SDL_Renderer *r) {
     rect(r,19,126,602,190,MINT);
     rect(r,22,129,596,184,BG);
     if (u->menu==CONFIRM_CLEAR) {
@@ -308,7 +288,7 @@ static void small_overlay(const UI *u, SDL_Renderer *r, const char **items) {
     int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
     text(r,49,150,4,TEXT,"%s",file==NEW_FILE ? "NEW SONG" : save ? "SAVE SONG" : "LOAD SONG");
     if (file && file<DIALOGUE_FILE) text(r,49,207,5,MINT,"SLOT %02d",file);
-    else text(r,49,207,5,MINT,"%s",file==NEW_FILE ? u->simple ? "STARTER SONG" : "BLANK SONG" : file_label(file,NULL,0));
+    else text(r,49,207,5,MINT,"%s",file==NEW_FILE ? "STARTER SONG" : file_label(file,NULL,0));
     if (u->menu>=CONFIRM_NEW) text(r,40,269,3,GOLD,"%s",save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
 }
 
@@ -317,7 +297,7 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
     int page=u->pick/PICK_PAGE, first=page*PICK_PAGE;
     SDL_Texture *grid=picker_owner==r ? picker_grid[page] : NULL;
     text(r,16,52,2,MINT,"T%d  %s   %d/%d   %s",u->track+1,track_enabled(&u->song,u->track) ?
-         "SOURCE" : "TRACK OFF",page+1,picker_pages(u),page_groups[page]);
+         "TOOL" : "TRACK OFF",page+1,picker_pages(u),page_groups[page]);
     for (int j=0; j<PICK_PAGE && first+j<SOURCES+picker_remove(u); j++) {
         int x=12+j%4*156, y=79+j/4*153, type=pick_order[first+j];
         bool sel=first+j==u->pick;
@@ -552,7 +532,7 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
             text(r,x+9,y+65,2,sel ? BG : TEXT,c->bars ? "%d BARS" : "HOLD",c->bars);
         }
         break;
-    case ARRANGE_EDITOR: case LIVE_SCENE:
+    case LIVE_SCENE:
         ui_canvas(r,false);
         arrange_page(u,r);
         ui_canvas(r,true);
@@ -563,46 +543,40 @@ static void small_picker(const UI *u, SDL_Renderer *r) {
 
 static void small_draw(const UI *u, SDL_Renderer *r, unsigned pos) {
     static const char *const titles[]={
-        "", "SOURCE","SCALE","TUNING","FX","MIDI OUT","DEVICE","CHANNEL","GM PROGRAM","MIDI HELP",
+        "", "TOOL","SCALE","TUNING","FX","MIDI OUT","DEVICE","CHANNEL","GM PROGRAM","MIDI HELP",
         "LOOP SAMPLE","LOOP LENGTH","LOOP START","CHORDS","CHORD","PRESETS","RHYTHM","METER","METRONOME",
-        "ARRANGE","PICK SCENE","TRANSITION","SCENE SCALE","SCENE"
+        "PICK SCENE","TRANSITION","SCENE SCALE","SCENE"
     };
     ui_canvas(r,true);
     color(r,BG);
     SDL_RenderClear(r);
-    const char *title=NULL;
-    if (u->menu==PAGES) title="PAGE MENU";
-    else if (u->help) {
-        title=u->help_fx ? "PERFORMANCE" : "HELP";
-        help(r,u->help_fx,u->screen==SOURCE ? u->song.source[u->track].param[SOURCE_TYPE] : 0,u->screen==BUS,true);
-    } else if (u->picker) {
+    if (u->picker) {
         small_picker(u,r);
-        title=titles[u->picker];
-    } else if (u->input_page) {
-        small_sample(u,r);
-        title="SAMPLE";
-    } else if (u->keys || (u->simple && u->page==HOME)) small_play(u,r);
-    else if (u->simple) {
-        simple_page(u,r);
-        title=simple_tabs[u->page];
-    } else if (u->screen==BUS && u->cursor[BUS]>=FX_BASE+COMP_ON && !u->layer && !u->capture) {
+        small_header(u,r,titles[u->picker]);
+    } else if (u->screen==SAMPLE_PAGE) small_sample(u,r);
+    else if (u->screen==HOME) small_play(u,r);
+    else if (u->screen==SOUND || u->screen==SONG) simple_page(u,r);
+    else if (u->screen==BUS && u->cursor[BUS]>=FX_BASE+COMP_ON && !u->layer && !u->capture)
         bus_page(u,r,true);
-        title=tabs[BUS];
-    } else {
+    else {
         ui_canvas(r,false);
         if (u->screen==MATRIX) matrix(u,r);
+        else if (u->screen==ARRANGE) arrange_page(u,r);
         else if (u->screen==SOURCE) source(u,r);
         else if (u->screen==BUS) bus_page(u,r,false);
         else if (u->screen==EXPORT) export_page(u,r);
         else sidebar(u,r,pos);
         ui_canvas(r,true);
-        title=tabs[u->screen];
     }
-    if (title) small_header(u,r,title);
     if (u->menu) overlay(u,r);
-    else if (!u->help && (!u->input_page || !u->sampler.work.thread) &&
+    else if (!u->help && (u->screen!=SAMPLE_PAGE || !u->sampler.work.thread) &&
              !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until)) {
         int n=strlen(u->message);
+        if (u->screen==SOUND && !u->picker && n<=50) {
+            text(r,14,395,2,GOLD,"%s",u->message);
+            hint_bar(u,r);
+            return;
+        }
         int size=n<=33 ? 3 : 2;
         rect(r,8,356,624,59,LINE);
         rect(r,10,358,620,55,BG);

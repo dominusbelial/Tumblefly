@@ -19,7 +19,8 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
     rect(r,0,bottom,w,100,0x080e19);
     if (d->prompt) {
         bool tempo=d->prompt==ASK_TEMPO;
-        const char *titles[]={"","CLEAR LOOP?","DELETE LAYER?","QUIT?","CHANGE SONG?","SET SONG TEMPO?"};
+        const char *titles[]={"","CLEAR LOOP?","DELETE LAYER?","QUIT?","CHANGE SONG?","SET SONG TEMPO?",
+            "CLEAR MARKOV MEMORY?", "CLEAR MOVES?", "REPLACE MOVES?", "UPDATE SCENE?", "REPLACE RINGS?", "SAVE SEED ROW?"};
         text(r,x,18*z,z+2,GOLD,"%s",titles[d->prompt]);
         if (tempo) {
             Tempo t=u->bank->tempo[d->slot];
@@ -36,12 +37,16 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
             text(r,x,132*z,z,MINT,"%d BPM  >  %d BPM    /    %d BAR%s",u->song.bpm,bpm,bars,bars==1 ? "" : "S");
             text(r,x,153*z,z,MUTED,"ONLY TEMPO CHANGES. RANGE 40-300 BPM.");
             hint_line(r,small,1,"LEFT/RIGHT","HALF / ORIGINAL / DOUBLE",NULL);
+        } else if (d->prompt>=ASK_FORGET) {
+            text(r,x,65*z,z,TEXT,"THIS REPLACES THE CURRENT SETTINGS.");
+        } else if (d->prompt==ASK_QUIT && !deck_exists(u)) {
+            text(r,x,65*z,z,TEXT,"EXIT TUMBLEFLY?");
         } else {
             text(r,x,65*z,z,TEXT,"%s",d->prompt==ASK_DELETE ? "REMOVE THE SELECTED LAYER?" : "LIVE LAYERS WILL BE LOST.");
             text(r,x,90*z,z,MUTED,"BOUNCED WAV FILES STAY IN THE LIBRARY.");
             if (d->prompt!=ASK_DELETE) text(r,x,120*z,z,GOLD,"CANCEL TO BOUNCE THE LOOP FIRST.");
         }
-        hint_line(r,small,0,"A","CONFIRM","B","CANCEL",NULL);
+        hint_line(r,small,0,"A",d->prompt==ASK_QUIT ? "YES" : "CONFIRM","B",d->prompt==ASK_QUIT ? "NO" : "CANCEL",NULL);
         return;
     }
     if (d->help) {
@@ -50,7 +55,7 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
             "X   RECORD ON THE DOWNBEAT OR COUNT-IN.",
             "FREE   X AGAIN ROUNDS TO THE NEAREST BAR.",
             "X   ADD ONE PASS. X AGAIN ENDS A DUB EARLY.",
-            "B   STOP LOOP. B AGAIN ASKS TO CLEAR.",
+            "A ON STOP. AGAIN ASKS TO CLEAR. B BACK.",
             "START   STOP OR RESTART WITH THE SONG.",
             "INPUT OFFSET   ADVANCE NEW AUDIO BY MS.",
             "MIDI   MAP A NOTE OR CC. SUSTAIN IS CC 64.",
@@ -95,9 +100,9 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
         ((v->frames ? v->frames : LIVE_MAX)-v->pos)/(double)RATE;
     text(r,x,37*z,z,MUTED,"%.21s",u->sampler.resample ? "SELECT MIC OR USB" : u->sampler.device ? u->sampler.name : "NO INPUT");
     text(r,w-164*z,37*z,z,GOLD,"%d BPM   %.1F S LEFT",u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm,left);
-    static const char *const labels[]={"LENGTH","LAYER","LAYER LEVEL","LAYER MUTE","DELETE LAYER","UNDO LAST LAYER","REDO LAYER",
+    static const char *const labels[]={"LENGTH","STOP / CLEAR","LAYER","LAYER LEVEL","LAYER MUTE","DELETE LAYER","UNDO LAST LAYER","REDO LAYER",
         "LOOP LEVEL","LOOP MUTE","ECHO + ROOM SEND","INPUT OFFSET","MIDI CYCLE","MIDI STOP / CLEAR","BOUNCE LOOP TO SAMPLE"};
-    int top=d->row<7 ? 0 : 7;
+    int top=d->row<4 ? 0 : d->row>DECK_ROWS-4 ? DECK_ROWS-7 : d->row-3;
     int step=small ? 40 : 67;
     for (int i=top; i<top+7; i++) {
         char value[32]="A";
@@ -128,7 +133,7 @@ static void deck_draw(const UI *u, SDL_Renderer *r) {
     }
     if (u->sampler.work.thread || !SDL_TICKS_PASSED(SDL_GetTicks(),u->message_until))
         text(r,x,bottom-13*z,z,GOLD,"%.49s",u->sampler.work.thread ? "SAVING WAV" : u->message);
-    else text(r,x,bottom-13*z,z,MUTED,"%s",top ? "2/2   BOUNCE TO KEEP AUDIO BEFORE EXIT" : "1/2   UP FOR BOUNCE, MIDI AND MIX");
-    hint_line(r,small,0,"X","REC / PLAY / DUB","B","STOP / CLEAR","Y","HELP",NULL);
+    else text(r,x,bottom-13*z,z,MUTED,"%d/%d   %s",d->row+1,DECK_ROWS,top ? "BOUNCE TO KEEP AUDIO BEFORE EXIT" : "UP FOR BOUNCE, MIDI AND MIX");
+    hint_line(r,small,0,"X","REC / PLAY / DUB","B","BACK","Y","HELP",NULL);
     hint_line(r,small,1,"PAD","EDIT","A","RUN","START","SONG","MENU","BACK",NULL);
 }

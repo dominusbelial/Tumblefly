@@ -187,10 +187,32 @@ static void press(UI *u, int key) {
 static void choose(UI *u, int item) {
     press(u,MENU);
     assert(u->menu==PAGES && !u->quit);
-    for (int i=0; i<menu_pages(u)+MENU_ITEMS && u->item!=item; i++) press(u,DOWN);
+    for (int i=0; i<MENU_ITEMS && u->item!=item; i++) press(u,DOWN);
     assert(u->item==item);
     press(u,EDIT);
 }
+// Verify the three former quick controls for every tool against the full list.
+static int tool_parameter(int type, int row) {
+    const int fields[][3]={{0},{N_BALLS,SPIN,GRAVITY},{CHAOS,SPEED,DENSITY},
+                          {N_PLANETS,RATIO_SET,NOTE_SPREAD},{N_FLIES,COUPLING,FREQ_SPREAD},{RULE,FILL,GENERATION},
+                          {N_BOBS,CYCLE,INTERVAL},{START_ANGLE,ARM_RATIO,NOTE_RATE},
+                          {DROP_RATE,RIPPLE_SPEED,N_STONES},{N_BOIDS,COHESION,FLOCK_SPEED},
+                          {SELECT_RING,R_HITS,PROBABILITY},
+                          [BOUNCING_BALL]={BALL_COUNT,RESTITUTION,DROP_HEIGHT},
+                          {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP},
+                          {MASSES,SPRING_TENSION,PLUCK_RATE},{MAGNETS,MAGNET_PULL,MAGNET_DRAG},
+                          {GRID_SIZE,GRAIN_RATE,GRAIN_CAP},{BIRTH_RATE,CHASE_BARS,BALANCE},
+                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY}};
+    return fields[type][row];
+}
+
+static void tool_field(UI *u, int field) {
+    int type=u->song.source[u->track].param[SOURCE_TYPE], row=0;
+    while (row<source_rows(type) && ring_field(source_field(u,row))!=field) row++;
+    assert(row<source_rows(type));
+    u->cursor[SOURCE]=row;
+}
+
 static float play_blocks(UI *u, Engine *e, int blocks) {
     float audio[512], peak=0;
     for (int i=0; i<blocks; i++) {
@@ -272,15 +294,15 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     History *h=&u.history;
 #define CHECK_EDIT(...) do { int cursor=h->cursor; saved_mix(&before,&u); \
     __VA_ARGS__; check_history(&u,&e,&before,cursor,__LINE__); } while (0)
-    u.simple=false;
+    u.screen=SEQUENCE;
     CHECK_EDIT(chord(&u,EDIT,RIGHT)); // Tracker row
     u.screen=CHAIN;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.screen=PHRASE;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
-    CHECK_EDIT(tap(&u,CLEAR));
+    CHECK_EDIT(chord(&u,EDIT,CLEAR));
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
-    u.screen=PATCH; u.cursor[PATCH]=PAN;
+    u.screen=SOUND; u.sound_row=ENGINE_ROW+PAN;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.screen=MATRIX;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
@@ -301,30 +323,30 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.cursor[SOURCE]=8;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
-    u.simple=true; u.page=HOME; u.add_tile=true;
+     u.screen=HOME; u.add_tile=true;
     CHECK_EDIT(tap(&u,EDIT));
     u.track=1;
     CHECK_EDIT(choose(&u,REMOVE_TRACK); tap(&u,EDIT));
-    u.track=0; u.page=SOUND; u.sound_row=PRESET;
+    u.track=0; u.screen=SOUND; u.sound_row=PRESET;
     CHECK_EDIT(tap(&u,RIGHT));
     assert(!strcmp(u.message,"REDO: PRESET TRACK 1"));
     capture(&u,surface,r,"../redo-edit.bmp");
     tap(&u,MENU);
-    u.item=menu_pages(&u)-2;
+    u.item=HISTORY_UNDO;
     capture(&u,surface,r,"../undo-menu.bmp");
     tap(&u,EDIT);
     assert(!strcmp(u.message,"UNDO: PRESET TRACK 1"));
     capture(&u,surface,r,"../undo-edit.bmp");
     tap(&u,MENU);
-    u.item=menu_pages(&u)-1;
+    u.item=HISTORY_REDO;
     capture(&u,surface,r,"../redo-menu.bmp");
     tap(&u,EDIT);
     assert(!strcmp(u.message,"REDO: PRESET TRACK 1"));
-    u.sound_row=sound_controls(TUMBLER)+HARMONY_ROW;
-    CHECK_EDIT(tap(&u,RIGHT));
+    u.screen=SOURCE; u.cursor[SOURCE]=source_rows(TUMBLER)+HARMONY_ROW;
+    CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.picker=ARPEG_EDITOR; u.pick=A_MODE;
     CHECK_EDIT(tap(&u,RIGHT));
-    u.page=SIMPLE_SONG; u.song_row=SCALE_ROW;
+    u.screen=SONG; u.song_row=SCALE_ROW;
     CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT); tap(&u,EDIT));
     CHECK_EDIT(tap(&u,EDIT); tap(&u,AUDITION); tap(&u,DOWN); tap(&u,EDIT));
     u.song_row=PUMP_ROW;
@@ -333,7 +355,7 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     u.song_row=COMP_ROW;
     CHECK_EDIT(tap(&u,EDIT); tap(&u,DOWN); tap(&u,EDIT));
     u.song_row=CHORDS_ROW;
-    CHECK_EDIT(tap(&u,EDIT); tap(&u,HELP));
+    CHECK_EDIT(tap(&u,EDIT); chord(&u,NAV,EDIT));
     u.song_row=RHYTHM_ROW;
     CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT));
     u.picker=RHYTHM_EDITOR; u.pick=RATE_ROW;
@@ -341,35 +363,37 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     u.song_row=MIDI_OUT_ROW;
     CHECK_EDIT(tap(&u,EDIT); tap(&u,RIGHT));
     CHECK_EDIT(chord(&u,MENU,UP));
-    u.input_page=true; u.sampler.panel=USE_PANEL; u.sampler.slot=2;
+    u.screen=SAMPLE_PAGE; u.sampler.panel=USE_PANEL; u.sampler.slot=2;
     CHECK_EDIT(tap(&u,EDIT));
     assert(history_reserves(h,2));
-    u.input_page=false;
+    u.screen=SONG;
     q.take=(NoteTake){.track=0,.count=1,.note={{0,TICK_UNITS,67,0,90}}};
     CHECK_EDIT(atomic_store(&q.notes_ready,1); ui_receive(&u));
     q.pass.count=1;
     q.pass.move[0].fx.repeat=1;
     CHECK_EDIT(atomic_store(&q.pass_ready,1); ui_receive(&u));
     CHECK_EDIT(choose(&u,RANDOMISE));
-    u.page=SIMPLE_SONG; u.song_row=ARRANGE_ROW;
-    CHECK_EDIT(tap(&u,EDIT); tap(&u,AUDITION));
-    CHECK_EDIT(tap(&u,EDIT); tap(&u,HELP));
-    CHECK_EDIT(tap(&u,EDIT); chord(&u,NAV,HELP));
-    CHECK_EDIT(tap(&u,EDIT); tap(&u,DOWN); tap(&u,DOWN); tap(&u,RIGHT));
-    u.page=HOME;
+    u.screen=ARRANGE;
+    CHECK_EDIT(tap(&u,AUDITION));
+    CHECK_EDIT(chord(&u,NAV,EDIT));
+    CHECK_EDIT(chord(&u,NAV,CLEAR));
+    CHECK_EDIT(tap(&u,DOWN); tap(&u,DOWN); tap(&u,RIGHT));
+
+    u.screen=HOME;
     CHECK_EDIT(tap(&u,EDIT)); // Saved scene mute
-    u.page=SIMPLE_SONG; u.song_row=TEMPO_ROW;
+    u.screen=SONG; u.song_row=TEMPO_ROW;
     tap(&u,START); play_blocks(&u,&e,2);
     assert(e.arranged && u.in_scene);
     uint64_t frame=e.frame;
     CHECK_EDIT(tap(&u,RIGHT));
     assert(e.frame==frame+3*256);
-    u.page=HOME;
+    u.screen=HOME;
     CHECK_EDIT(tap(&u,EDIT));
     assert(e.scene_mute==u.song.arrangement.scene[0].mute);
-    u.page=SIMPLE_SONG;
-    u.song_row=ARRANGE_ROW;
-    CHECK_EDIT(tap(&u,AUDITION); tap(&u,EDIT));
+    u.screen=ARRANGE; u.arrange_row=CLEAR_ROW;
+    CHECK_EDIT(tap(&u,EDIT); tap(&u,EDIT));
+    u.screen=SONG;
+
     assert(!e.arranged && !u.in_scene);
     // Stale playback notifications cannot resurrect the cleared order.
     chord(&u,MENU,LEFT);
@@ -407,15 +431,16 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(h->cursor==count && strstr(u.message,"busy"));
     play_blocks(&u,&e,1);
     // File saves and failed loads retain both branches.
-    u.simple=false; u.screen=SONG; u.file=1;
-    chord(&u,NAV,HELP);
+     u.screen=SEQUENCE; u.file=1;
+    choose(&u,SAVE_SONG); tap(&u,EDIT); tap(&u,EDIT);
     chord(&u,MENU,LEFT);
-    u.file=2; chord(&u,NAV,CLEAR);
+    u.choice=2; choose(&u,LOAD_SONG); tap(&u,EDIT); tap(&u,EDIT);
     assert(history_next(h,true) && history_next(h,false));
-    u.file=1; chord(&u,NAV,CLEAR);
+    u.choice=1; choose(&u,LOAD_SONG); tap(&u,EDIT); tap(&u,EDIT);
+    u.screen=SEQUENCE;
     assert(!h->count && !h->cursor);
     play_blocks(&u,&e,1);
-    u.cursor[SONG]=1;
+    u.cursor[SEQUENCE]=1;
     int bpm=u.song.bpm;
     for (int i=0; i<HISTORY_STEPS+7; i++) { chord(&u,EDIT,RIGHT); process_commands(&q,&e); }
     assert(h->cursor==HISTORY_STEPS && h->count==HISTORY_STEPS);
@@ -426,7 +451,7 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(!h->cursor && u.song.bpm==bpm+7);
     for (int i=0; i<HISTORY_STEPS; i++) { chord(&u,MENU,RIGHT); process_commands(&q,&e); }
     assert(h->cursor==HISTORY_STEPS && u.song.bpm==bpm+7+HISTORY_STEPS);
-    choose(&u,menu_pages(&u)+NEW_SONG); tap(&u,EDIT);
+    choose(&u,NEW_SONG); tap(&u,EDIT);
     assert(!h->count && !history_reserves(h,2));
     ui_finish(&u);
     // Adversarial storage-only images. Change every chunk including the
@@ -455,8 +480,8 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
 static void shared_test(void) {
     static UI u;
     static Song before;
-    u.simple=true;
-    u.page=SOUND;
+
+    u.screen=SOUND;
     Song *s=&u.song;
     song_init(s);
     s->order[0][0]=s->order[1][0]=s->order[0][1]=0;
@@ -493,20 +518,22 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     remove("settings.cfg");
     engine_init(&e,demo,&bank);
     ui_init(&u,&q,&bank,demo);
-    assert(u.simple && u.page==HOME && !u.menu);
+    assert(u.screen==HOME && !u.menu);
     press(&u,MENU);
     assert(u.menu==PAGES && !u.quit);
     press(&u,DOWN);
     assert(u.item==SOUND);
     capture(&u,surface,renderer,"../menu.bmp");
     press(&u,CLEAR);
-    assert(!u.menu && u.page==HOME && !u.quit);
-    press(&u,R); assert(u.page==SOUND);
-    press(&u,L); assert(u.page==HOME);
-    press(&u,L); assert(u.page==SAMPLE_PAGE && u.input_page);
-    press(&u,L); assert(u.page==SIMPLE_SONG);
-    press(&u,R); assert(u.page==SAMPLE_PAGE);
-    press(&u,R); assert(u.page==HOME);
+    assert(!u.menu && u.screen==HOME && !u.quit);
+    press(&u,R); assert(u.screen==SOUND);
+    press(&u,L); assert(u.screen==HOME);
+    press(&u,L); assert(u.screen==BUS);
+    press(&u,R); assert(u.screen==HOME);
+    choose(&u,SAMPLE_PAGE); press(&u,R); assert(u.screen==SONG);
+    press(&u,L); assert(u.screen==SAMPLE_PAGE);
+    press(&u,CLEAR); assert(u.screen==HOME);
+
     press(&u,START);
     assert(play_blocks(&u,&e,1180)>0.05f);
     assert(u.live.scene[1].count==4 && u.count[0]==TRAIL && u.meter[2]>0);
@@ -524,7 +551,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     capture(&u,surface,renderer,"../repeat.bmp");
     button(&u,L,false);
     play_blocks(&u,&e,28);
-    assert(!e.bus.active.repeat && !e.bus.mix[0] && u.page==HOME);
+    assert(!e.bus.active.repeat && !e.bus.mix[0] && u.screen==HOME);
     button(&u,R,true);
     SDL_Delay(HOLD_MS+5); ui_update(&u);
     press(&u,LEFT); press(&u,LEFT);
@@ -537,7 +564,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(e.bus.active.sweep>50);
     button(&u,R,false);
     play_blocks(&u,&e,28);
-    assert(!e.bus.active.sweep && u.page==HOME);
+    assert(!e.bus.active.sweep && u.screen==HOME);
     button(&u,L,true); press(&u,UP);
     button(&u,MENU,true);
     SDL_Event lost={.window={.type=SDL_WINDOWEVENT,.event=SDL_WINDOWEVENT_FOCUS_LOST}};
@@ -559,21 +586,25 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT); press(&u,EDIT);
     assert(!u.picker && u.song.source[1].param[SOURCE_TYPE]==TUMBLER);
     play_blocks(&u,&e,1);
-    press(&u,HELP);
-    assert(u.page==SOUND);
+    choose(&u,SOUND); u.sound_row=PRESET;
+    assert(u.screen==SOUND);
     capture(&u,surface,renderer,"../sound.bmp");
     press(&u,RIGHT);
     assert(memcmp(&u.song.instrument[1],&demo->instrument[1],sizeof(Instrument)));
-    for (int i=1; i<8; i++) { press(&u,DOWN); press(&u,RIGHT); }
+    for (int i=LEVEL_ROW; i<=ECHO; i++) { press(&u,DOWN); press(&u,RIGHT); }
+    choose(&u,SOURCE);
+    tool_field(&u,N_BALLS); chord(&u,EDIT,RIGHT);
+    tool_field(&u,SPIN); chord(&u,EDIT,RIGHT);
+    tool_field(&u,GRAVITY); chord(&u,EDIT,UP);
     assert(u.song.volume[1]==63 && u.song.send[1][0]==41 && u.song.send[1][1]==47);
     assert(u.song.source[1].param[N_BALLS]==5 && u.song.source[1].param[GRAVITY]==1100);
     assert(u.song.instrument[1].param[CUTOFF]>8200);
     play_blocks(&u,&e,1);
-    press(&u,R);
-    assert(u.page==SIMPLE_SONG);
+    choose(&u,SONG);
+    assert(u.screen==SONG);
     press(&u,RIGHT); press(&u,DOWN); press(&u,RIGHT); press(&u,DOWN); press(&u,RIGHT);
     assert(u.song.bpm==113 && u.song.root==51 && u.song.scale==PHRYGIAN);
-    choose(&u,menu_pages(&u)+NEW_SONG);
+    choose(&u,NEW_SONG);
     assert(u.menu==CONFIRM_NEW);
     press(&u,EDIT);
     for (int i=0; i<16; i++) if (i/4!=2)
@@ -581,23 +612,23 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
             int note=u.song.phrase[i][j][k].field[NOTE];
             if (note>=0) assert(snap_note(&u.song,note)==note);
         }
-    assert(u.page==HOME && !u.playing && u.song.bpm==113 && u.song.root==51 && u.song.scale==PHRYGIAN);
+    assert(u.screen==HOME && !u.playing && u.song.bpm==113 && u.song.root==51 && u.song.scale==PHRYGIAN);
     assert(u.song.source[0].param[SOURCE_TYPE]==BUTTERFLY && u.song.source[1].param[SOURCE_TYPE]==TUMBLER);
     press(&u,START);
     float peak=play_blocks(&u,&e,375);
     assert(e.playing && peak>0.05f);
-    printf("Simple new song, first 2s peak %.4f\n",peak);
-    press(&u,HELP);
+    printf("New song, first 2s peak %.4f\n",peak);
+    choose(&u,SOUND); u.sound_row=PRESET;
     press(&u,UP);
     assert(u.sound_row==CATEGORY);
-    for (int j=0; j<HARMONY_ROWS+3; j++) press(&u,UP);
-    press(&u,UP);
-    press(&u,RIGHT);
+    choose(&u,SOURCE); tool_field(&u,DENSITY);
+    for (int i=0; i<5; i++) chord(&u,EDIT,RIGHT);
+
     assert(u.song.source[0].param[DENSITY]==57);
     press(&u,CLEAR);
-    assert(u.page==HOME && !e.bus.active.flags);
+    assert(u.screen==HOME && !e.bus.active.flags);
     saved=u.song;
-    choose(&u,SIMPLE_PAGES);
+    choose(&u,RANDOMISE);
     assert(u.song.seed!=saved.seed && u.song.root==saved.root && u.song.scale==saved.scale);
     assert(memcmp(&saved.instrument[0],&u.song.instrument[0],sizeof(Instrument)));
     assert(memcmp(&saved.instrument[1],&u.song.instrument[1],sizeof(Instrument)));
@@ -639,10 +670,10 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.track==4);
     press(&u,AUDITION); press(&u,RIGHT); press(&u,EDIT);
     press(&u,RIGHT); press(&u,AUDITION); press(&u,DOWN); press(&u,LEFT); press(&u,EDIT);
-    press(&u,HELP); press(&u,RIGHT); press(&u,CLEAR);
+    choose(&u,SOUND); u.sound_row=PRESET; press(&u,RIGHT); press(&u,CLEAR);
     play_blocks(&u,&e,1);
     saved=u.song;
-    choose(&u,SIMPLE_PAGES);
+    choose(&u,RANDOMISE);
     for (int t=4; t<=5; t++) {
         int id=simple_patch(&u.song,t);
         assert(memcmp(&saved.instrument[id],&u.song.instrument[id],sizeof(Instrument)));
@@ -661,8 +692,8 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     capture(&u,surface,renderer,"../eight.bmp");
     press(&u,RIGHT); press(&u,RIGHT);
     saved=u.song;
-    choose(&u,menu_pages(&u)+MODE);
-    assert(u.screen==SONG && u.track==7);
+    choose(&u,SEQUENCE);
+    assert(u.screen==SEQUENCE && u.track==7);
     for (int i=0; i<170; i++) callback_load(&q,0.84*256/RATE,256);
     play_blocks(&u,&e,1);
     assert(u.live.cpu>83 && u.live.cpu<84);
@@ -676,16 +707,16 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.live.fx.solo==128 && !u.live.fx.mute);
     capture(&u,surface,renderer,"../eight-fx.bmp");
     chord(&u,AUDITION,NAV);
-    // Exercise upper limits through the regular Advanced edit controls.
+    // Exercise upper limits through the regular grid edit controls.
     for (int i=0; i<SEND_DELAY; i++) press(&u,DOWN);
     chord(&u,EDIT,RIGHT);
     assert(u.song.send[7][0]==1);
-    press(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     choose(&u,SOURCE);
     chord(&u,EDIT,UP);
     play_blocks(&u,&e,1);
     assert(e.generator[7].scene.type==BUTTERFLY);
-    press(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     choose(&u,MATRIX);
     for (int i=0; i<8; i++) chord(&u,EDIT,UP);
     chord(&u,EDIT,RIGHT);
@@ -694,38 +725,41 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     for (int i=0; i<4; i++) chord(&u,EDIT,UP);
     play_blocks(&u,&e,1);
     assert(e.song.mod[0][FROM]==49 && e.song.mod[0][TARGET]==7);
-    press(&u,CLEAR); press(&u,LEFT); press(&u,CLEAR);
-    choose(&u,SONG);
+    chord(&u,EDIT,CLEAR); press(&u,LEFT); chord(&u,EDIT,CLEAR);
+    choose(&u,SEQUENCE);
     for (int t=7; t>0; t--) press(&u,LEFT);
-    puts("Eight tiles, T5/T6 generators, T8 mute/solo, randomise and callback load passed");
-    assert(!u.simple && u.playing && !memcmp(&saved,&u.song,sizeof saved));
+    puts("Eight tiles, T5/T6 tools, T8 mute/solo, randomise and callback load passed");
+    assert(u.playing && !memcmp(&saved,&u.song,sizeof saved));
     press(&u,MENU);
     capture(&u,surface,renderer,"../advanced-menu.bmp");
     press(&u,CLEAR);
     press(&u,R); assert(u.screen==CHAIN);
-    press(&u,L); assert(u.screen==SONG);
+    press(&u,L); assert(u.screen==SEQUENCE);
     press(&u,START); play_blocks(&u,&e,1);
     ui_finish(&u);
     ui_init(&u,&q,&bank,&saved);
-    assert(!u.simple && !access("settings.cfg",F_OK) && access("settings.cfg.tmp",F_OK));
-    choose(&u,menu_pages(&u)+MODE);
-    assert(u.simple && !memcmp(&saved,&u.song,sizeof saved));
+    settings_save(&u);
+    assert(u.screen==HOME && !access("settings.cfg",F_OK) && access("settings.cfg.tmp",F_OK));
+    choose(&u,HOME);
+    assert(!memcmp(&saved,&u.song,sizeof saved));
     history_free(&u.history);
     ui_init(&u,&q,&bank,&saved);
-    assert(u.simple);
-    choose(&u,menu_pages(&u)+SAVE_SONG);
+    assert(u.screen==HOME);
+    choose(&u,SAVE_SONG);
     press(&u,RIGHT); press(&u,EDIT); press(&u,EDIT);
     assert(!access("songs/02.tfly",F_OK));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,EDIT);
-    choose(&u,menu_pages(&u)+LOAD_SONG);
+    choose(&u,LOAD_SONG);
     press(&u,RIGHT); press(&u,RIGHT); press(&u,EDIT); press(&u,EDIT);
     assert(!memcmp(&saved,&u.song,sizeof saved));
-    choose(&u,menu_pages(&u)+EXPORT_WAV);
-    assert(u.page==SIMPLE_SONG && u.song_row==TARGET_TIME);
+    choose(&u,SONG);
     u.message_until=0;
     capture(&u,surface,renderer,"../simple-song.bmp");
+    choose(&u,EXPORT_WAV);
+    assert(u.screen==EXPORT);
     u.song.output[CENTISECONDS]=300;
-    press(&u,EDIT); press(&u,RIGHT);
+    chord(&u,EDIT,UP); press(&u,DOWN); press(&u,DOWN); chord(&u,EDIT,RIGHT);
+
     assert(u.song.output[CENTISECONDS]==301);
     press(&u,START);
     assert(u.job.pending && u.job.plan.score && u.job.plan.frames==144480);
@@ -734,7 +768,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     while (u.job.pending && !SDL_TICKS_PASSED(SDL_GetTicks(),until)) { ui_update(&u); SDL_Delay(1); }
     assert(!u.job.pending && atomic_load(&u.job.progress)==100);
     remove(u.job.path);
-    choose(&u,menu_pages(&u)+SETUP);
+    choose(&u,SETUP);
     assert(u.picker==SETUP_PICKER && !u.setup && !u.menu);
     capture(&u,surface,renderer,"../setup-choice.bmp");
     press(&u,EDIT);
@@ -746,16 +780,12 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     assert(u.menu==PAGES && !u.picker && !u.setup);
     capture(&u,surface,renderer,"../setup-menu.bmp");
     press(&u,HELP);
-    assert(u.picker==PAGE_HELP && u.pick);
-    capture(&u,surface,renderer,"../setup-help.bmp");
-    press(&u,LEFT);
+    assert(u.help && u.controls_help);
     capture(&u,surface,renderer,"../simple-help.bmp");
     press(&u,LEFT);
-    assert(u.pick==3);
-    capture(&u,surface,renderer,"../scene-help.bmp");
-    press(&u,LEFT);
-    assert(u.pick==2);
-    capture(&u,surface,renderer,"../sound-help.bmp");
+    assert(u.help && !u.controls_help);
+    capture(&u,surface,renderer,"../setup-help.bmp");
+
     press(&u,CLEAR);
     assert(u.menu==PAGES);
     press(&u,EDIT); press(&u,CLEAR);
@@ -768,15 +798,25 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     button(&u,MENU,true);
     ui_update(&u);
     assert(!u.quit);
-    SDL_Delay(1005);
+    SDL_Delay(1500);
     ui_update(&u);
+    assert(!u.quit && u.deck.prompt==ASK_QUIT);
+    capture(&u,surface,renderer,"../quit.bmp");
+    button(&u,MENU,false); press(&u,CLEAR);
+    assert(!u.quit && !u.deck.prompt);
+    button(&u,NAV,true); button(&u,START,true);
+    u.exit_since=SDL_GetTicks()-1500;
+    ui_update(&u);
+    assert(!u.quit && u.deck.prompt==ASK_QUIT);
+    assert(!(atomic_load(&q.controls)&(THROW<<3)));
+    button(&u,NAV,false); button(&u,START,false); press(&u,EDIT);
     assert(u.quit && !u.menu);
     ui_finish(&u);
     remove("settings.cfg");
     remove("songs/02.tfly");
     assert(chdir("../..")==0);
     bank_free(&bank);
-    puts("Simple pages, shoulders, live FX, menu, randomise, mode restart, save/load, score and quit passed");
+    puts("PLAY, SOUND and SONG, shoulders, live FX, menu, randomise, restart, save/load, score and quit passed");
 }
 
 static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
@@ -822,8 +862,8 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     press(&u,RIGHT);
     assert(u.add_tile);
     press(&u,AUDITION);
-    press(&u,HELP);
-    assert(u.page==HOME && u.add_tile);
+    press(&u,HELP); assert(u.help); press(&u,CLEAR);
+    assert(u.screen==HOME && u.add_tile);
     choose(&u,REMOVE_TRACK);
     assert(!u.menu && u.song.enabled==5);
     press(&u,EDIT);
@@ -834,13 +874,13 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(e.generator[1].scene.type==BUTTERFLY && u.count[1]);
 
     press(&u,START);
-    choose(&u,menu_pages(&u)+MODE);
-    assert(!u.simple && u.screen==SONG);
+    choose(&u,SEQUENCE);
+    assert(u.screen==SEQUENCE);
     press(&u,RIGHT); press(&u,RIGHT);
     assert(u.track==3);
     play_blocks(&u,&e,1);
     capture(&u,surface,renderer,"../off-song.bmp");
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     assert(!u.keys);
     assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,64,127}));
     play_blocks(&u,&e,1);
@@ -860,7 +900,7 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(e.song.enabled==7);
     u.message_until=0;
     capture(&u,surface,renderer,"../off-source.bmp");
-    choose(&u,SONG);
+    choose(&u,SEQUENCE);
     chord(&u,EDIT,RIGHT);
     chord(&u,NAV,RIGHT);
     chord(&u,EDIT,RIGHT);
@@ -870,7 +910,7 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(selected_step(&u)->field[NOTE]==EMPTY);
     chord(&u,EDIT,RIGHT);
     assert(u.song.enabled==15 && selected_step(&u)->field[NOTE]==60);
-    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,HOME);
     choose(&u,REMOVE_TRACK); press(&u,EDIT);
     assert(u.track==0 && u.song.enabled==7);
     choose(&u,RANDOMISE);
@@ -891,13 +931,13 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(u.song.enabled==4 && u.track==2);
     choose(&u,REMOVE_TRACK);
     assert(!u.menu && u.song.enabled==4);
-    choose(&u,menu_pages(&u)+MODE);
+
     choose(&u,SOURCE);
     press(&u,DOWN);
     chord(&u,EDIT,LEFT);
     assert(u.song.enabled==4);
     press(&u,LEFT);
-    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,HOME);
     assert(u.track==2 && !u.add_tile);
     play_blocks(&u,&e,1);
     ui_finish(&u);
@@ -931,13 +971,13 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.picker && u.pick==9 && !atomic_load(&q.controls));
     button(&u,L,false); button(&u,CLEAR,false); button(&u,NAV,false);
     press(&u,L); press(&u,R);
-    assert(u.picker && !u.page && !atomic_load(&q.controls));
+    assert(u.picker && !u.screen && !atomic_load(&q.controls));
     press(&u,L); assert(u.pick==1);
     press(&u,R); assert(u.pick==9);
     press(&u,LEFT); press(&u,LEFT); assert(u.pick==7);
     press(&u,RIGHT); assert(u.pick==8);
     assert(!play_blocks(&u,&e,10) && !e.playing && !e.audition);
-    press(&u,HELP);
+    press(&u,AUDITION);
     capture(&u,s,r,"../picker-off.bmp");
     // The stopped, preview-off animation stays inside the selected tile.
     SDL_Surface *still=SDL_ConvertSurface(s,s->format,0);
@@ -973,7 +1013,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
         assert(!e.audition && !memcmp(a,b,sizeof a));
     }
     press(&u,CLEAR);
-    press(&u,AUDITION); press(&u,HELP);
+    press(&u,AUDITION); press(&u,AUDITION);
     assert(u.prefs.preview);
     press(&u,DOWN); press(&u,LEFT); // Swarm -> Orrery
     assert(pick_order[u.pick]==ORRERY);
@@ -1000,9 +1040,9 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,AUDITION); press(&u,L); // Butterfly
     play_blocks(&u,&e,52);
     assert(e.audition && e.audition->generator[0].scene.type==BUTTERFLY);
-    press(&u,HELP); play_blocks(&u,&e,2);
+    press(&u,AUDITION); play_blocks(&u,&e,2);
     assert(!e.audition && !u.prefs.preview);
-    press(&u,HELP); play_blocks(&u,&e,2);
+    press(&u,AUDITION); play_blocks(&u,&e,2);
     assert(e.audition && u.prefs.preview);
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
@@ -1033,11 +1073,13 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
-    press(&u,HELP);
-    for (int j=0; j<HARMONY_ROWS+5; j++) press(&u,UP);
-    press(&u,RIGHT); press(&u,CLEAR);
+    choose(&u,SOURCE); tool_field(&u,GRAVITY);
+    chord(&u,EDIT,UP);
+    press(&u,CLEAR);
     assert(u.song.source[0].param[GRAVITY]==p[GRAVITY]+50);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    u.cursor[SOURCE]=0;
+
+    choose(&u,SOURCE);
     chord(&u,EDIT,RIGHT);
     assert(!u.picker && u.song.source[0].param[SOURCE_TYPE]==BUTTERFLY);
     press(&u,EDIT);
@@ -1045,7 +1087,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,R); assert(u.pick==9);
     capture(&u,s,r,"../picker-advanced.bmp");
     press(&u,EDIT);
-    assert(!u.picker && u.screen==SOURCE && !u.simple);
+    assert(!u.picker && u.screen==SOURCE);
     p[GRAVITY]+=50;
     assert(!memcmp(&u.song,&song,sizeof song));
     press(&u,EDIT); press(&u,UP); press(&u,CLEAR);
@@ -1061,7 +1103,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Picker controls, wrapping, preview off PCM, REC, remove, Advanced and persistence passed");
+    puts("Picker controls, wrapping, preview off PCM, REC, remove, TOOL and persistence passed");
 }
 
 static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
@@ -1076,8 +1118,8 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
     song.order[0][0]=song.chain[0][0]=0;
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    u.simple=true;
-    u.page=SIMPLE_SONG;
+
+    u.screen=SONG;
     u.song_row=SCALE_ROW;
     tap(&u,EDIT); tap(&u,AUDITION);
     assert(u.picker==TUNING_PICKER && u.pick==TET);
@@ -1096,7 +1138,7 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
     tap(&u,EDIT);
     capture(&u,s,r,"../tuning-scale.bmp");
     tap(&u,CLEAR);
-    u.simple=false;
+
     u.screen=PHRASE;
     chord(&u,EDIT,RIGHT); assert(selected_step(&u)->field[NOTE]==60);
     chord(&u,EDIT,RIGHT); assert(selected_step(&u)->field[NOTE]==61);
@@ -1108,7 +1150,7 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
     FILE *f=fopen("songs/good.scl","w");
     assert(f); fputs("Example\n3\n300.0\n3/2\n2/1\n",f); fclose(f);
     f=fopen("songs/bad.scl","w"); assert(f); fclose(f);
-    tap(&u,EDIT); tap(&u,AUDITION); tap(&u,AUDITION);
+    tap(&u,EDIT); tap(&u,AUDITION); chord(&u,NAV,CLEAR);
     assert(u.tunings.hz==440 && u.pick==TET);
     tap(&u,UP); tap(&u,UP); tap(&u,EDIT);
     assert(u.picker==TUNING_PICKER && u.song.tuning.id==RAST);
@@ -1118,11 +1160,11 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.song.tuning.id==SCALA && u.song.tuning.n==3);
     remove("songs/good.scl"); remove("songs/bad.scl");
     assert(scene_add(&u.song,0)==0);
-    u.picker=KEY_SCALE_PICKER;
+    u.screen=ARRANGE; u.picker=KEY_SCALE_PICKER;
     u.arrange_row=MODE_ROW;
     tap(&u,AUDITION); tap(&u,UP); tap(&u,R); tap(&u,EDIT);
     play_blocks(&u,&e,1);
-    assert(u.picker==ARRANGE_EDITOR && e.song.tuning.id==SCALA);
+    assert(u.screen==ARRANGE && !u.picker && e.song.tuning.id==SCALA);
     assert(e.song.arrangement.scene[0].state.tuning.id==BOHLEN_PIERCE);
     assert(e.song.arrangement.scene[0].state.tuning.hz==442);
     assert(!chdir("../.."));
@@ -1145,7 +1187,7 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{63,0,85,NONE,0}};
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    choose(&u,SIMPLE_SONG);
+    choose(&u,SONG);
     press(&u,DOWN); press(&u,DOWN);
     assert(u.song_row==SCALE_ROW);
     for (int i=1; i<=SCALES; i++) {
@@ -1163,14 +1205,14 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,RIGHT); assert(u.pick==CHROMATIC);
     press(&u,DOWN); press(&u,DOWN); assert(u.pick==HARMONIC_MINOR);
     assert(!play_blocks(&u,&e,2) && !e.playing && !e.serial && e.song.scale==MAJOR);
-    press(&u,HELP); // Off, including after starting transport inside the picker.
+    chord(&u,NAV,EDIT); // Off, including after starting transport inside the picker.
     press(&u,START);
     engine_init(&ref,&song,&bank);
     engine_play(&ref,0,0,EMPTY);
     float a[512], b[512];
     for (int i=0; i<20; i++) {
         if (i==1 || i==2) press(&u,i==1 ? RIGHT : LEFT);
-        if (i==7) press(&u,HELP);
+        if (i==7) chord(&u,NAV,EDIT);
         render_block(&q,&e,a,256);
         engine_render(&ref,b,256);
         ui_receive(&u);
@@ -1188,7 +1230,7 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(!play_blocks(&u,&e,1) && !e.playing && e.song.scale==MAJOR && !q.preview_scale);
     press(&u,START); play_blocks(&u,&e,1);
     assert(e.song.scale==MINOR);
-    press(&u,HELP); play_blocks(&u,&e,1);
+    chord(&u,NAV,EDIT); play_blocks(&u,&e,1);
     assert(e.song.scale==MAJOR && !u.prefs.preview);
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !u.quit && !memcmp(&song,&e.song,sizeof song));
@@ -1197,8 +1239,8 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     press(&u,AUDITION);
     assert(u.picker==SOURCE_PICKER && !u.prefs.preview);
-    press(&u,HELP); press(&u,CLEAR);
-    choose(&u,SIMPLE_SONG);
+    press(&u,AUDITION); press(&u,CLEAR);
+    choose(&u,SONG);
     press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
     press(&u,DOWN); press(&u,RIGHT);
     assert(u.pick==MIXOLYDIAN && u.prefs.preview);
@@ -1211,7 +1253,7 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.song.root==67 && u.pick==MELODIC_MINOR);
     capture(&u,s,r,"../scale-root.bmp");
     press(&u,CLEAR); play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
+    choose(&u,SOURCE);
     for (int i=0; i<SOURCE_SCALE_ROW; i++) press(&u,DOWN);
     for (int i=1; i<=SCALES; i++) {
         press(&u,LEFT); play_blocks(&u,&e,1);
@@ -1220,14 +1262,14 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     chord(&u,EDIT,RIGHT); assert(!u.picker && u.song.scale==LOCRIAN);
     press(&u,START); press(&u,EDIT); press(&u,DOWN);
     play_blocks(&u,&e,4);
-    assert(!u.simple && u.picker==SCALE_PICKER && e.song.scale==PHRYGIAN_DOMINANT);
+    assert(u.picker==SCALE_PICKER && e.song.scale==PHRYGIAN_DOMINANT);
     capture(&u,s,r,"../scale-advanced.bmp");
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !u.quit && u.song.scale==LOCRIAN && e.song.scale==LOCRIAN);
     press(&u,EDIT); press(&u,DOWN); press(&u,EDIT);
     play_blocks(&u,&e,1);
     assert(!u.picker && u.song.scale==PHRYGIAN_DOMINANT && e.song.scale==u.song.scale && !q.preview_scale);
-    press(&u,EDIT); press(&u,HELP); press(&u,RIGHT);
+    press(&u,EDIT); chord(&u,NAV,EDIT); press(&u,RIGHT);
     play_blocks(&u,&e,1);
     assert(!u.prefs.preview && e.song.scale==PHRYGIAN_DOMINANT);
     press(&u,EDIT); play_blocks(&u,&e,1);
@@ -1278,7 +1320,7 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,START);
     play_blocks(&u,&e,1);
     assert(u.song.root==song.root+3 && e.original.root==song.root);
-    press(&u,HELP);
+    choose(&u,SOUND); u.sound_row=PRESET;
     u.sound_row=LEVEL_ROW;
     press(&u,RIGHT);
     assert(c->state.volume[0]==85 && !c->sounds && u.notified==1);
@@ -1301,16 +1343,17 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     int *p=u.song.instrument[id].param, filter=p[FILTER_TYPE], hz=p[CUTOFF];
     press(&u,LEFT); press(&u,EDIT); press(&u,RIGHT); press(&u,CLEAR);
     assert(p[FILTER_TYPE]!=filter && p[CUTOFF]!=hz);
-    u.sound_row=sound_controls(BUTTERFLY)+HARMONY_ROW;
-    press(&u,RIGHT);
+    choose(&u,SOURCE); u.cursor[SOURCE]=source_rows(BUTTERFLY)+HARMONY_ROW;
+    chord(&u,EDIT,RIGHT);
+
     assert(u.song.harmony[0].harmony==THIRD);
-    u.sound_row=sound_rows(BUTTERFLY)-2;
+    u.cursor[SOURCE]=source_rows(BUTTERFLY)+HARMONY_ROWS;
     press(&u,EDIT); press(&u,RIGHT); press(&u,DOWN); press(&u,RIGHT);
     assert(u.song.arpeg[0].mode==ARPEG_UP && u.song.arpeg[0].input==ARPEG_HARMONY);
     press(&u,CLEAR);
     scene_restart(&u,&e);
 
-    choose(&u,SIMPLE_SONG);
+    choose(&u,SONG);
     press(&u,RIGHT); press(&u,DOWN); press(&u,RIGHT);
     assert(u.song.bpm==241 && c->state.root==song.root+1 && c->transpose==3);
     press(&u,DOWN); press(&u,EDIT); press(&u,RIGHT); press(&u,EDIT);
@@ -1335,7 +1378,7 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     u.sampler.mode=SLICE_KEYS;
     library_action(&u,EDIT);
     assert(u.song.instrument[simple_patch(&u.song,1)].slices.count>=2);
-    choose(&u,menu_pages(&u)+MODE);
+
     u.screen=SOURCE;
     u.cursor[SOURCE]=6;
     chord(&u,EDIT,RIGHT);
@@ -1362,17 +1405,17 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_undo(&u);
     assert(!u.undo.after && c->state.send[0][0]==send && send==6);
     scene_restart(&u,&e);
-    u.screen=SONG;
+    u.screen=SEQUENCE;
     u.file=15;
-    chord(&u,NAV,HELP);
+    u.save_slot=15; choose(&u,SAVE_SONG); press(&u,EDIT); press(&u,EDIT);
     char error[96];
     assert(song_load(&loaded,"songs/15.tfly",error,sizeof error));
     assert(loaded.root==song.root && loaded.seed==42 && loaded.pad_count[0]==1);
     assert(loaded.arrangement.scene[0].state.seed==43 && loaded.arrangement.loop);
     remove("songs/15.tfly");
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,SIMPLE_SONG);
-    u.song_row=ARRANGE_ROW;
+
+    choose(&u,SONG);
+
     u.message_until=0;
     capture(&u,s,r,"../scene-loop.bmp");
 
@@ -1386,13 +1429,13 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_receive(&u);
     play_blocks(&u,&e,1);
     assert(e.song.bpm==242 && u.song.bpm==242);
-    u.song_row=ARRANGE_ROW;
-    press(&u,EDIT); press(&u,UP);
+    choose(&u,ARRANGE); press(&u,UP);
+
     assert(u.arrange_row==CLEAR_ROW);
     capture(&u,s,r,"../scene-clear-row.bmp");
     press(&u,EDIT); assert(u.menu==CONFIRM_CLEAR);
     capture(&u,s,r,"../scene-clear-editor.bmp");
-    press(&u,CLEAR); assert(!u.menu && a->length && u.picker==ARRANGE_EDITOR);
+    press(&u,CLEAR); assert(!u.menu && a->length && u.screen==ARRANGE && !u.picker);
     press(&u,UP); press(&u,EDIT);
     assert(!a->loop);
     press(&u,CLEAR);
@@ -1404,16 +1447,16 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,START);
     play_blocks(&u,&e,1);
     assert(!u.song_end && e.playing && e.arranged && e.song.bpm==242);
-    press(&u,AUDITION); assert(u.menu==CONFIRM_CLEAR);
+    choose(&u,ARRANGE); press(&u,UP); press(&u,EDIT); assert(u.menu==CONFIRM_CLEAR);
     capture(&u,s,r,"../scene-clear-song.bmp");
     press(&u,CLEAR); assert(!u.menu && a->length && !u.picker);
-    press(&u,AUDITION); press(&u,EDIT);
+    press(&u,EDIT); press(&u,EDIT);
     play_blocks(&u,&e,1);
     assert(!a->length && !e.arranged && e.playing && !u.in_scene && !e.song.arrangement.length);
     assert(e.song.seed==43 && e.song.root==song.root+4 && e.song.send[0][0]==6);
     assert(!memcmp(&e.song,&u.song,sizeof(Song)));
     press(&u,START); play_blocks(&u,&e,1);
-    press(&u,EDIT); press(&u,AUDITION);
+    press(&u,AUDITION);
     assert(a->loop);
     press(&u,UP); press(&u,EDIT); press(&u,EDIT);
     play_blocks(&u,&e,1);
@@ -1422,9 +1465,9 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     u.song.bpm=102;
     u.song.rhythm=(Rhythm){0};
     ui_sync(&u);
-    u.song_row=ARRANGE_ROW;
+    choose(&u,ARRANGE);
     press(&u,START); play_blocks(&u,&e,1);
-    press(&u,EDIT); press(&u,AUDITION);
+    press(&u,AUDITION);
     assert(a->loop && c->bars==4);
     press(&u,UP); press(&u,UP); press(&u,RIGHT);
     press(&u,CLEAR); press(&u,CLEAR);
@@ -1470,9 +1513,8 @@ static void scene_cursor_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     SongScene *a=u.song.arrangement.scene, *b=a+1;
     assert(u.song.volume[0]==80 && u.song.source[0].param[PATCH_ID]==4);
-    choose(&u,SIMPLE_SONG);
-    u.song_row=ARRANGE_ROW;
-    press(&u,EDIT); press(&u,RIGHT); press(&u,CLEAR);
+    choose(&u,ARRANGE); press(&u,RIGHT); press(&u,CLEAR);
+
     assert(u.letter==1 && u.song.volume[0]==55 && u.song.source[0].param[PATCH_ID]==4);
     choose(&u,SOUND);
     u.sound_row=LEVEL_ROW;
@@ -1503,19 +1545,19 @@ static void scene_cursor_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.letter==0 && e.song.volume[0]==75 && u.song.volume[0]==75);
     press(&u,START); play_blocks(&u,&e,1);
     assert(u.letter==1 && u.song.volume[0]==60 && e.song.volume[0]==60);
-    choose(&u,SIMPLE_SONG);
+    choose(&u,ARRANGE);
     u.saved_until=0;
     capture(&u,s,r,"../scene-stopped.bmp");
 
     // A full return ring may skip the final visual frame. A following
     // SYNC can also finish the tail before the UI gets another frame.
-    press(&u,EDIT); press(&u,UP); press(&u,UP); press(&u,RIGHT); press(&u,CLEAR);
+    press(&u,UP); press(&u,UP); press(&u,RIGHT); press(&u,CLEAR);
     assert(!u.song.arrangement.loop);
     press(&u,START); play_blocks(&u,&e,189);
     assert(e.letter==1);
     for (int i=0; i<200; i++) render_block(&q,&e,audio,256);
     assert(e.finished && q.pending_end);
-    u.song_row=TEMPO_ROW;
+    choose(&u,SONG); u.song_row=TEMPO_ROW;
     press(&u,RIGHT); process_commands(&q,&e);
     assert(!e.finished);
     ui_receive(&u); play_blocks(&u,&e,1);
@@ -1544,18 +1586,16 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     press(&u,EDIT);
-    choose(&u,SIMPLE_SONG);
-    press(&u,UP); press(&u,UP);
-    press(&u,UP);
-    assert(u.song_row==ARRANGE_ROW);
+    choose(&u,SONG);
     capture(&u,s,r,"../arrange-song.bmp");
-    press(&u,EDIT);
-    assert(u.picker==ARRANGE_EDITOR);
+    choose(&u,ARRANGE);
+
+    assert(u.screen==ARRANGE && !u.picker);
     capture(&u,s,r,"../arrange-empty.bmp");
     press(&u,AUDITION);
     Arrangement *a=&u.song.arrangement;
     assert(a->loop && a->count==1 && a->scene[0].mute==1 && !a->scene[0].sounds);
-    press(&u,HELP);
+    chord(&u,NAV,EDIT);
     assert(a->length==2 && u.block==1);
     press(&u,DOWN); press(&u,DOWN);
     for (int j=0; j<4; j++) press(&u,LEFT);
@@ -1578,7 +1618,7 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,AUDITION);
     assert(a->count==2 && a->length==3 && !a->scene[1].mute);
     press(&u,CLEAR);
-    choose(&u,SIMPLE_SONG); press(&u,EDIT);
+    choose(&u,ARRANGE);
     press(&u,DOWN); press(&u,EDIT);
     assert(u.picker==SCENE_PICKER);
     capture(&u,s,r,"../arrange-pick.bmp");
@@ -1609,15 +1649,15 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,START);
     play_blocks(&u,&e,1);
     assert(u.in_scene && u.letter==1 && u.song.root==song.root+2 && u.song.scale==MAJOR);
-    choose(&u,SIMPLE_SONG); press(&u,EDIT);
+    choose(&u,ARRANGE);
     press(&u,EDIT);
     assert(u.song.scale==MAJOR && u.song.root==song.root+2);
-    chord(&u,NAV,HELP);
+    chord(&u,NAV,CLEAR);
     assert(a->length==2 && a->count==1);
-    chord(&u,NAV,HELP);
+    chord(&u,NAV,CLEAR);
     assert(a->length==1);
     press(&u,CLEAR);
-    for (int i=ARRANGE_ROW; i>TARGET_TIME; i--) press(&u,UP);
+    choose(&u,EXPORT_WAV); u.song.output[LENGTH_MODE]=WHOLE_SONG;
     press(&u,START);
     assert(u.job.pending && u.job.plan.arranged && u.job.plan.music==42000);
     play_blocks(&u,&e,1);
@@ -1641,7 +1681,7 @@ static void midi_ui_test(SDL_Surface *s, SDL_Renderer *r) {
     song.source[1].param[SOURCE_TYPE]=LOOP;
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    choose(&u,SIMPLE_SONG);
+    choose(&u,SONG);
     press(&u,UP);
     assert(u.song_row==MIDI_OUT_ROW);
     capture(&u,s,r,"../simple-midi-row.bmp");
@@ -1653,8 +1693,8 @@ static void midi_ui_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,CLEAR); press(&u,DOWN); press(&u,EDIT);
     assert(u.picker==PORT_PICKER);
     press(&u,CLEAR); press(&u,UP); press(&u,CLEAR);
-    assert(!u.picker && u.page==SIMPLE_SONG && !u.song.midi[0].mode);
-    choose(&u,menu_pages(&u)+MODE);
+    assert(!u.picker && u.screen==SONG && !u.song.midi[0].mode);
+    choose(&u,SEQUENCE);
     u.ports=(MidiList){1,{{"Piano.0","midiC1D0",true,false}}};
     chord(&u,NAV,AUDITION);
     assert(u.picker==MIDI_EDITOR && !u.song.midi[0].mode);
@@ -1730,7 +1770,7 @@ static void master_test(SDL_Surface *s, SDL_Renderer *r) {
     song.send[1][0]=50; song.send[1][1]=60;
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    choose(&u,menu_pages(&u)+MODE);
+
     choose(&u,BUS);
     press(&u,EDIT);
     assert(u.picker==FX_PICKER && u.pick==1);
@@ -1781,12 +1821,12 @@ static void master_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(e.song.fx[REVERB]==HALL && e.song.fx[DUCK_KEY]==PULSE_KEY);
     for (int i=FX_FIELDS-1; i>DUCK_MASK; i--) press(&u,UP);
     capture(&u,s,r,"../fx-dynamics.bmp");
-    press(&u,CLEAR);
+    chord(&u,NAV,CLEAR);
     assert(!u.song.fx[DUCK_MASK]);
     press(&u,START);
     play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,SIMPLE_SONG);
+
+    choose(&u,SONG);
     u.song_row=PUMP_ROW;
     press(&u,EDIT);
     assert(!u.song.fx[PUMP_ON]);
@@ -1830,31 +1870,25 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     assert(u.prefs.click.level==50 && !u.prefs.click.sound && !u.prefs.click.bars &&
            !u.prefs.click.practice && !u.prefs.click.record);
-    for (int simple=0; simple<=1; simple++) {
-        u.simple=simple;
-        for (int page=0; page<(simple ? SIMPLE_PAGES : SCREENS); page++) {
-            if (simple) u.page=page;
-            else u.screen=page;
-            u.input_page=simple && page==SAMPLE_PAGE;
+    for (int page=0; page<SCREENS; page++) {
+            u.screen=page;
+
             for (int i=1; i>=0; i--) {
                 button(&u,MENU,true); press(&u,UP); button(&u,MENU,false);
                 render_block(&q,&e,out,BLOCK);
                 ui_receive(&u);
                 assert(u.song.rhythm.click==i && e.song.rhythm.click==i);
-                assert(!u.menu && !u.picker && (simple ? u.page : u.screen)==page);
+                assert(!u.menu && !u.picker && u.screen==page);
             }
         }
-    }
-    u.input_page=false;
-    u.page=HOME;
-    u.simple=false;
-    u.screen=SONG;
-    u.cursor[SONG]=1;
+
+    u.screen=SEQUENCE;
+    u.cursor[SEQUENCE]=1;
     press(&u,AUDITION);
     assert(u.taps==1 && u.preview_track==EMPTY);
-    u.simple=true;
+
     u.taps=0;
-    choose(&u,SIMPLE_SONG);
+    choose(&u,SONG);
     press(&u,AUDITION);
     assert(u.taps==1);
     u.taps=0;
@@ -1885,8 +1919,10 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.picker==RHYTHM_EDITOR && u.pick==CLICK_ROW && u.song.rhythm.click);
     press(&u,EDIT);
     assert(u.picker==CLICK_EDITOR);
-    press(&u,DOWN); press(&u,RIGHT); press(&u,AUDITION);
+    press(&u,DOWN); press(&u,RIGHT); chord(&u,NAV,CLEAR);
     assert(u.prefs.click.level==50);
+    press(&u,RIGHT); chord(&u,EDIT,CLEAR);
+    assert(u.prefs.click.level==50 && u.picker==CLICK_EDITOR);
     press(&u,EDIT);
     for (int i=CLICK_SOUND; i<=CLICK_RECORD; i++) {
         press(&u,DOWN); press(&u,RIGHT);
@@ -1898,9 +1934,9 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     ClickSettings *c=&loaded.prefs.click;
     assert(c->level==60 && c->sound==CLICK_WOOD && c->practice && c->bars==1 && c->record);
     assert(!memcmp(&e.click,c,sizeof *c) && !loaded.song.rhythm.click && !loaded.prefs.beats);
-    press(&u,AUDITION);
+    chord(&u,NAV,CLEAR);
     press(&u,CLEAR); press(&u,MENU); press(&u,CLEAR);
-    assert(!u.menu && !u.picker && u.page==HOME);
+    assert(!u.menu && !u.picker && u.screen==HOME);
     capture(&u,s,r,"../click-icon.bmp");
     button(&u,MENU,true);
     capture(&u,s,r,"../click-shortcuts.bmp");
@@ -1919,7 +1955,7 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,START);
     render_block(&q,&e,out,BLOCK); ui_receive(&u);
     assert(!u.writer && !u.lead && access(q.jam.temp,F_OK) && access(q.jam.path,F_OK));
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     press(&u,NAV);
     assert(u.notes && u.lead==LEAD_NOTES);
     render_block(&q,&e,out,BLOCK); ui_receive(&u);
@@ -2003,7 +2039,7 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{60+i,0,60,GATE,4}};
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    choose(&u,SIMPLE_SONG);
+    choose(&u,SONG);
     press(&u,UP);
     press(&u,UP);
     assert(u.song_row==RHYTHM_ROW);
@@ -2029,21 +2065,22 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     Feel *f=e.song.feel;
     assert(e.song.rhythm.group==1 && e.song.rhythm.eighth && e.song.rhythm.swing==35 &&
            f->speed==TRIPLET_RATE && !f->swing && f->timing==12 && f->velocity==12);
-    press(&u,UP); press(&u,UP); press(&u,AUDITION);
+    press(&u,UP); press(&u,UP); chord(&u,NAV,CLEAR);
     assert(u.song.feel[0].swing==EMPTY);
     play_blocks(&u,&e,32);
     capture(&u,s,r,"../rhythm.bmp");
     press(&u,R); press(&u,RIGHT);
     assert(u.rhythm_track==1 && u.song.feel[1].speed==TRIPLET_RATE);
     capture(&u,s,r,"../rhythm-loop.bmp");
-    press(&u,MENU); press(&u,CLEAR); press(&u,HELP);
-    press(&u,UP); press(&u,UP);
+    press(&u,MENU); press(&u,CLEAR); choose(&u,SOURCE);
+    press(&u,UP);
+
     capture(&u,s,r,"../rhythm-sound.bmp");
     press(&u,EDIT);
     assert(u.picker==RHYTHM_EDITOR && u.pick==RATE_ROW);
     press(&u,CLEAR);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
-    press(&u,UP);
+    choose(&u,SOURCE);
+    u.cursor[SOURCE]=0; press(&u,UP);
     capture(&u,s,r,"../rhythm-source.bmp");
     press(&u,EDIT); assert(u.picker==RHYTHM_EDITOR); press(&u,CLEAR);
     choose(&u,PHRASE);
@@ -2090,8 +2127,8 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
     button(&u,MENU,true); button(&u,EDIT,true); button(&u,MENU,false);
     play_blocks(&u,&e,23); assert(!e.fill && e.serial==1);
     button(&u,EDIT,false);
-    press(&u,HELP);
-    assert(u.page==SOUND);
+    choose(&u,SOUND); u.sound_row=PRESET;
+    assert(u.screen==SOUND);
     capture(&u,s,r,"../step-sound.bmp");
     press(&u,AUDITION); assert(u.picker==STEP_EDITOR);
     tap(&u,UP); tap(&u,RIGHT); assert(u.step_phrase==3);
@@ -2124,8 +2161,8 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
     tap(&u,RIGHT); tap(&u,DOWN); tap(&u,RIGHT);
     assert(a->a==2 && a->b==5);
     tap(&u,CLEAR); tap(&u,START); play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,PHRASE);
-    assert(selected_phrase(&u)==0 && !u.simple);
+    choose(&u,PHRASE);
+    assert(selected_phrase(&u)==0);
     chord(&u,NAV,EDIT); assert(u.picker==STEP_EDITOR);
     tap(&u,R); tap(&u,RIGHT); tap(&u,DOWN); tap(&u,RIGHT); tap(&u,RIGHT);
     tap(&u,DOWN); tap(&u,EDIT);
@@ -2146,7 +2183,7 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Fill holds, reset on input loss, Simple / Advanced step edits, markers, picker, live undo passed");
+    puts("Fill holds, reset on input loss, SOUND and PHRASE step edits, markers, picker, live undo passed");
 }
 
 static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
@@ -2162,13 +2199,13 @@ static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
     song.instrument[0]=preset_sound(SUN_BELL);
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&bank);
-    press(&u,HELP); press(&u,EDIT);
+    choose(&u,SOUND); u.sound_row=PRESET; press(&u,EDIT);
     assert(u.picker==PRESET_PICKER && u.category==CAT_MALLET);
     press(&u,UP); press(&u,EDIT);
     Arpeggiator *a=u.song.arpeg;
     assert(a->mode==ARPEG_UP_DOWN && a->input==ARPEG_HARMONY);
-    for (int i=0; i<3; i++) press(&u,UP);
-    assert(arpeg_row(0,u.sound_row,true));
+    choose(&u,SOURCE); for (int i=0; i<3; i++) press(&u,UP);
+    assert(arpeg_row(0,u.cursor[SOURCE]));
     capture(&u,s,r,"../arpeg-sound.bmp");
     press(&u,EDIT); press(&u,EDIT);
     assert(u.picker==ARPEG_MODE_PICKER && u.pick==ARPEG_UP_DOWN);
@@ -2193,7 +2230,7 @@ static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,HELP); press(&u,START);
     assert(play_blocks(&u,&e,8)>0 && !memcmp(e.song.arpeg,a,sizeof *a));
     press(&u,CLEAR); press(&u,CLEAR);
-    assert(u.page==HOME && u.playing);
+    assert(u.screen==HOME && u.playing);
     button(&u,MENU,true); button(&u,R,true); button(&u,MENU,false);
     button(&u,RIGHT,true);
     for (int i=0; i<35; i++) stick_tick(&u);
@@ -2204,16 +2241,16 @@ static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
     capture(&u,s,r,"../arpeg-play.bmp");
     button(&u,UP,false); button(&u,R,false);
     press(&u,START); play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
-    for (int i=0; i<3; i++) press(&u,UP);
-    assert(arpeg_row(0,u.cursor[SOURCE],false));
+    choose(&u,SOURCE);
+    u.cursor[SOURCE]=0; for (int i=0; i<3; i++) press(&u,UP);
+    assert(arpeg_row(0,u.cursor[SOURCE]));
     capture(&u,s,r,"../arpeg-source.bmp");
     press(&u,EDIT); assert(u.picker==ARPEG_EDITOR);
     press(&u,CLEAR);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Arpeggiator preset, editor, lists, button XY, help and Advanced Source passed");
+    puts("Arpeggiator preset, editor, lists, button XY, help and TOOL passed");
 }
 
 static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
@@ -2232,18 +2269,18 @@ static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{65,0,85,NONE,0}};
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    press(&u,HELP);
-    for (int i=PRESET; i<sound_controls(PHRASE_SOURCE); i++) press(&u,DOWN);
-    press(&u,RIGHT);
-    press(&u,DOWN); press(&u,RIGHT);
-    press(&u,DOWN); press(&u,LEFT);
-    press(&u,DOWN); press(&u,LEFT);
+    choose(&u,SOURCE); u.cursor[SOURCE]=source_rows(PHRASE_SOURCE);
+
+    chord(&u,EDIT,RIGHT);
+    press(&u,DOWN); chord(&u,EDIT,RIGHT);
+    press(&u,DOWN); chord(&u,EDIT,LEFT);
+    press(&u,DOWN); chord(&u,EDIT,LEFT);
     Harmony *h=&u.song.harmony[0];
     assert(h->follow==FOLLOW_CHORD && h->harmony==THIRD && h->role==ROLE_DRONE && h->octave==1);
     capture(&u,s,r,"../harmony-sound.bmp");
-    press(&u,UP); press(&u,RIGHT);
-    press(&u,UP); press(&u,LEFT);
-    press(&u,R);
+    press(&u,UP); chord(&u,EDIT,RIGHT);
+    press(&u,UP); chord(&u,EDIT,LEFT);
+    choose(&u,SONG);
     for (int i=0; i<CHORDS_ROW; i++) press(&u,DOWN);
     press(&u,EDIT);
     assert(u.picker==CHORD_EDITOR && !u.song.progression.count);
@@ -2259,23 +2296,23 @@ static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     capture(&u,s,r,"../chord-presets.bmp");
     press(&u,EDIT);
     assert(u.picker==CHORD_EDITOR && !memcmp(&u.song.progression,progressions,sizeof(Progression)));
-    press(&u,RIGHT); press(&u,HELP);
+    press(&u,RIGHT); chord(&u,NAV,EDIT);
     assert(u.chord==2 && u.song.progression.count==5 && u.song.progression.chord[2].degree==7);
     press(&u,L);
     assert(u.song.progression.chord[2].bars==4);
     press(&u,R); press(&u,R);
     assert(u.song.progression.chord[2].bars==2);
-    chord(&u,NAV,HELP);
+    chord(&u,NAV,CLEAR);
     assert(!memcmp(&u.song.progression,progressions,sizeof(Progression)));
     press(&u,EDIT);
     assert(u.pick==12*MIN+9);
-    press(&u,HELP); press(&u,START);
+    press(&u,AUDITION); press(&u,START);
     engine_init(&ref,&u.song,&bank);
     engine_play(&ref,0,0,EMPTY);
     for (int i=0; i<20; i++) {
         if (!i) press(&u,RIGHT);
         if (i==4) press(&u,LEFT);
-        if (i==6) press(&u,HELP);
+        if (i==6) press(&u,AUDITION);
         float a[512], b[512];
         render_block(&q,&e,a,256);
         engine_render(&ref,b,256);
@@ -2304,26 +2341,26 @@ static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,AUDITION); press(&u,RIGHT); play_blocks(&u,&e,1);
     assert(e.preview.count==4 && current_chord(&e)->degree==9);
     press(&u,CLEAR);
-    for (int i=4; i<=CHORDS; i++) { press(&u,HELP); play_blocks(&u,&e,1); }
+    for (int i=4; i<=CHORDS; i++) { chord(&u,NAV,EDIT); play_blocks(&u,&e,1); }
     assert(u.song.progression.count==CHORDS);
-    for (int i=0; i<CHORDS; i++) { chord(&u,NAV,HELP); play_blocks(&u,&e,1); }
+    for (int i=0; i<CHORDS; i++) { chord(&u,NAV,CLEAR); play_blocks(&u,&e,1); }
     assert(!e.song.progression.count && !u.chord);
     press(&u,AUDITION); press(&u,EDIT); press(&u,CLEAR);
     u.message_until=0;
     capture(&u,s,r,"../chords-song.bmp");
     press(&u,CLEAR); play_blocks(&u,&e,376);
-    assert(u.page==HOME && u.live.chord==1);
+    assert(u.screen==HOME && u.live.chord==1);
     capture(&u,s,r,"../chords-play.bmp");
     press(&u,START); play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
-    press(&u,UP); press(&u,UP); press(&u,EDIT);
+    choose(&u,SOURCE);
+    u.cursor[SOURCE]=0; press(&u,UP); press(&u,UP); press(&u,EDIT);
     assert(u.picker==CHORD_EDITOR);
     press(&u,CLEAR);
     for (int i=0; i<HARMONY_ROWS+1; i++) press(&u,UP);
     chord(&u,EDIT,RIGHT);
     assert(h->follow==FOLLOW_BOTH);
     capture(&u,s,r,"../harmony-source.bmp");
-    press(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     assert(h->follow==FOLLOW_SCALE);
     play_blocks(&u,&e,1);
     ui_finish(&u);
@@ -2355,7 +2392,7 @@ static void live_loop_test(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     ui_init(&u,&q,&bank,&song);
     assert(!atomic_load(&q.loop_map) && !u.deck.audio.pool);
-    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    choose(&u,SAMPLE_PAGE);
     assert(u.sampler.device);
     SDL_PauseAudioDevice(u.sampler.device,1);
     atomic_store(&q.input.tail,atomic_load(&q.input.head));
@@ -2422,16 +2459,20 @@ static void live_loop_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.deck.prompt==ASK_DELETE);
     capture(&u,s,r,"../looper-delete.bmp");
     tap(&u,CLEAR);
-    u.deck.row=DECK_LENGTH;
     u.message_until=0;
-    tap(&u,CLEAR);
+    tap(&u,CLEAR); assert(!u.deck.open);
+    render_block(&q,&e,audio,BLOCK); ui_receive(&u);
+    assert(u.live.loop.state==LP_PLAY);
+    choose(&u,LOOPER_PAGE); assert(u.deck.open);
+    u.deck.row=DECK_HALT; tap(&u,EDIT);
     render_block(&q,&e,audio,BLOCK);
     ui_receive(&u);
-    tap(&u,CLEAR);
+    tap(&u,EDIT);
+
     assert(u.deck.prompt==ASK_CLEAR);
     capture(&u,s,r,"../looper-clear.bmp");
     tap(&u,CLEAR);
-    tap(&u,UP);
+    tap(&u,UP); tap(&u,UP);
     assert(u.deck.row==DECK_SAVE);
     capture(&u,s,r,"../looper-mix.bmp");
     tap(&u,EDIT);
@@ -2456,16 +2497,16 @@ static void live_loop_test(SDL_Surface *s, SDL_Renderer *r) {
     u.song.source[0].param[SOURCE_TYPE]=LOOP;
     u.song.instrument[0].param[TYPE]=SAMPLE;
     u.song.instrument[0].param[SLOT]=2;
-    u.page=SOUND;
-    u.sound_row=EXTRA;
+    u.screen=SOURCE; u.cursor[SOURCE]=LOOP_LENGTH_ROW;
+
     tap(&u,EDIT); tap(&u,UP); tap(&u,EDIT);
     assert(u.song.source[0].param[L_LENGTH]==LENGTH_DETECT);
     u.message_until=0;
-    capture(&u,s,r,"../tempo-sound.bmp");
+    u.screen=SOUND; capture(&u,s,r,"../tempo-sound.bmp");
     chord(&u,NAV,EDIT);
     assert(u.deck.prompt==ASK_TEMPO);
     tap(&u,CLEAR);
-    u.simple=false;
+
     u.screen=SOURCE;
     capture(&u,s,r,"../tempo-source.bmp");
     chord(&u,NAV,EDIT);
@@ -2475,7 +2516,7 @@ static void live_loop_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(!u.quit && u.deck.prompt==ASK_QUIT);
     capture(&u,s,r,"../looper-quit.bmp");
     tap(&u,CLEAR);
-    choose(&u,menu_pages(&u)+NEW_SONG); tap(&u,EDIT);
+    choose(&u,NEW_SONG); tap(&u,EDIT);
     assert(u.deck.prompt==ASK_LOAD);
     capture(&u,s,r,"../looper-load.bmp");
     tap(&u,EDIT);
@@ -2526,28 +2567,28 @@ static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(!memcmp(&song.instrument[0],&u.song.instrument[0],sizeof(Instrument)));
     simple_randomise(&u);
     assert(u.song.instrument[id].param[SLOT]==42);
-    press(&u,HELP);
-    assert(u.page==SOUND && !u.sound_row);
-    for (int j=0; j<EXTRA; j++) press(&u,DOWN);
+    choose(&u,SOUND);
+    assert(u.screen==SOUND && !u.sound_row);
+    choose(&u,SOURCE); for (int j=0; j<LOOP_LENGTH_ROW; j++) press(&u,DOWN);
     press(&u,EDIT); assert(u.picker==LENGTH_PICKER);
     capture(&u,s,r,"../loop-length.bmp");
     press(&u,DOWN); press(&u,EDIT); assert(p[L_LENGTH]==1);
-    press(&u,DOWN); press(&u,RIGHT); assert(p[L_FIT]==FIT_STRETCH);
+    press(&u,DOWN); chord(&u,EDIT,RIGHT); assert(p[L_FIT]==FIT_STRETCH);
     capture(&u,s,r,"../loop-sound.bmp");
     play_blocks(&u,&e,1);
     for (int j=L_START; j<=L_JOIN; j++) {
         press(&u,DOWN);
         int old=p[j];
-        press(&u,old==source_max[j] ? LEFT : RIGHT);
+        chord(&u,EDIT,old==source_max[j] ? LEFT : RIGHT);
         assert(p[j]!=old);
         play_blocks(&u,&e,1);
     }
     // Randomise changes the seed. The edit above selected 95% chance,
     // so restore guaranteed playback before testing PCM and the playhead.
-    u.sound_row=EXTRA+L_CHANCE-L_LENGTH;
-    press(&u,RIGHT);
+    u.cursor[SOURCE]=LOOP_LENGTH_ROW+L_CHANCE-L_LENGTH;
+    chord(&u,EDIT,RIGHT);
     assert(p[L_CHANCE]==100);
-    u.sound_row=EXTRA+L_JOIN-L_LENGTH;
+    u.cursor[SOURCE]=LOOP_LENGTH_ROW+L_JOIN-L_LENGTH;
     capture(&u,s,r,"../loop-timing.bmp");
     press(&u,CLEAR); press(&u,START);
     assert(play_blocks(&u,&e,80)>0 && u.live.scene[0].loop.head>0.35f);
@@ -2579,8 +2620,8 @@ static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
     free(jam.pcm); remove(q.jam.path);
     press(&u,AUDITION); press(&u,EDIT);
     assert(!u.picker && p[SOURCE_TYPE]==LOOP);
-    choose(&u,menu_pages(&u)+MODE); choose(&u,SOURCE);
-    for (int j=0; j<LOOP_LENGTH_ROW; j++) press(&u,DOWN);
+    choose(&u,SOURCE);
+    u.cursor[SOURCE]=0; for (int j=0; j<LOOP_LENGTH_ROW; j++) press(&u,DOWN);
     press(&u,EDIT); assert(u.picker==LENGTH_PICKER); press(&u,CLEAR);
     press(&u,DOWN); chord(&u,EDIT,RIGHT);
     assert(p[L_FIT]==FIT_REPITCH);
@@ -2593,7 +2634,7 @@ static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,DOWN); press(&u,DOWN); capture(&u,s,r,"../loop-slices.bmp");
     press(&u,EDIT); assert(p[L_START]==-2);
     play_blocks(&u,&e,1); assert(e.player[0].first==1200);
-    press(&u,CLEAR); assert(!p[L_START]);
+    chord(&u,EDIT,CLEAR); assert(!p[L_START]);
     press(&u,AUDITION); assert(u.picker==SAMPLE_PICKER);
     press(&u,DOWN); press(&u,EDIT);
     assert(!u.song.instrument[id].param[SLOT] && !u.song.instrument[id].slices.count);
@@ -2621,12 +2662,12 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     song.root=60; song.scale=MINOR;
     engine_init(&e,&song,&q.bank);
     ui_init(&u,&q,&bank,&song);
-    choose(&u,menu_pages(&u)+INPUT_PAGE);
-    assert(u.input_page && !u.sampler.device);
+    choose(&u,SAMPLE_PAGE);
+    assert(u.screen==SAMPLE_PAGE && !u.sampler.device);
     capture(&u,surface,renderer,"../no-input.bmp");
     press(&u,CLEAR);
     assert(!SDL_InitSubSystem(SDL_INIT_AUDIO));
-    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    choose(&u,SAMPLE_PAGE);
     assert(u.sampler.device);
     SDL_PauseAudioDevice(u.sampler.device,1); // Inject exact callback buffers instead of dummy silence.
     press(&u,DOWN); press(&u,DOWN); press(&u,RIGHT);
@@ -2657,11 +2698,11 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     uint8_t wave[THUMB];
     sample_wave(&bank.slot[2],0,25600,wave,THUMB);
     assert(a->indexed && !memcmp(wave,a->entry[2].thumb,THUMB));
-    chord(&u,NAV,RIGHT); settle(&u);
+    chord(&u,NAV,DOWN); settle(&u);
     assert(a->panel==EDIT_PANEL);
     press(&u,RIGHT);
     chord(&u,L,RIGHT);
-    assert(a->start==481 && u.input_page);
+    assert(a->start==481 && u.screen==SAMPLE_PAGE);
     chord(&u,R,LEFT);
     press(&u,DOWN); press(&u,LEFT);
     press(&u,DOWN); press(&u,RIGHT); settle(&u);
@@ -2678,27 +2719,27 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     Sample check={0};
     assert(sample_load(&check,"samples/03.wav") && check.frames==bank.slot[3].frames);
     assert(!memcmp(check.pcm,bank.slot[3].pcm,4*check.frames));
-    press(&u,HELP); settle(&u);
+    a->edit_row=EDIT_UNDO; press(&u,EDIT); settle(&u);
     assert(a->slot==2 && a->undo==EMPTY && a->end==25600);
     press(&u,CLEAR);
-    chord(&u,NAV,LEFT);
+    chord(&u,NAV,UP);
     press(&u,DOWN); press(&u,DOWN); press(&u,LEFT);
     assert(!a->monitor);
-    chord(&u,NAV,LEFT); settle(&u);
+    chord(&u,NAV,UP); settle(&u);
     assert(a->panel==USE_PANEL);
     press(&u,LEFT); press(&u,EDIT);
     assert(u.song.instrument[simple_patch(&u.song,0)].slices.count==4);
     play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+KEYS_MODE);
-    assert(u.keys && u.simple);
+    choose(&u,KEYS_MODE);
+    assert(u.keys);
     button(&u,DOWN,true);
     assert(play_blocks(&u,&e,4)>0.01f && e.live[0].voice.patch.param[SLOT]==2);
     assert(e.live[0].voice.note==49 && e.live[0].voice.position==6400+1024);
     button(&u,DOWN,false);
     play_blocks(&u,&e,10);
-    choose(&u,menu_pages(&u)+KEYS_MODE);
-    press(&u,HELP);
-    assert(u.page==SOUND);
+    choose(&u,KEYS_MODE);
+    choose(&u,SOUND); u.sound_row=PRESET;
+    assert(u.screen==SOUND);
     press(&u,RIGHT);
     {   // Recording presets are one-shots at recorded pitch; synth presets have no slices.
         const Instrument *in=&u.song.instrument[simple_patch(&u.song,0)];
@@ -2716,9 +2757,9 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(u.track==7);
     assert(enqueue(&q,(Command){.type=SYNC},&song));
     ui_receive(&u);
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     press(&u,R);
-    assert(u.octave==1 && u.keys && !u.page);
+    assert(u.octave==1 && u.keys && !u.screen);
     press(&u,L);
     press(&u,START);
     press(&u,NAV);
@@ -2731,11 +2772,11 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     press(&u,NAV);
     play_blocks(&u,&e,1);
     assert(!u.notes && u.song.order[0][7]==0 && u.song.phrase[0][0][0].field[NOTE]==67);
-    choose(&u,menu_pages(&u)+UNDO_TAKE);
+    choose(&u,UNDO_TAKE);
     assert(!memcmp(&u.song,&song,sizeof song));
     play_blocks(&u,&e,1);
     press(&u,START);
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     assert(!u.keys && !u.playing);
     play_blocks(&u,&e,1);
 
@@ -2748,7 +2789,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     for (int i=0; i<500 && fd<0; i++) { SDL_Delay(2); fd=open(fifo,O_WRONLY|O_NONBLOCK); }
     assert(fd>=0);
     press(&u,START);
-    choose(&u,menu_pages(&u)+NOTE_RECORD);
+    choose(&u,NOTE_RECORD);
     play_blocks(&u,&e,1);
     uint8_t chord[]={0x90,70,100,0x91,64,0xf8,95,67,120};
     assert(write(fd,chord,sizeof chord)==sizeof chord);
@@ -2774,7 +2815,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     u.midi_name[0]=0;
     before=u.song;
     press(&u,START);
-    choose(&u,menu_pages(&u)+REC_JAM);
+    choose(&u,REC_JAM);
     assert(u.writer);
     u.message_until=0;
     int16_t expected[2*BLOCK];
@@ -2793,20 +2834,20 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(!u.writer && !u.menu && u.playing && !atomic_load(&q.jam.drops));
     assert(sample_load(&check,q.jam.path) && check.frames==2*RATE && !memcmp(check.pcm+300*BLOCK,expected,sizeof expected));
     remove(q.jam.path);
-    choose(&u,menu_pages(&u)+MODE);
-    assert(!u.simple && !memcmp(&u.song,&before,sizeof before));
-    choose(&u,menu_pages(&u)+KEYS_MODE);
-    assert(u.keys && !u.simple);
-    choose(&u,menu_pages(&u)+INPUT_PAGE);
-    assert(u.input_page && !u.keys);
+    choose(&u,SEQUENCE);
+    assert(!memcmp(&u.song,&before,sizeof before));
+    choose(&u,KEYS_MODE);
+    assert(u.keys);
+    choose(&u,SAMPLE_PAGE);
+    assert(u.screen==SAMPLE_PAGE && !u.keys);
     SDL_Event lost={.adevice={.type=SDL_AUDIODEVICEREMOVED,.which=u.sampler.device,.iscapture=1}};
     input_event(&u,pad,&lost);
     assert(!u.sampler.device && !u.sampler.monitor);
     press(&u,CLEAR);
-    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    choose(&u,SAMPLE_PAGE);
     assert(u.sampler.device);
     press(&u,CLEAR);
-    choose(&u,menu_pages(&u)+REC_JAM);
+    choose(&u,REC_JAM);
     assert(u.writer);
     render_block(&q,&e,audio,BLOCK);
     ui_finish(&u);
@@ -2816,7 +2857,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     u.prefs.grid=2; u.prefs.channel=13; u.prefs.beats=4; u.prefs.gain=125;
     settings_save(&u);
     ui_init(&u,&q,&bank,&song);
-    assert(!u.simple && u.prefs.grid==2 && u.prefs.channel==13 && u.prefs.beats==4 &&
+    assert(u.prefs.grid==2 && u.prefs.channel==13 && u.prefs.beats==4 &&
            u.prefs.gain==125 && u.prefs.device[0] && access("settings.cfg.tmp",F_OK));
     remove("settings.cfg");
     bank_free(&bank);
@@ -2838,7 +2879,7 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     remove("settings.cfg");
     song_init(&song);
     ui_init(&u,&q,&bank,&song);
-    choose(&u,menu_pages(&u)+INPUT_PAGE);
+    choose(&u,SAMPLE_PAGE);
     Sampler *a=&u.sampler;
     Capture *c=&q.input;
     assert(a->device && !a->monitor && !monitor_warning(a) && !atomic_load(&c->duck));
@@ -2934,14 +2975,14 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     ui_receive(&u);
     settle(&u);
     assert(a->panel==LIB_PANEL && bank.slot[2].channels==1 && bank.slot[2].frames==RATE);
-    chord(&u,NAV,RIGHT); settle(&u);
+    chord(&u,NAV,DOWN); settle(&u);
     assert(a->view.wave[1]>110);
     assert(bank.slot[2].pcm[35]>16000 && bank.slot[2].pcm[35]<16400);
     press(&u,RIGHT); settle(&u); press(&u,EDIT); settle(&u);
     Sample saved={0};
     assert(sample_load(&saved,"samples/03.wav") && saved.channels==1 && saved.frames==RATE-480);
     free(saved.pcm);
-    chord(&u,NAV,LEFT); chord(&u,NAV,LEFT);
+    chord(&u,NAV,UP); chord(&u,NAV,UP);
     press(&u,DOWN); press(&u,DOWN);
     press(&u,DOWN); press(&u,DOWN); press(&u,LEFT);
     assert(u.prefs.mode==INPUT_STEREO);
@@ -2978,7 +3019,7 @@ static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(strstr(u.message,"PACK MISSING"));
     capture(&u,s,r,"../pack-missing.bmp");
-    press(&u,HELP);
+    choose(&u,SOUND); u.sound_row=PRESET;
     press(&u,EDIT);
     assert(u.category==CAT_STRINGS && !u.pick);
     press(&u,CLEAR);
@@ -3006,16 +3047,16 @@ static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT);
     assert(preset_category(a)==CAT_LIVE && a->param[TRACKING]==0);
     press(&u,CLEAR);
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,PATCH);
-    assert(u.screen==PATCH && !u.simple);
-    while (patch_field(SAMPLE,u.cursor[PATCH])!=SLOT) press(&u,DOWN);
+
+    choose(&u,SOUND); u.sound_row=ENGINE_ROW;
+    assert(u.screen==SOUND);
+    while (patch_field(SAMPLE,u.sound_row-ENGINE_ROW)!=SLOT) press(&u,DOWN);
     int slot=a->param[SLOT];
     chord(&u,EDIT,RIGHT);
     assert(a->param[SLOT]==slot && strstr(u.message,"fixed"));
     u.message_until=0;
     capture(&u,s,r,"../pack-patch.bmp");
-    u.cursor[PATCH]=0;
+    u.sound_row=ENGINE_ROW;
     chord(&u,EDIT,RIGHT);
     assert(a->param[TYPE]==PLUCK && a->param[SLOT]<SAMPLES);
     ui_finish(&u);
@@ -3043,8 +3084,8 @@ static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
     Sampler *s=&u.sampler;
     AutoSampler *a=&u.automatic;
     assert(!SDL_InitSubSystem(SDL_INIT_AUDIO));
-    press(&u,L);
-    assert(u.input_page && s->device);
+    choose(&u,SAMPLE_PAGE);
+    assert(u.screen==SAMPLE_PAGE && s->device);
     SDL_PauseAudioDevice(s->device,1);
     u.ports=(MidiList){2,{{"Piano.0","midiC1D0",true,false},{"Keys.0","midiC2D0",true,false}}};
     chord(&u,NAV,AUDITION);
@@ -3134,7 +3175,7 @@ static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
     process_commands(&q,&e);
     assert(q.bank.maps==1 && q.bank.map[0]==bank.map[0] && !bank.slot[2].pcm);
     press(&u,CLEAR); press(&u,CLEAR);
-    press(&u,HELP); press(&u,EDIT);
+    choose(&u,SOUND); u.sound_row=PRESET; press(&u,EDIT);
     assert(u.picker==PRESET_PICKER && u.category==CAT_BASS);
     press(&u,LEFT);
     assert(u.category==CAT_MAPS);
@@ -3142,7 +3183,7 @@ static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
     press(&u,EDIT);
     int slot=simple_patch(&u.song,0);
     assert(!strcmp(u.song.instrument[slot].folder,"KEYS A"));
-    press(&u,HELP); press(&u,START);
+    chord(&u,NAV,EDIT); press(&u,START);
     assert(u.sounds.count==1 && !strcmp(u.sounds.item[0].patch.folder,"KEYS A"));
     u.message_until=0;
     u.sound_row=PRESET;
@@ -3179,26 +3220,26 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     assert(!pack_load(&bank,"."));
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
-    press(&u,HELP); press(&u,EDIT);
+    choose(&u,SOUND); u.sound_row=PRESET; press(&u,EDIT);
     assert(!u.sounds.count && u.category==CAT_MALLET);
     for (int i=0; i<CAT_LIVE; i++) {
         press(&u,RIGHT);
         assert(u.category!=MY_SOUNDS);
     }
     press(&u,CLEAR);
-    for (int i=0; i<4; i++) press(&u,UP);
-    assert(u.sound_row==save_sound_row(BUTTERFLY));
+    for (int i=PRESET; i<SAVE_SOUND_ROW; i++) press(&u,DOWN);
+    assert(u.sound_row==SAVE_SOUND_ROW);
     capture(&u,s,r,"../my-save-row.bmp");
     press(&u,EDIT);
     assert(u.picker==SAVE_SOUND && !strcmp(u.sampler.draft,"SUN BELL 1"));
     capture(&u,s,r,"../my-save.bmp");
     press(&u,CLEAR);
     assert(!u.picker && !u.sounds.count && access("sounds",F_OK));
-    press(&u,HELP);
+    press(&u,EDIT);
     u.song.instrument[0].param[CUTOFF]=3333; // Scene changed during typing.
     press(&u,START);
     assert(!u.playing && u.sounds.count==1 && u.sounds.item[0].patch.param[CUTOFF]==4100);
-    press(&u,HELP);
+    press(&u,EDIT);
     assert(!strcmp(u.sampler.draft,"SUN BELL 2"));
     press(&u,AUDITION); press(&u,LEFT); press(&u,EDIT); // OK trims a trailing space
     assert(!u.picker && u.sounds.count==2 && !strcmp(u.sounds.item[0].name,"SUN BELL"));
@@ -3232,7 +3273,7 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.picker==RENAME_SOUND && strstr(u.message,"already"));
     strcpy(u.sampler.draft,"DEEP BELL");
     press(&u,START);
-    press(&u,HELP);
+    chord(&u,NAV,AUDITION);
     assert(u.picker==DELETE_SOUND);
     capture(&u,s,r,"../my-delete.bmp");
     press(&u,CLEAR);
@@ -3240,8 +3281,8 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT);
     play_blocks(&u,&e,1);
     assert(!memcmp(e.song.instrument,song.instrument,sizeof song.instrument));
-    choose(&u,menu_pages(&u)+MODE); choose(&u,PATCH);
-    assert(!u.simple && !selected_instrument(&u));
+    choose(&u,SOUND); u.sound_row=ENGINE_ROW;
+    assert(!selected_instrument(&u));
     apply_sound(&u,&u.song.instrument[0],CAT_MALLET,SUN_BELL);
     press(&u,DOWN);
     chord(&u,EDIT,RIGHT);
@@ -3286,7 +3327,7 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     u.song.source[0].param[SOURCE_TYPE]=BUTTERFLY;
     apply_sound(&u,&u.song.instrument[0],MY_SOUNDS,3);
     press(&u,EDIT); press(&u,AUDITION);
-    while (u.sounds.count) { press(&u,HELP); press(&u,EDIT); }
+    while (u.sounds.count) { chord(&u,NAV,AUDITION); press(&u,EDIT); }
     assert(!u.picker && u.song.instrument[0].param[TYPE]==TRIANGLE);
     press(&u,EDIT); press(&u,AUDITION);
     for (int i=0; i<CAT_LIVE; i++) {
@@ -3312,7 +3353,7 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     assert(!rmdir("sounds"));
     remove("settings.cfg");
     assert(!chdir("../..") && !rmdir(dir));
-    puts("My Sounds: Simple and Advanced save, name, picker, cycle, rename, delete, missing media and full bank passed");
+    puts("My Sounds: quick and engine save, name, picker, cycle, rename, delete, missing media and full bank passed");
 }
 
 static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
@@ -3327,14 +3368,14 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     assert(!chdir("build/ui-fixture"));
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
-    choose(&u,menu_pages(&u)+LOAD_SONG);
+    choose(&u,LOAD_SONG);
     press(&u,LEFT);
     assert(u.choice==SOUNDS_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==SOUNDS_FILE && song_bars(&u.song)==8);
     play_blocks(&u,&e,1);
-    press(&u,HELP); press(&u,UP);
-    assert(u.sound_row==CATEGORY && u.page==SOUND);
+    choose(&u,SOUND); u.sound_row=PRESET; press(&u,UP);
+    assert(u.sound_row==CATEGORY && u.screen==SOUND);
     bool seen[PRESETS]={0};
     for (int c=0; c<CAT_LIVE; c++) {
         press(&u,RIGHT);
@@ -3395,9 +3436,9 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     play_blocks(&u,&e,1);
     assert(!u.picker && e.song.instrument[simple_patch(&e.song,0)].param[VOWEL]==30);
     press(&u,CLEAR);
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,PATCH);
-    assert(!u.simple && u.screen==PATCH);
+
+    choose(&u,SOUND); u.sound_row=ENGINE_ROW;
+    assert(u.screen==SOUND);
     press(&u,EDIT);
     assert(u.picker==ENGINE_PICKER);
     capture(&u,s,r,"../engine-picker.bmp");
@@ -3409,17 +3450,33 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT);
     assert(!u.picker && u.song.instrument[selected_instrument(&u)].param[TYPE]==CHIP);
     play_blocks(&u,&e,1);
+    bool covered[PARAMS]={0};
+    for (int type=0; type<TYPES; type++) {
+        bool seen[PARAMS]={0};
+        for (int i=0; i<patch_rows(type); i++) {
+            int f=patch_field(type,i);
+            assert((unsigned)f<PARAMS && !seen[f]);
+            seen[f]=covered[f]=true;
+        }
+        assert(seen[FILTER_TYPE]);
+        for (int f=TYPE; f<WIDTH; f++) assert(seen[f]);
+        if (type==PULSE) assert(seen[WIDTH]);
+        if (type==FM) assert(seen[RATIO] && seen[INDEX]);
+        if (type==GRANULAR) assert(seen[GRAIN_MS] && seen[GRAIN_DENSITY] && seen[GRAIN_POS] && seen[SPRAY]);
+        if (type==PLUCK) assert(seen[DAMPING] && seen[BRIGHTNESS] && seen[PICK] && seen[STRETCH]);
+    }
+    for (int f=0; f<PARAMS; f++) assert(covered[f]);
     const char *file[]={"sample","pluck","drum","wavetable","supersaw","organ","mallet","granular",
                         "ensemble","voice","pipe","membrane","analog","chip"};
     int *p=u.song.instrument[selected_instrument(&u)].param;
     for (int t=SAMPLE; t<TYPES; t++) {
         while (p[TYPE]!=t) chord(&u,EDIT,p[TYPE]<t ? RIGHT : LEFT);
         play_blocks(&u,&e,1);
-        assert(!u.cursor[PATCH]);
+        assert(u.sound_row==ENGINE_ROW);
         int n=patch_rows(t);
         for (int i=1; i<n; i++) {
             press(&u,DOWN);
-            assert(u.cursor[PATCH]==i);
+            assert(u.sound_row==ENGINE_ROW+i);
             int f=patch_field(t,i), old=p[f], d=old==param_max[f] ? -1 : 1;
             chord(&u,EDIT,d==1 ? RIGHT : LEFT);
             assert(p[f]==old+d);
@@ -3434,7 +3491,7 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         snprintf(path,sizeof path,"../patch-%s.bmp",file[t-SAMPLE]);
         u.message_until=0;
         capture(&u,s,r,path);
-        press(&u,DOWN);
+        for (int j=0; j<=ENGINE_ROW; j++) press(&u,DOWN);
         play_blocks(&u,&e,1);
     }
     choose(&u,MATRIX);
@@ -3446,7 +3503,7 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     remove("settings.cfg");
     bank_free(&bank);
     assert(!chdir("../.."));
-    puts("Sounds menu, all preset rows, PATCH controls, zones and new MODS passed");
+    puts("Sounds menu, all preset rows, engine controls, zones and new MODS passed");
 }
 
 static void lit_swarm(UI *u, Engine *e) {
@@ -3467,7 +3524,7 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     assert(!chdir("build/ui-fixture"));
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
-    choose(&u,menu_pages(&u)+LOAD_SONG);
+    choose(&u,LOAD_SONG);
     press(&u,LEFT); press(&u,LEFT);
     assert(u.choice==TOOLS_FILE);
     press(&u,EDIT); press(&u,EDIT);
@@ -3482,14 +3539,15 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
         if (i) press(&u,RIGHT);
         int type=ORRERY+i, *p=u.song.source[i].param;
         assert(u.track==i && p[SOURCE_TYPE]==type && u.live.scene[i].type==type);
-        press(&u,HELP);
-        for (int j=PRESET; j<EXTRA; j++) press(&u,DOWN);
+        choose(&u,SOURCE); tool_field(&u,tool_parameter(type,0));
+
         capture(&u,s,r,sound[i]);
-        for (int j=EXTRA; j<EXTRA+3; j++) {
-            int f=sound_field(type,j), value=p[f];
-            press(&u,RIGHT);
+        for (int j=0; j<3; j++) {
+            int f=tool_parameter(type,j), value=p[f];
+            tool_field(&u,f);
+            chord(&u,EDIT,RIGHT);
             assert(p[f]>value);
-            press(&u,LEFT);
+            chord(&u,EDIT,LEFT);
             assert(p[f]==value);
             press(&u,DOWN);
         }
@@ -3503,7 +3561,7 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
         play_blocks(&u,&e,1);
         u.message_until=0;
     }
-    choose(&u,menu_pages(&u)+MODE);
+
     choose(&u,SOURCE);
     press(&u,LEFT); press(&u,LEFT);
     const char *full[]={"../orrery.bmp","../fireflies.bmp","../life.bmp"};
@@ -3530,10 +3588,10 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     }
     press(&u,AUDITION);
     assert(u.drawing);
-    press(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     play_blocks(&u,&e,1);
     assert(!u.live.scene[2].population);
-    press(&u,HELP);
+    chord(&u,NAV,EDIT);
     play_blocks(&u,&e,1);
     assert(u.live.scene[2].population && !u.help);
     for (int i=0; i<6; i++) press(&u,RIGHT);
@@ -3552,21 +3610,21 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     capture(&u,s,r,"../life-draw.bmp");
     press(&u,AUDITION);
     assert(!u.drawing);
-    chord(&u,NAV,LEFT);
+    choose(&u,MATRIX);
     capture(&u,s,r,"../tools-mods.bmp");
     assert(u.screen==MATRIX);
     chord(&u,EDIT,UP);
     assert(u.song.mod[0][FROM]==signal_base(1));
     press(&u,START);
     play_blocks(&u,&e,1);
-    chord(&u,NAV,RIGHT);
+    choose(&u,SOURCE);
     press(&u,AUDITION);
     assert(u.drawing && !u.playing);
-    press(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     press(&u,EDIT); press(&u,LEFT); press(&u,EDIT);
     assert(u.song.source[2].cells[6]==16 && u.song.source[2].cells[7]==16);
     play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,HOME);
     song=u.song;
     choose(&u,RANDOMISE);
     for (int i=0; i<3; i++)
@@ -3575,7 +3633,7 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Tools menu, cycle, SOUND, advanced controls, scatter, Life drawing, Mods and Randomise passed");
+    puts("Tools menu, cycle, TOOL, full controls, scatter, Life drawing, Mods and Randomise passed");
 }
 
 static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
@@ -3589,7 +3647,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     remove("settings.cfg");
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
-    choose(&u,menu_pages(&u)+LOAD_SONG);
+    choose(&u,LOAD_SONG);
     for (int i=0; i<6; i++) press(&u,LEFT);
     assert(u.choice==DIALOGUE_FILE);
     press(&u,EDIT); press(&u,EDIT);
@@ -3611,13 +3669,14 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
         if (t) press(&u,RIGHT);
         int type=PREDATOR_PREY+t, *p=u.song.source[t].param;
         assert(u.track==t && p[SOURCE_TYPE]==type);
-        press(&u,HELP);
-        for (int i=PRESET; i<EXTRA; i++) press(&u,DOWN);
+        choose(&u,SOURCE); tool_field(&u,tool_parameter(type,0));
+
         u.message_until=0;
         capture(&u,surface,r,t ? "../sound-markov.bmp" : "../sound-predator.bmp");
-        for (int i=EXTRA; i<EXTRA+3; i++) {
-            int f=sound_field(type,i), old=p[f];
-            press(&u,old==source_max[f] ? LEFT : RIGHT);
+        for (int i=0; i<3; i++) {
+            int f=tool_parameter(type,i), old=p[f];
+            tool_field(&u,f);
+            chord(&u,EDIT,old==source_max[f] ? LEFT : RIGHT);
             assert(p[f]!=old);
             chord(&u,MENU,LEFT);
             assert(p[f]==old);
@@ -3626,7 +3685,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
         }
         press(&u,CLEAR);
     }
-    choose(&u,menu_pages(&u)+MODE);
+
     choose(&u,SOURCE); press(&u,LEFT);
     for (int t=0; t<2; t++) {
         if (t) press(&u,RIGHT);
@@ -3652,7 +3711,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     press(&u,HELP);
     capture(&u,surface,r,"../dialogue-help.bmp");
     press(&u,CLEAR);
-    chord(&u,NAV,LEFT);
+    choose(&u,MATRIX);
     u.message_until=0;
     capture(&u,surface,r,"../dialogue-mods.bmp");
     chord(&u,EDIT,UP);
@@ -3666,17 +3725,19 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     assert(midi_enqueue(&q,(MidiEvent){MIDI_ON,0,63,112}));
     play_blocks(&u,&e,2);
     assert(!memcmp(&saved,&src->memory,sizeof saved));
-    press(&u,AUDITION);
+    press(&u,AUDITION); assert(u.deck.prompt==ASK_FORGET);
+    press(&u,CLEAR); assert(!memcmp(&saved,&src->memory,sizeof saved));
+    press(&u,AUDITION); press(&u,EDIT);
     assert(!src->memory.count);
     chord(&u,MENU,LEFT);
     assert(!memcmp(&saved,&src->memory,sizeof saved));
-    press(&u,AUDITION);
+    press(&u,AUDITION); press(&u,EDIT);
     chord(&u,EDIT,LEFT);
     assert(src->param[LEARN_MODE]==LISTEN);
     press(&u,START);
     play_blocks(&u,&e,1);
     assert(!e.playing);
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     assert(u.keys);
     press(&u,EDIT);
     float audio[512];
@@ -3688,7 +3749,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     ui_receive(&u);
     assert(src->memory.count==2 && !u.song.source[0].memory.count);
     assert(src->memory.note[1]==(127+67-u.song.root+256+(6<<12)));
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     assert(!u.keys);
     choose(&u,SOURCE);
     u.cursor[SOURCE]=8;
@@ -3712,7 +3773,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     assert(!e.generator[1].learner.reply && !e.generator[1].learner.waiting && src->memory.count==4);
     press(&u,START);
     play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,HOME);
     song=u.song;
     choose(&u,RANDOMISE);
     for (int t=0; t<2; t++) assert(memcmp(song.source[t].param,u.song.source[t].param,sizeof src->param));
@@ -3734,7 +3795,7 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
     remove("settings.cfg");
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
-    choose(&u,menu_pages(&u)+LOAD_SONG);
+    choose(&u,LOAD_SONG);
     int file=forces ? FORCES_FILE : MODELS_FILE, base=forces ? SPRING_CHAIN : BOUNCING_BALL;
     for (int i=0; i<(forces ? 5 : 4); i++) press(&u,LEFT);
     assert(u.choice==file);
@@ -3777,12 +3838,12 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
     play_blocks(&u,&e,1120);
     assert(e.audition && u.live.scene[0].type==base+2);
     capture(&u,surface,r,forces ? "../forces-picker-2.bmp" : "../models-picker-2.bmp");
-    press(&u,HELP); play_blocks(&u,&e,1);
+    press(&u,AUDITION); play_blocks(&u,&e,1);
     assert(!u.prefs.preview && !e.audition);
     if (forces) { press(&u,RIGHT); press(&u,RIGHT); }
     else { press(&u,L); press(&u,DOWN); press(&u,LEFT); press(&u,LEFT); }
     assert(pick_order[u.pick]==base+1);
-    press(&u,HELP); play_blocks(&u,&e,64);
+    press(&u,AUDITION); play_blocks(&u,&e,64);
     assert(u.prefs.preview && u.live.scene[0].type==base+1);
     press(&u,CLEAR); play_blocks(&u,&e,1);
     assert(!e.audition && u.live.scene[0].type==base);
@@ -3792,15 +3853,16 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
         if (t) press(&u,RIGHT);
         int type=base+t, *p=u.song.source[t].param;
         assert(u.track==t && p[SOURCE_TYPE]==type);
-        press(&u,HELP);
-        for (int j=PRESET; j<EXTRA; j++) press(&u,DOWN);
+        choose(&u,SOURCE); tool_field(&u,tool_parameter(type,0));
+
         snprintf(path,sizeof path,"../sound-%s.bmp",name[type-BOUNCING_BALL]);
         capture(&u,surface,r,path);
-        for (int j=EXTRA; j<EXTRA+3; j++) {
-            int f=sound_field(type,j), old=p[f];
+        for (int j=0; j<3; j++) {
+            int f=tool_parameter(type,j), old=p[f];
+            tool_field(&u,f);
             int direction=old==source_max[f] ? LEFT : RIGHT;
-            press(&u,direction); assert(p[f]!=old);
-            press(&u,direction==LEFT ? RIGHT : LEFT); assert(p[f]==old);
+            chord(&u,EDIT,direction); assert(p[f]!=old);
+            chord(&u,EDIT,direction==LEFT ? RIGHT : LEFT); assert(p[f]==old);
             press(&u,DOWN);
         }
         if (type==AUTOMATON) {
@@ -3812,8 +3874,8 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
         press(&u,CLEAR);
         play_blocks(&u,&e,1);
     }
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,SONG);
+
+    choose(&u,SEQUENCE);
     u.message_until=0;
     capture(&u,surface,r,forces ? "../forces-song.bmp" : "../models-song.bmp");
     choose(&u,SOURCE);
@@ -3862,24 +3924,24 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
         u.cursor[SOURCE]=8+CELL_SEED-CELL_RULE;
         play_blocks(&u,&e,120);
         uint32_t row=u.live.scene[2].ca.row[0];
-        press(&u,AUDITION);
+        press(&u,AUDITION); assert(u.deck.prompt==ASK_SEED); press(&u,EDIT);
         int *p=u.song.source[2].param;
         assert(p[CELL_SEED]==CELL_PREVIOUS && p[ROW_LOW]==(int)(row&65535) && p[ROW_HIGH]==(int)(row>>16));
         play_blocks(&u,&e,1);
     }
-    chord(&u,NAV,LEFT);
+    choose(&u,MATRIX);
     u.message_until=0;
     capture(&u,surface,r,forces ? "../forces-mods.bmp" : "../models-mods.bmp");
     chord(&u,EDIT,UP);
     assert(u.song.mod[0][FROM]==(forces ? force_base(1)+DISPLACEMENT : model_base(1)+BALL_HEIGHT));
-    choose(&u,menu_pages(&u)+NOTE_RECORD);
+    choose(&u,NOTE_RECORD);
     assert(u.notes);
     play_blocks(&u,&e,256);
-    choose(&u,menu_pages(&u)+NOTE_RECORD);
+    choose(&u,NOTE_RECORD);
     play_blocks(&u,&e,2); ui_record_jobs(&u);
     assert(!u.notes && q.take.count && u.undo.before);
     press(&u,START); play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE);
+
     song=u.song;
     choose(&u,RANDOMISE);
     for (int i=0; i<3; i++) assert(memcmp(&song.source[i],&u.song.source[i],sizeof(Source)));
@@ -3900,7 +3962,7 @@ static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
     assert(!chdir("build/ui-fixture"));
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
-    choose(&u,menu_pages(&u)+LOAD_SONG);
+    choose(&u,LOAD_SONG);
     for (int i=0; i<3; i++) press(&u,LEFT);
     assert(u.choice==MOTION_FILE);
     press(&u,EDIT); press(&u,EDIT);
@@ -3916,24 +3978,25 @@ static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
         else if (i) press(&u,RIGHT);
         int type=PENDULUMS+i, *p=u.song.source[i].param;
         assert(u.track==i && p[SOURCE_TYPE]==type && u.live.scene[i].type==type);
-        press(&u,HELP);
-        for (int j=PRESET; j<EXTRA; j++) press(&u,DOWN);
+        choose(&u,SOURCE); tool_field(&u,tool_parameter(type,0));
+
         snprintf(path,sizeof path,"../sound-%s.bmp",name[i]);
         capture(&u,s,r,path);
-        for (int j=EXTRA; j<EXTRA+3; j++) {
-            int f=sound_field(type,j);
+        for (int j=0; j<3; j++) {
+            int f=tool_parameter(type,j);
+            tool_field(&u,f);
             if (f>=R_STEPS) f+=ring_offset(p);
             int value=p[f], dir=value==source_max[f] ? LEFT : RIGHT;
-            press(&u,dir);
+            chord(&u,EDIT,dir);
             assert(p[f]!=value);
-            press(&u,dir==LEFT ? RIGHT : LEFT);
+            chord(&u,EDIT,dir==LEFT ? RIGHT : LEFT);
             assert(p[f]==value);
             press(&u,DOWN);
         }
         press(&u,CLEAR);
         play_blocks(&u,&e,1);
     }
-    choose(&u,menu_pages(&u)+MODE);
+
     choose(&u,SOURCE);
     for (int i=0; i<4; i++) press(&u,LEFT);
     for (int i=0; i<5; i++) {
@@ -3981,18 +4044,18 @@ static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
         if (type==RINGS) {
             assert(p[SELECT_RING]==2);
             for (int j=0; j<8; j++) {
-                press(&u,AUDITION);
+                press(&u,AUDITION); assert(u.deck.prompt==ASK_PATTERN); press(&u,EDIT);
                 assert(!p[ROTATION+RING_FIELDS] && p[R_HITS]==2);
             }
             play_blocks(&u,&e,1);
         }
     }
-    chord(&u,NAV,LEFT);
+    choose(&u,MATRIX);
     capture(&u,s,r,"../motion-mods.bmp");
     chord(&u,EDIT,UP);
     assert(u.song.mod[0][FROM]==motion_base(1)+MEAN_ANGLE);
     press(&u,START); play_blocks(&u,&e,1);
-    choose(&u,menu_pages(&u)+MODE);
+    choose(&u,HOME);
     song=u.song;
     choose(&u,RANDOMISE);
     for (int i=0; i<5; i++) assert(memcmp(&song.source[i],&u.song.source[i],sizeof(Source)));
@@ -4000,7 +4063,7 @@ static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Motion menu, SOUND, advanced fields, kick, stones, ring presets, Mods and Randomise passed");
+    puts("Motion menu, TOOL, full fields, kick, stones, ring presets, Mods and Randomise passed");
 }
 
 static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
@@ -4025,8 +4088,8 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     ui_init(&u,&q,&b,&song);
     engine_init(&e,&song,&q.bank);
     Sampler *a=&u.sampler;
-    press(&u,L);
-    assert(u.page==SAMPLE_PAGE && a->panel==REC_PANEL);
+    choose(&u,SAMPLE_PAGE);
+    assert(u.screen==SAMPLE_PAGE && a->panel==REC_PANEL);
     press(&u,DOWN); press(&u,RIGHT);
     assert(a->resample && !a->monitor);
     press(&u,DOWN); press(&u,RIGHT);
@@ -4053,7 +4116,7 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(atomic_load(&q.listening)==3 && fabsf(audio[40])>.02f);
     press(&u,CLEAR);
     render_block(&q,&e,audio,BLOCK);
-    assert(!atomic_load(&q.listening) && audio[40]==0 && u.input_page);
+    assert(!atomic_load(&q.listening) && audio[40]==0 && u.screen==SAMPLE_PAGE);
     press(&u,RIGHT); press(&u,EDIT);
     assert(a->dialog==RENAME);
     press(&u,AUDITION);
@@ -4083,7 +4146,7 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(a->slot==1 && !a->dialog && b.slot[1].pcm);
     press(&u,UP); press(&u,UP);
     assert(a->slot==2);
-    chord(&u,NAV,RIGHT); settle(&u);
+    chord(&u,NAV,DOWN); settle(&u);
     press(&u,RIGHT); press(&u,DOWN); press(&u,LEFT);
     for (int i=TRIM_END; i<SLICE_COUNT; i++) press(&u,DOWN);
     press(&u,RIGHT); press(&u,RIGHT); settle(&u);
@@ -4094,7 +4157,7 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(a->sensitivity==55 && a->view.count==6);
     press(&u,UP); press(&u,UP); press(&u,LEFT); settle(&u);
     assert(a->view.count==16);
-    chord(&u,NAV,RIGHT); settle(&u);
+    chord(&u,NAV,DOWN); settle(&u);
     for (int mode=0; mode<USE_MODES; mode++) {
         if (mode) press(&u,RIGHT);
         assert(a->mode==mode);
@@ -4172,7 +4235,7 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     capture(&u,surface,renderer,"../sample-library.bmp");
     press(&u,LEFT); press(&u,EDIT);
     assert(!a->dialog && strstr(u.message,"In use") && !access("samples/02.wav",F_OK));
-    choose(&u,menu_pages(&u)+KEYS_MODE);
+    choose(&u,KEYS_MODE);
     press(&u,R);
     button(&u,HELP,true);
     process_commands(&q,&e);
@@ -4182,10 +4245,10 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     ui_finish(&u);
     ui_init(&u,&q,&b,&loaded);
     assert(!strcmp(a->entry[2].name,name));
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,EXPORT);
+
+    choose(&u,SAMPLE_PAGE); chord(&u,NAV,DOWN);
     settle(&u);
-    assert(!u.simple && u.input_page && a->panel==LIB_PANEL);
+    assert(u.screen==SAMPLE_PAGE && a->panel==LIB_PANEL);
     ui_finish(&u);
     bank_free(&b);
     remove("samples/names.cfg"); remove("samples/04.wav"); remove("settings.cfg");
@@ -4230,12 +4293,12 @@ static void simple_audit(SDL_Renderer *normal) {
     for (int small=0; small<=1; small++) {
         SDL_Renderer *r=small ? small_renderer : normal;
         u.prefs.ui_scale=small ? UI_SMALL : UI_NORMAL;
-        assert(u.simple && u.page==HOME && !u.menu && !u.picker);
+        assert(u.screen==HOME && !u.menu && !u.picker);
         ui_draw(&u,r,0);
         press(&u,MENU);
-        audit_rows(&u,r,&u.item,menu_pages(&u)+MENU_ITEMS);
+        audit_rows(&u,r,&u.item,MENU_ITEMS);
         press(&u,HELP);
-        assert(u.picker==PAGE_HELP && !u.pick);
+        assert(u.help && u.controls_help);
         press(&u,CLEAR); press(&u,CLEAR);
         for (int type=0; type<SOURCES; type++) {
             u.song.source[0].param[SOURCE_TYPE]=type;
@@ -4250,14 +4313,14 @@ static void simple_audit(SDL_Renderer *normal) {
             }
             assert(seen==(1u<<SOURCES)-1 && u.pick==start);
             press(&u,CLEAR);
-            press(&u,HELP);
-            assert(u.page==SOUND);
-            audit_rows(&u,r,&u.sound_row,sound_rows(type));
+            choose(&u,SOUND); u.sound_row=PRESET;
+            assert(u.screen==SOUND);
+            audit_rows(&u,r,&u.sound_row,sound_rows(&u));
             press(&u,CLEAR);
-            assert(u.page==HOME);
+            assert(u.screen==HOME);
         }
         u.song.source[0].param[SOURCE_TYPE]=PHRASE_SOURCE;
-        choose(&u,SIMPLE_SONG);
+        choose(&u,SONG);
         audit_rows(&u,r,&u.song_row,SONG_ROWS);
         press(&u,UP); press(&u,EDIT);
         assert(u.picker==MIDI_EDITOR);
@@ -4280,35 +4343,186 @@ static void simple_audit(SDL_Renderer *normal) {
         Sampler *a=&u.sampler;
         assert(a->panel==REC_PANEL);
         audit_rows(&u,r,&a->row,INPUT_ROWS);
-        press(&u,HELP); settle(&u);
+        chord(&u,NAV,DOWN); settle(&u); chord(&u,NAV,DOWN); settle(&u);
         assert(a->panel==EDIT_PANEL);
         audit_rows(&u,r,&a->edit_row,EDIT_ROWS);
         press(&u,CLEAR);
         assert(a->panel==LIB_PANEL);
         settle(&u);
         ui_draw(&u,r,0);
-        chord(&u,NAV,RIGHT); settle(&u);
-        chord(&u,NAV,RIGHT); settle(&u);
+        chord(&u,NAV,DOWN); settle(&u);
+        chord(&u,NAV,DOWN); settle(&u);
         assert(a->panel==USE_PANEL);
         audit_rows(&u,r,&a->use_row,2);
         press(&u,CLEAR); press(&u,CLEAR);
-        assert(!u.input_page && u.page==HOME);
+        assert(u.screen!=SAMPLE_PAGE && u.screen==HOME);
         chord(&u,MENU,HELP);
         assert(u.picker==STICK_EDITOR);
         audit_rows(&u,r,&u.pick,ST_ROWS);
         press(&u,CLEAR);
     }
-    choose(&u,menu_pages(&u)+MODE);
-    choose(&u,menu_pages(&u)+SETUP);
+
+    choose(&u,SETUP);
     press(&u,EDIT);
-    assert(!u.simple && u.picker==BUTTON_CONFIRM && !u.setup);
+    assert(u.picker==BUTTON_CONFIRM && !u.setup);
     press(&u,MENU); press(&u,CLEAR); press(&u,CLEAR);
     assert(!u.menu && !u.picker && !u.setup);
     ui_finish(&u);
     bank_free(&bank);
     remove("settings.cfg");
     assert(!chdir("../.."));
-    puts("Simple NORMAL and SMALL row walks, nested MIDI and SAMPLE back paths and Advanced setup passed");
+    puts("NORMAL and SMALL row walks, nested MIDI and SAMPLE back paths and setup passed");
+}
+
+static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine engine;
+    static Song song, disk;
+    Bank bank={0};
+    char data[2048], err[80], dir[]="build/tabs-XXXXXX";
+    assert(mkdtemp(dir) && !chdir(dir) && !mkdir("songs",0700));
+    FILE *f=fopen("settings.cfg","w");
+    assert(f && fprintf(f,"mode advanced\ngain 93\nmode=Advanced\nui_scale NORMAL\n")>0 && !fclose(f));
+    song_init(&song);
+    song.enabled=1;
+    song.order[0][0]=song.chain[0][0]=0;
+    song.phrase[0][0][0].field[NOTE]=68;
+    disk=song;
+    disk.bpm=293;
+    engine_init(&engine,&song,&q.bank);
+    assert(song_save(&disk,"songs/01.tfly"));
+    ui_init(&u,&q,&bank,&song);
+    assert(u.screen==HOME && u.prefs.gain==93 && u.prefs.ui_scale==UI_NORMAL);
+    settings_save(&u);
+    contents("settings.cfg",data);
+    assert(!strstr(data,"mode=") && !strstr(data,"\nmode ") && strstr(data,"gain 93"));
+    const char *names[TABS]={"play","sound","tool","sample","song","arrange","sequence","chain","phrase","mods","fx"};
+    for (int i=0; i<TABS; i++) {
+        u.song.order[0][0]=u.song.chain[0][0]=0;
+        choose(&u,i);
+        assert(u.screen==i && !u.menu && !u.picker);
+        snprintf(data,sizeof data,"../tab-%s.bmp",names[i]);
+        capture(&u,s,r,data);
+        tap(&u,HELP);
+        assert(u.help && !u.controls_help);
+        if (i==SOUND || i==ARRANGE) capture(&u,s,r,i==SOUND ? "../sound-help.bmp" : "../scene-help.bmp");
+        tap(&u,RIGHT);
+        assert(u.controls_help);
+        tap(&u,CLEAR);
+        assert(!u.help && u.screen==i);
+        chord(&u,NAV,HELP);
+        assert(u.help);
+        tap(&u,CLEAR);
+        chord(&u,NAV,CLEAR);
+        assert(u.song.bpm!=293 && !u.menu);
+        if (u.screen!=i) choose(&u,i);
+        tap(&u,CLEAR);
+        assert(u.screen==HOME && !u.menu);
+        process_commands(&q,&engine);
+    }
+    for (int d=-1; d<=1; d+=2) {
+        ui_action(&u,NAV,true);
+        for (int i=1; i<=TABS; i++) {
+            tap(&u,d>0 ? RIGHT : LEFT);
+            assert(u.screen==(TABS+d*i)%TABS);
+        }
+        ui_action(&u,NAV,false);
+    }
+    for (int i=0; i<2; i++) {
+        int mod=i ? NAV : EDIT;
+        u.song.order[0][0]=u.song.chain[0][0]=0;
+        u.song.phrase[0][0][0].field[NOTE]=68;
+        choose(&u,PHRASE);
+        chord(&u,mod,CLEAR);
+        assert(u.screen==PHRASE && selected_step(&u)->field[NOTE]==EMPTY);
+        choose(&u,CHAIN);
+        chord(&u,mod,CLEAR);
+        assert(u.screen==CHAIN && selected_phrase(&u)==EMPTY);
+    }
+    choose(&u,ARRANGE);
+    tap(&u,AUDITION);
+    assert(u.song.arrangement.length==1);
+    chord(&u,NAV,AUDITION);
+    assert(u.deck.prompt==ASK_UPDATE);
+    tap(&u,CLEAR);
+    assert(!u.deck.prompt);
+    chord(&u,EDIT,CLEAR);
+    assert(u.menu==CONFIRM_CLEAR && u.song.arrangement.length==1);
+    tap(&u,EDIT);
+    process_commands(&q,&engine);
+    u.song.chain[0][0]=0;
+    u.song.phrase[0][0][0].field[NOTE]=68;
+    u.song.phrase[0][0][1].field[NOTE]=69;
+    u.song.phrase[0][0][1].field[INSTRUMENT]=5;
+    choose(&u,PHRASE);
+    chord(&u,NAV,UP);
+    chord(&u,NAV,AUDITION);
+    assert(u.screen==SOUND && selected_instrument(&u)==5);
+    tap(&u,RIGHT);
+    assert(u.song.instrument[5].param[TYPE]==PULSE && !u.song.instrument[0].param[TYPE]);
+    choose(&u,EXPORT_WAV);
+    assert(u.screen==EXPORT);
+    capture(&u,s,r,"../menu-export.bmp");
+    tap(&u,CLEAR);
+    assert(u.screen==HOME);
+    u.choice=1;
+    choose(&u,LOAD_SONG);
+    assert(u.menu==LOAD_SLOT);
+    tap(&u,EDIT);
+    assert(u.menu==CONFIRM_LOAD && u.song.bpm!=293);
+    tap(&u,CLEAR);
+    assert(!u.menu && u.song.bpm!=293);
+    choose(&u,SAVE_SONG);
+    tap(&u,EDIT);
+    assert(u.menu==CONFIRM_SAVE);
+    tap(&u,CLEAR);
+    assert(!u.menu && song_load(&disk,"songs/01.tfly",err,sizeof err) && disk.bpm==293);
+    choose(&u,LOOPER_PAGE);
+    assert(u.deck.open);
+    tap(&u,CLEAR);
+    assert(!u.deck.open);
+    choose(&u,MOVES_PAGE);
+    assert(u.picker==STICK_EDITOR);
+    tap(&u,CLEAR);
+    assert(!u.picker);
+    tap(&u,MENU);
+    tap(&u,CLEAR);
+    assert(!u.menu);
+    ui_finish(&u);
+    remove("songs/01.tfly");
+    remove("settings.cfg");
+    rmdir("songs");
+    assert(!chdir("../.."));
+    rmdir(dir);
+    puts("All tabs, help, back, reset, confirmed file operations and legacy preferences passed");
+}
+
+// Sample the rendered header after logical scaling and letterboxing.
+static void tab_pixels(UI *u, SDL_Renderer *r, SDL_Surface *s, int lw) {
+    int z=small_ui(u) ? 2 : 3, n=small_ui(u) ? 5 : 7, width=(lw-24*z)/n;
+    double scale=fmin((double)s->w/lw,(double)s->h/(lw*3/4));
+    int x0=(s->w-lw*scale)/2, y0=(s->h-lw*3/4*scale)/2;
+    for (int tab=0; tab<TABS; tab++) {
+        u->screen=tab;
+        ui_draw(u,r,0);
+        int first=tab<n/2 ? 0 : tab>=TABS-n/2 ? TABS-n : tab-n/2;
+        bool left=false,right=false;
+        for (int y=y0+z*scale; y<y0+11*z*scale; y++) {
+            Uint32 *row=(Uint32 *)s->pixels+y*(s->pitch/4);
+            for (int x=0; x<12*z*scale; x++) {
+                left|=(row[x0+x]&0xffffff)==0xffc96a;
+                right|=(row[s->w-1-x0-x]&0xffffff)==0xffc96a;
+            }
+        }
+        assert(left==(first>0) && right==(first+n<TABS));
+        for (int i=0; i<n; i++) {
+            int x=x0+(12*z+i*width+width/2)*scale, y=y0+1.75*z*scale;
+            Uint32 c=((Uint32 *)s->pixels)[y*(s->pitch/4)+x]&0xffffff;
+            assert((c==0x62ebc1)==(i==tab-first));
+        }
+    }
+    u->screen=HOME;
 }
 
 static void layout_test(void) {
@@ -4355,6 +4569,7 @@ static void layout_test(void) {
             SDL_Surface *copy=SDL_ConvertSurfaceFormat(s,SDL_PIXELFORMAT_ARGB8888,0);
             assert(copy && !SDL_SaveBMP(copy,name));
             SDL_FreeSurface(copy);
+            tab_pixels(&u,r,s,lw);
         }
         SDL_DestroyRenderer(r);
         SDL_DestroyWindow(window);
@@ -4363,19 +4578,19 @@ static void layout_test(void) {
     u.prefs.ui_scale=UI_AUTO;
     small_capture(&u,"../small-play-1.bmp");
     tap(&u,R);
-    assert(u.page==HOME && u.track==4 && u.playing);
+    assert(u.screen==HOME && u.track==4 && u.playing);
     small_capture(&u,"../small-play-2.bmp");
     tap(&u,DOWN); tap(&u,RIGHT); tap(&u,EDIT);
     assert(u.track==7 && u.mute==128);
     tap(&u,L);
-    assert(u.track==3 && u.page==HOME && u.playing);
+    assert(u.track==3 && u.screen==HOME && u.playing);
     chord(&u,L,LEFT);
     chord(&u,R,RIGHT);
     assert(u.track==3 && !u.effect[0] && !u.effect[1]);
     play_blocks(&u,&e,60);
     assert(u.live.fx.mute==128 && !memcmp(&song,&u.song,sizeof song));
     tap(&u,MENU);
-    u.item=menu_pages(&u)+MODE;
+    u.item=DISPLAY_SIZE;
     tap(&u,AUDITION);
     assert(!small_ui(&u) && u.menu==PAGES);
     tap(&u,AUDITION);
@@ -4502,7 +4717,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
     stick_readout(&u,readout);
     assert(!*readout);
     tap(&u,MENU);
-    u.item=menu_pages(&u)+SETUP;
+    u.item=SETUP;
     tap(&u,AUDITION);
     assert(u.menu==PAGES && !u.setup && !u.picker);
     tap(&u,EDIT); tap(&u,DOWN); tap(&u,EDIT);
@@ -4583,7 +4798,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
             assert(atomic_load(&q.pad[0])==held);
             ui_action(&u,shoulder,false);
             pad_time(&u,20);
-            assert(atomic_load(&q.pad[0])==held && u.page==HOME && !u.menu && !u.mute);
+            assert(atomic_load(&q.pad[0])==held && u.screen==HOME && !u.menu && !u.mute);
             stick_button(&u,map,9+side);
             pad_time(&u,20);
         }
@@ -4634,28 +4849,31 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
     tap(&u,LEFT);
     assert(pad_axis(lane->point[0].word,0)==-1);
     capture(&u,surface,r,"../stick-editor.bmp");
-    chord(&u,NAV,AUDITION);
+    tap(&u,AUDITION);
+    assert(u.deck.prompt==ASK_REPLACE && !u.writing);
+    tap(&u,CLEAR);
+    assert(!u.deck.prompt && lane->count==2);
+    chord(&u,NAV,AUDITION); assert(u.deck.prompt==ASK_MOVES); tap(&u,EDIT);
     assert(!lane->count);
     tap(&u,CLEAR);
     u.message_until=0;
     // One slow clockwise detent matches one fine edit in every editor.
     for (int page=0; page<7; page++) {
-        u.simple=page<3;
-        u.page=page==0 ? SOUND : SIMPLE_SONG;
-        u.screen=page==3 ? BUS : page==4 ? SOURCE : PATCH;
+        u.screen=page==0 || page==6 ? SOUND : page==3 ? BUS : page==4 ? SOURCE : SONG;
+
         u.picker=page==2 ? RHYTHM_EDITOR : page==5 ? MIDI_EDITOR : NO_PICKER;
         u.midi_row=MIDI_CHANNEL_ROW;
         u.pick=SWING_ROW;
         u.sound_row=LEVEL_ROW;
         u.song_row=TEMPO_ROW;
-        u.cursor[PATCH]=ATTACK;
+        if (page==6) u.sound_row=ENGINE_ROW+ATTACK;
         u.cursor[BUS]=FEEDBACK;
         u.cursor[SOURCE]=2;
         if (page==4) assert(source_field(&u,2)==PATCH_ID);
         play_blocks(&u,&e,1);
         static Song initial, manual;
         initial=u.song;
-        if (u.simple || u.picker) tap(&u,RIGHT);
+        if (page<3 || u.picker) tap(&u,RIGHT);
         else chord(&u,EDIT,RIGHT);
         manual=u.song;
         assert(memcmp(&initial,&manual,sizeof initial));
@@ -4671,8 +4889,8 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
         stick_tick(&u);
     }
     u.picker=NO_PICKER;
-    u.screen=PATCH;
-    u.cursor[PATCH]=1;
+    u.screen=SOUND;
+    u.sound_row=ENGINE_ROW+1;
     // A fast turn still uses one song snapshot.
     play_blocks(&u,&e,1);
     unsigned before=atomic_load(&q.head);
@@ -4685,7 +4903,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
     axis_event(&u,map,0,0);
     axis_event(&u,map,3,-26000);
     stick_tick(&u);
-    assert(u.cursor[PATCH]==2);
+    assert(u.sound_row==ENGINE_ROW+2);
     SDL_JoystickClose(joy);
     assert(!SDL_JoystickDetachVirtual(index));
     bank_free(&bank);
@@ -4716,7 +4934,7 @@ static void controller_test(void) {
     static UI u;
     static Queue q;
     u.queue=&q;
-    u.simple=true;
+
     u.song.enabled=1;
     Binding map[ACTIONS]={0};
     SDL_Joystick *joy=SDL_GameControllerGetJoystick(pad);
@@ -4768,7 +4986,7 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     engine_init(&engine,song,&bank);
     ui_init(&u,&q,&bank,song);
     assert(!u.transfer.thread && !atomic_load(&u.transfer.running));
-    choose(&u,menu_pages(&u)+TRANSFER);
+    choose(&u,TRANSFER);
     assert(u.transfer.open);
     capture(&u,surface,r,"../transfer-off.bmp");
     press(&u,HELP);
@@ -4818,9 +5036,9 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     play_blocks(&u,&engine,1);
     assert(!strcmp(t->last,"SENT Chime.wav"));
     press(&u,START);
-    choose(&u,menu_pages(&u)+MODE);
-    assert(!u.simple);
-    choose(&u,menu_pages(&u)+TRANSFER);
+    choose(&u,SEQUENCE);
+    assert(u.screen==SEQUENCE);
+    choose(&u,TRANSFER);
     press(&u,EDIT);
     assert(!t->thread && !atomic_load(&t->running));
     press(&u,EDIT);
@@ -4836,7 +5054,7 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     assert(!remove("samples/Chime.wav") && !remove("samples/slots.cfg") && !rmdir("samples"));
     remove("settings.cfg");
     assert(!chdir("../..") && !rmdir(tmp));
-    puts("Transfer in Simple/Advanced, playback, upload, live library, replacement, stop and restart passed");
+    puts("Transfer from multiple tabs, playback, upload, live library, replacement, stop and restart passed");
 }
 
 int main(void) {
@@ -4860,6 +5078,7 @@ int main(void) {
     controller_test();
     stick_test(s,r,&song);
     simple_test(s,r,&song);
+    tabs_test(s,r);
     transfer_test(s,r,&song);
     history_test(s,r);
     track_test(s,r);
@@ -4898,7 +5117,7 @@ int main(void) {
     static Engine e;
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
-    u.simple=false;
+    u.screen=SEQUENCE;
     SDL_Event ev={.jbutton={.type=SDL_JOYBUTTONDOWN,.button=255}};
     input_event(&u,map,&ev);
     assert(u.unmapped && u.button==255);
@@ -4910,12 +5129,12 @@ int main(void) {
     tap(&u,HELP);
     ev=(SDL_Event){.jhat={.type=SDL_JOYHATMOTION,.value=SDL_HAT_DOWN}};
     input_event(&u,map,&ev);
-    assert(u.cursor[SONG]==4);
+    assert(u.cursor[SEQUENCE]==4);
     ev.jhat.value=SDL_HAT_CENTERED;
     input_event(&u,map,&ev);
     tap(&u,UP);
     capture(&u,s,r,"build/song.bmp");
-    chord(&u,NAV,LEFT);
+    choose(&u,SOURCE);
     assert(u.screen==SOURCE);
     tap(&u,START);
     process_commands(&q,&e);
@@ -4932,7 +5151,7 @@ int main(void) {
     for (int i=0; i<HARMONY_ROWS+4; i++) tap(&u,UP);
     chord(&u,EDIT,LEFT);
     assert(u.song.source[1].param[TIMING]==SIXTEENTH);
-    chord(&u,NAV,LEFT);
+    choose(&u,MATRIX);
     assert(u.screen==MATRIX);
     capture(&u,s,r,"build/mods.bmp");
     tap(&u,RIGHT);
@@ -4941,7 +5160,7 @@ int main(void) {
     tap(&u,UP);
     chord(&u,EDIT,RIGHT);
     assert(u.song.lfo[1][HZ100]==14);
-    chord(&u,NAV,RIGHT);
+    choose(&u,SOURCE);
     tap(&u,LEFT);
     chord(&u,NAV,DOWN);
     assert(u.recording);
@@ -4955,28 +5174,29 @@ int main(void) {
     tap(&u,START);
     process_commands(&q,&e);
     assert(!e.playing && e.song.order[0][0]==selected_chain(&u));
-    chord(&u,NAV,RIGHT);
+    choose(&u,SEQUENCE);
     tap(&u,RIGHT);
     tap(&u,RIGHT);
     tap(&u,RIGHT);
     u.message_until=0;
-    for (int i=CHAIN; i<=PATCH; i++) {
+    for (int i=CHAIN; i<=PHRASE; i++) {
         chord(&u,NAV,RIGHT);
         assert(u.screen==i);
         if (i==PHRASE) {
             chord(&u,NAV,UP);
             assert(u.lane==1 && selected_step(&u)->field[NOTE]==53);
         }
-        const char *files[]={NULL,"build/chain.bmp","build/phrase.bmp","build/patch.bmp"};
-        capture(&u,s,r,files[i]);
+        capture(&u,s,r,i==CHAIN ? "build/chain.bmp" : "build/phrase.bmp");
+
     }
+    choose(&u,SOUND); u.sound_row=ENGINE_ROW; capture(&u,s,r,"build/patch.bmp");
     tap(&u,HELP);
     capture(&u,s,r,"build/help.bmp");
     tap(&u,HELP);
     chord(&u,EDIT,RIGHT);
-    assert(u.song.instrument[5].param[TYPE]==SAW);
+    assert(u.song.instrument[selected_instrument(&u)].param[TYPE]==SAW);
     tap(&u,AUDITION);
-    chord(&u,EDIT,START);
+    choose(&u,PHRASE); chord(&u,EDIT,START);
     assert(u.looping);
     tap(&u,START);
     assert(!u.playing);
@@ -4984,9 +5204,9 @@ int main(void) {
     song_init(&song);
     history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
-    u.simple=false;
+    u.screen=SEQUENCE;
     for (int i=0; i<4; i++) tap(&u,UP);
-    assert(u.cursor[SONG]==ROWS+2);
+    assert(u.cursor[SEQUENCE]==ROWS+2);
     for (int i=0; i<4; i++) tap(&u,DOWN);
     map[DOWN].button=-1;
     map[DOWN].axis=5;
@@ -4995,47 +5215,50 @@ int main(void) {
     assert(!input_provisional("build/axis.cfg") && input_provisional("app/buttons.cfg"));
     ev=(SDL_Event){.jaxis={.type=SDL_JOYAXISMOTION,.axis=5,.value=21000}};
     input_event(&u,map,&ev);
-    assert(u.cursor[SONG]==4 && u.held[DOWN]);
+    assert(u.cursor[SEQUENCE]==4 && u.held[DOWN]);
     ev.jaxis.value=0;
     input_event(&u,map,&ev);
     assert(!u.held[DOWN]);
     tap(&u,UP);
-    for (int i=0; i<SCREENS; i++) {
-        tap(&u,R);
-        assert(u.screen==(i+1)%SCREENS);
+    u.screen=HOME;
+    assert(!chdir("build/ui-fixture"));
+    for (int i=0; i<TABS; i++) {
+        if (u.screen==ARRANGE) chord(&u,NAV,RIGHT); else tap(&u,R);
+        assert(u.screen==(i+1)%TABS);
         if (u.screen==CHAIN || u.screen==PHRASE) {
             ui_draw(&u,r,0);
-            tap(&u,CLEAR);
+            chord(&u,EDIT,CLEAR);
             chord(&u,EDIT,RIGHT);
             assert(!memcmp(&u.song,&song,sizeof song));
         }
     }
-    chord(&u,NAV,RIGHT);
-    assert(u.screen==SONG);
-    for (int i=SONG; i<=PHRASE; i++) {
+    choose(&u,SEQUENCE);
+    assert(u.screen==SEQUENCE);
+    for (int i=SEQUENCE; i<=PHRASE; i++) {
         assert(u.screen==i);
         chord(&u,EDIT,RIGHT);
         chord(&u,NAV,RIGHT);
     }
     assert(selected_step(&u)->field[NOTE]==60);
     chord(&u,NAV,LEFT);
-    tap(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     assert(selected_step(&u)->field[NOTE]==EMPTY);
-    tap(&u,CLEAR);
+    chord(&u,EDIT,CLEAR);
     assert(selected_step(&u)->field[NOTE]==OFF);
-    assert(chdir("build/ui-fixture")==0);
-    chord(&u,NAV,HELP);
+    choose(&u,SAVE_SONG); tap(&u,EDIT); tap(&u,EDIT);
     assert(song_load(&song,"songs/01.tfly",error,sizeof error));
     assert(song.phrase[0][0][0].field[NOTE]==OFF);
-    tap(&u,CLEAR);
-    chord(&u,NAV,CLEAR);
-    assert(u.screen==SONG && selected_step(&u)->field[NOTE]==OFF);
+    chord(&u,EDIT,CLEAR);
+    u.choice=1; choose(&u,LOAD_SONG); tap(&u,EDIT); tap(&u,EDIT);
+    assert(u.screen==HOME && selected_step(&u)->field[NOTE]==OFF);
+    sampler_disconnect(&u);
+    remove("settings.cfg");
     process_commands(&q,&e);
     assert(chdir("../..")==0);
     assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     history_free(&u.history);
     ui_init(&u,&q,&bank,&song);
-    u.simple=false;
+    u.screen=SEQUENCE;
     engine_init(&e,&song,&q.bank);
     chord(&u,NAV,DOWN);
     assert(u.screen==BUS);
@@ -5101,7 +5324,7 @@ int main(void) {
     ui_action(&u,AUDITION,false);
     ui_action(&u,DOWN,false);
     ui_action(&u,HELP,false);
-    chord(&u,NAV,RIGHT);
+    choose(&u,EXPORT_WAV);
     assert(u.screen==EXPORT);
     chord(&u,EDIT,UP);
     assert(u.song.output[LENGTH_MODE]==SCORE);

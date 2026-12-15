@@ -109,7 +109,8 @@ static bool isolate(Song *s, int t, int id, int copy, const unsigned *chains, co
 // Do not overwrite unlinked custom sounds or edits on another track.
 Instrument *simple_editable(UI *u, int t, bool fresh) {
     Song *s=&u->song;
-    int id=simple_patch(s,t);
+    // A kit voice opened from PHRASE gets the same shared-pattern protection.
+    int id=u->screen==SOUND && u->step_sound && t==u->track ? selected_instrument(u) : simple_patch(s,t);
     bool used[INSTRUMENTS]={0}, shared=false;
     unsigned chains[CHAINS]={0}, owners[PHRASES]={0};
     for (int a=0; a<TRACKS; a++) {
@@ -342,20 +343,6 @@ void simple_randomise(UI *u) {
     }
 }
 
-int sound_field(int type, int row) {
-    const int fields[][3]={{0},{N_BALLS,SPIN,GRAVITY},{CHAOS,SPEED,DENSITY},
-                          {N_PLANETS,RATIO_SET,NOTE_SPREAD},{N_FLIES,COUPLING,FREQ_SPREAD},{RULE,FILL,GENERATION},
-                          {N_BOBS,CYCLE,INTERVAL},{START_ANGLE,ARM_RATIO,NOTE_RATE},
-                          {DROP_RATE,RIPPLE_SPEED,N_STONES},{N_BOIDS,COHESION,FLOCK_SPEED},
-                          {SELECT_RING,R_HITS,PROBABILITY},
-                          [BOUNCING_BALL]={BALL_COUNT,RESTITUTION,DROP_HEIGHT},
-                          {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP},
-                          {MASSES,SPRING_TENSION,PLUCK_RATE},{MAGNETS,MAGNET_PULL,MAGNET_DRAG},
-                          {GRID_SIZE,GRAIN_RATE,GRAIN_CAP},{BIRTH_RATE,CHASE_BARS,BALANCE},
-                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY}};
-    return fields[type][row-EXTRA];
-}
-
 static int clamp(int value, int lo, int hi) {
     return value<lo ? lo : value>hi ? hi : value;
 }
@@ -457,10 +444,8 @@ void apply_sound(UI *u, Instrument *a, int category, int index) {
         *sel=(SoundSelection){.factory=index+1};
         load_preset(s,t,a,index);
     }
-    if (u->simple) {
-        s->pad_count[t]=0;
-        memset(s->pads[t],0,sizeof s->pads[t]);
-    }
+    s->pad_count[t]=0;
+    memset(s->pads[t],0,sizeof s->pads[t]);
 }
 
 // Off retains the last manual settings. Recognize presets by value so
@@ -484,7 +469,7 @@ void set_compressor(Song *s, int preset) {
 bool simple_change(UI *u, int d) {
     Song *s=&u->song;
     int t=u->track, y=u->sound_row, *p=s->source[t].param;
-    if (u->page==SIMPLE_SONG) {
+    if (u->screen==SONG) {
         switch (u->song_row) {
         case PUMP_ROW: s->fx[PUMP_DEPTH]=clamp(s->fx[PUMP_DEPTH]+5*d,0,100); break;
         case COMP_ROW: {
@@ -495,28 +480,14 @@ bool simple_change(UI *u, int d) {
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
-        case ARRANGE_ROW: case RHYTHM_ROW: case MIDI_OUT_ROW: case CHORDS_ROW: return false;
-        case CHOOSE: u->choice=(u->choice+d+NEW_FILE+1)%(NEW_FILE+1); return false;
-        case SAVE_ROW: u->save_slot=1+(u->save_slot-1+d+16)%16; return false;
-        case TARGET_TIME: {
-            if (s->arrangement.length) return false;
-            const int unit[]={100,1,6000};
-            int *v=&s->output[CENTISECONDS];
-            *v=clamp(*v+d*unit[u->time_unit],1,output_max[CENTISECONDS]);
-            break;
+        case RHYTHM_ROW: case MIDI_OUT_ROW: case CHORDS_ROW: return false;
         }
-        }
-    } else if (y>=save_sound_row(p[SOURCE_TYPE])) return false;
-    else if (p[SOURCE_TYPE]==LOOP && y>=EXTRA) {
-        int field=L_LENGTH+y-EXTRA;
-        loop_change(u,field,d*(field==L_START || field==L_END ? 10 : field==L_CHANCE ? 5 : 1),false);
-    } else if (p[SOURCE_TYPE]==LOOP && y<=PRESET) {
+    } else if (y>=SAVE_SOUND_ROW) return false;
+    else if (p[SOURCE_TYPE]==LOOP && y<=PRESET) {
         if (y==CATEGORY) return false;
         Instrument *a=simple_editable(u,t,false);
         if (!a) return false;
         a->param[ROOT_NOTE]=clamp(a->param[ROOT_NOTE]+d,0,127);
-    } else if (y>=sound_controls(p[SOURCE_TYPE])) {
-        harmony_change(&s->harmony[t],y-sound_controls(p[SOURCE_TYPE]),d,false);
     } else if (y<=PRESET || y==TONE_ROW) {
         Instrument *a=simple_editable(u,t,false);
         if (!a) return false;
@@ -541,26 +512,9 @@ bool simple_change(UI *u, int d) {
             int hz=a->param[CUTOFF];
             a->param[CUTOFF]=clamp(hz+d*(hz/10+5),30,20000);
         }
-    } else if (y<EXTRA) {
+    } else {
         int *v=y==LEVEL_ROW ? &s->volume[t] : &s->send[t][y==SPACE];
         *v=clamp(*v+d*5,0,100);
-    } else {
-        int field=sound_field(p[SOURCE_TYPE],y);
-        int jump=field==GRAVITY ? 50 : (field==DENSITY || field==FILL || field==COUPLING || field==FREQ_SPREAD) ? 5 : 1;
-        if (field==FILL) {
-            p[DRAWN]=0;
-            if (p[PATTERN]!=MIRROR) p[PATTERN]=RANDOM_GRID;
-            p[ROLL]=(p[ROLL]+1)&65535;
-        }
-        if (field==START_ANGLE || field==ARM_RATIO || field==RIPPLE_SPEED ||
-            field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) jump=5;
-        if (field==SPRING_TENSION || field==MAGNET_PULL || field==MAGNET_DRAG) jump=5;
-        if (field==BIRTH_RATE || field==BALANCE || field==TEMPERATURE || field==PLAY_DENSITY) jump=5;
-        if (field==MAP_R) jump=10;
-        if (field>=R_STEPS && field<L_LENGTH) field+=ring_offset(p);
-        int max=field==SELECT_RING ? p[N_RINGS] : ring_field(field)==R_HITS ?
-            p[R_STEPS+ring_offset(p)] : source_max[field];
-        p[field]=clamp(p[field]+d*jump,source_min[field],max);
     }
     return true;
 }

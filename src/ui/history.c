@@ -161,23 +161,23 @@ static void describe(const UI *u, const Song *old, char label[EDIT_LABEL]) {
         else if (CHANGED(harmony)) track="HARMONY";
         else if (CHANGED(volume)) track="LEVEL";
         else if (CHANGED(send)) track="SEND";
-        else if (!u->simple && u->screen==PHRASE && memcmp(s->phrase,old->phrase,sizeof s->phrase)) track="NOTE";
+        else if (u->screen==PHRASE && memcmp(s->phrase,old->phrase,sizeof s->phrase)) track="NOTE";
         else if (CHANGED(enabled)) {
             for (t=0; t<TRACKS; t++) if ((before.enabled^after.enabled)&(1<<t)) break;
-            track=after.enabled&(1<<t) ? (u->simple ? "ADD" : "ENABLE") : (u->simple ? "REMOVE" : "DISABLE");
+            track=after.enabled&(1<<t) ? (u->screen==HOME ? "ADD" : "ENABLE") : (u->screen==HOME ? "REMOVE" : "DISABLE");
         } else if (id>=0 && a->scene[id].mute!=b->scene[id].mute) track="MUTE";
         else if (CHANGED(instrument)) {
-            bool preset=u->simple && u->page==SOUND && !u->picker &&
+            bool preset=u->screen==SOUND && !u->picker &&
                         u->sound_row<=PRESET && after.source[t].param[SOURCE_TYPE]!=LOOP;
-            track=preset ? "PRESET" : "PATCH";
+            track=preset ? "PRESET" : "SOUND";
         } else if (CHANGED(arpeg)) track="ARPEGGIATOR";
-        else if (CHANGED(source) || CHANGED(seed)) track="SOURCE";
+        else if (CHANGED(source) || CHANGED(seed)) track="TOOL";
         else if (id>=0) {
             snprintf(label,EDIT_LABEL,"SCENE %c",'A'+id);
             return;
         } else if (memcmp(s->phrase,old->phrase,sizeof s->phrase)) track="NOTE";
         else if (memcmp(s->chain,old->chain,sizeof s->chain)) name="CHAIN";
-        else name="SONG ROW";
+        else name="SEQUENCE ROW";
 #undef CHANGED
     }
     if (track) snprintf(label,EDIT_LABEL,"%s TRACK %c",track,'1'+t);
@@ -238,13 +238,10 @@ void history_record(UI *u, const char *name) {
     // Compare exactly what Save Song would see. Playback and browsing a
     // different letter change the overlay but never enter the journal.
     SceneState live;
-    int pages=menu_pages(u);
     if (u->in_scene) {
         scene_capture(&live,&u->song);
         scene_restore(&u->song,&u->base,true,0);
     }
     record(u,name);
     if (u->in_scene) scene_restore(&u->song,&live,true,0);
-    if ((u->menu==PAGES || u->picker==PAGE_HELP) && u->item>=pages)
-        u->item+=menu_pages(u)-pages;
 }

@@ -11,28 +11,34 @@ def chunk(name, data):
 
 
 # Match the four display labels in source ID order against the playing guide.
-guide = Path("README.md").read_text().split("| Steer source |")[1].splitlines()[2:]
+guide = Path("README.md").read_text().split("| Steer tool |")[1].splitlines()[2:]
 for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines()):
     assert axes in guide[row], (row, axes)
 
 
-# Uncompressed RGB scanlines (filter 0), Bullseye software SDL at 4d4ce6e.
+# Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
-    "play": "66fe2b2c91fb8c8276b5d4f7effb1c2b0cab9945be1e44928ee5bb2bd413692d",
-    "sound": "28ada535c1bf3cec5589a5f7e18740dc4b1f91d923622802720265c252e8386e",
-    "simple-song": "a45782a0d6fc3c7a9d7b76da6cca555877248f2dd94b83152eae6b9734795533",
-    "menu": "ee84a5f28b3a38fb433e8c7b6436a1a6cb2d2fb437fb629d4ed89508a601b834",
-    "scale-simple": "77a8b61c82b66751758b309b6aa078a2cfc4df815650e7700a05936d13f83335",
-    "sample-edit": "8f1a487a0141d2ae3e5c357d8042ae3d3638480c1cd6339a6249544115727730",
+    "play": "5469dc83ea507adc7c426d691d95acf52d9f0b17871b6f6b69dfab28ba4b844f",
+    "sound": "d3d0632905ae0b1eea3a54be027b18554675ba3a47bb0fa732b98c5ecb4216fe",
+    "simple-song": "30a831a5a55008de4a9d9b36f152424cbdc6a5331b143aa6aec389c19211a156",
+    "menu": "bcb4e4d504b384b133bfd18736b6af58d3eddf874a40a1daf103288d2ba4f595",
+    "scale-simple": "9b040d0dbf2672ffde47eff63d55d4d363c6260548570c79c30ef6256c12b4a1",
+    "sample-edit": "c3ca2ba9b47680a2c250ddf16df21d948319b7b043f45e728915a13a805d42f7",
     "midi-out": "d21faa4d22538abaf532265de73c4cfbb9cadfb602936ae3b98ac02adf5aeb30",
     "meter": "e59ce4e38610346c5dec0c6952e117f9465be909d772f15a4000995a5229c33c",
     "fx-delay": "e27084952390d20b57e982cfc47a75d95c5bfe70fe2d1bffe47c0166857946b0",
-    "chords": "b11f60cda3ca1d06445757efc42b40172e0b775992197aa62b346633cd417491",
-    "help": "89a0993232a6274b162a2fd28cb0a5e5d3cd65b8f1950ea1720f5e8dc2790b1b",
-    "no-input": "4e14df603f3a3b453b6cd8f9952b11852e10ab7001eadebedde07661040d245b",
+    "chords": "27a489de79abae29e5e2b848ca5234c5d257cd4f311c9d6dd19b9c57514be62d",
+    "help": "d5350eb43179112a6c2a2ff31252c567b5651b88bcb65ee1c81a942e12acf227",
+    "no-input": "f7a51f7f2558a10e06b8aad2f80ebda1e2434af191e98ab77392def44d47f356",
+    "patch-pluck": "8d19ab791ca6117a4c5c36e9cd83e277eb3ab984a93043e2b25cc6e6f3356a1b",
+    "patch-granular": "efacdf8c3e0f7aed8974bb72a5a4d564fc517a30b1cdcaf07e2cbcec7e3c8ccb",
+    "small-patch-pluck": "431a864ec2cc8d90e68f4edfcb90d3daf6ea39cdf2f8578e3a33848198cb4e85",
+    "small-patch-granular": "1a3590e3addfc1f2f44afa6bb4b9d05edc836711e8a6a4bfbffaad7a9e3005c3",
 }
 
-pages = ("stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "predator", "markov", "sound-predator", "sound-markov",
+pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arrange", "tab-sequence",
+         "tab-chain", "tab-phrase", "tab-mods", "tab-fx", "menu-export", "quit",
+         "stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "predator", "markov", "sound-predator", "sound-markov",
              "dialogue-help", "dialogue-mods", "forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
              "forces-picker-2", "forces-picker-3", "sound-spring", "sound-magnet", "sound-sandpile",
              "models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
@@ -100,17 +106,7 @@ for path in paths:
             at = y*(1+3*w)+1+3*x
             size = 70 if steer else 34
             assert rows[at:at+3*size] == ink*size, (path, t)
-    if path.stem == "play":
-        # Check the entire composite, then the original PLAY golden. The five
-        # additions occupy flat backgrounds contiguous with the pixel at left.
-        assert sha256(rows).hexdigest() == "d7ed78ac85bef8e54cedef7652e6a19306814c6ecabb02c05805acfd4f176eac"
-        base = rows.copy()
-        for x, y, width, height in [(661, 62, 160, 14)] + [(78+248*i, 311, 34, 22) for i in range(4)]:
-            for line in range(y, y+height):
-                at = line*(1+3*w)+1+3*x
-                base[at:at+3*width] = rows[at-3:at]*width
-        assert sha256(base).hexdigest() == normal[path.stem], path
-    elif path.stem in normal:
+    if path.stem in normal:
         assert sha256(rows).hexdigest() == normal[path.stem], path
     if path.stem.startswith("small-"):
         assert (w, h) == (640, 480)

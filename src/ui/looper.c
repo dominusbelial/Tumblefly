@@ -40,12 +40,9 @@ void deck_clear(UI *u) {
 }
 
 void ui_request_quit(UI *u) {
-    if (!deck_exists(u)) u->quit=true;
-    else {
-        u->deck.prompt=ASK_QUIT;
-        u->consumed[MENU]=u->held[MENU];
-        u->consumed[START]=u->held[START];
-    }
+    u->deck.prompt=ASK_QUIT;
+    // Releases are swallowed by the prompt. Stop held effects and pads now.
+    ui_cancel_input(u);
 }
 
 void tempo_prompt(UI *u, int slot) {
@@ -123,6 +120,11 @@ void deck_action(UI *u, int action) {
         if (action==EDIT) send_loop(u,LP_DELETE,d->layer,0);
         return;
     }
+    if (action==HELP) { d->help=!d->help; return; }
+    if (d->help) {
+        if (action==MENU || action==CLEAR) d->help=false;
+        return;
+    }
     if (d->mapping) {
         if (action<=RIGHT) d->pick=(d->pick+257+delta*(action<=DOWN ? 1 : 16))%257;
         else if (action==AUDITION) d->pick=0;
@@ -137,13 +139,7 @@ void deck_action(UI *u, int action) {
         }
         return;
     }
-    if (action==HELP) { d->help=!d->help; return; }
-    if (d->help) {
-        if (action==MENU || action==CLEAR) d->help=false;
-        return;
-    }
-    if (action==MENU) { d->open=false; return; }
-    if (action==CLEAR) { halt_loop(u); return; }
+    if (action==MENU || action==CLEAR) { d->open=false; return; }
     if (action==AUDITION) { cycle_loop(u); return; }
     if (action<=DOWN) {
         d->row=(d->row+DECK_ROWS+delta)%DECK_ROWS;
@@ -157,6 +153,7 @@ void deck_action(UI *u, int action) {
         return;
     }
     switch (d->row) {
+    case DECK_HALT: if (a) halt_loop(u); break;
     case DECK_LENGTH:
         if (v->state || v->total) ui_message(u,"Clear loop to change bars");
         else if (delta>0) d->bars=d->bars==16 ? 0 : d->bars ? 2*d->bars : 1;

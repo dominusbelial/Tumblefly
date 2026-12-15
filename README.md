@@ -69,11 +69,12 @@ defaults to the executable directory.
 ### First launch and display
 
 Press **Start** to play. Tap **Menu** for pages or hold it for one second
-to quit. A mapped controller uses Guide for Menu, with right stick click
+to open **Quit?**. Press **A** to exit or **B** to stay.
+A mapped controller uses Guide for Menu, with right stick click
 or the left trigger as fallbacks. If button setup opens, follow the
 prompts. See [Remap input](#remap-input) to correct a mapping.
 
-Highlight **Menu → Mode** and press **X** to cycle **AUTO → NORMAL → SMALL**.
+Highlight **Menu → Display Size** and press **A** to cycle **AUTO → NORMAL → SMALL**.
 The hint bar shows the setting. Press **B** to return. The choice is saved
 as `ui_scale AUTO`, `ui_scale NORMAL` or `ui_scale SMALL` in `settings.cfg`.
 AUTO uses SMALL when the shorter side is below 600 pixels or when fitting
@@ -82,9 +83,9 @@ the 4:3 canvas would shrink NORMAL below 75%. A 720×720 panel has room for
 side bars. See [Porting](docs/PORTING.md) for the test procedure.
 
 **SMALL PLAY** fits four tiles per page in two rows. The D-pad moves within
-the page. Tap **L** or **R** to switch pages when the counter shows two
-pages. ADD TRACK takes a tile too. Use **Menu** to change tabs, or **Y** for
-SOUND. With one page, shoulder taps still switch tabs. Holding either
+the group. With more than four tiles, including ADD TRACK, tap **L** or
+**R** to swap groups. **Select + left/right** always changes tabs.
+With one group, shoulder taps also switch tabs. Holding either
 shoulder still controls effects. All enabled tracks continue to play,
 record and export, including tracks on the other page.
 
@@ -107,10 +108,9 @@ folder. The pack has its own read-only bank. Factory slots 00–01 and all
 62 recording slots stay available. You can remove the `soundpack/` folder
 while the app is closed.
 
-On PLAY press **Y**, then **A** on Preset. Use left/right for categories
+On PLAY press **Select + right**, then **A** on Preset. Use left/right for categories
 and up/down for sounds. Look for **PACK** in the list and press **A** to
-load a sound or **B** to cancel. In Advanced, open Patch, press **A** on
-Type, then **X**. Try the following groups.
+load a sound or **B** to cancel. Try the following groups.
 
 | Category | Sampled sounds |
 | --- | --- |
@@ -123,7 +123,7 @@ Type, then **X**. Try the following groups.
 | Texture | Rainfall and strong wind |
 | Kit Live | Acoustic kick, snare, hat, low tom and crash, one patch per hit |
 
-Each melodic patch uses four recordings. In Patch you can edit root notes,
+Each melodic patch uses four recordings. In SOUND → All Settings you can edit root notes,
 splits, loop points and tone. The slot assignments and zone count stay fixed.
 Choosing another engine detaches the pack sound. Kit hits and textures start
 with pitch tracking off.
@@ -155,7 +155,7 @@ build/desktop/tumblefly
 ```
 
 Press **Start** (Enter) to play. Tap **Menu** (Esc) for pages, songs, export,
-[Wi-Fi file transfer](#wi-fi-file-transfer), button and stick setup and the Simple/Advanced switch. Hold Menu for one second to quit.
+[Wi-Fi file transfer](#wi-fi-file-transfer), button and stick setup and display size. Hold Menu for one second to ask to quit.
 The x86-64 build uses the host SDL2 runtime. Use `--joystick` to enable joystick input on desktop.
 The handheld build enables it by default.
 
@@ -172,7 +172,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, four songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, seven songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -187,14 +187,13 @@ ShellCheck and binutils to assemble and test all three ZIPs in `build/`.
 
 ## Undo and redo
 
-**Hold Menu and tap Left to undo or Right to redo** on any page in either
-mode. On desktop use Esc with the corresponding arrow. Release Menu after
-the shortcut. After the first edit, the page menu also names both actions.
-For example, choose **Undo Preset Track 2** with A to recover that track's
-previous sound. A dash means there is no step in that direction. Using
-the shortcut in a picker closes it and cancels the preview.
+**Hold Menu and tap Left to undo or Right to redo** on any tab.
+On desktop use Esc with the corresponding arrow. Release Menu after the
+shortcut. In the menu, highlight **Undo** or **Redo** under **Tools** to see
+the edit in the hint bar. **Empty** means there is no step in that direction.
+Using the shortcut in a picker closes it and cancels the preview.
 
-The last **100 edits** travel with the open song across pages and modes.
+The last **100 edits** travel with the open song across tabs.
 Hold a direction or turn the right stick for one step. Release the direction
 or centre the stick to finish. A new edit after undo replaces the redo
 steps. Saving keeps history in memory. Loading a song, starting a new one
@@ -207,12 +206,12 @@ chords, arpeggiators, MIDI routes, export settings and the entire
 arrangement. Even **Clear Arrangement** can be undone. During playback,
 ordinary edits keep the playhead moving. Restoring the order, scene timing,
 exit, Lift or sound inheritance restarts the running song from the top.
-Finish a note, generator or automation take before undoing. Finish a live
+Finish a note, tool or automation take before undoing. Finish a live
 loop take or tape capture before restoring an edit that restarts playback.
 
 Live gestures, ordinary mutes outside scenes, device preferences and
-library file operations stay separate. **Y in SAMPLE → EDIT** still goes
-back to the source WAV. Use **Undo Last Layer** and **Redo Layer** in the
+library file operations stay separate. **A on SAMPLE → EDIT → Undo** returns
+to the original WAV. Use **Undo Last Layer** and **Redo Layer** in the
 [looper](#live-audio-looper) for temporary audio layers.
 
 ## Metronome
@@ -223,9 +222,9 @@ the tempo, as does **X** on the SONG tempo row. Tap quarter notes.
 The hint bar shows the BPM calculated from the last 2–8 taps, limited to
 40–300. A gap over two seconds starts a new set.
 
-Open **SONG → Rhythm → Metronome** and press **A**. In Advanced, open
-Rhythm from the last row of Source. Use up/down to select, left/right
-to adjust and X to reset. The switch stays with the song or scene.
+Open **SONG → Rhythm → Metronome** and press **A**. Rhythm is also
+the last row of TOOL. Use up/down to select, left/right to adjust and
+**Select + B** to reset. The switch stays with the song or scene.
 The other settings apply across songs and save to `settings.cfg`.
 
 - **Click Level** runs from 0% (silent) to 100%. **A** adds ten points.
@@ -246,27 +245,60 @@ The other settings apply across songs and save to `settings.cfg`.
 Practice Click, Count-in and Click in Recordings start off. SAMPLE’s
 input count and Auto-Sample timing are separate.
 
-## Simple mode
+## Tabs and controls
 
-A fresh install opens **PLAY** with the demo. The bottom bar follows the cursor
-and any buttons you hold. On NORMAL, tap **L / R** (Q / E) to cycle PLAY, SOUND, SONG and SAMPLE.
-Tap **Menu** to choose a page or an action. Use the D-pad to move, A to choose,
-and B to close. With the page menu open, **Y** shows help.
-Use left/right for **Play and Song**, **Sample and Setup**, **Sounds**
-and **Arrangement**.
-B or Y returns to the same menu row. **Mode** changes the interface while keeping the same song and
-transport. The app remembers this choice in `settings.cfg` in the data folder.
+Tumblefly opens on **PLAY**. A **tool** makes the notes. A **sound** is
+what the track plays. The **engine** is the synth type inside a sound.
+For example, Tumbler can play Oak Pluck using the Pluck engine.
+
+| Tab | What you can do |
+| --- | --- |
+| PLAY | Select a track, mute, play live effects or pick a tool with X. |
+| SOUND | Choose a preset, change volume, tone, space and echo, save a sound or edit [all engine settings](#edit-an-instrument). |
+| TOOL | Choose what makes notes and edit its controls, harmony, [arpeggiator](#arpeggiator) and rhythm. |
+| SAMPLE | [Record, browse, edit and assign audio](#sample). |
+| SONG | Set tempo, key, scale, chords, pump, compressor, rhythm, swing and MIDI OUT. |
+| ARRANGE | [Capture scenes and order blocks](#arrange-a-song). |
+| SEQUENCE | [Link chains](#write-a-pattern) in the grid, one column per track. |
+| CHAIN | Link phrases in the selected chain. |
+| PHRASE | Edit notes, instruments, effects, lanes and [step conditions](#ratchets-and-step-conditions). |
+| MODS | Route tool signals and LFOs to track controls. |
+| FX | Edit [master effects](#master-effects), perform and resample. |
+
+Tap **L / R** (Q / E) for adjacent tabs. On SMALL PLAY they can page
+through tiles, and in ARRANGE they select blocks. **Select + left/right**
+always changes tabs. The strip scrolls with the selection. Arrows mark
+more tabs. **Menu → Pages** jumps directly to a tab.
+
+Press **A** to open or edit. On grids hold **A** and use the D-pad.
+**B** closes the current editor or returns to PLAY. Hold **A** and tap
+**B**, or press **Select + B**, to clear or reset a field where indicated.
+**Y** opens help. Use left/right to switch between tab help and **Controls**.
+Press **B** or **Y** to close help. In Keys, all eight pads play notes.
+While holding X on FX, B and Y play effects.
+
+Tap **Menu** and use up/down for items, left/right for columns, **A** to
+choose and **B** to close. **File** holds Load Song, Save Song, New Song,
+[Export](#export-a-song-or-score-a-video) and Transfer. **Record** holds
+Rec Jam WAV, Record Notes, Undo Note Take and Keys. **Tools** holds Looper,
+Moves, Randomise, Remove Track, Undo and Redo. **System** holds Button
+Setup, Display Size and Quit. Hold **Menu** or **Select + Start** for one
+second to open the same quit prompt. **A** exits and **B** cancels.
+Older interface mode preferences in `settings.cfg` are ignored.
 
 | PLAY | Desktop | Action |
 | --- | --- | --- |
 | D-pad | Arrows | Move between visible tiles. Up from the top opens [Scene](#arrange-a-song). |
 | A | Z | Toggle mute (saved to the current scene in an arrangement), or activate ADD TRACK |
-| X | C | Open the source picker for this track |
-| Y | H | Open SOUND for this track |
+| X | C | Open the tool picker for this track |
+| Y | H | Open PLAY help |
 | Start | Enter | Play from the top or stop |
 | Menu + left / right | Esc + left / right | [Undo / redo a song edit](#undo-and-redo) |
 | Menu + up / down | Esc + up / down | [Toggle metronome / tap tempo](#metronome) |
 | Menu + A | Esc + Z | Hold for [Fill](#ratchets-and-step-conditions). Release either button to end it. |
+| Menu + Start | Esc + Enter | Start or finish a jam WAV |
+| Menu + X / Y | Esc + C / H | Change stick mode or open Moves on PLAY |
+| Menu + L / R | Esc + Q / E | Use the D-pad as the left or right stick on PLAY |
 | Hold L | Q | Repeat. Left, up, right and down select 1/4, 1/8, 1/16 and 1/32 |
 | Hold R | E | Sweep with the stick or left/right. Up/down resets the D-pad offset |
 | Hold B | X | Tape stop |
@@ -276,8 +308,8 @@ transport. The app remembers this choice in `settings.cfg` in the data folder.
 
 See [Sticks (and the same with buttons)](#sticks-and-the-same-with-buttons) for per-track pads, steering and recorded moves.
 
-**Choose a source.** Press **X** on a track. The picker opens on the
-current source, marked **NOW**. **L / R** switch pages, keeping the same
+**Choose a tool.** Press **X** on a track. The picker opens on the
+current tool, marked **NOW**. **L / R** switch pages, keeping the same
 tile position where possible. Left/right walk through the rows in order.
 Up/down stay in the same column. Both wrap across pages and skip empty
 spaces. Only the highlighted tile moves. Press **A** to keep it or
@@ -289,17 +321,17 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
 | 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | Remove Track |
 
-**Y** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
-your choice in `settings.cfg`. During playback, hear the highlighted generator
+**X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
+your choice in `settings.cfg`. During playback, hear the highlighted tool
 in the song key through the track’s assigned instrument. Tracker plays its
 linked notes and can be silent on an empty track. Mute, solo and track
 on/off still apply. When stopped you can browse silently or press **Start**
-to play. **REC includes source previews**, even if you cancel.
+to play. **REC includes tool previews**, even if you cancel.
 
 With preview off, the song keeps playing unchanged until you pick. With
-preview on, the original source continues in sync in the background.
+preview on, the original tool continues in sync in the background.
 Cancel fades back to it. Shared delay and room tails can linger. Every track
-keeps all its generator settings in the song, including inactive sources.
+keeps all its tool settings in the song, including inactive tools.
 
 **Add or restore a track.** PLAY shows enabled tracks in numerical order.
 On the startup song move right three times from T1 on NORMAL, or down
@@ -307,14 +339,14 @@ and right on SMALL, to **ADD TRACK** and press **A** for T4. The tile
 always brings back the lowest disabled number.
 After the first four tiles, move down from the first column on NORMAL or
 tap R on SMALL. At eight tracks the add tile disappears. New slots start as
-empty Trackers. The source picker opens immediately. Cancelling leaves the
-new or restored track enabled with its starting source. On PLAY, use
-**Y** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
+empty Trackers. The tool picker opens immediately. Cancelling leaves the
+new or restored track enabled with its starting tool. On PLAY, use
+**Select + right** for SOUND or record notes with Keys. Press **B** in SOUND to return to PLAY.
 
 **Remove a track.** Press right from Markov Learner or up from Tracker to select
 **Remove Track** on page 3, or use **Menu → Remove Track**. A confirms and B goes back.
 The picker hides removal when only one track is enabled.
-Removal keeps notes, links, sounds and generator settings. It stops the
+Removal keeps notes, links, sounds and tool settings. It stops the
 track's voices and simulation, and takes the track out of playback and
 export. Adding it during playback restarts it on the next sixteenth,
 except for LOOP which uses its Join setting.
@@ -323,8 +355,8 @@ appears grey with no animation or meter.
 
 Randomise skips disabled tracks and empty Tracker tiles. It changes melodic
 presets and varies the room send slightly on Sample, Granular, Drum, Membrane, Noise and kit Tracker tracks
-to preserve percussion. On Orrery through Rings it also varies the generator controls.
-On the [three Models tracks](#explore-the-new-sources) it varies the bounce,
+to preserve percussion. On Orrery through Rings it also varies the tool controls.
+On the [three Models tracks](#explore-the-new-tools) it varies the bounce,
 the map's range and movement, or the rule, row width and note count.
 On Forces it changes the string and its plucks, the magnetic field and
 release interval, or the grid, grain drops and burst size.
@@ -332,9 +364,9 @@ On Dialogue it changes population rates, balance, cycle and noise, plus
 Markov order, temperature and density. It keeps the learned notes and mode.
 Drawn Life grids and custom Rain layouts stay in the song.
 
-The CPU meter on PLAY and Advanced shows the smoothed percentage of
+The CPU meter on each tab shows the smoothed percentage of
 each audio buffer spent in the output callback. Gold starts at 75% and
-red at 100%. Every ten seconds, P95 shows the callback time in milliseconds
+red at 100%. On NORMAL, every ten seconds, P95 shows the callback time in milliseconds
 that 95% of buffers met or beat. A 256-frame buffer at 48 kHz allows
 5.33 ms. The log gives p50, p95, maximum, missed deadlines and skipped
 timing measurements for each window. The exit line reports the total
@@ -345,7 +377,7 @@ engages the effect immediately. Hold through a sixteenth boundary, longer
 for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
-Press **Y** on PLAY to land on **Preset**. Press **A** on Preset or
+Press **A** on Preset or
 Category to browse the **123 built-in sounds** and any installed
 [pack sounds](#sound-pack). Left/right moves between
 groups, up/down highlights a sound, **A** loads it and **B** cancels.
@@ -360,31 +392,33 @@ Choir, Brass, Texture, Kit 808, Kit Room, Kit Lo-fi and Kit Glitch. Each
 kit has a kick, snare, hat, tom and accent in that order. In the browser,
 move left/right between kits to keep the same part highlighted. Load one
 part at a time. To build a multi-instrument pattern, choose the patch for
-each drum step in Advanced. Try C4 as the starting pitch.
+each drum step on PHRASE. Try C4 as the starting pitch.
 
 Left/right on **Tone** sets cutoff. Press **A** there to change filter
 type, resonance and the current engine's sound controls on the six new
 engines. Use up/down for rows and left/right to edit. **B** returns with
-your changes. Volume, Space and Echo stay on SOUND. Open **Menu → Y**
-and go to help page 3 for the sound controls. Press **A** on
-[Arpeggiator](#arpeggiator) to turn held notes or song chords into patterns.
+your changes. Volume, Space and Echo stay on SOUND. Scroll past
+**Save As My Sound** to **All Settings** for every parameter of the engine,
+including Grain Ms, Density, Position and Spray for Granular.
 
-Tumbler adds balls,
-spin and gravity. Butterfly adds chaos, speed and density. Orrery adds planets,
-ratio set and spread. Fireflies adds count, coupling and spread. Press **X**
-on Fireflies SOUND to scatter their phases. Life adds rule, density and
-generation rate. Changing density starts a fresh random or mirrored grid.
+**TOOL** holds the controls for making notes. Choose the track with
+left/right and a row with up/down. Hold **A** and use the D-pad to edit.
+Tumbler has Balls, Spin and Gravity. Butterfly has Chaos, Speed and Density.
+Press **A** on [Arpeggiator](#arpeggiator) for patterns. On Fireflies
+press **X** to scatter their phases. On Life, changing density starts a
+fresh random or mirrored grid.
+
 Preset and tone affect the main instrument on a Tracker track, leaving other kit voices alone.
 Filter type changes crossfade on held notes. Other patch edits take effect on the next note. B returns to PLAY.
 
-| Source | Extra SOUND controls | X on SOUND |
+| TOOL | Example TOOL controls | X on TOOL |
 | --- | --- | --- |
-| Tracker | Lane and linked phrase in Steps | [Ratchets and step conditions](#ratchets-and-step-conditions) |
+| Tracker | Phrase Lock, instrument | Preview |
 | Pendulums | Count, Cycle, Spread | |
 | Double | Start Degrees, Arm Ratio, Notes / Sec | Kick during playback |
 | Rain | Drops / Sec, Ripple Speed, Stones | |
 | Swarm | Boids, Cohesion, Speed | |
-| Rings | Edit Ring, Hits, Probability | Next pattern on the selected ring |
+| Rings | Edit Ring, Hits, Probability | Confirm next pattern on the selected ring |
 | Bouncing Ball | Balls, Restitution, Drop Height | |
 | Logistic Map | R, Rate, Octaves | |
 | 1D Automaton | Rule, Rate, Max Notes | Next rule preset |
@@ -392,8 +426,8 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Magnet Pendulum | Magnets, Strength, Friction | |
 | Sandpile | Grid, Drop Rate, Max Notes | |
 | Predator-Prey | Birth Rate, Cycle, Prey Balance | |
-| Markov Learner | Mode, Temperature, Density | Clear learned notes |
-| Loop | Sample, Root Note and [loop settings](#play-a-recording-with-loop) | Sample library |
+| Markov Learner | Mode, Temperature, Density | Confirm clearing learned notes |
+| Loop | Sample and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
@@ -410,18 +444,15 @@ against Sun Bell improvising on a 32-note example. Try switching T2
 to Learn+Play and playing a short phrase in Keys.
 Save your current edits to a numbered slot first if you want to keep them.
 
-**SONG** uses the same directions for tempo, key, scale, [chords](#make-a-chord-progression), song choice, save
-slot and export time. [Pump and Compressor](#make-the-pads-breathe) follow
-Export Time. **A** opens [Arrange](#arrange-a-song), [Rhythm](#set-the-rhythm)
-or [MIDI OUT](#play-an-external-instrument) on the corresponding row.
-From Tempo, press up once for MIDI OUT. The export instructions use that
-line while Export Time or Export Song is selected. Press A on a song or
-save slot and confirm with A.
-New creates four bars of bass, bells, drums and chords at your tempo, key
-and scale on tracks 1–4. Tracks 5–8 start disabled.
-On Export Time, A cycles seconds, hundredths and minutes. Start
-scores a WAV to that length. B returns to PLAY. For more export options
-or to write individual notes, use Menu → Mode to switch to Advanced.
+**SONG** uses up/down to select a row and left/right to change a value.
+Press **A** on Scale, Chords, Compressor, Rhythm or MIDI OUT to open
+its editor. Set meter and swing in [Rhythm](#set-the-rhythm).
+
+**Menu → Save Song** and **Menu → Load Song** let you pick a slot.
+Press **A** to review, then **A** to confirm or **B** to cancel.
+**Menu → New Song** asks before creating four bars of bass, bells, drums
+and chords at your tempo, key and scale. Tracks 5–8 start disabled.
+File operations are available through the menu.
 
 ### Make the pads breathe
 
@@ -435,42 +466,42 @@ Compressor start off.
 2. Use **left/right** to change Depth in five-point steps. At 50% the
    chord and bass drop to half level on each kick. At 120 BPM they
    return to full level over an eighth note, 250 ms. Tap **A** to
-   compare with Pump off. With no targets set, switching on in Simple
+   compare with Pump off. With no targets set, switching on on SONG
    selects all tracks. The trigger always keeps its level.
 3. Move down to **Compressor** and press **A** for the presets. Try
    **Glue** to bring the mix together, **Punch** to let the start of
    each hit through, or **Loud** for stronger compression. Each sets
    Auto makeup. Left/right also cycles presets. **Off** bypasses the
-   compressor. **Custom** means the settings were edited in Advanced.
+   compressor. **Custom** means the settings were edited on FX.
 
-To leave the bass alone, go to **Advanced → FX → Pump → Duck Track**,
-select T3 with left/right and press **A + left**. Simple keeps your
+To leave the bass alone, go to **FX → Pump → Duck Track**,
+select T3 with left/right and press **A + left**. SONG keeps your
 track choices, mode, curve and timing. Save the song to keep these
 settings. **Menu + left/right** undoes or redoes edits.
 
 ### My Sounds
 
-1. On PLAY, select the track and press **Y** for SOUND. Tweak the sound,
-   then press **Y** again or choose **Save As My Sound** with **A**.
-   In Advanced, **Select + A** on Patch saves the displayed instrument.
+1. Select the track on PLAY and open SOUND with **Select + right**.
+   Tweak the sound, then press **A** on **Save As My Sound**.
+   **Select + A** also opens the name editor except on LOOP.
 2. Keep the suggested numbered name with **Start**, or use the D-pad
    and **A** to type. **X** erases, **Start** or **OK** saves and
    **B** cancels. Use up to 12 letters, digits, spaces or dashes.
    Pick a distinct name for each variation. The library holds 128 sounds.
 3. Open another song. Press **A** on SOUND → Preset or Category, or
-   **A** on Patch → Type followed by **X**. Move left/right to
+   **A** on SOUND → Engine followed by **X**. Move left/right to
    **MY SOUNDS**, immediately left of Bass. Up/down browses by name.
    **A** loads and **B** cancels. The SOUND Category and Preset rows
    also let you step through your sounds with left/right.
 4. In the MY SOUNDS list, **X** renames the highlighted sound.
-   **Y** asks to delete it. **A** confirms and **B** cancels.
+   **Select + X** asks to delete it. **A** confirms and **B** cancels.
    Deleting the last sound hides the category.
 
 A save captures the instrument when you open the name screen, including
 engine controls, filter, sample zones and slices. The destination track
-keeps its arpeggiator, source, LOOP timing, volume and sends. Simple
-changes the main sound and clears custom pad assignments. Advanced changes
-every use of the selected instrument. Songs keep their own copies.
+keeps its arpeggiator, tool, LOOP timing, volume and sends. Applying a
+preset replaces the selected sound and clears custom pad assignments.
+Songs keep their own copies.
 Renaming or deleting a sound leaves songs and WAV files alone.
 
 **PACK** entries need the [optional CC0 bank](#sound-pack). If it is
@@ -485,23 +516,21 @@ Triangle replacement stores that replacement.
 
 ### Arrange a song
 
-Try a chorus lift on the demo. Press **A** on **SONG → Arrange**,
-then **X** to capture A. Press **Y** to repeat it and **X** to capture B.
+Try a chorus lift on the demo. Open **ARRANGE**,
+then **X** to capture A. Press **Select + A** to repeat it and **X** to capture B.
 Move down to **Lift** and press right twice. **Start** plays A, A, then
 B two semitones higher. New arrangements **Loop**. Set **End** to
 **Stop** for one pass. Loading or adding to a saved order keeps its End.
-In Advanced, open the same editor with **Select + A** on Song.
+**Select + A** on SEQUENCE also jumps to ARRANGE.
 
-**Why did the song stop?** Check the header in either layout. **SCENE A
+**Why did the song stop?** Check the header in either layout. **A
 3/4** means bar three of four in A. **ENDS NEXT BAR** and **ENDS THIS BAR**
 warn of a scheduled stop at the end of the last block. A queued jump
 shows **NEXT** instead. **SONG END** stays until the next button press.
 Press **Start** on PLAY to replay from the first block.
 
-**Return to the ordinary loop.** On SONG, the Arrange row shows how
-many scene letters you have and whether the order loops or stops.
-Select it to check for **OFF**. Press **X** there, or open Arrange and
-press **up** from the timeline to reach **Clear Arrangement**, then
+**Return to the ordinary loop.** Open ARRANGE and press **up**
+from the timeline to reach **Clear Arrangement**, then
 press **A**. In the confirmation, **A** clears all scenes and blocks,
 **B** cancels. Clearing keeps the displayed sounds, settings, patterns
 and shared effects, releases mutes and solos, and removes scene transitions
@@ -514,11 +543,11 @@ at the top if it was running. A stopped song stays stopped.
 | Up/down, then left/right | Choose a setting and edit it. The two columns read down the left side first. |
 | A on Scene, Exit or Scale | Pick a letter, transition or scale. Move with the D-pad, A to accept, B to cancel. |
 | X | Capture a new scene and append it to the order. Up to 16 scenes and 48 blocks. |
-| Select + X | Replace the selected letter's snapshot with the current mix. This resets Lift because the current key already includes it. |
-| Y | Insert another occurrence of this letter after the cursor. All occurrences share one scene. |
-| Select + Y while stopped | Remove the selected block. Removing a letter's last block frees that scene and closes the gap in the lettering. Removing the final block asks for confirmation. |
+| Select + X | Confirm replacing the selected letter's snapshot with the current mix. This resets Lift because the current key already includes it. |
+| Select + A | Insert another occurrence of this letter after the cursor. All occurrences share one scene. |
+| Select + B while stopped | Remove the selected block. Removing a letter's last block frees that scene and closes the gap in the lettering. Removing the final block asks for confirmation. |
 | A on the timeline | While stopped, recall the complete snapshot for editing. During play, cue this block for the next bar. |
-| Start, B / Menu | Start or stop playback, or leave the editor. Save the song to keep the arrangement. |
+| Start, B | Start or stop playback, or leave the editor. Save the song to keep the arrangement. |
 
 **Live cues.** On PLAY, press **up from a top-row tile** to open Scene.
 The next block is highlighted. Pick a block and press **A** to jump on the
@@ -538,14 +567,14 @@ This updates the scene in memory. **Save Song** writes the song to disk.
 | --- | --- |
 | Each letter | Enabled tracks, mute mask, track volumes, Echo and Space sends, target BPM, root, scale, tuning including A4 and Scala degrees, chord progression, Follow, Harmony, Role, Octave and all arpeggiator settings. |
 | Rhythm in each letter | Meter, grouping, swing, swing grid, downbeat, backbeat and offbeat accents, click, and each track's speed, swing override, timing and velocity variation. |
-| Sounds in each letter | Seed, every source and patch choice, all generator parameters including Life cells, Rain stones and Rings, every LOOP setting, the entire instrument bank including preset parameters, filters, zones, sample references and slice maps, and pad counts and assignments. |
+| Sounds in each letter | Seed, every tool and patch choice, all tool parameters including Life cells, Rain stones and Rings, every LOOP setting, the entire instrument bank including preset parameters, filters, zones, sample references and slice maps, and pad counts and assignments. |
 | Arrange settings | Each letter has length, exit, fade, ramp, Lift and Sounds. The order of blocks and End belong to the arrangement. Editing Key on SONG accounts for Lift. If the target key cannot fit before Lift, the editor folds Lift into Key and resets Lift. |
 | Shared across the song | Tracker rows, chains, phrases and note takes, modulation routes, LFOs, master FX, MIDI routes and clock, pad CC, performance automation, recorded stick moves and export settings. Sample audio stays in the bank. |
 
 **Sounds → Previous** inherits the last playing sounds, starting with the
 base song. Stopped editing follows the order from the beginning. Use
 **A** on a stopped block to recall its full stored snapshot. Editing a
-source, patch, seed or pad mapping makes the current sounds **Captured**
+tool, patch, seed or pad mapping makes the current sounds **Captured**
 for this letter, so they survive the next entrance. Other edits leave
 Previous intact. Change Sounds back to Previous to resume inheritance.
 Solo, held FX and stick gestures are performance controls. Capture folds
@@ -553,14 +582,14 @@ audible solo exclusions into the mute mask. During an automation pass,
 mute and solo gestures remain performance controls.
 
 **Timing.** Length is 1–64 bars or Hold. Hold repeats until you cue a block.
-Each entrance starts the tracker, generator clocks, clips and progression
+Each entrance starts the tracker, tool clocks, clips and progression
 from the top. Phrase loop mode still auditions a single phrase. Scene tempo
 takes priority over Tracker tempo commands. **BPM Ramp** moves from the
 previous tempo to the captured BPM over 1–16 incoming bars, limited to
 the scene length. Zero changes tempo immediately. **Key** and **Scale**
 set the new tonal centre. **Lift** adds −12 to +12 semitones to the key
 and pitched Tracker notes. Drum instruments and slice triggers keep their
-note numbers. Generators follow the new scale on their next attack.
+note numbers. Tools follow the new scale on their next attack.
 
 | Exit | What happens |
 | --- | --- |
@@ -568,8 +597,7 @@ note numbers. Generators follow the new scale on their next attack.
 | Fade | Keep the outgoing tracks playing and crossfade into the next block over 1–16 bars in its meter, capped at its length. Both sets of tracks use the shared effects bus. |
 | Fill | Apply the performance tape stop over the final quarter note of the last bar. A late manual cue can shorten the brake. |
 
-**Export Song** replaces Export Time in Simple when an arrangement is present.
-Press **Start** there, choose Song on Advanced Export, or use `--whole`.
+Choose **Menu → Export → Length → Song** and press **Start**, or use `--whole`.
 The WAV contains one pass in order, even with Loop enabled. A Hold contributes
 one bar offline. Four seconds of release and effects follow the last bar,
 with a final 200 ms fade to silence. Dry stems cover the union of enabled
@@ -578,15 +606,15 @@ requested length. Score retains its fixed tempo and timed ending.
 
 ### Set the rhythm
 
-Press **A** on **SONG → Rhythm** or the last row of **SOUND** or Advanced **Source**.
-SONG opens on Meter. SOUND and Source open on the selected track’s Speed.
+Press **A** on **SONG → Rhythm** or the last row of **TOOL**.
+SONG opens on Meter. TOOL opens on the selected track’s Speed.
 Use **up/down** for rows, **left/right** for values and **L/R** to switch
-tracks inside the editor. **X** resets one value. **Start** plays or stops.
+tracks inside the editor. **Select + B** resets one value. **Start** plays or stops.
 **B / Menu** returns with your changes. Save the song to keep them.
 
 **Try it.** Set Swing to 35% and start a pattern with steady sixteenths.
 Use **L/R** to find the drum track. Set its Swing to Off to hear the drums
-stay straight against the other tracks. Return it to Use Song with **X**.
+stay straight against the other tracks. Return it to Use Song with **Select + B**.
 Try 10 ms Timing and 12% Velocity on one track.
 
 Press **A** on Meter for the list. Move with the D-pad, **A** to pick,
@@ -628,7 +656,7 @@ MIDI play immediately. Chord-role changes stay on the master clock.
 
 **Speed** selects 1/4×, 1/2×, 1×, 3/2×, 2× or 4×. At 3/2×, three local
 steps fit into two song steps. Tracker tracks read their chains at their
-own speed. Clocked sources use the local grid. Speed also changes how
+own speed. Clocked tools use the local grid. Speed also changes how
 fast free simulations evolve, including the balls, Butterfly orbits,
 Double, rain and flock. Real-time note rate caps still apply. Use slower
 rates if a dense simulation pushes up CPU.
@@ -640,19 +668,19 @@ Chords, metronome, resampling and note take length follow the song meter.
 
 ### Ratchets and step conditions
 
-On **PLAY**, choose a Tracker track, press **Y** for SOUND, then **X**
+On **PLAY**, choose a Tracker track, open SOUND and press **X** above All Settings
 for Steps. Use **Linked Phrase** to visit patterns on this track in order
 of first use. To start with an empty track, record notes or
-[write a pattern](#write-a-pattern) first. In Advanced, highlight a row
+[write a pattern](#write-a-pattern) first. Alternatively, highlight a row
 on **Phrase** and press **Select + A**.
 
 Use **L/R** to move between steps, **up/down** to choose a field and
 **left/right** to change it. **Lane** selects one of six voices. Each
 setting belongs to one lane at one position in the phrase. All links to
 that phrase share the edit. **X2**, **X3** or **X4** marks a roll and a
-gold underline marks a condition. **X** resets a field, **Y** shows help,
+gold underline marks a condition. **Select + B** resets a field, **Y** shows help,
 **Start** plays or stops and **B / Menu** returns. Edits apply live and
-[undo and redo](#undo-and-redo) work in either mode.
+[undo and redo](#undo-and-redo) work in both editors.
 
 **Try it.** Loop a drum phrase in 4/4. Use separate lanes for the hat,
 crash and snare so they can play together.
@@ -702,7 +730,7 @@ MIDI OUT sends individual note pairs.
 
 The [arpeggiator](#arpeggiator) applies conditions to its Tracker input
 and ignores ratchets and their ramps. Its own rate and gate keep a chord
-moving together even when the source lanes have different roll settings.
+moving together even when the original lanes have different roll settings.
 
 ### Play a recording with LOOP
 
@@ -712,13 +740,12 @@ moving together even when the source lanes have different roll settings.
    has no audio, the library opens. Use up/down, **X** to listen, **A**
    to assign or **B / Menu** to cancel. Factory samples work too.
 2. Press **Start**. The gold line follows the recording between the mint
-   markers. **Y** opens SOUND. Use up/down for rows, left/right to change
-   values and **X** to choose another file. For a two-bar piano phrase,
-   choose **Length → 2 Bars** and **Fit → Stretch**.
-3. In Advanced, open **Source**. **X** opens the library. Hold **A** with
-   left/right for fine changes or up/down for larger changes. **B** resets a
-   field. In either mode tap **A** on Length to pick a duration or on Start
-   to select a slice boundary. The sample’s Root Note is also on Patch.
+   markers. SOUND shows the sample and Root Note. Press **X** for
+   the library. For a two-bar piano phrase, open TOOL and choose
+   **Length → 2 Bars** and **Fit → Stretch**.
+3. On TOOL hold **A** with left/right for fine changes or up/down for
+   larger changes. **Select + B** resets a field. Tap **A** on Length to
+   pick a duration or on Start to select a slice boundary.
 
 | Setting | What you hear |
 | --- | --- |
@@ -731,8 +758,8 @@ moving together even when the source lanes have different roll settings.
 | Crossfade | 1–10 ms, initially 4 ms. A longer blend softens a hard cut and can soften a drum attack. |
 | Join | Enabling during play waits for the next bar. In Phase joins immediately at the song position. Once always waits for the bar. |
 
-**Find the tempo of a recording.** LIBRARY, LOOP SOUND and Advanced
-Source show the selected WAV's estimated BPM, whole bars in the current
+**Find the tempo of a recording.** LIBRARY, LOOP SOUND and
+TOOL show the selected WAV's estimated BPM, whole bars in the current
 meter and half/double alternatives. A **?** marks low confidence.
 **NO TEMPO** means there were too few repeating attacks. The app analyses
 each WAV once when loaded or created. It can mistake subdivisions for
@@ -769,13 +796,13 @@ phrase lock, note harmony and roles. Volume, gain, pan, filter, their
 modulation, sends, mute/solo and performance FX work as usual. Jam REC
 records the mix. Export includes the track in the master and its dry
 stem. Whole Song still follows the order length. Use Bars for a longer
-render. Use jam REC or resampling to capture the audio. Generator note
+render. Use jam REC or resampling to capture the audio. Tool note
 recording has no notes to capture on LOOP.
 
 ### Choose a scale
 
-Tap **A** on **SONG → Scale** in Simple or **Source → Song Scale** in
-Advanced. Press **X** inside the picker for [Tuning and A4](#choose-a-tuning).
+Tap **A** on **SONG → Scale** or **TOOL → Song Scale**.
+Press **X** inside the picker for [Tuning and A4](#choose-a-tuning).
 **Left/right** on the row cycles all 22 scales directly.
 In the picker, use **left/right** within a group and **up/down** between
 groups. Both wrap. **NOW** marks the current scale. The highlighted tile
@@ -791,8 +818,8 @@ Press **A** to keep the change or **B / Menu** to cancel.
 | Japan + Gamelan | Hirajoshi, In-sen, Iwato, Pelog (12-tone equal temperament approximation) |
 | Symmetric | Whole Tone, Diminished half-whole (DIM H-W), Diminished whole-half (DIM W-H) |
 
-**Y** toggles the same **PREVIEW ON / OFF** setting as the source picker.
-With preview on, each generator and each scale-locked phrase follows the
+**Select + A** toggles the same **PREVIEW ON / OFF** setting as the tool picker.
+With preview on, each tool and each scale-locked phrase follows the
 highlight on its next note. The song keeps its place and held notes ring
 out. Cancel or switch preview off to return to the original scale. With
 preview off, only **A** changes the scale. Browsing while stopped is
@@ -801,7 +828,7 @@ held performance effects. A jam WAV includes any previews you hear.
 
 ### Choose a tuning
 
-Open **SONG → Scale** or **Advanced Source → Song Scale** with **A**.
+Open **SONG → Scale** or **TOOL → Song Scale** with **A**.
 The header shows the tuning and A4 reference. Press **X** in this
 picker to open Tuning. This also works in **Arrange → Scale** for the
 selected scene letter.
@@ -811,7 +838,7 @@ selected scene letter.
 | Up / down | Browse the built-ins, then Scala files from `songs/` |
 | Left / right | Adjust A4 by 1 Hz between 415 and 466 Hz |
 | L / R | Jump between 415 (Baroque), 432, 440 and 442 Hz |
-| X | Select the default 12-TET at 440 Hz |
+| Select + B | Select the default 12-TET at 440 Hz |
 | A | Apply the highlighted tuning and reference |
 | B / Menu | Cancel and return to Scale |
 | Start | Play or stop the current song |
@@ -869,7 +896,7 @@ individual instruments vary. All rows repeat at 2/1 except Bohlen-Pierce.
   Harmony on a followed chord stacks the next chord tones. Otherwise
   thirds and fifths use two and four degrees in tables up to eight notes,
   or the steps nearest 400 and 700 cents in larger tables. Octave moves
-  one period. Generators, Keys and recorded notes use the same table.
+  one period. Tools, Keys and recorded notes use the same table.
 - **Samples and LOOP.** A patch Root Note describes the recording on
   the 440 Hz grid. Pitched Sample and Granular voices follow the new
   pitches. Zero key tracking keeps native speed. Slices keep their
@@ -896,8 +923,8 @@ cents uses the ordinary Scale picker. Other tables use DEG entry.
 
 ### Make a chord progression
 
-**Try it on the demo.** On PLAY, select a Butterfly, press **Y** for SOUND,
-scroll down to **Follow** and press right for **Chord**. Tap **R** for SONG,
+**Try it on the demo.** Select a Butterfly on PLAY and open TOOL.
+Scroll to **Follow** and press **A + right** for **Chord**. On SONG,
 open **Chords** with **A**, then press **X** and choose **Pop** with **A**.
 Press **Start**. The gold **NOW** marker follows the loop. Press **B** twice
 to see the current chord beside the play light on PLAY. Tracks start on
@@ -914,8 +941,8 @@ as chosen, including borrowed chords.
 | D-pad | Select a chord. Up from the first row selects Presets. |
 | A | Pick a chord or create the first one. Left/right selects the degree and up/down selects major, minor, diminished, dominant 7, major 7, minor 7, sus2 or sus4. |
 | L / R | Shorten or lengthen the slot, wrapping at 1 and 4 bars. |
-| Y | Insert a copy after the cursor, up to 16 slots. On an empty grid add I. |
-| Select + Y | Delete the slot. Deleting the last chord turns the progression off. |
+| Select + A | Insert a copy after the cursor, up to 16 slots. On an empty grid add I. |
+| Select + B | Delete the slot. Deleting the last chord turns the progression off. |
 | X | Browse presets. A replaces the progression with an editable copy. |
 | B / Menu | Cancel a picker or leave the editor with confirmed changes. |
 | Start | Play or stop. |
@@ -924,11 +951,11 @@ Presets are Pop (I–V–vi–IV), Minor Start (vi–IV–I–V), Turnaround (ii
 Minor Loop (i–♭VI–♭III–♭VII), 12-Bar Blues, Minor Cadence (i–iv–v),
 Andalusian (i–♭VII–♭VI–V) and I Only. The loop follows musical bars through
 tempo changes and repeats independently of the order. Starting on an
-Advanced song row uses that row's bar position. Without scenes, Whole Song export
+SEQUENCE row uses that row's bar position. Without scenes, Whole Song export
 covers one order cycle. Use Bars to export a longer chord loop.
 
-In either picker **Y** toggles the same **Preview** preference as the scale
-and source pickers. During playback, hear the highlighted chord on following
+In either picker **X** toggles the same **Preview** preference as the scale
+and tool pickers. During playback, hear the highlighted chord on following
 tracks, or the highlighted preset at the current bar. Held melody notes
 keep ringing. **A** commits, **B / Menu** restores the original loop.
 Preview off keeps the saved harmony until A. Stopped browsing is silent.
@@ -936,18 +963,17 @@ A jam WAV includes the audition.
 
 #### Track settings
 
-Scroll to the bottom of **SOUND** and use left/right. In Advanced the
-same controls are at the bottom of **Source**. Hold A and use left/right,
-or press B to reset. A on **Chords** opens the song editor there too.
+Scroll down on **TOOL**. Hold A and use left/right to change the value,
+or press **Select + B** to reset. A on **Chords** opens the song editor.
 
 | Follow | New notes |
 | --- | --- |
-| Scale | Generators use the song scale. Tracker plays literal notes unless Phrase Lock is on. |
+| Scale | Tools use the song scale. Tracker plays literal notes unless Phrase Lock is on. |
 | Chord | Snap each trigger to the nearest chord tone, taking the lower note on ties. |
 | Chord+Scale | Use chord tones on the first sixteenth of each group and scale tones for passing notes. |
 
 With Chords off, all three use Scale behavior. Following changes playback
-only. Typed notes stay intact. Generator takes capture the lead pitch heard
+only. Typed notes stay intact. Tool takes capture the lead pitch heard
 at each trigger. Harmony is added at playback. Keys and MIDI keep their
 separate live voices.
 
@@ -960,19 +986,18 @@ Extra parts play at three quarters of the lead level and share the six
 track lanes and 32 sequencer voices. The oldest harmony parts give way
 first. When only leads remain, extra parts are skipped.
 
-**Role** starts off. **Root** replaces source notes with the current root
+**Role** starts off. **Root** replaces tool notes with the current root
 and retriggers on chord changes. **Bass** plays the root for a beat at
-each change and lets later source notes play in the selected octave.
+each change and lets later tool notes play in the selected octave.
 **Drone** sustains the initial root and perfect fifth across chord changes.
-These attacks use the Source instrument. Choose a sustaining patch for
+These attacks use the TOOL instrument. Choose a sustaining patch for
 held parts. Without a progression the song key supplies the root.
 **Role Octave** runs from 0 to 5 and starts at 2 (C2 is MIDI 36).
 
 ## Arpeggiator
 
-On PLAY select a track and press **Y**. On SOUND, press **A** on
-**Arpeggiator**, just above Rhythm. Advanced has the same editor in
-**Source**, above Chords. Use up/down for rows and left/right to change
+On PLAY select a track. On TOOL press **A** on **Arpeggiator**, just
+above Chords. Use up/down for rows and left/right to change
 values. **A** opens the Mode or Rate list. Choose with **A** or cancel
 with **B**. **Y** shows help, **Start** plays or stops and **B** returns
 with edits applied. LOOP plays continuous audio and has no note editor.
@@ -985,9 +1010,9 @@ so you can also try it with a pack sound.
 
 | Input | What to play |
 | --- | --- |
-| Keys / MIDI | Open **Menu → Keys** and hold several pads, or hold a chord on a MIDI keyboard. Tracker notes on this track join the same pool. Up to 16 source keys can be held, oldest out first. The first live key also starts a pattern with the transport stopped. |
-| Harmony | Set **SONG → Chords** and press **Start**. The Source instrument plays the current chord, including sevenths, starting in **Role Octave**. With Chords off, it plays a tonic triad using the song scale, or a major triad in Chromatic. |
-| Generator | Pick a generator with **X** on PLAY. Each hit joins the pool for 24 local ticks, one quarter note at normal speed. Hits use the generator's patch, level and Follow setting. Repeating a pitch renews it. The six most recent pitches are kept. |
+| Keys / MIDI | Open **Menu → Keys** and hold several pads, or hold a chord on a MIDI keyboard. Tracker notes on this track join the same pool. Up to 16 input keys can be held, oldest out first. The first live key also starts a pattern with the transport stopped. |
+| Harmony | Set **SONG → Chords** and press **Start**. The TOOL instrument plays the current chord, including sevenths, starting in **Role Octave**. With Chords off, it plays a tonic triad using the song scale, or a major triad in Chromatic. |
+| Tool | Pick a tool with **X** on PLAY. Each hit joins the pool for 24 local ticks, one quarter note at normal speed. Hits use the tool's patch, level and Follow setting. Repeating a pitch renews it. The six most recent pitches are kept. |
 
 **Mode** starts at **Off**. Up and Down sort pitches. Up-Down and Down-Up
 turn without repeating the ends. As Played follows press order. Random
@@ -1018,15 +1043,15 @@ values. Recorded right-pad moves use these same controls while the
 arpeggiator is on. Sound's Echo and Space values still set the sends.
 
 **Record Notes** on a Tracker track with Keys / MIDI input saves the
-source pitches, velocities and held durations, including pedal holds.
+input pitches, velocities and held durations, including pedal holds.
 The usual grid and six-lane limits apply. Playback feeds these notes
-through the current pattern once. Generator takes also save source hits
-in the usual sixteenth bins. Switch to Phrases and leave Generator input
+through the current pattern once. Tool takes also save input hits
+in the usual sixteenth bins. Switch to Tracker and leave Tool input
 selected to replay them. Jam REC captures the sounding mix.
 
 The arpeggiator replaces normal sequenced attacks, Role and Harmony
 layers on its track. It reads Tracker pitches, instruments, offsets and
-gates as source data. Tempo commands still work. Switch Mode to Off for
+gates as input data. Tempo commands still work. Switch Mode to Off for
 ordinary phrase effects, including **ARP** (effect 1), the original
 three-tick tracker pitch cycle. **MIDI OUT** sends the generated notes
 and gates on the track route. Leave MIDI Thru off when playing back to
@@ -1065,7 +1090,7 @@ For a track-specific guide, press **Menu + Y** and then **Y**.
 
 | FX mode | Left X / Y | Right X / Y |
 | --- | --- | --- |
-| All sources, including Tracker and LOOP | Cutoff / Resonance | Echo send / Reverb send |
+| All tools, including Tracker and LOOP | Cutoff / Resonance | Echo send / Reverb send |
 | Active arpeggiator | Cutoff / Resonance | Rate / Gate |
 
 Right and up increase the values. A positive send gesture brings the
@@ -1083,7 +1108,7 @@ changes can wait for the next attack or pickup. With an active
 [arpeggiator](#arpeggiator), right X and Y always control rate and
 gate. LOOP plays audio and has no arpeggiator.
 
-| Steer source | Left X / Y | Right X / Y | What to try |
+| Steer tool | Left X / Y | Right X / Y | What to try |
 | --- | --- | --- | --- |
 | Tracker | STEPS / THIN/FILL | OCTAVE / VELOCITY | Move up to repeat notes in gaps or down to thin attacks. Move horizontally for ±7 scale steps. |
 | Tumbler | TILT X / TILT Y | SPIN / GRAVITY | Tilt the field, reverse the polygon or pull the balls down harder. |
@@ -1132,12 +1157,12 @@ editors. Circle the right stick clockwise to increase the highlighted
 value, anticlockwise to decrease it. Turn faster for larger changes.
 Return to centre before repositioning. This uses the same edits as
 left/right in SOUND, SONG, Rhythm and MIDI OUT, and **A + left/right**
-on Advanced pages including FX, Patch and Source. On Advanced FX, hold
+on grids, FX and TOOL. On FX, hold
 X for the original performance layer.
 
 **Record and edit.** On PLAY press **Menu + Y** for Moves. **Y** opens
-help and **B** goes back. Press **X** in Moves to replace the selected
-track's pad recording from the top. Perform on PLAY. Stop with **Start**
+help and **B** goes back. Press **X** in Moves to record the selected
+track from the top. Confirm with **A** if this replaces an existing take. Perform on PLAY. Stop with **Start**
 or finish one tracker order cycle. Other tracks' moves and the master
 FX pass stay intact. Save the song to keep the recording.
 
@@ -1149,11 +1174,11 @@ FX pass stay intact. Save the song to keep the recording.
   hold A with left/right to jump 16 points. Edit the four signed offsets,
   the recorded destination or the latch flags. A centres an axis.
   Editing a held axis changes the whole contiguous hold. **Select + X**
-  clears only this track's pad lane.
+  asks to clear only this track's pad lane.
 - **MIDI CC 74 / 71** opts this track into brightness and resonance
   changes on an active MIDI or Both route. Centre is 64. Steer leaves
   the controls at centre. This is off by default.
-- **Select + down on Advanced FX** replaces the master pass and **all**
+- **Select + down on FX** replaces the master pass and **all**
   pad lanes together. Use Moves for a single track.
 
 **Connect sticks.** SDL GameController mappings work automatically.
@@ -1179,7 +1204,7 @@ cookie and files without encryption. Anyone who can see the QR code can
 sign in. Keep the screen private and stop the server when you're done.
 
 1. Connect the handheld and phone or computer to the same home network.
-   In Simple or Advanced choose **Menu → Transfer**. Press **A** to start.
+   Choose **Menu → Transfer**. Press **A** to start.
    If there's no private IPv4 address, check Wi-Fi and try again.
 2. Scan the QR code, or open the complete address including the port in a
    browser and enter the six-digit PIN. Five wrong attempts lock new
@@ -1214,22 +1239,22 @@ page resources.
 
 ## Record a performance
 
-These menu actions work in Simple and Advanced. Up/down steps through the
+Up/down steps through the
 menu, left/right crosses columns, A selects and B closes.
 
 **Jam to WAV.** Hold Menu and tap Start to toggle REC, or choose **Rec Jam WAV**
 in the menu. Release Menu after the shortcut. Start alone controls the song.
-The red strip shows elapsed audio time and file name. Live FX, mutes, keys,
+The header shows REC, elapsed time and any drops. Live FX, mutes, keys,
 MIDI and monitored input all reach the stereo 48 kHz PCM16 file. Stopping REC
 or quitting normally finishes `exports/jam-NNNN.wav`. Check the drop count
 after stopping. Allow about 11 MiB per minute. On an interrupted run, copy
 the `.wav.tmp` file and open it as WAV to hear through the last two-second
 checkpoint. Very long takes automatically use RF64 at the RIFF size limit.
 
-**Keys and MIDI.** Choose an enabled track on PLAY or Advanced Song. On PLAY,
+**Keys and MIDI.** Choose an enabled track on PLAY or SEQUENCE. On PLAY,
 press X, highlight Tracker and press A for a note take. To teach a melody
 choose Markov Learner and set Mode to Learn or Learn+Play instead.
-Advanced Source calls Tracker “Phrases”. Menu → Keys opens the pad
+Menu → Keys opens the pad
 layout. Up, down, left, right, A, B, X, Y play the first eight scale degrees.
 Hold to sustain. L/R shifts octave and Menu → Leave Keys returns to editing.
 MIDI works with Keys off too. The first readable raw MIDI port drives the
@@ -1250,18 +1275,18 @@ The live instrument responds immediately. The saved take uses gates for
 note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
-**Record a generator.** On Bouncing Ball, Logistic Map, 1D Automaton,
+**Record a tool.** On Bouncing Ball, Logistic Map, 1D Automaton,
 Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey or Markov Learner,
 choose **Menu → Record Notes** to capture hits as you play and steer.
-If the arpeggiator is on, set its input to Generator first. The take saves
+If the arpeggiator is on, set its input to Tool first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
 of one local sixteenth. Choose Tracker to hear the take. For a fixed number
-of steps use [Rec Steps](#play-and-record-a-generator) in Advanced.
+of steps use [Rec Steps](#play-and-record-a-tool) on TOOL.
 
 ## Live audio looper
 
-**Menu → Input → Select + A** opens the looper in Simple or Advanced.
-It is also on **SAMPLE → RECORD** in Simple. First choose the USB piano,
+Choose **Menu → Looper** or press **Select + A** on **SAMPLE → RECORD**.
+First choose the USB piano,
 built-in mic or other audio input on RECORD. Check Channel Mode, Input
 Gain and the meters. Use headphones if you enable Monitor. You can leave
 Monitor off when listening directly to the piano.
@@ -1279,11 +1304,11 @@ Monitor off when listening directly to the piano.
 3. **X** in PLAY adds a layer from the next downbeat. It closes after
    one pass. Press **X** during DUB to finish early. The rest of that
    layer is silent. X while armed cancels the arm.
-4. **B** stops the loop and discards any unfinished layer. The song
-   keeps going. **X** rejoins it. B again asks to clear the layers.
+4. **A** on **Stop / Clear** stops the loop and discards any unfinished layer. The song
+   keeps going. **X** rejoins it. A on Stop / Clear again asks to clear the layers.
    **Start** stops both or starts both from the top. Changing tempo
    changes the speed and pitch of the live audio.
-5. **Menu** returns to RECORD. The loop continues across pages.
+5. **B** or **Menu** returns to the previous tab. The loop continues across pages.
    **Y** in the looper opens help. Use **Menu + Start** for jam REC.
 
 Up/down moves between rows. Left/right selects a layer or changes its
@@ -1326,16 +1351,15 @@ choose fewer bars. Free closes at the last whole bar that fits.
 
 ## SAMPLE
 
-Open **Menu → Sample** in Simple or tap **L** from NORMAL PLAY. **Select + left/right** switches
-RECORD, LIBRARY, EDIT and USE. **Menu → Input** opens RECORD in either
-mode. **Menu → Sample** in Advanced opens LIBRARY. B backs out and a
-shoulder tap returns to the previous Advanced page.
+Open **SAMPLE**. **Select + up/down** switches between RECORD, LIBRARY,
+EDIT and USE. **B** stops an audition or closes a dialog. From EDIT or USE
+it returns to LIBRARY. From RECORD or LIBRARY it returns to PLAY.
 
-**RECORD.** Use up/down for rows and left/right for values. On Source, select **Built-in Mic** on the Brick Pro
+**RECORD.** Use up/down for rows and left/right for values. On Input, select **Built-in Mic** on the Brick Pro
 or a USB input by name. **REMEMBERED** means the active input matches
 the saved device. A gold line such as **PIANO (USB) - NOT CONNECTED,
 USING BUILT-IN MIC** identifies the temporary fallback. The saved choice
-survives a missing device. Press **A** on Source to rescan after reconnecting
+survives a missing device. Press **A** on Input to rescan after reconnecting
 it, or use **left/right** to switch. With no input, Resample remains available. **Use headphones before turning on
 Monitor.** The speaker feeds the mic and can cause feedback. Monitoring
 starts off and switches off on disconnect. Monitor Gain changes only what
@@ -1398,8 +1422,8 @@ excluded. Zoom follows the last selected marker. A step is 10 ms at 1×
 and shrinks as you zoom. Hold L or R while moving for a single frame.
 X plays the marked source region. Choose Normalise, Reverse, Fade In,
 Fade Out, fade length and gain. **A applies the settings to a new WAV.**
-The source stays intact. **Y** undoes the last edit by returning to the
-source. The edited copy remains available. The Undo row also takes A.
+The original stays intact. Press **A** on **Undo** to return to it.
+The edited copy remains available.
 
 For slices, set Equal and 2, 4, 8 or 16, or use Transient with that
 maximum and adjust Sensitivity. Gold lines show the cuts. Go directly
@@ -1408,7 +1432,7 @@ the new WAV. Moving to another sample resets the markers.
 
 **USE.** Left/right picks a mode. Down reaches the destination track
 and any grain controls. Press A to assign the sound. Use the track's
-generator, Keys, MIDI or Tracker to play it. Save the song to retain it.
+tool, Keys, MIDI or Tracker to play it. Save the song to retain it.
 
 | Mode | Playback |
 | --- | --- |
@@ -1424,7 +1448,7 @@ Connect a keyboard that accepts MIDI and sends USB audio, or connect its
 line output to an audio input. Choose the sound on the keyboard, lift the
 pedal and stop song playback. Try a short range first, such as C4–C5.
 
-1. Open **Menu → Input** in either mode. On **SAMPLE → RECORD**, press
+1. Open **SAMPLE**. On **SAMPLE → RECORD**, press
    **Select + X** or move up from Record to **Auto-Sample** and press **A**.
    **Y** opens help. Monitoring switches off.
 2. Check **MIDI Out** and **Audio In**. Tumblefly tries to match the card
@@ -1451,7 +1475,7 @@ pedal and stop song playback. Try a short range first, such as C4–C5.
    note-off, releases sustain and sends All Notes Off. A physically
    disconnected instrument may need its own reset.
 6. After saving, return to **SOUND → Preset → INSTRUMENTS** and choose
-   the name. In Advanced use **A** on Patch → Type and **X** for presets.
+   the name.
    Use an internal audio track to hear it. Save the song or use
    [Save As My Sound](#my-sounds) for a variation. LOOP uses individual
    WAVs and keeps its own picker.
@@ -1472,10 +1496,9 @@ envelope and tracking remain editable. **NO INSTR** means a folder is
 missing, incomplete or over the bank limit. A triangle plays in its place.
 Saving keeps the folder reference. Restore the folder and restart.
 
-## Advanced controls
+## Grid controls
 
-Tap L / R for all eight pages. Menu also opens each page directly. Y
-opens the two help screens. The shortcuts below remain available.
+Use **Menu** to jump to SEQUENCE, CHAIN, PHRASE, MODS or FX.
 
 Hold the modifier first. Arrows repeat when held. The mint highlight marks the cursor and the
 gold arrow follows playback.
@@ -1489,21 +1512,20 @@ gold arrow follows playback.
 | Decrease / increase by one | A + left / right | Z + left / right |
 | Increase / decrease by a larger amount | A + up / down | Z + up / down |
 | Previous / next screen | Select + left / right | Space + left / right |
-| Reset a field, clear a link or clear a note | B | X |
-| Insert note-off in an empty note cell | B | X |
-| Audition the selected step while held, or tap tempo on the Song BPM row | X | C |
+| Reset a field, clear a link or clear a note | A + B or Select + B | Z + X or Space + X |
+| Insert note-off in an empty note cell | A + B or Select + B | Z + X or Space + X |
+| Audition the selected step while held, or tap tempo on the SEQUENCE BPM row | X | C |
 | [Toggle metronome / tap tempo](#metronome) | Menu + up / down | Esc + up / down |
 | Show or close help | Y | H |
-| Play from the selected song row or stop | Start | Enter |
+| Play from the selected SEQUENCE row or stop | Start | Enter |
 | Loop the selected phrase from stopped | A + Start | Z + Enter |
-| Save to the selected file slot | Select + Y | Space + H |
-| Load a slot, Demo, Sounds, Tools, Motion, Models, Forces, Dialogue or New | Select + B | Space + X |
-| Exit after one second | Menu or Select + Start | Esc or Space + Enter |
+| Back or cancel | B | X |
+| Open the quit prompt after one second | Menu or Select + Start | Esc or Space + Enter |
 
 ### Play an external instrument
 
-1. Connect the instrument by USB. In Simple, choose a track on PLAY, open
-   **Song → MIDI OUT** and press **A**. In Advanced **Song**, select a track
+1. Connect the instrument by USB. Choose a track on PLAY, open
+   **Song → MIDI OUT** and press **A**. On **SEQUENCE**, select a track
    and press **Select + X**. Both routes open the same editor.
 2. Move **up/down** to Device, press **A**, choose the port and press **A**
    again. The owner's Roland FP-60X appears as **PIANO.0** with **MIDIC1D0**
@@ -1518,7 +1540,7 @@ gold arrow follows playback.
    program list. In lists use **up/down** to move, **left/right** to jump,
    **A** to confirm or **B / Menu** to cancel.
 
-Routes apply throughout the song, including scenes and Simple playback.
+Routes apply throughout the song, including scenes.
 Give each track its own channel (1–16) on a device. If two enabled tracks
 share a channel, the lower track number owns it. The other displays
 **Channel in use**. **LOOP** tracks always play audio and have no MIDI notes.
@@ -1559,13 +1581,15 @@ Brick test.
 
 ### Edit an instrument
 
-From Song, choose **Menu → Patch** for the assigned instrument. From Phrase,
-**Select + right** opens the instrument on that step. Tap **A** on
-TYPE for the engine grid. Use the D-pad and **A** to pick an engine or
-**X** to open the preset browser. **A + left/right** still steps through
-engines. Up/down moves between envelope, cutoff, resonance, filter type
-and engine controls. Hold **X** on Patch to preview. Advanced edits affect
-every use of this instrument. **Select + A** saves a copy in [My Sounds](#my-sounds).
+Open **SOUND** for the track's main instrument. To edit another voice
+of a Tracker kit, select its step and lane on PHRASE and press **Select + X**.
+The heading identifies that instrument. Edits apply to its uses on this
+track. Shared links are copied as needed to protect other tracks.
+
+Below **All Settings**, tap **A** on Engine for the grid. Choose with the
+D-pad and **A**, or open presets with **X**. Left/right steps through values.
+Up/down moves between envelope, cutoff, resonance, filter type and engine
+controls. Hold A with up/down for coarse edits. Hold X here to preview.
 
 **Filter** applies to all 20 engines and to LOOP. LP keeps frequencies
 below cutoff, HP keeps those above it, BP emphasizes a band around cutoff
@@ -1596,7 +1620,7 @@ controls below Filter.
 | Chip | Choose Pulse, Triangle or Noise. Duty selects four pulse widths. Crush holds each quantized sample for longer. Try a short release with the arpeggiator. |
 
 **Play a recording across the keys.** Choose Pitched on SAMPLE → USE and
-assign the track. In Advanced, select that track on Song, open Patch and
+assign the track. Open SOUND → All Settings and
 set Root Note to the pitch you recorded. Key Track at 100% follows the
 keyboard, 50% moves half as far and 0% keeps the original pitch. Turn Loop
 on to repeat the region between Loop Start and Loop End while a note rings.
@@ -1606,27 +1630,23 @@ For multiple recordings set **Zones** to 2–4. The first slot covers the
 lowest notes. Each additional zone begins at its **From** note, inclusive,
 with its own slot and root. Keep the three splits in ascending order,
 including inactive ones. Move the higher splits first if you need more
-room. Scroll down for the remaining controls. The sidebar shows the
-highlighted zone and whether its file is ready. Save the song and keep
+room. Scroll down for the remaining controls. Save the song and keep
 the WAVs in their assigned slots. The bank is shared between songs.
 
 ### Enable or disable a track
 
-Song shows all eight columns. Disabled columns are grey and labelled **OFF**.
-From Song press **Select + left** for Source. Choose a track with left/right,
+SEQUENCE shows all eight columns. Disabled columns are grey and labelled **OFF**.
+Open TOOL. Choose a track with left/right,
 then move down one row to **Track On/Off**. Use **A + right** to enable or
 **A + left** to disable it. This lets you restore a particular track out of
-order. Entering a pitched note on Phrase also enables its track. A new
-Advanced song starts blank with T1 enabled.
+order. Entering a pitched note on PHRASE also enables its track.
 
-### Play and record a generator
+### Play and record a tool
 
-- From Song, use **Select + left** (Space + left) for Source. Repeat to reach Mods,
-  then Patch for the generator instrument. Select + up jumps to Source from Song,
-  Chain, Patch or Mods. Select + right from Source returns to Song.
-- On Source, left/right changes tracks except on Song Scale, where it cycles
+- **Select + up** jumps to TOOL from SEQUENCE, CHAIN or MODS.
+- On TOOL, left/right changes tracks except on Song Scale, where it cycles
   scales. Up/down chooses a field. Tap **A**
-  on the first row for the same source picker as PLAY. Hold **A + left/right**
+  on the first row for the same tool picker as PLAY. Hold **A + left/right**
   to cycle types directly. Tap **A** on Song Scale for the [scale picker](#choose-a-scale).
   On other rows hold A (Z) with the arrows to edit.
   Song root, scale and seed apply to all tracks. Restart playback to
@@ -1635,24 +1655,24 @@ Advanced song starts blank with T1 enabled.
   next sixteenth or thirty-second. Spread distributes balls over successive octaves.
   Butterfly uses X for pitch, Y for filter movement and Z for velocity and FM depth.
   Density thins the melody. Bass follows wing changes. Twin adds a second orbit.
-- On Mods, edit source, destination track, parameter and signed amount. Zero amount
+- On Mods, edit tool, destination track, parameter and signed amount. Zero amount
   mutes the slot. Below the routes, choose each LFO's shape, free rate and cycle length
   in sixteenth notes. Zero length uses the free rate.
-- Set **Rec Steps** (1–256). While the song plays, press **Select + down** on Source.
+- Set **Rec Steps** (1–256). While the song plays, press **Select + down** on TOOL.
   A single take captures the next N sixteenth boundaries. Stopping early cancels it.
   The result goes into unused patterns on the first free row of that track starting
   at the selected song row and wrapping around. The message gives the row in hex.
-  Save the song to keep it. Switch the track to Phrases to play the take in the song,
+  Save the song to keep it. Switch the track to Tracker to play the take in the song,
   or loop a linked phrase directly. Recording keeps notes, levels, instruments and
   gates. Live movement of controls and twin panning are outside the note data.
 - On Phrase, **Select + up/down** switches among six note lanes. Gold squares show
-  other populated lanes. Set Phrase Lock on Source for in-key playback without
+  other populated lanes. Set Phrase Lock on TOOL for in-key playback without
   rewriting the stored notes.
 
-### Explore the new sources
+### Explore the new tools
 
-Each source plays the assigned instrument in the song key. **Phrase Lock**
-applies to Tracker playback. A generator can trigger more notes at once than
+Each tool plays the assigned instrument in the song key. **Phrase Lock**
+applies to Tracker playback. A tool can trigger more notes at once than
 the six lanes can hold. Recording retains the last note per lane in each bin.
 
 - **Predator-Prey** plays a chase on one instrument. A flourishing prey
@@ -1660,21 +1680,21 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   decline, giving the prey room to return. Watch the mint and pink curves
   and the loop they trace together. Each population plays faster and
   higher as it grows, with prey in the upper register and predators below.
-  Try a pluck, Cycle 4 bars and a push to the right in Steer. In SOURCE
+  Try a pluck, Cycle 4 bars and a push to the right in Steer. In TOOL
   raise Predation or add a little seeded Noise. Prey Balance at 0 or 100
   isolates the low or high part. The cycle length is approximate and
   stretches with larger swings.
 - **Markov Learner** listens to live attacks on the selected track. Choose
-  Learn in SOUND and play a riff in **Menu → Keys** or on a MIDI keyboard,
+  Learn on TOOL and play a riff in **Menu → Keys** or on a MIDI keyboard,
   even with transport stopped. Leave Keys, select Play and start the song.
   The answer uses your intervals from the song root, timing and dynamics.
   The roll shows up to 16 recent notes. Gold bars at right rank likely
   next pitches. Try playing the same opening with two different endings.
   At Temperature 0 the most frequent continuation wins, 50 samples the
   learned frequencies and 100 freely recombines observed values. Density
-  thins the output. In SOURCE choose order 1 or 2 and a window of 16–256
-  notes. Shrinking the window discards older notes. **X** in SOUND or
-  SOURCE clears the memory. **Menu + left** undoes the edit.
+  thins the output. In TOOL choose order 1 or 2 and a window of 16–256
+  notes. Shrinking the window discards older notes. **X** on TOOL asks to
+  clear the memory. **A** confirms. **Menu + left** undoes the edit.
   In Learn+Play, start transport and play a call. After the selected
   pause of 1–8 song beats without another attack, the learner answers for
   one local bar. Play again to interrupt. Only the human input is learned.
@@ -1685,7 +1705,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   degree as it crosses the line, low on the left and high on the right.
   Faster crossings sound louder. Faint crossings fall silent. Try nine
   masses, Tension 22 and a pluck every bar for a run that dies away.
-  In SOURCE set Damping, the pink pluck position and the mint probe for
+  In TOOL set Damping, the pink pluck position and the mint probe for
   displacement modulation. Choose Manual to pluck only with [Steer](#sticks-and-the-same-with-buttons).
 - **Magnet Pendulum** swings over three to five magnets. A close pass
   strikes the magnet's note with a velocity that follows the bob's speed.
@@ -1699,7 +1719,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   Pink marks topples and gold marks attacks. The white dot tracks the
   last drop. Max Notes limits each step while the avalanche runs to
   completion. Try a 7 × 7 grid, random sixteenths and two notes per step
-  with marimba. In SOURCE choose Centre, Random or Stick. Stick waits for
+  with marimba. In TOOL choose Centre, Random or Stick. Stick waits for
   steering. Rows rise from the bottom, columns rise from the left, and
   Drum Lanes maps four column groups to the first four pads with the
   track sound as fallback.
@@ -1716,7 +1736,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   marks your setting and the cobweb on the right traces recent steps.
   Try **3.200**, **3.500**, **3.550** and **3.830** for two, four, eight
   and three repeating levels. Try **3.970** for a restless melody.
-  SOUND changes R by 0.010. On SOURCE use **A + left/right** for 0.001
+  On TOOL use **A + left/right** for 0.001
   and **A + up/down** for 0.100. Melody plays each step across one to
   four octaves. Rhythm plays the root when x crosses the threshold going
   up. Both plays the mapped pitch on those crossings. Period Quantise
@@ -1728,10 +1748,10 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   triggering its corresponding pad once at most, or the track sound if
   unassigned. Try **Single**, Rule **90** and eighth notes for a branching
   pattern. Wrap connects the ends. Fixed treats missing neighbours as dark.
-  **X** cycles 30, 90, 110, 184, 54 and 150 on SOUND or SOURCE. On SOURCE
+  **X** cycles 30, 90, 110, 184, 54 and 150 on TOOL. On TOOL
   you can also dial any rule from 0 to 255. Choose Random for a repeatable
   row from the song seed. To start the next take from a row you like,
-  press **X on Seed** while playing. This saves that row as Previous.
+  press **X on Seed** while playing and confirm with **A**. This saves that row as Previous.
 - **Orrery** plays when a planet crosses the gold line. With three planets
   and 3:4:5, the planets make three, four and five turns per bar. More planets
   continue the sequence. The 2:3 and 4:5:6:7 sets start at two and four turns.
@@ -1741,7 +1761,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   crossings and Eccentricity flattens the orbits. Read the pitches below the sun.
 - **Fireflies** flash about once per bar. Spread varies their natural rates.
   Increase Coupling to pull them into sync. The gold bar shows how tightly
-  grouped their phases are. Press **X** on SOURCE or SOUND to scatter them.
+  grouped their phases are. Press **X** on TOOL to scatter them.
   Quantise plays each flash immediately or on the next sixteenth or eighth.
 - **Life** scans one column per sixteenth. The bottom row plays the root.
   At high roots the whole grid drops by octaves to fit the MIDI range.
@@ -1749,9 +1769,9 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   directions. Choose Conway, HighLife or Seeds, and advance every step or
   every one, two or four bars. Auto Re-seed starts a new pattern after
   extinction or a fixed point. A blinker keeps oscillating.
-- **Draw in Life** by pressing **X** on SOURCE. The D-pad moves the pink
-  cursor. **A** toggles a cell, **B** clears the board, **Y** starts the
-  selected seed again and **X** returns to the controls. A cleared board
+- **Draw in Life** by pressing **X** on TOOL. The D-pad moves the pink
+  cursor. **A** toggles a cell, **Select + B** clears the board, **Select + A**
+  restarts the selected seed and **B** exits drawing. A cleared board
   stays blank until you draw or re-seed. During playback a stroke takes the
   visible generation as its starting point. The saved song starts from the
   last edit or seed. Evolution alone leaves that starting grid intact.
@@ -1769,7 +1789,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   Press **X** during playback to kick both outer bobs.
 - **Rain** drops land freely or on a sixteenth or eighth. Each expanding
   ring plays a stone when it arrives. Distant strikes are softer. Choose
-  Pool, Zigzag or Cluster for a fresh layout. Press **X** on SOURCE to
+  Pool, Zigzag or Cluster for a fresh layout. Press **X** on TOOL to
   edit the 16 × 8 pond. Move with the D-pad and press **A** to place or
   remove a stone. Keep 3–8 stones. A removal gives the last stone the
   vacated number. Numbers correspond to the pitches below the pond.
@@ -1780,39 +1800,40 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
   Quantise waits for a sixteenth or eighth. Try routing Dense to Cutoff.
 - **Rings** divide a local bar into 16 steps under the gold playhead.
   In 4/4 each step is a sixteenth. Other ring lengths keep their ratios.
-  On SOURCE set Rings, then choose Edit Ring (1 is outermost). Move
+  On TOOL set Rings, then choose Edit Ring (1 is outermost). Move
   up/down to Steps, Hits, Rotation, Note Degree, Velocity, Probability
   or Accent. Use **A + D-pad** to edit. Positive rotation delays the
-  pattern. Accent adds velocity to the gold hit. **X** cycles 3 in 8,
+  pattern. Accent adds velocity to the gold hit. **X** then **A** cycles 3 in 8,
   5 in 8, 4 in 16, 5 in 16, 7 in 16, 5 in 12, 7 in 12 and 2 in 5,
   resetting rotation. All rings use the same instrument.
 
 ### Write a pattern
 
-1. On **Song**, go up three rows from row 00 to FILE. Choose NEW with A and the D-pad,
-   then Select + B. Loading replaces unsaved edits. Pick a numbered file slot for the next save.
-2. Move down to row 00, track 1. A + right links chain 00. Select + right opens **Chain**.
-3. A + right links phrase 00. Select + right opens **Phrase**. A + right in an empty note
+1. Save your edits with **Menu → Save Song**. Select an unused track on
+   **SEQUENCE** and open TOOL. Pick Tracker and enable the track.
+2. Return to SEQUENCE. On an empty row, use A + right to link a chain.
+   Pick an unused chain number. Select + right opens **Chain**.
+3. Link an unused phrase with A + right. Select + right opens **Phrase**. A + right in an empty note
    cell inserts C4. Subsequent left/right edits change semitones and up/down changes octaves.
    In [degree mode](#choose-a-tuning), these become the root, degrees and periods.
-4. Move across to choose instrument, note volume, effect and value. Select + right opens
-   **Patch** for that step. Edit the sound, then hold X to preview. Preview uses the
-   selected track, playing C4 for empty or off cells. Filter type changes crossfade immediately. Other patch edits apply on the next trigger.
+4. Move across to choose instrument, note volume, effect and value. Hold X
+   to preview. **Select + X** opens SOUND for that instrument. Use
+   **Menu → Phrase** to return to the selected step.
 5. A + Start loops this phrase in isolation. Stop, then Start plays the full arrangement.
-   Edit track volumes on MIX and starting tempo on BPM above the Song grid.
+   Edit track volumes on MIX and starting tempo on BPM above the SEQUENCE grid.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE and NEW are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES and DIALOGUE are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
 ### Master effects
 
-In Advanced, open **Menu → FX** or press **Select + down** on Song.
+Open **Menu → FX** or press **Select + down** on SEQUENCE.
 Move **up/down** through Mix, Space, Dynamics, Comp and Pump. Up from the first row
 wraps to the last. **Left/right** selects a track. Hold **A** and use
-left/right for fine changes or up/down for larger steps. **B** resets
+left/right for fine changes or up/down for larger steps. **Select + B** resets
 the selected field. Tap **A** on Delay Time, Reverb or either trigger to
 open a list. Use the D-pad, then **A** to accept or **B / Menu** to
 cancel. **Start** plays or stops. **Y** opens help.
@@ -1868,7 +1889,7 @@ Glue control stays independent of the Compressor preset named Glue.
 On Duck Track use left/right to select a target, **A + right** to
 include it and **A + left** to exclude it. Repeat for each target.
 Gold marks the trigger and mint marks the tracks that duck. Choose
-Off on Trigger for no key. If you start in Advanced, choose at least
+Off on Trigger for no key. If you start on FX, choose at least
 one target and raise Depth above zero.
 
 - **Note** reaches the selected depth on each note-on, including
@@ -1893,7 +1914,7 @@ the change. Save the song to keep edits.
 
 ### Perform and resample
 
-Open [FX](#master-effects) with **Select + down** on Advanced Song.
+Open [FX](#master-effects) with **Select + down** on SEQUENCE.
 
 Start playback and **hold X on FX** (keyboard **C**) before pressing any of these
 controls. Release X to return to editing. The second help screen lists the mapping.
@@ -1929,18 +1950,18 @@ playing scene. Live solo clears at the next scene change.
 
 ### Export a song or score a video
 
-Use **Select + right from FX** to reach Export. Choose Song, Bars, Seconds or Score.
+Choose **Menu → Export**. Choose Song, Bars, Seconds or Score.
 Set the bit depth, rate and stems option. On TIME use left/right for minutes, A +
 up/down for seconds and A + left/right for hundredths. Score also uses BPM MIN and
 BPM MAX. The page previews the plan. **Start** stops playback and renders to the
 next numbered WAV in the data folder under `exports/`. Let the worker finish before
-quitting. Select + left returns to FX and Select + right goes back to Song.
+quitting. **B** returns to PLAY.
 
 ### Remap input
 
 The app checks SDL GameController mappings from firmware,
 `SDL_GAMECONTROLLERCONFIG` and an optional `gamecontrollerdb.txt` beside
-the binary. A saved manual map takes priority. In either mode,
+the binary. A saved manual map takes priority.
 **Menu → Button Setup** opens a choice. **Sticks** learns
 [stick directions and clicks](#sticks-and-the-same-with-buttons).
 **Back** or **B** returns to the menu.
@@ -1967,7 +1988,7 @@ decimal joystick button (0–255) or axis direction (such as `a5+`), hat 0 direc
 `-` to disable a binding. Include each action once. Older eleven-action maps work without the new
 `l` and `r` rows. Missing shoulders default to buttons 4 and 5 and Q and E
 when those bindings are free. The stock button numbers are **provisional**.
-The Advanced grid sidebar shows the last button and hat. With an unmapped joystick
+With an unmapped joystick
 and no manual map, the app opens guided setup. On a first run without
 either file it saves after the last prompt. A shipped provisional file
 still opens setup automatically on an unmapped pad and gets a review.
@@ -2057,11 +2078,11 @@ and duplicate names. Song playback never reads these files.
 ### Songs
 
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
-Advanced uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
+The grid uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
 values except tempo. Lines may contain up to 255 bytes before newline. Blank lines and lines
 starting with `#` are ignored except for the optional tags below. Saves use `TUMBLEFLY 7` or `TUMBLEFLY 8` for one-shot and slice maps,
 require `mix` and `key` records and finish with
-`end`. Version 1 loads into lane 1 with all tracks set to Phrases. This minimal song plays middle C and releases it four steps later.
+`end`. Version 1 loads into lane 1 with all tracks set to Tracker. This minimal song plays middle C and releases it four steps later.
 
 ```text
 TUMBLEFLY 7
@@ -2086,7 +2107,7 @@ end
 | `key` | root MIDI 0–127, scale 0–21, seed 1–20000 |
 | `source` | track, type, instrument, phrase lock, eight Tumbler settings, seven Butterfly settings, then the v6 settings below |
 | `cells` | track and 16 column masks, 0–255 each. Bit 0 plays the bottom note |
-| `motion` | track, five groups of generator settings, kick counter and eight stone positions as detailed below |
+| `motion` | track, five groups of tool settings, kick counter and eight stone positions as detailed below |
 | `rings` | track and four groups of seven ring settings, outermost first |
 | `lfo` | index, shape, hundredths of Hz, steps per cycle |
 | `mod` | slot 0–7, source 0–361, target track 0–7, destination, signed amount |
@@ -2213,7 +2234,7 @@ The optional v7/v8 comment `#tf-arpeg scene track mode input rate octaves gate l
 appears at most once per track and scene. Scene −1 means the base song.
 Scene records use zero-based indices and follow `#tf-order`. Track is 0–7.
 Modes 0–7 are Off, Up, Down, Up-Down, Down-Up, Random, As Played and Chord.
-Inputs 0–2 are Keys / MIDI, Harmony and Generator. Rates 0–7 are 1/4, 1/4T,
+Inputs 0–2 are Keys / MIDI, Harmony and Tool. Rates 0–7 are 1/4, 1/4T,
 1/8, 1/8T, 1/16, 1/16T, 1/32 and 1/32T. Octaves is 1–4 and Gate is 1–100.
 The last three fields are 0 or 1. Missing settings default to
 `0 0 4 1 75 0 1 0`. Older builds skip the comment and discard it on save.
@@ -2229,11 +2250,11 @@ humanize at 10 ms and 12%.
 | `#tf-rhythm` | Meter 0–5 in the table above, group 0-based in listed order, swing 0–75, grid 0 sixteenths or 1 eighths, downbeat, backbeat and offbeat each 0–100, click 0/1 |
 | `#tf-feel` | Track 0–7, speed ID 0–5 for 1×, 1/4×, 1/2×, 3/2×, 2×, 4×, swing −1 Use Song or 0–75, timing 0–20 ms, velocity 0–30% |
 
-LOOP is source ID 11 in memory. Its `source` record uses the Tracker
+LOOP is tool ID 11 in memory. Its `source` record uses the Tracker
 fallback (0), so previous builds play any underlying phrases. A following
 `#tf-loop` line stores the track, active flag and eleven values. For example,
 T1 with all defaults uses `#tf-loop 0 1 0 0 0 1000 0 4 100 1 0 4 0`.
-Inactive edits use flag 0 and leave the selected source intact.
+Inactive edits use flag 0 and leave the selected tool intact.
 
 | Fields in order | Values |
 | --- | --- |
@@ -2263,8 +2284,8 @@ Saving that song writes ID 0. Negative scale IDs remain invalid.
 The loader accepts v1–v8, including earlier files with the legacy header. Files from v1–v3 and the earlier four-level v4
 used for recording open with tracks 5–8 empty. Eight-track v4 retains all
 tracks. Readers supporting only v7 cannot open v8 saves. Keep copies before upgrading. Without an `enabled` record, a track
-starts enabled if it uses a generator or has a linked note in
-any lane. An entirely empty legacy song opens on ADD TRACK in Simple.
+starts enabled if it uses a tool other than Tracker or has a linked note in
+any lane. An entirely empty legacy song opens on ADD TRACK on PLAY.
 New saves and autosaves include eight levels and an explicit mask, so even
 empty enabled tracks and disabled tracks with music survive a reload.
 Bit 0 of each mix mask controls track 1 and bit 7 controls track 8. Mod sources 0 and 1 select LFOs. Each track then
@@ -2277,7 +2298,7 @@ mean phase, 19 population, 20 births and 21 current column density.
 Planet signals are bipolar. The rest run from 0 to 1, with population
 and births divided by 128 and column count divided by 8.
 
-Source types 0–5 are Tracker, Tumbler, Butterfly, Orrery, Fireflies and
+TOOL types 0–5 are Tracker, Tumbler, Butterfly, Orrery, Fireflies and
 Life. Version 6 appends the groups below to each `source`, including
 inactive settings. Older files acquire the defaults. The `cells` record
 defaults to an empty grid.
@@ -2368,7 +2389,7 @@ In v7 and v8, `#tf-duet scene track type` takes the 12 integers below.
 Use scene −1 for the main song, otherwise a zero-based scene after
 `#tf-order`. Type 18 selects Predator-Prey, 19 selects Markov Learner
 and 0 preserves inactive edits. Older readers skip these comments and see
-Tracker for either active source. Resaving there loses the extension.
+Tracker for either active tool. Resaving there loses the extension.
 
 | Fields in order | Ranges | Defaults |
 | --- | --- | --- |
@@ -2397,7 +2418,7 @@ displays the offset in TICK. v1–v3 default to zero offset and no pads.
 
 Version 1 and 2 songs acquire zero sends, a neutral master filter and an empty
 performance track. See [v3 fields and defaults](docs/reports/BS-M4-REPORT.md#song-format-v3)
-for new records and [the complete v2 field reference](docs/reports/BS-M3-REPORT.md#song-format-v2) for generator
+for new records and [the complete v2 field reference](docs/reports/BS-M3-REPORT.md#song-format-v2) for tool
 parameters, modulation ranges and defaults. Omitted links are empty. Omitted steps keep the voice playing. Empty notes can still apply
 effects. Omitted instruments start with `0 70 0 5 140 60 180 12000 10 50 2 25 0`.
 Types 0–6 are sine, variable-width square, saw, triangle, noise, two-operator FM and sample.

@@ -76,7 +76,7 @@ void sampler_jobs(UI *u) {
         sampler_disconnect(u);
         ui_message(u,"Audio input disconnected");
     }
-    bool master=a->resample && u->input_page && a->panel==REC_PANEL;
+    bool master=a->resample && u->screen==SAMPLE_PAGE && a->panel==REC_PANEL;
     atomic_store(&u->queue->meter_master,master);
     int mode=master ? INPUT_STEREO : u->prefs.mode;
     float gain=master || a->dialog>=AUTO_SETUP ? 1 : capture_multiplier(c);
@@ -146,13 +146,13 @@ void ui_input_action(UI *u, int action) {
     if (a->dialog) { library_action(u,action); return; }
     if (a->work.thread && (a->work.kind!=ANALYSE || action>RIGHT)) return;
     if (atomic_load(&u->queue->input.state) || u->capture) {
-        if (action==EDIT || action==AUDITION) {
+        if (action==EDIT || (action==AUDITION && !u->capture)) {
             if (u->capture) enqueue(u->queue,(Command){.type=CANCEL_TAPE},NULL);
             else record_input(u,false);
         }
         return;
     }
-    if ((action==LEFT || action==RIGHT) && u->held[NAV]) {
+    if ((action==UP || action==DOWN) && u->held[NAV]) {
         library_open(u,(a->panel+d+PANELS)%PANELS);
         u->consumed[action]=true;
         return;
@@ -163,7 +163,6 @@ void ui_input_action(UI *u, int action) {
         auto_open(u);
         return;
     }
-    if (action==HELP && a->slot>=0) { library_open(u,EDIT_PANEL); return; }
     if (action==AUDITION || (action==EDIT && a->row==RECORD_KEY)) {
         if (a->resample) { if (ui_room(u)) ui_tape(u); }
         else record_input(u,false);

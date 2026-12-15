@@ -160,7 +160,6 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         ui_action(&ui,START,true);
         ui_action(&ui,START,false);
     }
-    printf("mode=%s\n",ui.simple ? "Simple" : "Advanced");
     ui_draw(&ui,ren,0);
     printf("video=%s audio=%s hz=%d channels=%d buffer=%d demo=%ds\n",
            SDL_GetCurrentVideoDriver(),SDL_GetCurrentAudioDriver(),have.freq,have.channels,
@@ -218,7 +217,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             log_timing(a,&ui,now-logged);
             logged=now;
         }
-        if (ui.playing || ui.picker || ui.writer || ui.input_page || ui.keys || ui.job.pending) dirty=true;
+        if (ui.playing || ui.picker || ui.writer || ui.screen==SAMPLE_PAGE || ui.keys || ui.job.pending) dirty=true;
         for (int i=0; i<ACTIONS; i++) if (ui.held[i]) dirty=true;
         for (int t=0; t<TRACKS; t++) if (ui.meter[t]>0.001f) dirty=true;
         if (now-drawn>=(dirty ? 33u : 250u)) {

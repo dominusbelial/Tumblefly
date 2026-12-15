@@ -16,7 +16,6 @@ void settings_load(UI *u) {
         line[strcspn(line,"\r\n")]=0;
         if (!strncmp(line,"ui_scale ",9))
             for (int i=0; i<UI_SCALES; i++) if (!strcmp(line+9,scale_label[i])) p->ui_scale=i;
-        if (!strcmp(line,"mode advanced")) u->simple=false;
         if (!strncmp(line,"device ",7) && strlen(line+7)<sizeof p->device) strcpy(p->device,line+7);
         char id[MIDI_ID], value[12];
         if (delays<MIDI_PORTS && sscanf(line,"midi_delay %31[a-zA-Z0-9_.-] %11s",id,value)==2) {
@@ -55,9 +54,9 @@ void settings_save(UI *u) {
     Preferences *p=&u->prefs;
     FILE *f=fopen("settings.cfg.tmp","w");
     if (f) {
-        bool ok=fprintf(f,"mode %s\ndevice %s\ngain %d\nchannel %d\nquantise %d\ncount %d\n"
+        bool ok=fprintf(f,"device %s\ngain %d\nchannel %d\nquantise %d\ncount %d\n"
                           "threshold %d\nseconds %d\nbars %d\npreview %d\n"
-                          "input_mode %d\ninput_db %d\nmic_duck %d\n",u->simple ? "simple" : "advanced",
+                          "input_mode %d\ninput_db %d\nmic_duck %d\n",
                           p->device,p->gain,p->channel,p->grid,p->beats,p->threshold,p->seconds,p->bars,p->preview,
                           p->mode,p->db,p->duck)>0;
         if (fprintf(f,"loop_offset %d\nloop_cycle %d\nloop_stop %d\n",p->latency,p->mapping[0],p->mapping[1])<0) ok=false;
@@ -172,10 +171,10 @@ void ui_notes(UI *u) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     bool model=type>=BOUNCING_BALL;
     if (arpeg_enabled(&u->song,u->track) && u->song.arpeg[u->track].input!=(model ? ARPEG_GENERATOR : ARPEG_KEYS)) {
-        ui_message(u,model ? "Set Arpeggiator input to Generator" : "Set Arpeggiator input to Keys first"); return;
+        ui_message(u,model ? "Set Arpeggiator input to Tool" : "Set Arpeggiator input to Keys first"); return;
     }
     if (type && !model) {
-        ui_message(u,u->simple ? "On Play use X to choose Tracker" : "Set Source to Phrases first"); return;
+        ui_message(u,"On Play use X to choose Tracker"); return;
     }
     if (u->recording || u->writing || (u->capture && u->prefs.click.bars) || atomic_load(&u->queue->input.state)) { ui_message(u,"Finish recording first"); return; }
     if (!ui_room(u)) return;
