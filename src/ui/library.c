@@ -623,7 +623,6 @@ void transfer_jobs(UI *u) {
             strcpy(t->last,t->message);
             atomic_store(&t->notice,false);
         }
-        if (!atomic_load(&t->running)) transfer_toggle(u);
     }
     if (u->quit || u->picker || a->dialog || u->job.pending || u->automatic.thread) return;
     if (atomic_exchange(&t->sounds,false)) sounds_scan(&u->sounds);

@@ -3262,7 +3262,8 @@ static void status_header(const UI *u, SDL_Renderer *r) {
 #endif
         click_icon(r,171*z,y-z,z);
     }
-    if (atomic_load(&u->transfer.running)) text(r,186*z,y,z,MINT,"WIFI");
+    if (u->transfer.waiting) text(r,186*z,y,z,GOLD,"WAIT");
+    else if (atomic_load(&u->transfer.running)) text(r,186*z,y,z,MINT,"WIFI");
     int cpu=(int)fminf(u->live.cpu+0.5f,999);
     int tint=cpu>=100 ? 0xff6372 : cpu>=75 ? GOLD : MINT;
     int meter=w-106;
@@ -4007,7 +4008,7 @@ static void step_page(const UI *u, SDL_Renderer *r) {
 
 static void transfer_page(const UI *u, SDL_Renderer *r) {
     const Transfer *t=&u->transfer;
-    bool small=small_ui(u), on=atomic_load(&t->running);
+    bool small=small_ui(u), on=t->waiting || atomic_load(&t->running);
     int width=small ? 640 : 1024, x=small ? 20 : 40, z=small ? 2 : 3;
     ui_canvas(r,small);
     color(r,BG);
@@ -4019,16 +4020,18 @@ static void transfer_page(const UI *u, SDL_Renderer *r) {
         const char *lines[]={
             "USE ONLY ON TRUSTED HOME WI-FI.",
             "HTTP IS UNENCRYPTED. KEEP THE PIN PRIVATE.",
-            "A STARTS OR STOPS THE SERVER.",
+            "A STARTS OR STOPS. X / REFRESH ADDRESS",
             "SCAN THE CODE OR OPEN THE URL AND ENTER PIN.",
+            "NEW ADDRESS? SIGN IN AGAIN WITH THE NEW PIN.",
             "TAP FILES TO DOWNLOAD. DROP OR PICK TO SEND.",
             "SAMPLES / PCM16 WAV UP TO 8 MIB TO PLAY.",
             "SONGS / 01-16.TFLY     MY SOUNDS / TFS",
             "B LEAVES TRANSFER RUNNING IN THE BACKGROUND.",
             "STOPS AFTER 15 MIN IDLE OR ON EXIT."
         };
-        for (int i=0; i<9; i++) text(r,x,(small ? 91 : 148)+i*(small ? 34 : 54),z,i<2 ? GOLD : TEXT,"%s",lines[i]);
-    } else if (on) {
+        for (int i=0; i<(int)SDL_arraysize(lines); i++)
+            text(r,x,(small ? 86 : 135)+i*(small ? 33 : 54),z,i<2 ? GOLD : TEXT,"%s",lines[i]);
+    } else if (on && !t->waiting) {
         int cell=small ? 6 : 10, left=width-x-37*cell, top=small ? 129 : 205;
         text(r,x,small ? 85 : 135,z+1,MINT,"%s",t->url);
         rect(r,left,top,37*cell,37*cell,0xffffff);
@@ -4045,19 +4048,22 @@ static void transfer_page(const UI *u, SDL_Renderer *r) {
         text(r,x,top+31*cell,z,TEXT,"%.*s",small ? 29 : 30,t->last);
         text(r,x,small ? 378 : 613,z,GOLD,"TRUSTED WI-FI ONLY  /  UNENCRYPTED HTTP");
     } else {
-        text(r,x,small ? 105 : 175,z+1,MINT,"A   START SERVER");
+        if (t->waiting) text(r,x,small ? 105 : 175,z+1,GOLD,"%s",t->last);
+        else text(r,x,small ? 105 : 175,z+1,MINT,"A   START SERVER");
         text(r,x,small ? 170 : 271,z,TEXT,"JOIN THE SAME HOME WI-FI ON BOTH DEVICES.");
-        text(r,x,small ? 205 : 327,z,TEXT,"SCAN THE CODE OR ENTER THE URL AND PIN.");
+        text(r,x,small ? 205 : 327,z,TEXT,"%s",t->waiting ?
+             "TRANSFER WILL START AUTOMATICALLY." : "SCAN THE CODE OR ENTER THE URL AND PIN.");
         text(r,x,small ? 240 : 383,z,TEXT,"STOPS AFTER 15 MIN IDLE OR ON EXIT.");
         text(r,x,small ? 300 : 480,z,GOLD,"TRUSTED WI-FI ONLY  /  UNENCRYPTED HTTP");
-        text(r,x,small ? 362 : 580,z,MUTED,"%.44s",t->last);
+        if (!t->waiting) text(r,x,small ? 362 : 580,z,MUTED,"%.44s",t->last);
     }
     if (u->lead || u->deck.prompt) { hint_bar(u,r); return; }
     status_header(u,r);
     rect(r,0,small ? 419 : 678,width,small ? 61 : 90,0x080e19);
     if (t->help) hint_line(r,small,0,"Y / B","CLOSE HELP",NULL);
-    else hint_line(r,small,0,"A",on ? "STOP SERVER" : "START SERVER","B",on ? "BACKGROUND" : "BACK","Y","HELP",NULL);
-    hint_line(r,small,1,"START",u->playing ? "STOP SONG" : "PLAY SONG","MENU+START",u->writer ? "STOP REC" : "JAM REC",NULL);
+    else hint_line(r,small,0,"A",on ? "STOP SERVER" : "START SERVER","X","REFRESH ADDRESS","B",on ? "BACKGROUND" : "BACK",NULL);
+    hint_line(r,small,1,"START",u->playing ? "STOP SONG" : "PLAY SONG","MENU+START",u->writer ? "STOP REC" : "JAM REC",
+              t->help ? NULL : "Y","HELP",NULL);
 }
 
 typedef struct { const char *key, *action; } HelpRow;

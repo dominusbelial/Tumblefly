@@ -18,6 +18,10 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "small-transfer-new-address": "94b165f0a5aa8582651081d92f07ea2e5b8cb738fd0b4650baa182ff01ac34e2",
+    "small-transfer-waiting": "7dda8acb85324f9939f23532d1a0e3d604496e244b300c176381a895283abb5b",
+    "transfer-new-address": "2b1ea61a6e11da8c1d166cbe57cbcad164af97f24d29c2549f07fb1e01cc2ae2",
+    "transfer-waiting": "09177af7f808d7ef6ab74672921f6f6f5e436824df160a9ab8a38316e6c3e276",
     "play": "ec172117fc20a89461bbe4cc3c21418a6e90b312bd868c40a2a763221888062a",
     "sound": "d5fd3797e3e202833837666bb26bebced11df2ee946e78c138dea7a9a4bb664b",
     "simple-song": "6b177c9603e4398a0c70d9a892a99316908bea26f3c4ec3c7f10ddb5e68888c6",
@@ -155,6 +159,7 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
              "models-picker-1", "models-picker-2", "sound-bounce", "sound-logistic", "sound-automaton",
              "transfer", "transfer-off", "transfer-help", "transfer-background",
+             "transfer-waiting", "transfer-new-address", "transfer-rebound",
              "simple-pump", "pump-key", "comp-presets", "sidechain", "compressor",
              "step-sound", "step-simple", "step-condition", "step-help", "step-advanced", "step-phrase", "fill", "fill-advanced",
              "undo-menu", "redo-menu", "undo-edit", "redo-edit", "undo-shortcuts",

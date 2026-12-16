@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <net/route.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,7 +23,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { CHUNK=32768, CONNECTIONS=6, SESSIONS=12, IDLE_SECONDS=900, STALL=15 };
+enum { CHUNK=32768, CONNECTIONS=6, SESSIONS=12, STALL=15 };
 enum { SONGS, WAVS, SOUNDS, EXPORTS, MAPS, ROOTS };
 static const char *const root[]={"songs","samples","sounds","exports","instruments"};
 enum { HEADER, PIN, RECEIVE, SEND };
@@ -38,12 +39,10 @@ typedef struct { char cookie[36]; time_t seen; } Session;
 typedef struct {
     Transfer *t;
     Session session[SESSIONS];
-    int failures;
-    time_t locked, activity;
     Client client[CONNECTIONS];
 } Server;
 
-static time_t seconds(Transfer *t) {
+time_t transfer_now(Transfer *t) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC,&ts);
 #ifdef TRANSFER_TEST
@@ -58,32 +57,68 @@ bool transfer_private(uint32_t ip) {
     return ip>>24==10 || ip>>24==127 || ip>>20==0xac1 || ip>>16==0xc0a8 || ip>>16==0xa9fe;
 }
 
-static uint32_t address(void) {
-#ifdef TRANSFER_TEST
-    return htonl(INADDR_LOOPBACK);
-#else
-    struct ifaddrs *list;
-    if (getifaddrs(&list)) return 0;
-    uint32_t addr=0;
-    for (struct ifaddrs *p=list; p; p=p->ifa_next) {
-        if (!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET ||
-            !(p->ifa_flags&IFF_UP) || !(p->ifa_flags&IFF_RUNNING) ||
-            (p->ifa_flags&(IFF_LOOPBACK|IFF_POINTOPOINT))) continue;
-        bool wifi=!strncmp(p->ifa_name,"wl",2);
-        if (!wifi && strncmp(p->ifa_name,"eth",3) && strncmp(p->ifa_name,"en",2)) continue;
-        uint32_t ip=((struct sockaddr_in *)p->ifa_addr)->sin_addr.s_addr;
-        if (!transfer_private(ntohl(ip)) || ntohl(ip)>>24==127) continue;
-        addr=ip;
-        if (wifi) break;
-    }
-    freeifaddrs(list);
-    return addr;
-#endif
+static uint32_t private_address(const struct ifaddrs *p) {
+    if (!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET ||
+        !(p->ifa_flags&IFF_UP) || !(p->ifa_flags&IFF_RUNNING) ||
+        (p->ifa_flags&(IFF_LOOPBACK|IFF_POINTOPOINT))) return 0;
+    uint32_t ip=((struct sockaddr_in *)p->ifa_addr)->sin_addr.s_addr;
+    return transfer_private(ntohl(ip)) && ntohl(ip)>>24!=127 ? ip : 0;
 }
 
-bool transfer_bind(Transfer *t) {
-    struct sockaddr_in a={.sin_family=AF_INET,.sin_addr.s_addr=address()};
-    if (!a.sin_addr.s_addr) { strcpy(t->last,"NO PRIVATE LAN ADDRESS"); return false; }
+// Prefer the lowest-metric usable default. A missing route table or a
+// LAN without a gateway still allows local Wi-Fi, then wired Ethernet.
+static uint32_t select_address(const struct ifaddrs *list, FILE *routes) {
+    uint32_t best=0, wired=0;
+    unsigned metric=0;
+    char line[256], name[IFNAMSIZ];
+    while (routes && fgets(line,sizeof line,routes)) {
+        unsigned dest, flags, cost, mask;
+        if (sscanf(line,"%15s %x %*x %x %*u %*u %u %x",name,&dest,&flags,&cost,&mask)!=5 ||
+            dest || mask || !(flags&RTF_UP) || (flags&RTF_REJECT) || (best && cost>=metric)) continue;
+        for (const struct ifaddrs *p=list; p; p=p->ifa_next) {
+            if (strcmp(p->ifa_name,name)) continue;
+            uint32_t ip=private_address(p);
+            if (!ip) continue;
+            best=ip;
+            metric=cost;
+            break;
+        }
+    }
+    if (best) return best;
+    for (const struct ifaddrs *p=list; p; p=p->ifa_next) {
+        uint32_t ip=private_address(p);
+        if (!ip) continue;
+        if (!strncmp(p->ifa_name,"wl",2)) return ip;
+        if (!wired && (!strncmp(p->ifa_name,"eth",3) || !strncmp(p->ifa_name,"en",2))) wired=ip;
+    }
+    return wired;
+}
+
+bool transfer_address(Transfer *t, uint32_t *ip) {
+#ifdef TRANSFER_TEST
+    struct ifaddrs *list=t->interfaces;
+    FILE *routes=t->routes ? fmemopen((void *)t->routes,strlen(t->routes),"r") : NULL;
+#else
+    (void)t;
+    struct ifaddrs *list;
+    if (getifaddrs(&list)) return false; // A failed query is not evidence of a new network.
+    FILE *routes=fopen("/proc/net/route","re");
+#endif
+    *ip=select_address(list,routes);
+    if (routes) fclose(routes);
+#ifndef TRANSFER_TEST
+    freeifaddrs(list);
+#endif
+    return true;
+}
+
+bool transfer_bind(Transfer *t, uint32_t ip) {
+    struct sockaddr_in a={.sin_family=AF_INET,.sin_addr.s_addr=ip};
+#ifdef TRANSFER_TEST
+    // Exercise the selected Host and QR while keeping all test sockets local.
+    a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+#endif
+    if (!ip) return false;
     unsigned pin;
     do {
         if (getrandom(&pin,sizeof pin,0)!=sizeof pin) {
@@ -99,9 +134,9 @@ bool transfer_bind(Transfer *t) {
         strcpy(t->last,"CANNOT START SERVER");
         return false;
     }
-    char ip[INET_ADDRSTRLEN], link[52];
-    inet_ntop(AF_INET,&a.sin_addr,ip,sizeof ip);
-    snprintf(t->url,sizeof t->url,"http://%s:%u/",ip,ntohs(a.sin_port));
+    char host[INET_ADDRSTRLEN], link[52];
+    inet_ntop(AF_INET,&ip,host,sizeof host);
+    snprintf(t->url,sizeof t->url,"http://%s:%u/",host,ntohs(a.sin_port));
     snprintf(t->pin,sizeof t->pin,"%06u",pin%1000000);
     snprintf(link,sizeof link,"%s#%s",t->url,t->pin);
     transfer_qr(t->qr,link);
@@ -159,12 +194,12 @@ static Session *session(Server *s, char *cookies) {
 }
 
 static void login(Server *s, Client *c) {
-    time_t now=seconds(s->t);
-    if (now<s->locked) return reply(c,429,"Too many attempts. Wait one minute.");
+    time_t now=transfer_now(s->t);
+    if (now<s->t->locked) return reply(c,429,"Too many attempts. Wait one minute.");
     if (memcmp(c->buf,s->t->pin,6)) {
-        if (++s->failures<5) return reply(c,401,"Incorrect PIN");
-        s->failures=0;
-        s->locked=now+60;
+        if (++s->t->failures<5) return reply(c,401,"Incorrect PIN");
+        s->t->failures=0;
+        s->t->locked=now+60;
         notice(s->t,"PIN LOCKED","60 SECONDS");
         return reply(c,429,"Too many attempts. Wait one minute.");
     }
@@ -172,8 +207,8 @@ static void login(Server *s, Client *c) {
     if (getrandom(token,sizeof token,0)!=sizeof token) return reply(c,503,"Try again");
     Session *a=s->session;
     for (int i=1; i<SESSIONS; i++) if (s->session[i].seen<a->seen) a=s->session+i;
-    a->seen=s->activity=now;
-    s->failures=0;
+    a->seen=s->t->activity=now;
+    s->t->failures=0;
     strcpy(a->cookie,"tf=");
     for (int i=0; i<16; i++) snprintf(a->cookie+3+2*i,3,"%02x",token[i]);
     char extra[128];
@@ -360,10 +395,10 @@ static void route(Server *s, Client *c, Request *r) {
         return reply(c,403,"Wrong host or origin");
     bool get=r->head || !strcmp(r->method,"GET");
     Session *a=session(s,r->cookie);
-    time_t now=seconds(t);
+    time_t now=transfer_now(t);
     if (a) a->seen=now;
     if (get && !strcmp(r->target,"/")) {
-        if (a) s->activity=now;
+        if (a) s->t->activity=now;
         return reply(c,200,a ? files_page : login_page);
     }
     if (!strcmp(r->method,"POST") && !strcmp(r->target,"/login")) {
@@ -374,7 +409,7 @@ static void route(Server *s, Client *c, Request *r) {
     }
     if (!a) return reply(c,401,"PIN required");
     if (get && !strcmp(r->target,"/ping")) return reply(c,200,"");
-    s->activity=now;
+    s->t->activity=now;
     if (get && !strncmp(r->target,"/list/",6)) {
         char *path=r->target+6, *page=strsep(&path,"/");
         if (!path || !*page || strlen(page)>6 || page[strspn(page,"0123456789")] ||
@@ -399,7 +434,7 @@ static void receive(Server *s, Client *c) {
     if (n<0 && (errno==EAGAIN || errno==EINTR)) return;
     if (n<=0) return cleanup(c);
     c->used+=n;
-    c->touched=seconds(s->t);
+    c->touched=transfer_now(s->t);
     if (c->state==HEADER) {
         char *end=memmem(c->buf,c->used,"\r\n\r\n",4);
         if (!end) {
@@ -427,7 +462,7 @@ static void receive(Server *s, Client *c) {
         return;
     }
     if (write(c->fd,c->buf,c->used)!=(ssize_t)c->used) return reply(c,507,"Cannot write upload");
-    s->activity=c->touched;
+    s->t->activity=c->touched;
     c->remaining-=c->used;
     c->used=0;
     throttle(s->t);
@@ -447,8 +482,8 @@ static void transmit(Server *s, Client *c) {
     if (n<0 && (errno==EAGAIN || errno==EINTR)) return;
     if (n<=0) return cleanup(c);
     c->sent+=n;
-    c->touched=seconds(s->t);
-    if (c->downloading) s->activity=c->touched;
+    c->touched=transfer_now(s->t);
+    if (c->downloading) s->t->activity=c->touched;
     if (c->sent==c->used && !c->remaining) {
         if (c->downloading) notice(s->t,"SENT",c->name);
         cleanup(c);
@@ -462,7 +497,7 @@ static void incoming(Server *s) {
     if (fd<0) return;
     if (transfer_private(ntohl(peer.sin_addr.s_addr))) {
         for (int i=0; i<CONNECTIONS; i++) if (s->client[i].socket<0) {
-            s->client[i]=(Client){.socket=fd,.dir=-1,.fd=-1,.touched=seconds(s->t)};
+            s->client[i]=(Client){.socket=fd,.dir=-1,.fd=-1,.touched=transfer_now(s->t)};
             return;
         }
     }
@@ -475,11 +510,10 @@ int transfer_serve(void *data) {
     Server *s=calloc(1,sizeof *s);
     if (s) {
         s->t=t;
-        s->activity=seconds(t);
         for (int i=0; i<CONNECTIONS; i++) s->client[i].socket=-1;
         while (atomic_load(&t->running)) {
-            time_t now=seconds(t);
-            if (now-s->activity>=IDLE_SECONDS) break;
+            time_t now=transfer_now(t);
+            if (now-t->activity>=TRANSFER_IDLE) break;
             struct pollfd p[CONNECTIONS+1]={{t->listener,POLLIN,0}};
             int active=0;
             for (int i=0; i<SESSIONS; i++)
@@ -494,6 +528,7 @@ int transfer_serve(void *data) {
                 if (errno==EINTR) continue;
                 break;
             }
+            if (!atomic_load(&t->running)) break;
             if (p[0].revents&POLLIN) incoming(s);
             for (int i=0; i<CONNECTIONS; i++) {
                 Client *c=s->client+i;

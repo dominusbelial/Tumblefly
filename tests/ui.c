@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "../src/platform/setup.h"
 #include "../src/engine/presets.h"
 #include <assert.h>
 #include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -126,7 +129,9 @@ static void contents(const char *file, char out[2048]) {
 Uint32 __real_SDL_GetTicks(void);
 void __real_SDL_Delay(Uint32 ms);
 static bool freeze_ticks;
+static Uint32 transfer_ticks;
 Uint32 __wrap_SDL_GetTicks(void) {
+    if (transfer_ticks) return transfer_ticks;
     if (freeze_ticks) return 500;
     return wizard.joy ? wizard.now : __real_SDL_GetTicks();
 }
@@ -5571,17 +5576,24 @@ static void controller_test(void) {
 }
 
 // Exercise the same listener and UI publication path using only loopback.
-static void request(Transfer *t, const char *method, const char *path, const char *extra,
-                    const void *body, int bytes, char reply[2048]) {
+static int begin_request(Transfer *t, const char *method, const char *path, const char *extra, int bytes) {
     int port;
-    assert(sscanf(t->url,"http://127.0.0.1:%d/",&port)==1);
+    char host[INET_ADDRSTRLEN];
+    assert(sscanf(t->url,"http://%15[0-9.]:%d/",host,&port)==2);
     struct sockaddr_in addr={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK),.sin_port=htons(port)};
     int fd=socket(AF_INET,SOCK_STREAM,0);
     assert(fd>=0 && !connect(fd,(struct sockaddr *)&addr,sizeof addr));
     char buf[512];
-    int n=snprintf(buf,sizeof buf,"%s /%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n%sContent-Length: %d\r\n\r\n",
-                   method,path,port,extra,bytes);
-    assert(write(fd,buf,n)==n && write(fd,body,bytes)==bytes);
+    int n=snprintf(buf,sizeof buf,"%s /%s HTTP/1.1\r\nHost: %s:%d\r\n%sContent-Length: %d\r\n\r\n",
+                   method,path,host,port,extra,bytes);
+    assert(write(fd,buf,n)==n);
+    return fd;
+}
+
+static void request(Transfer *t, const char *method, const char *path, const char *extra,
+                    const void *body, int bytes, char reply[2048]) {
+    int fd=begin_request(t,method,path,extra,bytes), n;
+    assert(write(fd,body,bytes)==bytes);
     int count=0;
     while ((n=read(fd,reply+count,2047-count))>0) count+=n;
     assert(!n && count>0);
@@ -5606,10 +5618,17 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     press(&u,HELP);
     assert(u.transfer.help);
     capture(&u,surface,r,"../transfer-help.bmp");
+    assert(shown("A STARTS OR STOPS. X / REFRESH ADDRESS"));
     press(&u,CLEAR);
-    press(&u,EDIT);
     Transfer *t=&u.transfer;
-    assert(atomic_load(&t->running));
+    struct sockaddr_in wifi={.sin_family=AF_INET,.sin_addr.s_addr=inet_addr("192.168.0.117")};
+    struct ifaddrs wlan={.ifa_name="wlan0",.ifa_flags=IFF_UP|IFF_RUNNING,.ifa_addr=(struct sockaddr *)&wifi};
+    t->interfaces=&wlan;
+    transfer_ticks=10000;
+    press(&u,AUDITION);
+    assert(!t->thread && !t->waiting && !strcmp(u.message,"ADDRESS 192.168.0.117"));
+    press(&u,EDIT);
+    assert(atomic_load(&t->running) && strstr(t->url,"192.168.0.117:"));
     char reply[2048], cookie[128], pin[7];
     strcpy(pin,t->pin);
     request(t,"POST","login","",pin,6,reply);
@@ -5649,6 +5668,75 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     request(t,"GET","file/samples/Chime.wav",cookie,"",0,reply);
     play_blocks(&u,&engine,1);
     assert(!strcmp(t->last,"SENT Chime.wav"));
+    char url[40];
+    strcpy(url,t->url);
+    // A poll and X on the same LAN must preserve the session and the
+    // count of bad guesses, even while playing in the background.
+    for (int i=0; i<4; i++) {
+        request(t,"POST","login","","xxxxxx",6,reply);
+        assert(strstr(reply,"401 Error"));
+    }
+    transfer_ticks+=2000;
+    ui_jobs(&u);
+    assert(t->checked==transfer_ticks && !strcmp(t->url,url) && !strcmp(t->pin,pin));
+    choose(&u,TRANSFER);
+    press(&u,AUDITION);
+    assert(!strcmp(t->url,url) && !strcmp(t->pin,pin));
+    request(t,"GET","ping",cookie,"",0,reply);
+    assert(strstr(reply,"200 OK"));
+    request(t,"POST","login","","xxxxxx",6,reply);
+    assert(strstr(reply,"429 Error"));
+    press(&u,AUDITION);
+    request(t,"POST","login","",pin,6,reply);
+    assert(strstr(reply,"429 Error"));
+    press(&u,CLEAR);
+
+    // Hold an authenticated upload open across the change. 100 Continue
+    // confirms that the worker accepted it and created the temporary file.
+    strcat(cookie,"Expect: 100-continue\r\n");
+    int pending=begin_request(t,"PUT","file/samples/partial.wav",cookie,500);
+    assert(recv(pending,reply,25,MSG_WAITALL)==25 && !memcmp(reply,"HTTP/1.1 100 Continue",21));
+    wifi.sin_addr.s_addr=inet_addr("192.168.0.118");
+    transfer_ticks+=1999;
+    ui_jobs(&u);
+    assert(!strcmp(t->url,url));
+    transfer_ticks++;
+    ui_jobs(&u);
+    assert(!t->open && t->thread && !t->waiting && !atomic_load(&t->clients));
+    assert(read(pending,reply,1)==0 && !close(pending) && access("samples/partial.wav",F_OK));
+    assert(strstr(t->url,"192.168.0.118:") && strcmp(t->pin,pin));
+    assert(!strcmp(u.message,"NEW ADDRESS 192.168.0.118"));
+    char link[52];
+    uint8_t qr[QR_SIDE][QR_SIDE];
+    snprintf(link,sizeof link,"%s#%s",t->url,t->pin);
+    transfer_qr(qr,link);
+    assert(!memcmp(qr,t->qr,sizeof qr));
+    capture(&u,surface,r,"../transfer-new-address.bmp");
+    assert(shown("NEW ADDRESS 192.168.0.118") && shown("WIFI"));
+    choose(&u,TRANSFER);
+    capture(&u,surface,r,"../transfer-rebound.bmp");
+    assert(shown("NEW ADDRESS 192.168.0.118") && shown("REFRESH ADDRESS") && shown("HELP"));
+    request(t,"GET","ping",cookie,"",0,reply);
+    assert(strstr(reply,"401 Error"));
+    request(t,"POST","login","",pin,6,reply);
+    assert(strstr(reply,"401 Error"));
+    request(t,"POST","login","",t->pin,6,reply);
+    assert(strstr(reply,"200 OK")); // the previous lockout ended
+    strcpy(pin,t->pin);
+    t->interfaces=NULL;
+    press(&u,AUDITION); // loss before the next poll
+    assert(t->waiting && !t->thread && !*t->url && !atomic_load(&t->clients));
+    memset(qr,0,sizeof qr);
+    assert(!memcmp(qr,t->qr,sizeof qr));
+    capture(&u,surface,r,"../transfer-waiting.bmp");
+    assert(shown("NO NETWORK - WAITING") && shown("WAIT") && shown("REFRESH ADDRESS"));
+    assert(!shown("WIFI") && !shown("SIX-DIGIT PIN") && !shown(pin) && !shown("NEW ADDRESS 192.168.0.118"));
+    t->interfaces=&wlan;
+    transfer_ticks+=2000;
+    ui_jobs(&u);
+    assert(t->thread && !t->waiting && strcmp(t->pin,pin) && strstr(t->url,"192.168.0.118:"));
+    strcpy(pin,t->pin);
+    press(&u,CLEAR);
     press(&u,START);
     choose(&u,SEQUENCE);
     assert(u.screen==SEQUENCE);
@@ -5657,6 +5745,36 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     assert(!t->thread && !atomic_load(&t->running));
     press(&u,EDIT);
     assert(t->thread && strcmp(pin,t->pin));
+    // Same address, even across a manual restart, keeps the failure count.
+    for (int i=0; i<4; i++) {
+        request(t,"POST","login","","xxxxxx",6,reply);
+        assert(strstr(reply,"401 Error"));
+    }
+    press(&u,EDIT);
+    press(&u,EDIT);
+    request(t,"POST","login","","xxxxxx",6,reply);
+    assert(strstr(reply,"429 Error"));
+    press(&u,EDIT);
+    t->interfaces=NULL;
+    press(&u,EDIT);
+    assert(t->waiting && !t->thread && !*t->url);
+    press(&u,EDIT);
+    assert(!t->waiting && !t->thread);
+    press(&u,EDIT);
+    transfer_ticks+=2000;
+    atomic_fetch_add(&t->advance,901);
+    ui_jobs(&u);
+    assert(!t->waiting && !t->thread && strstr(t->last,"IDLE"));
+    press(&u,EDIT);
+    t->interfaces=&wlan;
+    press(&u,AUDITION);
+    assert(t->thread && !t->waiting);
+    strcpy(pin,t->pin);
+    wifi.sin_addr.s_addr=inet_addr("192.168.0.119");
+    press(&u,AUDITION);
+    assert(strstr(t->url,"192.168.0.119:") && strcmp(pin,t->pin));
+    assert(!strcmp(u.message,"NEW ADDRESS 192.168.0.119"));
+    transfer_ticks=0;
     ui_finish(&u);
     assert(!t->thread && !atomic_load(&t->running));
     bank_free(&bank);
@@ -5668,7 +5786,7 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     assert(!remove("samples/Chime.wav") && !remove("samples/slots.cfg") && !rmdir("samples"));
     remove("settings.cfg");
     assert(!chdir("../..") && !rmdir(tmp));
-    puts("Transfer from multiple tabs, playback, upload, live library, replacement, stop and restart passed");
+    puts("Transfer playback, uploads, library, restart, address changes, waiting, sessions and lockout passed");
 }
 
 int main(void) {

@@ -2559,6 +2559,7 @@ void ui_action(UI *u, int action, bool down) {
                 if (u->transfer.help) u->transfer.help=false;
                 else { u->transfer.open=false; transition(u); }
             } else if (action==EDIT && !u->transfer.help) transfer_toggle(u);
+            else if (action==AUDITION && !u->transfer.help) transfer_refresh(u);
             else if (action==START && ui_room(u)) {
                 if (u->held[MENU]) { u->consumed[MENU]=true; ui_jam(u); }
                 else transport(u);

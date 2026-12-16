@@ -1299,7 +1299,8 @@ sign in. Keep the screen private and stop the server when you're done.
 
 1. Connect the handheld and phone or computer to the same home network.
    Choose **Menu → Transfer**. Press **A** to start.
-   If there's no private IPv4 address, check Wi-Fi and try again.
+   **NO NETWORK - WAITING** means Transfer will start automatically when
+   it finds a private IPv4 address.
 2. Scan the QR code, or open the complete address including the port in a
    browser and enter the six-digit PIN. Five wrong attempts lock new
    logins for one minute. A fresh start changes the PIN and ends old sessions.
@@ -1307,12 +1308,23 @@ sign in. Keep the screen private and stop the server when you're done.
    picker or drop files into a writable folder. Watch the progress bar.
    **Replace?** asks before overwriting an existing file. Cancel keeps
    the original. There's no delete action. Use Refresh to see new recordings.
-4. **B** returns to music. **WIFI** in the header means the server is
-   still running. **Start** plays or stops the song, **Menu + Start**
+4. **B** returns to music. The header shows **WIFI** while serving and
+   **WAIT** while waiting. **Start** plays or stops the song, **Menu + Start**
    toggles jam REC and **Y** opens Transfer help. Reopen **Menu → Transfer**
    and press **A** to stop. Transfer always starts off and stops automatically
    on exit or after 15 minutes without an active request. An idle browser
    tab can count as a client without keeping the server on.
+
+Transfer checks the address about every two seconds, even in the
+background. It prefers the network with the IPv4 default route, then
+Wi-Fi, then Ethernet. Press **X** on Transfer to check immediately.
+With Transfer off, **X** only shows the current address.
+
+If the address changes or disappears, Transfer closes connections and
+signs everyone out. When it has an address again, even the same one
+after a disconnect, it shows a fresh URL, QR code and PIN. Scan again
+or open the new URL and sign in. Retry any interrupted transfers.
+Checking an unchanged address keeps your PIN, sessions and login limits.
 
 | Browser folder | What you can transfer |
 | --- | --- |

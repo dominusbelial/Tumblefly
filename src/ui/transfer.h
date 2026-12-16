@@ -3,13 +3,15 @@
 #define TUMBLEFLY_TRANSFER_H
 #include "../engine/engine.h"
 #include <stdatomic.h>
+#include <time.h>
 
-enum { QR_SIDE=29, TRANSFER_LIMIT=200*1024*1024, TRANSFER_THUMB=88 };
+enum { QR_SIDE=29, TRANSFER_LIMIT=200*1024*1024, TRANSFER_THUMB=88, TRANSFER_IDLE=900 };
 typedef struct {
     // UI owns thread and display. Worker publishes status and one decoded
     // sample through independent single-producer/single-consumer mailboxes.
     struct SDL_Thread *thread;
-    bool open, help;
+    bool open, help, waiting;
+    uint32_t ip, checked; // network byte order, UI tick of last lookup
     char last[64], url[40], pin[7];
     uint8_t qr[QR_SIDE][QR_SIDE];
     atomic_bool running, playing, imported, sounds;
@@ -18,14 +20,21 @@ typedef struct {
     Sample sample;
     Tempo tempo;
     uint8_t thumb[TRANSFER_THUMB];
-    int listener;
+    // Only the worker touches these between launch and join. Sessions
+    // belong to the worker, but refresh must not extend the idle timeout.
+    int listener, failures;
+    time_t locked, activity;
 #ifdef TRANSFER_TEST
     atomic_int advance;
+    struct ifaddrs *interfaces;
+    const char *routes;
 #endif
 } Transfer;
 
 void transfer_qr(uint8_t qr[QR_SIDE][QR_SIDE], const char *text);
-bool transfer_bind(Transfer *t);
+time_t transfer_now(Transfer *t);
+bool transfer_address(Transfer *t, uint32_t *ip);
+bool transfer_bind(Transfer *t, uint32_t ip);
 int transfer_serve(void *data);
 bool transfer_private(uint32_t ip);
 #endif

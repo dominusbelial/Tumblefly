@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
+#include <arpa/inet.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,6 +98,113 @@ void ui_tape(UI *u) {
     ui_message(u,"Tape armed for next bar");
 }
 
+// The worker owns the listener, clients and session table. Join before
+// changing the URL or PIN that it reads. Leave completed imports queued.
+static void transfer_stop(Transfer *t) {
+    if (t->thread) {
+        atomic_store(&t->running,false);
+        SDL_WaitThread(t->thread,NULL);
+        t->thread=NULL;
+    }
+    atomic_store(&t->notice,0);
+    t->waiting=false;
+    t->listener=-1;
+    t->url[0]=0;
+    memset(t->qr,0,sizeof t->qr);
+}
+
+enum { ADDRESS_START, ADDRESS_POLL, ADDRESS_MANUAL };
+
+static void check_address(UI *u, int reason) {
+    Transfer *t=&u->transfer;
+    t->checked=SDL_GetTicks();
+    uint32_t ip;
+    if (!transfer_address(t,&ip)) {
+        if (!t->thread) strcpy(t->last,"CANNOT CHECK NETWORK");
+        if (reason==ADDRESS_MANUAL) ui_message(u,"CANNOT CHECK NETWORK");
+        return;
+    }
+    char host[INET_ADDRSTRLEN], message[48];
+    inet_ntop(AF_INET,&ip,host,sizeof host);
+    if (!t->thread && !t->waiting) {
+        // X while off checks connectivity without starting a server.
+        snprintf(message,sizeof message,"ADDRESS %s",host);
+        ui_message(u,ip ? message : "NO NETWORK");
+        return;
+    }
+    if (ip==t->ip && t->thread) {
+        if (reason==ADDRESS_MANUAL) ui_message(u,"ADDRESS UNCHANGED");
+        return;
+    }
+    bool changed=ip!=t->ip;
+    if (changed) {
+        if (t->thread) transfer_stop(t);
+        t->ip=ip;
+        t->failures=0;
+        t->locked=0;
+        t->waiting=true;
+    }
+    if (!ip) {
+        strcpy(t->last,"NO NETWORK - WAITING");
+        if (changed && !t->open) ui_message(u,t->last);
+        else if (changed) u->message_until=0;
+        return;
+    }
+    if (transfer_now(t)-t->activity>=TRANSFER_IDLE) {
+        transfer_stop(t);
+        strcpy(t->last,"SERVER STOPPED / IDLE");
+        return;
+    }
+    if (!transfer_bind(t,ip)) {
+        if (changed || reason==ADDRESS_MANUAL) ui_message(u,t->last);
+        return;
+    }
+    atomic_store(&t->playing,u->playing || u->writer || u->live.loop.state);
+    t->thread=SDL_CreateThread(transfer_serve,"transfer",t);
+    if (!t->thread) {
+        close(t->listener);
+        atomic_store(&t->running,false);
+        transfer_stop(t);
+        strcpy(t->last,"CANNOT START WORKER");
+        return;
+    }
+    t->waiting=false;
+    if (reason!=ADDRESS_START) {
+        snprintf(message,sizeof message,"NEW ADDRESS %s",host);
+        ui_message(u,message);
+    }
+}
+
+void transfer_refresh(UI *u) {
+    check_address(u,ADDRESS_MANUAL);
+}
+
+void transfer_toggle(UI *u) {
+    Transfer *t=&u->transfer;
+    u->message_until=0;
+    if (t->thread || t->waiting) {
+        transfer_stop(t);
+        strcpy(t->last,"STOPPED");
+    } else {
+        t->waiting=true;
+        t->activity=transfer_now(t);
+        check_address(u,ADDRESS_START);
+    }
+}
+
+static void transfer_poll(UI *u) {
+    Transfer *t=&u->transfer;
+    if (!t->thread && !t->waiting) return;
+    bool due=SDL_GetTicks()-t->checked>=2000;
+    if ((t->thread && !atomic_load(&t->running)) ||
+        (t->waiting && due && transfer_now(t)-t->activity>=TRANSFER_IDLE)) {
+        transfer_stop(t);
+        strcpy(t->last,"SERVER STOPPED / IDLE");
+        return;
+    }
+    if (due) check_address(u,ADDRESS_POLL);
+}
+
 void ui_jobs(UI *u) {
     Queue *q=u->queue;
     ExportJob *j=&u->job;
@@ -120,6 +228,7 @@ void ui_jobs(UI *u) {
         atomic_store(&q->pass_ready,0);
     }
     sample_jobs(u);
+    transfer_poll(u);
     transfer_jobs(u);
     if (!u->sampler.work.thread && atomic_load(&q->tape_ready) && (u->quit || ui_room(u))) {
         if (q->tape.frames) sample_take(u,TAKE_TAPE);
@@ -131,7 +240,7 @@ void ui_jobs(UI *u) {
 // Called only after closing the audio device. Join before freeing the bank.
 void ui_finish(UI *u) {
     u->quit=true;
-    if (u->transfer.thread) transfer_toggle(u);
+    transfer_stop(&u->transfer);
     if (atomic_exchange(&u->transfer.imported,false)) free(u->transfer.sample.pcm);
     atomic_store(&u->queue->stopped,1);
     ui_receive(u);
@@ -145,23 +254,4 @@ void ui_finish(UI *u) {
     u->deck.audio.pool=NULL;
     free(u->capture);
     u->capture=NULL;
-}
-
-void transfer_toggle(UI *u) {
-    Transfer *t=&u->transfer;
-    if (t->thread) {
-        bool on=atomic_exchange(&t->running,false);
-        SDL_WaitThread(t->thread,NULL);
-        t->thread=NULL;
-        atomic_store(&t->notice,false);
-        strcpy(t->last,on ? "STOPPED" : "SERVER STOPPED / IDLE");
-    } else if (transfer_bind(t)) {
-        atomic_store(&t->playing,u->playing);
-        t->thread=SDL_CreateThread(transfer_serve,"transfer",t);
-        if (!t->thread) {
-            close(t->listener);
-            atomic_store(&t->running,false);
-            strcpy(t->last,"CANNOT START WORKER");
-        }
-    }
 }
