@@ -1320,6 +1320,13 @@ background. It prefers the network with the IPv4 default route, then
 Wi-Fi, then Ethernet. Press **X** on Transfer to check immediately.
 With Transfer off, **X** only shows the current address.
 
+Stock TrimUI can keep the previous router's address when you switch
+to a saved Wi-Fi network. While Transfer is on, it gives the firmware
+about six seconds to reconnect, then asks for a fresh address if needed.
+You can also **hold X for 0.6 seconds** to renew on stock TrimUI. Allow
+30 seconds between requests. If renewal is unavailable or you still
+have no address after 15 seconds, turn Wi-Fi off and on.
+
 If the address changes or disappears, Transfer closes connections and
 signs everyone out. When it has an address again, even the same one
 after a disconnect, it shows a fresh URL, QR code and PIN. Scan again

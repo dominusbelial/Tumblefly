@@ -2491,6 +2491,12 @@ static void click_shortcut(UI *u, Uint32 now) {
     }
 }
 
+enum { RENEW_MS=600 };
+static void transfer_x(UI *u, Uint32 now) {
+    u->transfer.x_pending=false;
+    transfer_refresh(u,now-u->transfer.x_since>=RENEW_MS);
+}
+
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
     if (down) receive_lessons(u);
@@ -2549,7 +2555,15 @@ void ui_action(UI *u, int action, bool down) {
         return;
     }
     if (u->transfer.open) {
-        if (action==MENU) {
+        Transfer *t=&u->transfer;
+        if (action!=AUDITION && down) t->x_pending=false;
+        if (action==AUDITION && !t->help) {
+            if (down) {
+                u->consumed[action]=true;
+                t->x_pending=true;
+                t->x_since=now;
+            } else if (t->x_pending) transfer_x(u,now);
+        } else if (action==MENU) {
             if (down) u->menu_since=now;
             else if (!consumed) { u->transfer.open=false; transition(u); }
         } else if (down) {
@@ -2559,7 +2573,6 @@ void ui_action(UI *u, int action, bool down) {
                 if (u->transfer.help) u->transfer.help=false;
                 else { u->transfer.open=false; transition(u); }
             } else if (action==EDIT && !u->transfer.help) transfer_toggle(u);
-            else if (action==AUDITION && !u->transfer.help) transfer_refresh(u);
             else if (action==START && ui_room(u)) {
                 if (u->held[MENU]) { u->consumed[MENU]=true; ui_jam(u); }
                 else transport(u);
@@ -2946,7 +2959,11 @@ void ui_update(UI *u) {
         ui_request_quit(u);
         return;
     }
-    if (u->transfer.open) return;
+    if (u->transfer.open) {
+        if (u->transfer.x_pending && u->held[AUDITION] && now-u->transfer.x_since>=RENEW_MS)
+            transfer_x(u,now);
+        return;
+    }
     if (!u->layer && !u->consumed[START] && !u->consumed[NAV] && u->held[NAV] && u->held[START]) {
         if (!u->exit_since) u->exit_since=now;
         else if (now-u->exit_since>=1000) { ui_request_quit(u); return; }

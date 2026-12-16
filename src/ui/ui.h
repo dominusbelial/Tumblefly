@@ -259,7 +259,7 @@ typedef struct {
 } UI;
 
 void transfer_toggle(UI *u);
-void transfer_refresh(UI *u);
+void transfer_refresh(UI *u, bool renew);
 void transfer_jobs(UI *u);
 void deck_open(UI *u);
 void deck_action(UI *u, int action);

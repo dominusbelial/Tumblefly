@@ -58,7 +58,7 @@ test: pack-check transfer-test
 	$(CC) $(CFLAGS) $(WARN) -o build/auto-sample tests/auto_sample.c src/ui/my_sounds.c $(ENGINE) -lm
 	./build/auto-sample
 
-TRANSFER_SRC = src/ui/http.c src/ui/transfer.c src/ui/qr.c src/ui/my_sounds.c
+TRANSFER_SRC = src/ui/dhcp.c src/ui/http.c src/ui/transfer.c src/ui/qr.c src/ui/my_sounds.c
 .PHONY: transfer-test
 transfer-test:
 	mkdir -p build

@@ -67,8 +67,9 @@ static uint32_t private_address(const struct ifaddrs *p) {
 
 // Prefer the lowest-metric usable default. A missing route table or a
 // LAN without a gateway still allows local Wi-Fi, then wired Ethernet.
-static uint32_t select_address(const struct ifaddrs *list, FILE *routes) {
-    uint32_t best=0, wired=0;
+static const struct ifaddrs *select_address(const struct ifaddrs *list, FILE *routes) {
+    const struct ifaddrs *best=NULL, *wired=NULL, *wifi=NULL;
+    bool multiple=false;
     unsigned metric=0;
     char line[256], name[IFNAMSIZ];
     while (routes && fgets(line,sizeof line,routes)) {
@@ -77,21 +78,26 @@ static uint32_t select_address(const struct ifaddrs *list, FILE *routes) {
             dest || mask || !(flags&RTF_UP) || (flags&RTF_REJECT) || (best && cost>=metric)) continue;
         for (const struct ifaddrs *p=list; p; p=p->ifa_next) {
             if (strcmp(p->ifa_name,name)) continue;
-            uint32_t ip=private_address(p);
-            if (!ip) continue;
-            best=ip;
+            if (!private_address(p)) continue;
+            best=p;
             metric=cost;
             break;
         }
     }
     if (best) return best;
     for (const struct ifaddrs *p=list; p; p=p->ifa_next) {
-        uint32_t ip=private_address(p);
-        if (!ip) continue;
-        if (!strncmp(p->ifa_name,"wl",2)) return ip;
-        if (!wired && (!strncmp(p->ifa_name,"eth",3) || !strncmp(p->ifa_name,"en",2))) wired=ip;
+        if (!strncmp(p->ifa_name,"wl",2)) {
+            if (private_address(p)) return p;
+            // With no IPv4 address, getifaddrs still lists link records.
+            // Only allow manual renewal on a single unambiguous live WLAN.
+            if (!(p->ifa_flags&IFF_UP) || !(p->ifa_flags&IFF_RUNNING) ||
+                (p->ifa_flags&(IFF_LOOPBACK|IFF_POINTOPOINT))) continue;
+            if (wifi && strcmp(wifi->ifa_name,p->ifa_name)) multiple=true;
+            wifi=p;
+        } else if (!wired && private_address(p) &&
+                   (!strncmp(p->ifa_name,"eth",3) || !strncmp(p->ifa_name,"en",2))) wired=p;
     }
-    return wired;
+    return wired ? wired : multiple ? NULL : wifi;
 }
 
 bool transfer_address(Transfer *t, uint32_t *ip) {
@@ -99,12 +105,14 @@ bool transfer_address(Transfer *t, uint32_t *ip) {
     struct ifaddrs *list=t->interfaces;
     FILE *routes=t->routes ? fmemopen((void *)t->routes,strlen(t->routes),"r") : NULL;
 #else
-    (void)t;
     struct ifaddrs *list;
     if (getifaddrs(&list)) return false; // A failed query is not evidence of a new network.
     FILE *routes=fopen("/proc/net/route","re");
 #endif
-    *ip=select_address(list,routes);
+    const struct ifaddrs *selected=select_address(list,routes);
+    *ip=selected ? private_address(selected) : 0;
+    t->iface[0]=0;
+    if (selected && strlen(selected->ifa_name)<sizeof t->iface) strcpy(t->iface,selected->ifa_name);
     if (routes) fclose(routes);
 #ifndef TRANSFER_TEST
     freeifaddrs(list);
@@ -143,6 +151,7 @@ bool transfer_bind(Transfer *t, uint32_t ip) {
     t->listener=fd;
     strcpy(t->last,"WAITING FOR LOGIN");
     atomic_store(&t->notice,false);
+    atomic_store(&t->finished,false);
     atomic_store(&t->running,true);
     return true;
 }
@@ -544,5 +553,6 @@ int transfer_serve(void *data) {
     close(t->listener);
     atomic_store(&t->clients,0);
     atomic_store(&t->running,false);
+    atomic_store(&t->finished,true);
     return 0;
 }

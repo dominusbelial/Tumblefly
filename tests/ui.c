@@ -5601,6 +5601,103 @@ static void request(Transfer *t, const char *method, const char *path, const cha
     close(fd);
 }
 
+static void wifi_settle(UI *u) {
+    for (int i=0; i<2000; i++) {
+        ui_jobs(u);
+        if (!u->transfer.probe && !u->transfer.rebinding && !u->transfer.stopping) return;
+        SDL_Delay(1);
+    }
+    assert(!"Transfer jobs did not finish");
+}
+
+static void renew_test(UI *u, SDL_Surface *surface, SDL_Renderer *r, struct ifaddrs *wlan) {
+    Transfer *t=&u->transfer;
+    press(u,EDIT);
+    wifi_settle(u);
+    assert(!t->thread && !t->waiting && t->open);
+    static const char args[]="udhcpc\0-i\0wlan0";
+    DhcpFake f={.root=true,.sockets=true,.carrier=10,.status="ssid=One\n",
+        .proc={{77,"/bin/busybox",args,sizeof args,123,false}}};
+    t->dhcp.fake=&f;
+    button(u,AUDITION,true);
+    transfer_ticks+=600;
+    button(u,AUDITION,false);
+    capture(u,surface,r,"../transfer-start-first.bmp");
+    assert(shown("START TRANSFER TO RENEW"));
+    transfer_ticks+=40000;
+    wifi_settle(u);
+    assert(!f.reads && !f.queries && !f.signals && !strcmp(u->message,"START TRANSFER TO RENEW"));
+
+    press(u,EDIT);
+    wifi_settle(u);
+    assert(t->thread && f.queries==1);
+    press(u,CLEAR);
+    f.carrier+=2;
+    f.status="ssid=Two\n";
+    transfer_ticks+=2000;
+    wifi_settle(u);
+    transfer_ticks+=6000;
+    wifi_settle(u);
+    assert(!t->open && f.signals==2 && f.target[0]==77 && f.target[1]==77);
+    assert(!strcmp(u->message,"NEW NETWORK - ASKING FOR ADDRESS"));
+    capture(u,surface,r,"../transfer-switch.bmp");
+    assert(shown("NEW NETWORK - ASKING FOR ADDRESS"));
+    char pin[7];
+    strcpy(pin,t->pin);
+    struct sockaddr_in *a=(struct sockaddr_in *)wlan->ifa_addr;
+    a->sin_addr.s_addr=inet_addr("10.47.2.100");
+    transfer_ticks+=2000;
+    wifi_settle(u);
+    assert(t->thread && strcmp(pin,t->pin) && !strcmp(u->message,"NEW ADDRESS 10.47.2.100"));
+    choose(u,TRANSFER);
+    // Keep a live link but remove IPv4. Renew is still available in WAIT.
+    a->sin_addr.s_addr=0;
+    transfer_ticks+=30000;
+    wifi_settle(u);
+    assert(t->waiting && !t->thread);
+    button(u,AUDITION,true);
+    transfer_ticks+=599;
+    ui_update(u);
+    assert(t->x_pending && f.signals==2);
+    transfer_ticks++;
+    ui_update(u);
+    wifi_settle(u);
+    assert(!t->x_pending && f.signals==4 && !strcmp(u->message,"RENEWING ADDRESS"));
+    capture(u,surface,r,"../transfer-renew.bmp");
+    assert(shown("HOLD X") && shown("RENEW ADDRESS") && shown("RENEWING ADDRESS"));
+    transfer_ticks+=1000;
+    ui_update(u);
+    button(u,AUDITION,false);
+    assert(!t->probe && f.signals==4 && !strcmp(u->message,"RENEWING ADDRESS"));
+    transfer_ticks+=15000;
+    wifi_settle(u);
+    capture(u,surface,r,"../transfer-no-address.bmp");
+    assert(shown("NO ADDRESS - TURN WI-FI OFF AND ON"));
+    button(u,AUDITION,true);
+    transfer_ticks+=600;
+    button(u,AUDITION,false); // no update between button edges
+    wifi_settle(u);
+    capture(u,surface,r,"../transfer-cooldown.bmp");
+    assert(shown("RENEW ADDRESS - WAIT 30 SECONDS") && f.signals==4);
+
+    f.packaged=true;
+    button(u,AUDITION,true);
+    transfer_ticks+=600;
+    button(u,AUDITION,false);
+    capture(u,surface,r,"../transfer-unavailable.bmp");
+    assert(shown(DHCP_UNAVAILABLE) && f.signals==4);
+    press(u,EDIT);
+    wifi_settle(u);
+    f.packaged=false;
+    int reads=f.reads;
+    transfer_ticks+=60000;
+    wifi_settle(u);
+    assert(!t->waiting && !t->thread && reads==f.reads && f.signals==4);
+    t->dhcp.fake=NULL;
+    a->sin_addr.s_addr=inet_addr("192.168.0.119");
+    press(u,EDIT); // finish with a running worker
+}
+
 static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) {
     static UI u;
     static Queue q;
@@ -5702,6 +5799,8 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     assert(!strcmp(t->url,url));
     transfer_ticks++;
     ui_jobs(&u);
+    assert(t->rebinding && !atomic_load(&t->running));
+    wifi_settle(&u);
     assert(!t->open && t->thread && !t->waiting && !atomic_load(&t->clients));
     assert(read(pending,reply,1)==0 && !close(pending) && access("samples/partial.wav",F_OK));
     assert(strstr(t->url,"192.168.0.118:") && strcmp(t->pin,pin));
@@ -5725,6 +5824,7 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     strcpy(pin,t->pin);
     t->interfaces=NULL;
     press(&u,AUDITION); // loss before the next poll
+    wifi_settle(&u);
     assert(t->waiting && !t->thread && !*t->url && !atomic_load(&t->clients));
     memset(qr,0,sizeof qr);
     assert(!memcmp(qr,t->qr,sizeof qr));
@@ -5742,6 +5842,7 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     assert(u.screen==SEQUENCE);
     choose(&u,TRANSFER);
     press(&u,EDIT);
+    wifi_settle(&u);
     assert(!t->thread && !atomic_load(&t->running));
     press(&u,EDIT);
     assert(t->thread && strcmp(pin,t->pin));
@@ -5752,18 +5853,21 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     }
     press(&u,EDIT);
     press(&u,EDIT);
+    wifi_settle(&u);
     request(t,"POST","login","","xxxxxx",6,reply);
     assert(strstr(reply,"429 Error"));
     press(&u,EDIT);
     t->interfaces=NULL;
     press(&u,EDIT);
+    wifi_settle(&u);
     assert(t->waiting && !t->thread && !*t->url);
     press(&u,EDIT);
+    wifi_settle(&u);
     assert(!t->waiting && !t->thread);
     press(&u,EDIT);
     transfer_ticks+=2000;
     atomic_fetch_add(&t->advance,901);
-    ui_jobs(&u);
+    wifi_settle(&u);
     assert(!t->waiting && !t->thread && strstr(t->last,"IDLE"));
     press(&u,EDIT);
     t->interfaces=&wlan;
@@ -5772,8 +5876,10 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     strcpy(pin,t->pin);
     wifi.sin_addr.s_addr=inet_addr("192.168.0.119");
     press(&u,AUDITION);
+    wifi_settle(&u);
     assert(strstr(t->url,"192.168.0.119:") && strcmp(pin,t->pin));
     assert(!strcmp(u.message,"NEW ADDRESS 192.168.0.119"));
+    renew_test(&u,surface,r,&wlan);
     transfer_ticks=0;
     ui_finish(&u);
     assert(!t->thread && !atomic_load(&t->running));

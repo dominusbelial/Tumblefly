@@ -616,7 +616,7 @@ void transfer_jobs(UI *u) {
     Transfer *t=&u->transfer;
     Sampler *a=&u->sampler;
     Bank *b=u->bank;
-    if (t->thread) {
+    if (t->thread && atomic_load(&t->running)) {
         atomic_store(&t->playing,u->playing || u->writer || u->live.loop.state);
         int ready=1;
         if (atomic_compare_exchange_strong(&t->notice,&ready,2)) {

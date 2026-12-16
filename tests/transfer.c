@@ -8,6 +8,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/statvfs.h>
@@ -75,6 +76,7 @@ static void addresses(void) {
     Transfer t={.interfaces=list};
     uint32_t ip;
     assert(transfer_address(&t,&ip) && ip==addr[2].sin_addr.s_addr);
+    assert(!strcmp(t.iface,"wlan0"));
     t.routes="Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\n"
              "wlan0 00000000 0100A8C0 0003 0 0 600 00000000 0 0 0\n"
              "en1 00000000 0100A8C0 0003 0 0 100 00000000 0 0 0\n"
@@ -83,6 +85,7 @@ static void addresses(void) {
              "eth0 00000000 00000000 0000 0 0 0 00000000 0 0 0\n"
              "wl1 00000000 00000000 0201 0 0 0 00000000 0 0 0\n";
     assert(transfer_address(&t,&ip) && ip==addr[1].sin_addr.s_addr);
+    assert(!strcmp(t.iface,"en1"));
     list[1].ifa_flags=IFF_UP;
     assert(transfer_address(&t,&ip) && ip==addr[3].sin_addr.s_addr);
     addr[3].sin_addr.s_addr=htonl(0x08080808);
@@ -98,10 +101,132 @@ static void addresses(void) {
     puts("Private IPv4 default routes, metrics, interface flags and LAN fallback passed");
 }
 
+#define PROC(pid,exe,argv) {pid,exe,argv,sizeof(argv),1000+pid,false}
+static DhcpFake stock(void) {
+    return (DhcpFake){.root=true,.sockets=true,.carrier=120,
+        .status="bssid=11:22:33:44:55:66\nssid=Home\nwpa_state=COMPLETED\n",
+        .proc={
+            PROC(10,"/bin/busybox","udhcpc\0-i\0wlan1"),
+            PROC(11,"/bin/busybox","sh\0-c\0udhcpc\0-i\0wlan0"),
+            PROC(12,"/bin/bash","udhcpc\0-i\0wlan0"),
+            PROC(13,"/sbin/udhcpc","udhcpc\0-i\0wlan00"),
+            PROC(14,"/bin/busybox","/sbin/udhcpc\0-f\0-i\0wlan0\0-s\0/script"),
+            PROC(15,"/bin/busybox","udhcpc\0-ui\0wlan0"),
+            PROC(16,"/bin/busybox","udhcpc\0-i\0wlan0\0-i\0eth0"),
+            PROC(17,"/bin/busybox","udhcpc\0-i")
+        }};
+}
+
+static const char *tick(Dhcp *d, uint32_t now) {
+    d->request.now=now;
+    return dhcp_check(d);
+}
+
+static void pair_sent(DhcpFake *f, int i) {
+    assert(f->signals==i+2 && f->target[i]==14 && f->target[i+1]==14);
+    assert(f->sent[i]==SIGUSR2 && f->sent[i+1]==SIGUSR1);
+}
+
+static void switches(void) {
+    DhcpFake f=stock();
+    Dhcp d={.fake=&f,.request={.iface="wlan0",.ip=1}};
+    assert(!tick(&d,0) && f.queries==1);
+    f.status="ssid=Studio\nwpa_state=COMPLETED\n";
+    assert(!tick(&d,2000) && f.queries==1); // no carrier edge
+    f.carrier+=2;
+    assert(!tick(&d,4000) && !tick(&d,9999) && !f.signals);
+    assert(!strcmp(tick(&d,10000),"NEW NETWORK - ASKING FOR ADDRESS"));
+    pair_sent(&f,0);
+    d.request.ip=2;
+    assert(!tick(&d,12000));
+    f.carrier+=2;
+    f.status="ssid=Home\n";
+    assert(!tick(&d,14000) && !tick(&d,20000) && !tick(&d,39999));
+    pair_sent(&f,0);
+    assert(tick(&d,40000));
+    pair_sent(&f,2);
+    d.request.ip=0;
+    assert(!tick(&d,54999));
+    assert(!strcmp(tick(&d,55000),"NO ADDRESS - TURN WI-FI OFF AND ON"));
+    assert(!tick(&d,80000));
+    pair_sent(&f,2);
+    d.request.manual=true;
+    assert(!strcmp(tick(&d,81000),"RENEWING ADDRESS"));
+    pair_sent(&f,4);
+    assert(strstr(tick(&d,82000),"WAIT"));
+    pair_sent(&f,4);
+
+    for (int i=0; i<12; i++) {
+        f=stock();
+        d=(Dhcp){.fake=&f,.request={.iface="wlan0",.ip=1}};
+        if (i==0) f.status=NULL; // missing baseline
+        assert(!tick(&d,UINT32_MAX-3000));
+        f.carrier+=2;
+        f.status="ssid=Studio\n";
+        assert(!tick(&d,UINT32_MAX-1999));
+        switch (i) {
+        case 0: break;
+        case 1: f.status="bssid=garbage\nssidx=Home\n"; break;
+        case 2: f.timeout=true; break;
+        case 3: f.status=NULL; break;
+        case 4: f.status="bssid=changed\nssid=Home\n"; break;
+        case 5: f.proc[4].pid=24; break;
+        case 6: f.proc[4].start++; break; // reused PID
+        case 7: f.proc[4].nonroot=true; break;
+        case 8: d.request.ip=2; break;
+        case 9: f.carrier=1; break;
+        case 10: atomic_store(&d.cancel,true); break;
+        case 11: f.vanish=true; break;
+        }
+        tick(&d,1000);
+        tick(&d,4000);
+        tick(&d,40000);
+        if (i<4) pair_sent(&f,0);
+        else assert(!f.signals);
+    }
+
+    for (int i=0; i<11; i++) {
+        f=stock();
+        d=(Dhcp){.fake=&f,.request={.iface="wlan0",.manual=true}};
+        switch (i) {
+        case 0: f.root=false; break;
+        case 1: f.sockets=false; break;
+        case 2: f.packaged=true; break;
+        case 3: strcpy(d.request.iface,"eth0"); break;
+        case 4: f.proc[4].size--; break; // truncated argv
+        case 5: f.proc[4].exe="/tmp/udhcpc"; break;
+        case 6: f.proc[8]=(DhcpProcess)PROC(20,"/usr/sbin/NetworkManager","NetworkManager"); break;
+        case 7: f.proc[8]=(DhcpProcess)PROC(20,"/usr/sbin/connmand","connmand"); break;
+        case 8: f.proc[8]=(DhcpProcess)PROC(20,"/sbin/udhcpc","udhcpc\0-i\0wlan0"); break;
+        case 9: f.vanish=true; break;
+        case 10: f.replace=true; break;
+        }
+        assert(!strcmp(tick(&d,1000),DHCP_UNAVAILABLE));
+        assert(f.signals==(i==10));
+    }
+    // A newly acquired initial lease while waiting supersedes a link
+    // event. No stale address exists to release in this case.
+    f=stock();
+    d=(Dhcp){.fake=&f,.request={.iface="wlan0"}};
+    assert(!tick(&d,0));
+    f.carrier+=2;
+    f.status="ssid=Studio\n";
+    assert(!tick(&d,2000));
+    d.request.ip=1;
+    assert(!tick(&d,4000) && !tick(&d,8000) && !f.signals);
+    f.carrier=-1;
+    f.status="ssid=Venue\n";
+    assert(!tick(&d,10000) && !tick(&d,20000) && !f.signals);
+    d.request.manual=true;
+    assert(tick(&d,21000)); // manual needs no sysfs trigger
+    pair_sent(&f,0);
+    puts("DHCP switch, grace, PID, argv, SSID, timeout, cooldown and stock checks passed");
+}
+
 static void *worker(void *t) { transfer_serve(t); return NULL; }
 
 int main(int argc, char **argv) {
-    if (argc==1) { fuzz(); addresses(); return 0; }
+    if (argc==1) { fuzz(); addresses(); switches(); return 0; }
     Transfer t={0};
     full=!strcmp(argv[1],"full");
     t.activity=transfer_now(&t);

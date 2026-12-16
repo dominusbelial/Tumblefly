@@ -2,6 +2,7 @@
 #ifndef TUMBLEFLY_TRANSFER_H
 #define TUMBLEFLY_TRANSFER_H
 #include "../engine/engine.h"
+#include "dhcp.h"
 #include <stdatomic.h>
 #include <time.h>
 
@@ -9,7 +10,12 @@ enum { QR_SIDE=29, TRANSFER_LIMIT=200*1024*1024, TRANSFER_THUMB=88, TRANSFER_IDL
 typedef struct {
     // UI owns thread and display. Worker publishes status and one decoded
     // sample through independent single-producer/single-consumer mailboxes.
-    struct SDL_Thread *thread;
+    struct SDL_Thread *thread, *probe;
+    Dhcp dhcp;
+    char iface[DHCP_IFACE];
+    bool renewing, rebinding, stopping, x_pending;
+    uint32_t x_since;
+    atomic_bool finished;
     bool open, help, waiting;
     uint32_t ip, checked; // network byte order, UI tick of last lookup
     char last[64], url[40], pin[7];

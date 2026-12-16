@@ -3354,7 +3354,8 @@ static void toast(const UI *u, SDL_Renderer *r) {
         message=buf;
     }
     bool small=small_ui(u);
-    text_fit(r,small ? 10 : 22,small ? 422 : 682,small ? 620 : 980,small ? 2 : 3,GOLD,ALIGN_LEFT,message);
+    int margin=small ? (!strcmp(message,DHCP_UNAVAILABLE) ? 3 : 10) : 22;
+    text_fit(r,margin,small ? 422 : 682,(small ? 640 : 1024)-2*margin,small ? 2 : 3,GOLD,ALIGN_LEFT,message);
 }
 
 // Leave the status line independent of the scrolling window, even during REC.
@@ -4021,6 +4022,8 @@ static void transfer_page(const UI *u, SDL_Renderer *r) {
             "USE ONLY ON TRUSTED HOME WI-FI.",
             "HTTP IS UNENCRYPTED. KEEP THE PIN PRIVATE.",
             "A STARTS OR STOPS. X / REFRESH ADDRESS",
+            "HOLD X / RENEW ADDRESS ON STOCK TRIMUI.",
+            "NO ADDRESS? TURN WI-FI OFF AND ON.",
             "SCAN THE CODE OR OPEN THE URL AND ENTER PIN.",
             "NEW ADDRESS? SIGN IN AGAIN WITH THE NEW PIN.",
             "TAP FILES TO DOWNLOAD. DROP OR PICK TO SEND.",
@@ -4030,7 +4033,7 @@ static void transfer_page(const UI *u, SDL_Renderer *r) {
             "STOPS AFTER 15 MIN IDLE OR ON EXIT."
         };
         for (int i=0; i<(int)SDL_arraysize(lines); i++)
-            text(r,x,(small ? 86 : 135)+i*(small ? 33 : 54),z,i<2 ? GOLD : TEXT,"%s",lines[i]);
+            text(r,x,(small ? 80 : 120)+i*(small ? 29 : 47),z,i<2 ? GOLD : TEXT,"%s",lines[i]);
     } else if (on && !t->waiting) {
         int cell=small ? 6 : 10, left=width-x-37*cell, top=small ? 129 : 205;
         text(r,x,small ? 85 : 135,z+1,MINT,"%s",t->url);
@@ -4061,7 +4064,9 @@ static void transfer_page(const UI *u, SDL_Renderer *r) {
     status_header(u,r);
     rect(r,0,small ? 419 : 678,width,small ? 61 : 90,0x080e19);
     if (t->help) hint_line(r,small,0,"Y / B","CLOSE HELP",NULL);
-    else hint_line(r,small,0,"A",on ? "STOP SERVER" : "START SERVER","X","REFRESH ADDRESS","B",on ? "BACKGROUND" : "BACK",NULL);
+    else if (on) hint_line(r,small,0,"A",small ? "STOP" : "STOP SERVER","X","REFRESH ADDRESS",
+                           "HOLD X","RENEW ADDRESS","B",small ? "BACK" : "BACKGROUND",NULL);
+    else hint_line(r,small,0,"A","START SERVER","X","REFRESH ADDRESS","B","BACK",NULL);
     hint_line(r,small,1,"START",u->playing ? "STOP SONG" : "PLAY SONG","MENU+START",u->writer ? "STOP REC" : "JAM REC",
               t->help ? NULL : "Y","HELP",NULL);
 }
