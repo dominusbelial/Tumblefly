@@ -11,7 +11,7 @@ def chunk(name, data):
 
 
 # Match the four display labels in source ID order against the playing guide.
-guide = Path("README.md").read_text().split("| Steer tool |")[1].splitlines()[2:]
+guide = Path("docs/MANUAL.md").read_text().split("| Steer tool |")[1].splitlines()[2:]
 for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines()):
     assert axes in guide[row], (row, axes)
 

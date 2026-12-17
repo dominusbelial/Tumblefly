@@ -89,11 +89,25 @@ budget-aarch64:
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/budget-aarch64 tests/budget.c $(ENGINE) -pthread -lm
 
+# Rebuild for the current libc when switching between host and desktop container.
+.PHONY: readme-check readme-update build/readme-presets
+# Discard instrument loaders so the catalogue only needs the preset tables and picker.
+build/readme-presets: tools/readme_presets.c src/engine/presets.c $(HEADERS) Makefile
+	mkdir -p build
+	$(CC) $(WARN) -ffunction-sections -fdata-sections -Wl,--gc-sections -o $@ tools/readme_presets.c src/engine/presets.c
+
+readme-check: build/readme-presets
+	python3 tests/readme.py
+
+readme-update: build/readme-presets
+	python3 tests/readme.py --update
+
 .PHONY: ui-test
-ui-test:
 ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
+ui-test:
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test CFLAGS="$(CFLAGS)"
 else
+ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
@@ -116,6 +130,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/readme-presets
 	$(RM) build/amp-test build/amp-test-aarch64 build/brick-bench.tar.gz
 	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
 	$(RM) build/bach build/bach*.tfly build/baroque-test.tfly build/baroque
