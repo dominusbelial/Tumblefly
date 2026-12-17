@@ -11,7 +11,7 @@ typedef struct Change { uint16_t index; unsigned char data[CHUNK_BYTES]; } Chang
 _Static_assert(CHUNKS<=UINT16_MAX && SAMPLES<=64,"history index capacity");
 
 size_t history_limit(void) {
-    return sizeof(History)+sizeof(Song)+HISTORY_STEPS*sizeof(Song);
+    return sizeof(Song)+64u*1024*1024;
 }
 
 size_t history_bytes(const History *h) {
@@ -75,8 +75,7 @@ static size_t width(size_t offset) {
 }
 
 static void exchange(Song *s, Edit *edit) {
-    // A dense edit holds a plain image (count zero). This keeps 100
-    // worst-case edits below the memory ceiling as sources grow.
+    // A dense edit holds a plain image (count zero).
     if (!edit->count) {
         Song *image=(Song *)edit->change;
         for (size_t i=0; i<sizeof *s; i++) {
@@ -203,12 +202,13 @@ static void record(UI *u, const char *name) {
     if (name) snprintf(e.label,sizeof e.label,"%s",name);
     else describe(u,old,e.label);
     discard(h,h->cursor);
-    if (h->count==HISTORY_STEPS) {
+    if (e.count*sizeof(Change)>=sizeof(Song)) e.count=0;
+    size_t bytes=e.count ? e.count*sizeof(Change) : sizeof(Song);
+    while (h->count==HISTORY_STEPS || (h->count && history_bytes(h)+bytes>history_limit())) {
         free(h->step[0].change);
         memmove(h->step,h->step+1,(--h->count)*sizeof(Edit));
     }
-    if (e.count*sizeof(Change)>=sizeof(Song)) e.count=0;
-    e.change=malloc(e.count ? e.count*sizeof(Change) : sizeof(Song));
+    e.change=malloc(bytes);
     if (!e.change) {
         discard(h,0);
         *old=*s;

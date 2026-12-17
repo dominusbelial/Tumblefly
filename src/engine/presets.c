@@ -72,7 +72,7 @@ const Preset preset[ALL_PRESETS]={
     PATCH("High silk", STRINGS,ENSEMBLE,98,1,240,580,67,1150,330,9,HP, 39,65,0),
     PATCH("Rosin", STRINGS,ENSEMBLE,82,0,28,265,66,225,1950,25,NOTCH, 20,16,35),
     PATCH("Wide swell", STRINGS,ENSEMBLE,79,0,760,810,81,1690,2500,20,LP, 71,92,0),
-    PATCH("Pizzicato", STRINGS,PLUCK,99,9,2,210,8,140,3100,16,LADDER, 60,38,33,2),
+    PATCH("Pizzicato", STRINGS,PLUCK,86,9,2,210,8,140,3100,16,LADDER, 60,38,33,2),
     PATCH("String box", STRINGS,SUPERSAW,92,6,180,650,71,930,475,13,NOTCH, 7,24,76,84),
 
     PATCH("Open ah", CHOIR,VOICE,93,3,85,380,70,510,4100,8,LP, 0,9,18),
@@ -205,6 +205,16 @@ const Preset preset[ALL_PRESETS]={
     SOUND("Clavichord Bebung", BAROQUE,PLUCK,95,3,0,1,165,48,15,9800,9, 22,70,8,0),
     SOUND("Spinet", BAROQUE,PLUCK,96,1,0,1,200,71,42,14600,12, 32,96,6,0),
     SOUND("Virginal", BAROQUE,PLUCK,76,0,0,1,360,80,48,7700,5, 14,58,85,0),
+    PATCH("Solo Violin", STRINGS,ENSEMBLE,71,0,6,115,83,27,6100,12,LP, 0,0,22),
+    PATCH("Violin Spiccato", STRINGS,ENSEMBLE,79,0,3,85,74,18,6600,12,LP, 0,0,28),
+    PATCH("Violin Sautille", STRINGS,ENSEMBLE,74,0,2,78,72,16,6700,12,LP, 0,0,30),
+    PATCH("Violin Legato", STRINGS,ENSEMBLE,71,0,6,115,83,27,6100,12,LP, 0,0,22),
+    PATCH("Violin Bridge", STRINGS,ENSEMBLE,70,0,5,110,82,40,8100,12,LP, 0,0,36),
+    PATCH("Violin Section", STRINGS,ENSEMBLE,59,0,7,130,82,52,5550,12,LP, 50,12,18),
+    PATCH("Viola", STRINGS,ENSEMBLE,65,0,7,130,84,63,4900,12,LP, 0,0,19),
+    PATCH("Cello", STRINGS,ENSEMBLE,59,0,8,155,86,74,4350,12,LP, 0,0,18),
+    PATCH("Violone 16'", STRINGS,ENSEMBLE,62,0,8,180,86,88,3450,12,LP, 0,0,18),
+    PATCH("Viola d'amore", STRINGS,ENSEMBLE,65,0,7,130,84,650,5100,12,LP, 0,0,17),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -272,8 +282,25 @@ Instrument preset_sound(int id) {
         {QUILL,0,0,0},{DOUBLE_QUILL,0,0,0},{OCTAVE_QUILL,0,0,0},{QUILL,0,57,0},
         {TANGENT,0,0,100},{BEBUNG,0,0,100},{QUILL,0,0,0},{QUILL,0,0,0}
     };
-    _Static_assert(sizeof pieces/sizeof *pieces==PRESETS-COLD_TREMOLO,"piece table");
-    if (id>=COLD_TREMOLO && id<PRESETS) a.piece=pieces[id-COLD_TREMOLO];
+    _Static_assert(sizeof pieces/sizeof *pieces==SOLO_VIOLIN-COLD_TREMOLO,"piece table");
+    if (id>=COLD_TREMOLO && id<SOLO_VIOLIN) a.piece=pieces[id-COLD_TREMOLO];
+    static const uint8_t bows[][BOW_FIELDS]={
+        {DETACHE,58,55,VIOLIN_BODY,1,100,0},
+        {SPICCATO,62,64,VIOLIN_BODY,1,100,0},
+        {SAUTILLE,62,67,VIOLIN_BODY,1,100,0},
+        {LEGATO,58,55,VIOLIN_BODY,1,100,0},
+        {BRIDGE,84,70,VIOLIN_BODY,1,100,0},
+        {DETACHE,50,43,VIOLIN_BODY,2,35,0},
+        {DETACHE,51,54,VIOLA_BODY,1,75,0},
+        {DETACHE,54,61,CELLO_BODY,1,70,0},
+        {DETACHE,60,67,BASS_BODY,1,40,0},
+        {DETACHE,44,45,VIOLA_BODY,1,80,85}
+    };
+    _Static_assert(sizeof bows/sizeof *bows==PRESETS-SOLO_VIOLIN,"bow table");
+    if (id>=SOLO_VIOLIN && id<PRESETS) {
+        a.orch.model=ORCH_BOW;
+        memcpy(a.orch.value,bows[id-SOLO_VIOLIN],BOW_FIELDS);
+    }
     return a;
 }
 

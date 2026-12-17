@@ -482,6 +482,7 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    if (a->orch.model) return ENGINE_ROW+WIDTH+3+BOW_FIELDS;
     int n=type==PLUCK ? (a->piece.variant ? 3 : 1) : 0;
     if (type==DRUM) n=1+(a->piece.variant || model==SNARE ? 2 : model==KICK || model==TOM);
     return ENGINE_ROW+patch_rows(type)+n;
@@ -494,6 +495,7 @@ int patch_field(int type, int row) {
 }
 int piece_field(const Instrument *a, int row) {
     int type=a->param[TYPE], extra=row-patch_rows(type);
+    if (a->orch.model && row>=WIDTH+3) return BOW_FIELD+row-WIDTH-3;
     if (extra<0) return patch_field(type,row);
     if (type==PLUCK) return extra==2 ? DETAIL : extra ? REGISTER : CONTACT;
     return !extra ? CHOKE_GROUP : extra==1 ? CONTACT : DETAIL;
@@ -551,6 +553,7 @@ static void amp_change(UI *u, int row, int d, bool coarse, bool reset) {
 
 int tone_rows(const UI *u, int type) {
     if (type<ENSEMBLE || u->song.source[u->track].param[SOURCE_TYPE]==LOOP) return 2;
+    if (u->song.instrument[selected_instrument(u)].orch.model) return 3;
     return 2+patch_rows(type)-(WIDTH+2);
 }
 int tone_field(int type, int row) {
@@ -791,9 +794,14 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (!a) return;
         p=a->param;
         before_patch_edit(u,a,y);
-        if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; }
+        if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; a->orch=(Orchestra){0}; }
         if (y==DRUM_MODEL || y>=PARAMS) {
-            if (y==DRUM_MODEL) set_model(a,reset ? KICK : bound(drum_choice(a)+d,0,DRUMS+PLATES-2));
+            if (y>=BOW_FIELD) {
+                int i=y-BOW_FIELD, step=coarse && bow_max[i]==100 ? 10 : 1;
+                uint8_t *x=a->orch.value+i;
+                *x=reset ? preset_sound(SOLO_VIOLIN).orch.value[i] :
+                    bound(*x+step*d,bow_min[i],bow_max[i]);
+            } else if (y==DRUM_MODEL) set_model(a,reset ? KICK : bound(drum_choice(a)+d,0,DRUMS+PLATES-2));
             else if (y==REGISTER) {
                 int stop=a->piece.variant;
                 a->piece.variant=reset ? QUILL : bound(stop+d,QUILL,BEBUNG);
@@ -1475,7 +1483,7 @@ static void loop_pick_action(UI *u, int action) {
                 a->param[GAIN]=100;
             }
             detach_bank(a);
-            a->piece=(Piece){0};
+            a->piece=(Piece){0}; a->orch=(Orchestra){0};
             a->param[TYPE]=SAMPLE;
             a->param[SLOT]=slot;
             a->param[ZONES]=1;
@@ -2169,7 +2177,7 @@ static void sound_action(UI *u, int action) {
         if (a && kind==ENGINE_PICKER) {
             if (type!=u->pick) {
                 before_patch_edit(u,a,TYPE);
-                a->piece=(Piece){0};
+                a->piece=(Piece){0}; a->orch=(Orchestra){0};
                 detach_bank(a);
                 a->slices=(SliceMap){0};
             }

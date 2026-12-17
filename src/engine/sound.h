@@ -3,6 +3,7 @@
 #define TUMBLEFLY_SOUND_H
 #include "engine.h"
 
+void bow_start(const Engine *e, Voice *v);
 void sound_tables(Engine *e);
 void sound_control(Voice *v, const float *mod, double pitch, bool init);
 int sound_frame(const Engine *e, Voice *v, float *out);

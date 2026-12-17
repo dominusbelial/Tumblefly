@@ -165,7 +165,7 @@ static void copy_voice(Voice *dst, const Voice *src) {
     case SAMPLE: n+=sizeof src->sample; break;
     case GRANULAR: n+=sizeof src->cloud; break;
     case ORGAN: n+=sizeof src->organ; break;
-    case ENSEMBLE: n+=sizeof src->section; break;
+    case ENSEMBLE: n+=src->patch.orch.model ? sizeof src->bow : sizeof src->section; break;
     case VOICE: n+=sizeof src->choir; break;
     case ANALOG: case CHIP: n+=sizeof src->synth; break;
     case MALLET: case MEMBRANE: n+=sizeof src->modes; break;

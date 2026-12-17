@@ -344,7 +344,7 @@ void view_frame(UI *u, Uint32 now);
 int sound_rows(const UI *u);
 int piece_field(const Instrument *a, int row);
 int drum_choice(const Instrument *a);
-enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP, REGISTER };
+enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP, REGISTER, BOW_FIELD };
 enum { AMP_BUDGET=4 };
 int amp_count(const Song *s);
 int amp_choice(const Amp *a);

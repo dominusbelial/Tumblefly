@@ -29,6 +29,7 @@ static void round_trip(void) {
         Instrument *a=&patch[i];
         *a=default_instrument;
         a->param[TYPE]=i;
+        if (i==ENSEMBLE) a->orch=preset_sound(VIOLA_AMORE).orch;
         if (i==PLUCK) a->piece.amount=76;
         if (i==DRUM) { a->param[DRUM_MODEL]=OPEN_HAT; a->piece=(Piece){CHINA,2,35,60}; }
         a->param[PAN]=-35;
@@ -104,6 +105,29 @@ static void round_trip(void) {
     assert(!unlink("embedded.tfly"));
 }
 
+static void bow_files(void) {
+    Instrument a=preset_sound(VIOLIN_SECTION);
+    assert(!sound_save(&list,"BOW",&a,&bank));
+    FILE *f=fopen("sounds/0001.tfs","r");
+    char data[1024]={0};
+    assert(f && fread(data,1,sizeof data,f)>0 && feof(f) && !fclose(f));
+    char *line=strstr(data,"\norch ");
+    assert(line);
+    *line=0;
+    const char *bad[]={"orch 1 0 45 22 0 4 100 0","orch 1 0 45 22 0 1 100",
+        "orch 1 0 45 22 0 1 100 0\norch 1 0 45 22 0 1 100 0",
+        "piece 7 0 0\norch 1 0 45 22 0 1 100 0"};
+    for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
+        f=tmpfile();
+        assert(f && fprintf(f,"%s\n%s\nslices 0\nend\n",data,bad[i])>0);
+        rewind(f);
+        MySound entry;
+        assert(!sound_read(&entry,"bad.tfs",fileno(f)));
+        fclose(f);
+    }
+    assert(!sound_delete(&list,0) && !rmdir("sounds"));
+}
+
 static void bad_files(void) {
     assert(!sound_save(&list,"ORIGINAL",&patch[CHIP],&bank));
     assert(!link("sounds/0001.tfs","sounds/duplicate.tfs"));
@@ -147,6 +171,7 @@ int main(void) {
     assert(mkdtemp(dir) && !chdir(dir));
     assert(!pack_load(&bank,"."));
     round_trip();
+    bow_files();
     bad_files();
     assert(!sound_save(&list,"B",&patch[FM],&bank));
     assert(!sound_save(&list,"A",&patch[SAW],&bank));

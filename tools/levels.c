@@ -10,7 +10,7 @@ enum { WINDOW=RATE*4/10, HOP=RATE/20, SPEAKER_MIN=-24 };
 static Engine e;
 static Song s;
 static Bank bank;
-enum { MAX_FRAMES=20*RATE };
+enum { MAX_FRAMES=27*RATE };
 static float out[2*MAX_FRAMES];
 
 typedef struct { double x1,x2,y1,y2; } State;
@@ -101,7 +101,7 @@ static void reset(void) {
     memset(s.send,0,sizeof s.send);
 }
 
-static Level single(int id, bool paired) {
+static Level single(int id, bool paired, bool bass) {
     reset();
     s.instrument[0]=preset_sound(id);
     if (paired) s.amp[0]=amp_preset[matching_amp(id)];
@@ -110,7 +110,7 @@ static Level single(int id, bool paired) {
     int hold=weather ? 7*RATE : pad ? 3*RATE : RATE*8/10;
     int n=weather || pad ? hold+RATE : 2*RATE;
     engine_init(&e,&s,&bank);
-    note_on(&e,0,cat==CAT_BASS ? 36 : 60,0,100);
+    note_on(&e,0,bass || cat==CAT_BASS ? 36 : 60,0,100);
     engine_render(&e,out,hold);
     note_off(&e,0);
     engine_render(&e,out+2*hold,n-hold);
@@ -199,7 +199,7 @@ int main(int argc, char **argv) {
         Instrument a=preset_sound(i);
         int goal=target(i);
         if (matching_amp(i)!=EMPTY) {
-            Level wet=single(i,true);
+            Level wet=single(i,true,false);
             printf("amp\t%s\t%s\tAmp\t-\t-\t%.2f\t%.2f\t%.2f\t%d\n",
                    preset[i].name,category_name[preset[i].category],wet.peak,wet.full,wet.small,goal);
             if (!isfinite(wet.full) || !isfinite(wet.small) || fabs(wet.full-goal)>1.5 ||
@@ -209,11 +209,21 @@ int main(int argc, char **argv) {
                 failed++;
             }
         }
-        Level l=single(i,false);
+        if (i==CELLO || i==VIOLONE) {
+            Level low=single(i,false,true);
+            printf("C2\t%s\tStrings\tBow\t-\t-\t%.2f\t%.2f\t%.2f\t-16\n",
+                   preset[i].name,low.peak,low.full,low.small);
+            if (!isfinite(low.full) || !isfinite(low.small) || low.peak>=0 ||
+                fabs(low.full+16)>1.5 || low.small<SPEAKER_MIN) {
+                if (check) fprintf(stderr,"%s outside C2 bass limits\n",preset[i].name);
+                failed++;
+            }
+        }
+        Level l=single(i,false,false);
         printf("%d\t%s\t%s\t%s\t%d\t%d\t%.2f\t%.2f\t%.2f\t%d\n",i,preset[i].name,
                category_name[preset[i].category],type_name[a.param[TYPE]],a.param[GAIN],a.param[TRIM],
                l.peak,l.full,l.small,goal);
-        if (!isfinite(l.full) || !isfinite(l.small) || fabs(l.full-goal)>1.5 ||
+        if (!isfinite(l.full) || !isfinite(l.small) || l.peak>=0 || fabs(l.full-goal)>1.5 ||
             (goal==-16 && l.small<SPEAKER_MIN)) {
             if (check) fprintf(stderr,"%s outside level limits (%.2f vs %d, HP150 %.2f)\n",preset[i].name,l.full,goal,l.small);
             failed++;

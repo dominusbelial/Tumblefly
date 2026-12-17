@@ -389,7 +389,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
     bool fx=false, dynamics=false, scene_mix=false, scene_key=false, order=false;
-    uint64_t patches=0, sounds[SCENES+1]={0}, trims[SCENES+1]={0};
+    uint64_t orchestras[SCENES+1]={0}, patches=0, sounds[SCENES+1]={0}, trims[SCENES+1]={0};
     int line=0, version=0;
     bool have_key=false, mix=false, end=false, enabled=false;
     bool instruments[INSTRUMENTS]={0};
@@ -420,7 +420,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         bool offset=key && version>=7 && !strcmp(key,"#tf-offset");
-        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-keyboard") && strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-orch") && strcmp(key,"#tf-keyboard") && strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-well") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
@@ -451,7 +451,13 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (!detail && (!strcmp(key,"#tf-keyboard") || !strcmp(key,"#tf-piece") || !strcmp(key,"#tf-amp"))) {
+        else if (!detail && !strcmp(key,"#tf-orch")) {
+            if (order || n!=3+BOW_FIELDS || v[0]!=a->count-1 || (unsigned)v[1]>=INSTRUMENTS) goto bad;
+            uint64_t bit=UINT64_C(1)<<v[1];
+            if (!(sounds[a->count]&bit) || (orchestras[a->count]&bit) ||
+                !orch_read(&(part ? part : tmp)->instrument[v[1]],v+2)) goto bad;
+            orchestras[a->count]|=bit;
+        } else if (!detail && (!strcmp(key,"#tf-keyboard") || !strcmp(key,"#tf-piece") || !strcmp(key,"#tf-amp"))) {
             if (order || n<2 || v[0]!=a->count-1 || !(part ? scene_mix : mix)) goto bad;
             Song *s=part ? part : tmp;
             int id=v[1];
@@ -846,6 +852,7 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             for (int j=FILTER_TYPE; j<SOUND_END; j++) fprintf(f," %d",p[j]);
         }
         piece_write(f,s->instrument+i,scene,i);
+        orch_write(f,s->instrument+i,scene,i);
         if (p[TRIM]) fprintf(f,"\n#tf-trim %d %d %d",scene,i,p[TRIM]);
         if (*folder) {
             fprintf(f,"\n#tf-map ");
@@ -1055,4 +1062,30 @@ void piece_write(FILE *f, const Instrument *a, int scene, int id) {
     else fprintf(f,"\n%s %d %d",p.variant>=QUILL ? "#tf-keyboard" : "#tf-piece",scene,id);
     fprintf(f," %d %d %d",p.variant,p.amount,p.choke);
     if (p.detail) fprintf(f," %d",p.detail);
+}
+
+const uint8_t bow_min[BOW_FIELDS]={[PLAYERS]=1};
+const uint8_t bow_max[BOW_FIELDS]={STROKES-1,100,100,BODIES-1,3,100,100};
+
+bool orch_read(Instrument *a, const int *v) {
+    Piece p=a->piece;
+    if (a->param[TYPE]!=ENSEMBLE || a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
+    if (!v[0]) {
+        for (int i=1; i<=BOW_FIELDS; i++) if (v[i]) return false;
+        return true;
+    }
+    if (v[0]!=ORCH_BOW) return false;
+    for (int i=0; i<BOW_FIELDS; i++)
+        if (v[i+1]<bow_min[i] || v[i+1]>bow_max[i]) return false;
+    a->orch.model=v[0];
+    for (int i=0; i<BOW_FIELDS; i++) a->orch.value[i]=v[i+1];
+    return true;
+}
+
+void orch_write(FILE *f, const Instrument *a, int scene, int id) {
+    if (!a->orch.model) return;
+    if (id==EMPTY) fprintf(f,"\norch");
+    else fprintf(f,"\n#tf-orch %d %d",scene,id);
+    fprintf(f," %d",a->orch.model);
+    for (int i=0; i<BOW_FIELDS; i++) fprintf(f," %d",a->orch.value[i]);
 }

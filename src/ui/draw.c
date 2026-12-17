@@ -2215,7 +2215,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         // The divider takes a visual line but is never a cursor stop.
         int rows=sound_rows(u)+1, focus=u->sound_row+(u->sound_row>=ENGINE_ROW);
         int standard=ENGINE_ROW+patch_rows(a->param[TYPE]);
-        if (u->sound_row<standard && !a->piece.variant && !a->piece.amount && !a->piece.choke && !a->piece.detail)
+        if (u->sound_row<standard && !a->orch.model && !a->piece.variant && !a->piece.amount && !a->piece.choke && !a->piece.detail)
             rows=standard+1;
         int top=focus>6 ? focus-6 : 0;
         if (top>rows-SOUND_PAGE_ROWS) top=rows-SOUND_PAGE_ROWS;
@@ -2235,7 +2235,16 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                 const int *p=a->param;
                 int f=piece_field(a,i-ENGINE_ROW-1), v=f<PARAMS ? p[f] : 0;
                 name=f<PARAMS ? names[f] : NULL;
-                if (f==REGISTER) {
+                if (f>=BOW_FIELD) {
+                    static const char *const labels[]={"STROKE","POSITION","ROSIN","BODY","PLAYERS","VIBRATO","RING"};
+                    static const char *const stroke[]={"DETACHE","SPICCATO","SAUTILLE","LEGATO","BRIDGE"};
+                    static const char *const body[]={"VIOLIN","VIOLA","CELLO","16 FT BASS"};
+                    int j=f-BOW_FIELD, value=a->orch.value[j];
+                    name=labels[j];
+                    if (j==STROKE) strcpy(buf,stroke[value]);
+                    else if (j==BOW_BODY) strcpy(buf,body[value]);
+                    else snprintf(buf,sizeof buf,"%d",value);
+                } else if (f==REGISTER) {
                     static const char *const stops[]={"8'", "8'+8'", "8'+4'", "TANGENT", "BEBUNG"};
                     name="REGISTER";
                     strcpy(buf,stops[a->piece.variant-QUILL]);
@@ -2971,6 +2980,7 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         edit=false;
         a=row==ENGINE_ROW ? "ENGINE" : row==SAVE_SOUND_ROW ? "SAVE" : row==TONE_ROW ? "FILTER" :
           row==CATEGORY && type==LOOP ? "SAMPLE" : row<=PRESET && type!=LOOP ? "PRESETS" : NULL;
+        if (row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].orch.model) pad="BOW EDIT";
         if (row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].piece.variant>=QUILL) {
             int field=piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW);
             if (field==REGISTER) pad="REGISTER";
@@ -3284,8 +3294,9 @@ static void hints(const UI *u, SDL_Renderer *r) {
             else if (slices) note_name(n[i],sizeof n[i],SLICE_C3+i+(u->octave>0 ? PADS : 0));
             else pitch_name(n[i],sizeof n[i],&u->song,pad_note(&u->song,i,u->octave));
         }
-        if (u->song.instrument[simple_patch(&u->song,u->track)].piece.variant>=TANGENT) {
-            hint_line(r,small,0,"LEFT STICK UP","BEBUNG","L/R","OCTAVE",NULL);
+        const Instrument *held=&u->song.instrument[simple_patch(&u->song,u->track)];
+        if (held->orch.model || held->piece.variant>=TANGENT) {
+            hint_line(r,small,0,"LEFT STICK UP",held->orch.model ? "VIBRATO" : "BEBUNG","L/R","OCTAVE",NULL);
             hint_line(r,small,1,"SELECT",u->notes ? "END" : "REC","MENU","EXIT KEYS",NULL);
             return;
         }
@@ -3995,7 +4006,8 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         if (start>rows-14) start=rows-14;
         int line=small ? 20 : 33, heading=small ? 56 : 91;
         bool rock=u->category==CAT_ROCK, baroque=u->category==CAT_BAROQUE;
-        int engine=col+(baroque ? 111 : rock ? 93 : 83)*z, filter=col+159*z;
+        bool strings=u->category==CAT_STRINGS;
+        int engine=col+(strings ? 104 : baroque ? 111 : rock ? 93 : 83)*z, filter=col+159*z;
         top=heading+12*z;
         dy=small ? 36 : 58;
         text_fit(r,x+83*z,small ? 27 : 46,90*z,z,TEXT,ALIGN_LEFT,category_name[u->category]);
@@ -4022,17 +4034,18 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
             int y=top+dy*(i-first);
             rect(r,col,y,3*w/4,dy-2*z,active ? MINT : PANEL);
             y+=5*z;
-            text_fit(r,col+3*z,y,(baroque ? 106 : rock ? 86 : 76)*z,z,active ? BG : TEXT,ALIGN_LEFT,maps ? map->name : mine ? sound->name : preset[index].name);
+            text_fit(r,col+3*z,y,(strings ? 99 : baroque ? 106 : rock ? 86 : 76)*z,z,active ? BG : TEXT,ALIGN_LEFT,maps ? map->name : mine ? sound->name : preset[index].name);
             if (maps) text(r,engine,y,z,active ? BG : MUTED,"%d X %d",map->roots,map->layers);
             else {
                 const char *kind=mine && *sound->patch.folder ? "AUTO" : v[SLOT]>=SAMPLES ? "PACK" : type_name[v[TYPE]];
+                if (mine ? sound->patch.orch.model : index>=SOLO_VIOLIN && index<PRESETS) kind="BOW";
                 text_fit(r,engine,y,72*z,z,active ? BG : MUTED,ALIGN_LEFT,kind);
                 text_fit(r,filter,y,42*z,z,active ? BG : BLUE,ALIGN_LEFT,filter_name[f]);
             }
             if (index==current) text(r,x+w-22*z,y,z,active ? BG : MINT,"NOW");
         }
         text(r,x,top+8*dy+2*z,z,BLUE,"%02d / %02d",u->pick+1,n);
-        const char *info=baroque ? "ALL SETTINGS / REGISTER + VEL SENS" : rock ? "HATS CHOKE ON GROUP 1" : !maps && !mine && u->category>=CAT_808 ? "KICK / SNARE / HAT / TOM / ACCENT" : "";
+        const char *info=strings ? "ALL SETTINGS / BOW STROKE" : baroque ? "ALL SETTINGS / REGISTER + VEL SENS" : rock ? "HATS CHOKE ON GROUP 1" : !maps && !mine && u->category>=CAT_808 ? "KICK / SNARE / HAT / TOM / ACCENT" : "";
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)
@@ -4495,6 +4508,11 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     const char *title=tabs[u->screen];
     const HelpRow *lines=pages[u->screen];
     if (u->screen==SOUND && u->sound_row>ENGINE_ROW) lines=settings;
+    static const HelpPage bows={{"A + D-PAD","EDIT BOW / SELECT+B RESET"},
+        {"POSITION","BOARD TO BRIDGE"},{"ROSIN","HAIR NOISE AT ATTACK"},
+        {"PLAYERS / SPREAD","1 TO 3 / DETUNE OUTER PAIR"},{"RING","OPEN D AND A STRINGS"},
+        {"VIBRATO","LEFT STICK UP IN KEYS"},{"MOD BRIGHT","SEQUENCE PRESSURE"},
+        {"LEGATO","PREVIOUS GAT OVERLAPS 1 TICK"},{"TRILLS","OFFSET ON PAIRED LANE"}};
     static const HelpPage keys_stop={{"REGISTER","8 FT / DOUBLE / OCTAVE"},
         {"PICK","FRONT TO BACK COLOUR"},{"PALM MUTE","BUFF THE STRINGS"},
         {"VEL SENS 0","FIXED LEVEL"},{"TANGENT","TOUCH SETS TONE AND LEVEL"},
@@ -4511,6 +4529,10 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     if (u->screen==SOUND && u->sound_row>ENGINE_ROW &&
         piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)>=PARAMS)
         lines=u->song.instrument[selected_instrument(u)].piece.variant>=QUILL ? keys_stop : articulation;
+    if (u->screen==SOUND && u->sound_row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].orch.model) {
+        title="BOW";
+        lines=bows;
+    }
     if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) { title="KEYS"; lines=keys; }
     else if (u->menu) { title="MENU"; lines=menu; }
     else if (u->picker) {

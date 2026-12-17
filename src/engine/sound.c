@@ -416,6 +416,111 @@ static float vocal_frame(Voice *v, uint32_t inc) {
     return y/(1+.38f*fabsf(y));
 }
 
+// A coupled resonator with unity band gain at resonance. The damping
+// coefficient is the bandwidth in radians per sample.
+static BodyMode mode(float hz, float bandwidth) {
+    float w=2*sinf((TAU*.5/RATE)*hz), d=(TAU/RATE)*bandwidth;
+    return (BodyMode){w,d,d/w,0,0};
+}
+
+static inline float resonate(BodyMode *m, float x) {
+    m->y+=m->a*m->z;
+    m->z+=m->a*(x-m->y)-m->b*m->z;
+    return m->gain*m->z;
+}
+
+void bow_start(const Engine *e, Voice *v) {
+    static const int wood[BODIES][4]={
+        {465,125,2750,910}, {360,105,2110,740},
+        {185,90,1140,425}, {121,74,695,280}
+    };
+    Bow *b=&v->bow;
+    const uint8_t *p=v->patch.orch.value;
+    const int *w=wood[p[BOW_BODY]];
+    for (int i=0; i<2; i++) b->body[i]=mode(w[2*i],w[2*i+1]);
+    if (p[BOW_RING]) {
+        float a=e->song.tuning.hz;
+        b->sympathetic[0]=mode(a/1.498307f,1.9f);
+        b->sympathetic[1]=mode(a,1.9f);
+    }
+    v->noise^=e->song.seed^(uint32_t)v->serial*0x9e3779b9u;
+    if (!v->noise) v->noise=1;
+    float speed=.01f*v->level;
+    bool bounce=p[STROKE]==SAUTILLE, short_bow=bounce || p[STROKE]==SPICCATO;
+    bool up=v->serial&1;
+    b->accent=1+.035f*noise(v)+(bounce ? (up ? .09f : -.09f) : 0);
+    // Compensate the falling response below the low bodies' first mode.
+    b->weight=p[BOW_BODY]>=CELLO_BODY ? 1+.63f*unit((180-v->base*RATE)/115) : 1;
+    b->spread=.00003466f*v->patch.param[SECTION_SPREAD];
+    b->mix=.22f+.007f*p[BOW_POSITION];
+    if (p[STROKE]==BRIDGE) b->mix=.85f+.15f*b->mix;
+    b->opening=(.13f+.43f*speed)*(.95f+.05f*noise(v));
+    b->hair=.006f*p[ROSIN]*(.16f+.84f*speed)*(short_bow ? 1.4f : 1);
+    for (int i=1; i<p[PLAYERS]; i++) b->delay[i]=i*72+(int)(24*(1+noise(v)));
+    if (short_bow) {
+        int *a=v->patch.param;
+        if (a[ATTACK]>4) a[ATTACK]=3;
+        if (a[RELEASE]>22) a[RELEASE]=22;
+        if (bounce && !up) { a[ATTACK]++; a[RELEASE]/=2; }
+    }
+}
+
+static inline float bowed_wave(const Engine *e, Bow *b, uint32_t *phase, int band, uint32_t inc, int n) {
+    const float (*waves)[TABLE+1]=e->table[band];
+    int spread=n>1 ? (int)(inc*b->spread) : 0;
+    float sum=0;
+    for (int i=0; i<n; i++) {
+        if (b->age<b->delay[i]) continue;
+        uint32_t pos=phase[i];
+        phase[i]+=inc+(n==1 || i==2 ? 0 : i ? spread : -spread);
+        float odd=lookup(waves[2],pos);
+        sum+=odd+b->mix*(lookup(waves[3],pos)-odd);
+    }
+    return sum;
+}
+
+static float bow_frame(const Engine *e, Voice *v) {
+    Bow *b=&v->bow;
+    const uint8_t *p=v->patch.orch.value;
+    int n=p[PLAYERS];
+    // 5.5 Hz, symmetric in cents. Second-order exp at +/- ln(2)/60.
+    double turn=TURN;
+    float target=b->pressure>b->stick ? b->pressure : b->stick;
+    if (target || b->depth) {
+        b->depth=clean(b->depth+.001f*(target-b->depth));
+        float z=b->depth*(.00011552453f*p[VIBRATO])*lookup(e->table[0][0],b->vibrato);
+        turn*=1+z*(1+.5f*z);
+    }
+    b->vibrato+=492132;
+    uint32_t inc=(uint32_t)(turn*(v->increment>.45 ? .45 : v->increment));
+    float x=bowed_wave(e,b,b->phase,b->mip,inc,n);
+    if (b->cross) {
+        float old=bowed_wave(e,b,b->old,b->old_mip,(uint32_t)(turn*b->previous),n);
+        x+=(old-x)*(b->cross--/144.f);
+    }
+    if (b->age<4096) {
+        float rub=noise(v);
+        for (int i=1; i<n; i++) if (b->age>=b->delay[i]) rub+=noise(v);
+        b->scrape+=.39f*(rub-b->scrape);
+        x+=b->hair*(rub-b->scrape);
+        b->hair*=.9965f;
+        b->opening*=.998f;
+        b->age++;
+    }
+    x*=b->weight*b->accent*(n==1 ? 1 : n==2 ? .71f : .58f);
+    float edge=.08f+.51f*b->mix*b->mix+b->opening;
+    b->low+=edge*(x-b->low);
+    x=b->low;
+    float y=.78f*x+.52f*resonate(b->body,x)+(.48f+.55f*b->mix)*resonate(b->body+1,x);
+    if (p[BOW_RING]) {
+        // Lift the bow promptly and leave the open D and A ringing
+        // through the remaining release envelope.
+        if (v->stage==TAIL) y*=unit(1-v->age/1680.f);
+        y+=.009f*p[BOW_RING]*(resonate(b->sympathetic,y)+resonate(b->sympathetic+1,y));
+    }
+    return y;
+}
+
 static float section_frame(const Engine *e, Section *s, uint32_t inc) {
     const float *saw=e->table[s->mip][3];
     // Modulate the two outside players in opposite directions. Integrating
@@ -464,6 +569,11 @@ void sound_control(Voice *v, const float *mod, double pitch, bool init) {
     float color=0;
     switch (p[TYPE]) {
     case ENSEMBLE:
+        if (v->patch.orch.model) {
+            v->bow.mip=mip(1.016*(!init && v->increment>pitch ? v->increment : pitch));
+            v->bow.pressure=unit(mod[MOD_BRIGHT]);
+            return;
+        }
         v->section.mip=mip(pitch*1.025);
         if (init) {
             Section *s=&v->section;
@@ -599,7 +709,7 @@ int sound_frame(const Engine *e, Voice *v, float *out) {
     if (type==DRUM) { out[0]=drum(sine,v); return 1; }
     uint32_t inc=(uint32_t)(TURN*(v->increment>.48 ? .48 : v->increment));
     switch (type) {
-    case ENSEMBLE: out[0]=section_frame(e,&v->section,inc); return 1;
+    case ENSEMBLE: out[0]=v->patch.orch.model ? bow_frame(e,v) : section_frame(e,&v->section,inc); return 1;
     case VOICE: out[0]=vocal_frame(v,inc); return 1;
     case PIPE: out[0]=pipe_frame(sine,v,inc); return 1;
     case ANALOG: out[0]=analog_frame(sine,v); return 1;

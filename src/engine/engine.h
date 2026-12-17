@@ -195,7 +195,23 @@ typedef struct {
     uint8_t variant:4, choke:4;
     uint8_t amount, detail;
 } Piece;
-typedef struct { int param[PARAMS]; SliceMap slices; char folder[MAP_NAME+1]; Piece piece; } Instrument;
+enum { ORCH_BOW=1 };
+enum { DETACHE, SPICCATO, SAUTILLE, LEGATO, BRIDGE, STROKES };
+enum { VIOLIN_BODY, VIOLA_BODY, CELLO_BODY, BASS_BODY, BODIES };
+// Shared Spread remains in the Ensemble patch. Other fields are bytes
+// in wire order so the editor and both readers use the same bounds.
+enum { STROKE, BOW_POSITION, ROSIN, BOW_BODY, PLAYERS, VIBRATO, BOW_RING, BOW_FIELDS };
+typedef struct { uint8_t model, value[BOW_FIELDS]; } Orchestra;
+typedef struct {
+    int param[PARAMS];
+    SliceMap slices;
+    char folder[MAP_NAME+1];
+    Piece piece;
+    Orchestra orch;
+} Instrument;
+extern const uint8_t bow_min[BOW_FIELDS], bow_max[BOW_FIELDS];
+bool orch_read(Instrument *a, const int *v);
+void orch_write(FILE *f, const Instrument *a, int scene, int id);
 bool piece_read(Instrument *a, int variant, int amount, int group, int detail);
 void piece_write(FILE *f, const Instrument *a, int scene, int id);
 enum { AMP_DRIVE, AMP_TIGHT, AMP_BASS, AMP_MID, AMP_TREBLE, AMP_VOICING,
@@ -566,6 +582,17 @@ typedef struct {
     int countdown;
 } Synth;
 typedef struct {
+    float a, b, gain, y, z;
+} BodyMode;
+typedef struct {
+    uint32_t phase[3], old[3], vibrato;
+    int mip, old_mip, cross, age, offset, delay[3];
+    double previous;
+    float depth, pressure, stick, spread, mix, hair, opening, low, scrape, accent, prior_level, weight;
+    BodyMode body[2], sympathetic[2];
+    uint64_t joined;
+} Bow;
+typedef struct {
     Instrument patch;
     PatchFilter filter;
     int stage, age, note, instrument, level, effect, value, pitch, arp, gate, stream, pan;
@@ -591,6 +618,7 @@ typedef struct {
         SampleVoice sample;
         Cloud cloud;
         Section section;
+        Bow bow;
         Choir choir;
         Synth synth;
         struct { uint32_t phase, rotor; float bar[5], click; } organ;

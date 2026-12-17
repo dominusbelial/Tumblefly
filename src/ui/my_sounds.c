@@ -160,6 +160,12 @@ bool sound_read(MySound *sound, const char *file, int fd) {
         if (!number(&s,&v) || !number(&s,&m) || !number(&s,&g) ||
             (*s==' ' && !number(&s,&d)) || !piece_read(a,v,m,g,d)) return false;
     }
+    if (!strncmp(s,"\norch",5)) {
+        int v[1+BOW_FIELDS];
+        s+=5;
+        for (int i=0; i<=BOW_FIELDS; i++) if (!number(&s,v+i)) return false;
+        if (!orch_read(a,v)) return false;
+    }
     if (strncmp(s,"\nslices",7)) return false;
     s+=7;
     SliceMap *m=&a->slices;
@@ -232,6 +238,7 @@ static bool write_sound(const MySound *sound) {
     for (int i=0; i<SOUND_END; i++) fprintf(f," %d",a->param[i]);
     if (a->param[TRIM]) fprintf(f,"\ntrim %d",a->param[TRIM]);
     piece_write(f,a,EMPTY,EMPTY);
+    orch_write(f,a,EMPTY,EMPTY);
     fprintf(f,"\nslices %d",a->slices.count);
     if (a->slices.count)
         for (int i=0; i<=a->slices.count; i++) fprintf(f," %d",a->slices.frame[i]);

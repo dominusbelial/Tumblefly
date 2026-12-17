@@ -19,7 +19,7 @@ static void reject(const char *tag) {
 
 static void format(void) {
     char error[128];
-    assert(sizeof(Piece)==3 && sizeof(Amp)==9 && sizeof(Chord)==3 && sizeof s<1088544);
+    assert(sizeof(Piece)==3 && sizeof(Amp)==9 && sizeof(Chord)==3 && sizeof(Orchestra)==8 && sizeof s<1088544+(SCENES+1)*INSTRUMENTS*sizeof(Orchestra));
     assert(song_load(&s,"app/songs/kit-demo.tfly",error,sizeof error));
     assert(!song_needs_pack(&s) && s.arrangement.length==14);
     assert(song_save(&s,"build/kit-roundtrip.tfly"));

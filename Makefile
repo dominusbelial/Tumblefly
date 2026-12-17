@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -251,13 +251,13 @@ baroque-listen: baroque-test
 	build/desktop/tumblefly --render app/songs/bach.tfly build/m54/bach.wav --stems
 	build/desktop/tumblefly --render app/songs/bach-wtc.tfly build/m54/bach-wtc.wav --stems
 
-# Unpack and run both probes from brick-bench/ on a writable volume.
+# Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: budget-aarch64 metal-budget-aarch64
+brick-bench-pack: budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build budget-aarch64 metal-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -275,3 +275,27 @@ amp-cross: amp-test
 	mkdir -p build/m55/arm/build/m55
 	cd build/m55/arm && $(if $(findstring /,$(QEMU)),$(abspath $(QEMU)),$(QEMU)) -cpu cortex-a53 ../../amp-test-aarch64 ../arm.f32
 	python3 tests/amp_cross.py
+
+.PHONY: bow-test bow-budget bow-budget-aarch64 bow-listen
+bow-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/bow-test tests/bow.c $(ENGINE) -lm
+	./build/bow-test
+
+bow-budget:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/bow-budget tests/bow_budget.c $(ENGINE) -lm
+	./build/bow-budget
+
+bow-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/bow-budget-aarch64 tests/bow_budget.c $(ENGINE) -lm
+
+bow-listen:
+	mkdir -p build/m56a
+	$(CC) $(CFLAGS) $(WARN) -o build/bow-listen tools/bow_listen.c $(ENGINE) -lm
+	./build/bow-listen >build/m56a/probes.tsv
+	cp docs/reports/TF-M56a-LISTEN.md build/m56a/LISTEN.md
+	cp CREDITS build/m56a/
+	cd build/m56a && sha256sum *.wav >waves.sha256 && tar czf listen.tar.gz *.wav solo-line.tfly section-line.tfly winter-I-1-8.tfly rain-II.tfly group-B.tfly LISTEN.md CREDITS probes.tsv waves.sha256

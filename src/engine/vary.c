@@ -287,7 +287,14 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
         if (v->scope==VS_SOUND && i!=v->id) continue;
         if (v->scope==VS_TRACK && !(u->patch[i]&(1u<<v->id))) continue;
         if ((u->patch[i]&v->locks) || (v->scope!=VS_SOUND && !u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
-        sound(p,stream(v,V_SOUNDS,i),u->hot);
+        Roll r=stream(v,V_SOUNDS,i);
+        Orchestra *o=&s->instrument[i].orch;
+        if (o->model) {
+            // Preserve stroke and desk identity across linked arrivals.
+            o->value[BOW_POSITION]=vary(&r,o->value[BOW_POSITION],4*r.size,0,100);
+            o->value[ROSIN]=vary(&r,o->value[ROSIN],5*r.size,0,100);
+        }
+        sound(p,r,u->hot);
     }
 }
 

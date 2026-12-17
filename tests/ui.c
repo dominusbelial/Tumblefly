@@ -87,7 +87,7 @@ static void chord(UI *u, int mod, int action) {
 static void small_capture(UI *u, const char *file);
 static bool legacy_groups;
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    legacy_groups=u->category!=CAT_BAROQUE;
+    legacy_groups=u->category!=CAT_BAROQUE && !strstr(file,"/bow-");
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
     char path[128];
@@ -100,7 +100,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -543,14 +543,17 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     for (int i=0; i<HISTORY_STEPS+1; i++) {
         memset(&u.song,1-i%2,sizeof u.song);
         u.song.arrangement.count=0;
+        u.song.bpm=i+1;
         history_record(&u,"DENSE");
         assert(history_bytes(h)<=history_limit());
     }
-    assert(history_bytes(h)==history_limit() && history_limit()<110000000);
-    history_apply(&u,false);
-    assert(!u.song.bpm);
-    history_apply(&u,true);
-    assert(u.song.bpm==0x01010101);
+    assert(history_limit()==sizeof(Song)+64u*1024*1024);
+    assert(h->count<HISTORY_STEPS && history_bytes(h)+sizeof(Song)>history_limit());
+    assert(history_bytes(h)==sizeof *h+(h->count+1)*sizeof(Song));
+    while (history_next(h,false)) history_apply(&u,false);
+    assert(u.song.bpm==HISTORY_STEPS+1-h->count);
+    while (history_next(h,true)) history_apply(&u,true);
+    assert(u.song.bpm==HISTORY_STEPS+1);
     history_free(h);
     bank_free(&bank);
     remove("songs/01.tfly"); remove("before.tfly"); remove("after.tfly");
@@ -3717,6 +3720,16 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     capture(&u,s,r,"../baroque-presets.bmp");
     static UI keys_ui;
     keys_ui=u;
+    keys_ui.category=CAT_STRINGS;
+    keys_ui.pick=9;
+    capture(&keys_ui,s,r,"../bow-presets.bmp");
+    keys_ui.picker=NO_PICKER;
+    keys_ui.song.instrument[selected_instrument(&keys_ui)]=preset_sound(VIOLIN_SECTION);
+    keys_ui.sound_row=sound_rows(&keys_ui)-1;
+    capture(&keys_ui,s,r,"../bow-settings.bmp");
+    keys_ui.help=true;
+    capture(&keys_ui,s,r,"../bow-help.bmp");
+    keys_ui=u;
     keys_ui.picker=NO_PICKER;
     keys_ui.song.instrument[selected_instrument(&keys_ui)]=preset_sound(HARPSICHORD_DOUBLE);
     keys_ui.sound_row=sound_rows(&keys_ui)-1;
@@ -3840,6 +3853,31 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         for (int j=n-1; j<sound_rows(&u); j++) press(&u,DOWN);
         play_blocks(&u,&e,1);
     }
+    u.sound_row=PRESET;
+    press(&u,EDIT);
+    while (u.category!=CAT_STRINGS) press(&u,RIGHT);
+    while (u.pick!=7) press(&u,DOWN);
+    press(&u,EDIT);
+    play_blocks(&u,&e,1);
+    Instrument *bow=u.song.instrument+selected_instrument(&u);
+    assert(preset_id(bow)==SOLO_VIOLIN && tone_rows(&u,ENSEMBLE)==3);
+    for (int j=0; j<BOW_FIELDS; j++) {
+        u.sound_row=sound_rows(&u)-BOW_FIELDS+j;
+        assert(piece_field(bow,u.sound_row-ENGINE_ROW)==BOW_FIELD+j);
+        int before=bow->orch.value[j], d=before==bow_max[j] ? -1 : 1;
+        chord(&u,EDIT,d>0 ? RIGHT : LEFT);
+        assert(bow->orch.value[j]==before+d);
+        chord(&u,MENU,LEFT);
+        assert(bow->orch.value[j]==before);
+        chord(&u,MENU,RIGHT);
+        assert(bow->orch.value[j]==before+d);
+        chord(&u,NAV,CLEAR);
+        assert(bow->orch.value[j]==before);
+        play_blocks(&u,&e,1);
+    }
+    u.sound_row=ENGINE_ROW;
+    chord(&u,EDIT,RIGHT);
+    assert(!bow->orch.model && bow->param[TYPE]==VOICE);
     choose(&u,MATRIX);
     u.mod_column=DEST;
     u.song.mod[0][DEST]=MOD_BODY;
@@ -6564,6 +6602,8 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     play_blocks(&u,&e,1);
     assert(e.pressure==PAD_RANGE);
     capture(&u,surface,r,"../baroque-keys.bmp");
+    u.song.instrument[simple_patch(&u.song,u.track)]=preset_sound(SOLO_VIOLIN);
+    capture(&u,surface,r,"../bow-keys.bmp");
     stick_leave(&u);
     assert(!atomic_load(&q.pressure));
     ui_finish(&u);

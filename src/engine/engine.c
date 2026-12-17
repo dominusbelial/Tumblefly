@@ -66,7 +66,7 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     bool plain=v->stream<0 && !memcmp(m,zero,sizeof zero);
     bool tangent=v->patch.piece.variant>=TANGENT;
     if (tangent) v->keyboard.pressure=clamp(m[MOD_BRIGHT],v->patch.piece.variant==BEBUNG ? .55f : 0,1);
-    bool bite=p[TYPE]==ENSEMBLE && p[BITE];
+    bool bite=p[TYPE]==ENSEMBLE && p[BITE] && !v->patch.orch.model;
     if (!init && plain && v->steady && !bite && !tangent) return;
     float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
     if (v->stream>=0 && e->generator[t].scene.type==BUTTERFLY) {
@@ -183,6 +183,7 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     bool restart=v->stage && e->song.instrument[inst].param[TYPE]==DRUM && v->patch.param[TYPE]==DRUM &&
         (v->patch.piece.choke || v->patch.piece.variant || v->patch.piece.amount || v->patch.piece.detail);
     if (piece.variant>=QUILL && v->patch.piece.variant>=QUILL && v->stage) restart=true;
+    if (v->stage && v->patch.orch.model && e->song.instrument[inst].orch.model) restart=true;
     float l=v->last[0], r=v->last[1];
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
@@ -195,6 +196,10 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
     if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
     tune(e,t,v);
+    if (v->patch.orch.model) {
+        bow_start(e,v);
+        v->bow.joined=e->frame;
+    }
     coefficients(e,t,v,true);
     if (v->patch.param[TYPE]==ANALOG) {
         double *previous=&e->last_pitch[t][inst];
@@ -734,6 +739,54 @@ static void plan_step(Engine *e, int t, int p, int step, int beat, bool roll) {
     }
 }
 
+// Lane pairs 1/2, 3/4, 5/6 carry independent lines. Only an explicit
+// one-tick overlap can donate a bow. The higher lane still awaits its
+// gate decrement in voice_tick. A fresh arrival cannot donate again.
+static bool link_bow(Engine *e, int t, int k, int note, int inst, int level, int offset) {
+    Instrument *a=e->song.instrument+inst;
+    const uint8_t *p=a->orch.value;
+    Voice *dst=&e->voice[t][k];
+    for (int i=0; i<2; i++) {
+        int lane=k^i;
+        Voice *v=&e->voice[t][lane];
+        if (!v->stage || v->stage==TAIL || v->owner || v->arpeggiated ||
+            v->gate!=1+(lane>k) || !v->patch.orch.model || v->bow.joined==e->frame) continue;
+        if (i && !offset && !v->bow.offset) continue;
+        const uint8_t *old=v->patch.orch.value;
+        if (old[BOW_BODY]!=p[BOW_BODY] || old[PLAYERS]!=p[PLAYERS] ||
+            !!old[BOW_RING]!=!!p[BOW_RING]) continue;
+        end_layers(e,t,v,false);
+        if (v!=dst) {
+            end_layers(e,t,dst,false);
+            memcpy(dst,v,offsetof(Voice,bow)+sizeof(Bow));
+            v->stage=IDLE;
+            v->gate=v->effect=0;
+        }
+        Bow *b=&dst->bow;
+        b->joined=e->frame;
+        b->previous=fmin(.45,dst->increment);
+        b->old_mip=b->mip;
+        memcpy(b->old,b->phase,sizeof b->old);
+        b->cross=144;
+        b->prior_level=dst->level;
+        b->mix=.22f+.007f*p[BOW_POSITION];
+        b->spread=.00003466f*a->param[SECTION_SPREAD];
+        dst->patch=*a;
+        dst->instrument=inst;
+        dst->note=note;
+        dst->level=level;
+        dst->serial=++e->serial;
+        dst->pitch=dst->arp=dst->gate=0;
+        dst->base=0;
+        tune(e,t,dst);
+        dst->increment=dst->base*exp2f(e->mod[t][MOD_PITCH]);
+        dst->steady=false;
+        coefficients(e,t,dst,false);
+        return true;
+    }
+    return false;
+}
+
 static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat, int hit, int skip, const Step *fill) {
     if (phrase==EMPTY && !tick && step==0) {
         end_layers(e,t,v,false);
@@ -778,7 +831,10 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             int last=r.hits-1, i=r.ramp==RAMP_UP ? hit : last-hit;
             level=(level*(last+i)+last)/(2*last);
         }
-        trigger(e,t,v,note,f[INSTRUMENT],level,EMPTY);
+        const Orchestra *o=&e->song.instrument[f[INSTRUMENT]].orch;
+        if (!o->model || o->value[STROKE]!=LEGATO || r.hits || !link_bow(e,t,k,note,f[INSTRUMENT],level,f[OFFSET]))
+            trigger(e,t,v,note,f[INSTRUMENT],level,EMPTY);
+        if (o->model) v->bow.offset=f[OFFSET];
 #ifdef TUTORIAL_TEST
         extern void tutorial_attack(const Engine *, int, int, StepRule, int);
         tutorial_attack(e,t,f[FX],r,hit);
@@ -1268,8 +1324,11 @@ static void piece_block(Engine *e, int t, Voice *v, float out[][2], int n) {
     for (int i=0; i<n && v->stage; i++) {
         envelope(v,v->patch.param);
         float src[2]={0};
+        float level=v->level;
+        if (v->patch.orch.model && v->bow.cross)
+            level+=(v->bow.prior_level-level)*(v->bow.cross/144.f);
         sound_frame(e,v,src);
-        float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
+        float gain=v->env*level*e->song.volume[t]*0.00000045f;
         float x=filtered(v,0,src[0])*gain;
         if (v->level && v->patch.param[TYPE]==DRUM) x+=v->drum.fixed*v->env*e->song.volume[t]*.000045f;
         float fade=v->choke ? v->choke/144.f : 1;
@@ -1301,7 +1360,7 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
     if (mode==LADDER && !(e->bus.frames%CONTROL)) ladder_clean(&v->filter);
     if (!e->playing && type==ENSEMBLE && !(e->bus.frames%CONTROL)) coefficients(e,t,v,false);
     Piece p=v->patch.piece;
-    if ((type==PLUCK && p.variant) ||
+    if (v->patch.orch.model || (type==PLUCK && p.variant) ||
         (type==DRUM && (p.variant || p.amount || p.detail || p.choke || v->restart))) {
         piece_block(e,t,v,out,n);
     } else if (v->steady) {
@@ -1705,6 +1764,8 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 float base=v->voice.patch.piece.variant==BEBUNG ? .55f : 0;
                 v->voice.keyboard.pressure=base+(1-base)*e->pressure/PAD_RANGE;
             }
+            if (v->voice.stage && v->channel==PAD_CHANNEL && v->voice.patch.orch.model)
+                v->voice.bow.stick=(float)e->pressure/PAD_RANGE;
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
         }
         while (e->live_count && !e->live[e->live_count-1].voice.stage) e->live_count--;

@@ -21,3 +21,28 @@ https://vmirror.imslp.org/files/imglnks/usimg/7/74/IMSLP02183-BWV0875.pdf
 SHA-256 85c602afbbdfca5c71f3ef81a263b084a0d7fdcb56c1b10dc3fbf48d9a70b8e5
 
 For the optional sound pack see CREDITS-SOUNDPACK.md.
+
+Bowed strings listening study (tools/bow_listen.c only)
+Antonio Vivaldi, L'inverno, Op. 8 No. 4 in F minor, RV 297, I, bars 1–8.
+Original hand transcription from the public-domain first edition, Amsterdam,
+Michel-Charles Le Cène, 1725, plate 520. F-Pn scans on IMSLP, also public
+domain. https://imslp.org/wiki/Winter_(Vivaldi,_Antonio)
+IMSLP number, printed page, part and SHA-256 of the complete part PDF
+
+310709 p.14 Violino principale
+e97ba21cc745f74987a637961efbd0c64bdf05eb334ca073e0e47af101309559
+310710 p.12 Violino primo
+181682e876eb640cf777d0275d44afb06ca7d0f679bd8460f22fe86fa2d3da99
+310711 p.12 Violino secondo
+fd7f25a4320f1988d6b0f00f13d18923bf538db86edb127b99c323f9f94907ad
+310712 p.8 Alto viola
+bedcf85514f770af0148e2e4cd9f1b82557b5087e37a898bc1c2b6c68c742051
+310713 p.9 Organo e violoncello
+54d057b3edbe5f69efd2fca5c776d6bfccad2fc7bb19779b6cd74878b569dcd0
+
+Playing study under GPL-3.0-or-later. Each printed eighth is separately
+articulated, with alternating weight for the paired marks. Tempo, tuning,
+dynamics, bow colour and 8-foot harpsichord doubling of the written bass
+in place of organ are editorial. Figures are left unrealized. The rain
+study and comparison exercises are original. No recordings, digital
+scores, modern transcriptions or sample libraries were used.

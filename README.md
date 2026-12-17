@@ -196,7 +196,8 @@ shortcut. In the menu, highlight **Undo** or **Redo** under **Tools** to see
 the edit in the hint bar. **Empty** means there is no step in that direction.
 Using the shortcut in a picker closes it and cancels the preview.
 
-The last **100 edits** travel with the open song across tabs.
+Up to **100 edits** travel with the open song across tabs.
+Very large changes can drop older edits sooner to keep history within 64 MiB plus the current song.
 Hold a direction or turn the right stick for one step. Release the direction
 or centre the stick to finish. A new edit after undo replaces the redo
 steps. Saving keeps history in memory. Loading a song, starting a new one
@@ -429,7 +430,7 @@ for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
 Press **A** on Preset or
-Category to browse the **171 built-in sounds** and any installed
+Category to browse the **189 built-in sounds** and any installed
 [pack sounds](#sound-pack). Left/right moves between
 groups, up/down highlights a sound, **A** loads it and **B** cancels.
 Each entry shows its engine and filter. On SOUND itself, left/right on
@@ -1987,6 +1988,49 @@ including inactive ones. Move the higher splits first if you need more
 room. Scroll down for the remaining controls. Save the song and keep
 the WAVs in their assigned slots. The bank is shared between songs.
 
+### Bowed strings
+
+On **SOUND**, press **A** on Preset, choose **Strings** and load **Solo Violin**.
+Try **Violin Section** on the same music for a small ensemble. **Viola**,
+**Cello** and **Violone 16'** use lower body resonances. Enter sounding
+notes, including the lower octave for a violone doubling a cello line.
+For a rain accompaniment, put **Pizzicato** on two quiet tracks and
+alternate their notes. Existing songs keep their saved Pizzicato levels.
+
+Scroll down through **All Settings**. Use **A + left/right** for small
+changes, **A + up/down** for larger changes, **Select + B** for the
+default and **Y** for help. Hold **X** to preview.
+
+| Control | What to listen for |
+|---|---|
+| Stroke | Détaché gives each note a fresh bow. Spiccato shortens the contact. Sautillé alternates weight and rebound. Legato joins notes as described below. Bridge brings out upper partials. |
+| Position and Rosin | Move from the fingerboard toward the bridge for a brighter tone. Raise Rosin for a scratchier attack. A higher note level also gives a brighter, noisier start. |
+| Body | Choose violin, viola, cello or bass resonance. |
+| Players and Spread | Choose one to three players per note. Spread detunes the two outer players up to about six cents either way. One player stays centred. |
+| Vibrato | Sets maximum depth from zero to 20 cents. In Keys, push the left stick up while holding notes. In MODS, send an LFO to Bright on this track. Positive pressure brings in a 5.5 Hz vibrato around the written pitch. Release pressure to return to a steady tone. |
+| Ring | Adds open D and A resonances. Try **Viola d'amore** on D4 and A4 with a long Release. A short Release also cuts the sympathetic tail. |
+
+**Write a slur.** Pick separate instrument slots in the PHRASE instrument
+column. On a step, press **Select + X** to edit its sound. Put Solo Violin
+in the first slot and Violin Legato in the second. For adjacent sixteenths
+set the first note's **GAT** to 7 ticks. The second note arrives on tick 6
+with one tick left, taking over the same bow. Repeat GAT 7 for each further
+join. Match Body, Players and Ring on/off between slots. A rest, a scene
+cut or a missing overlap gives the next note a fresh attack. A slur changes
+pitch directly. Use the Pitch effect on a continuation step for a slide.
+
+**Write a trill.** Reserve lanes 1 and 2. Put the main note at offset 0
+and its neighbour at offset 3, both with GAT 4. Use Legato after the first
+attack. The same lane has priority, then its partner for offset notes.
+Reserve lanes 3 and 4 for a second line or use lanes 1 and 3 for a double
+stop. Lanes 5 and 6 form the last pair. For separate strokes try GAT 4–5
+with détaché and 2–3 with spiccato. X2 gives two new attacks per step.
+
+Inside a busy arrangement watch the CPU meter. Start with two players for
+each section and leave headroom for releases, chords and scene fades.
+The [listening guide](docs/reports/TF-M56a-LISTEN.md) includes short
+comparisons and the first eight bars of Winter.
+
 ### Baroque keyboards
 
 On a Tracker track, press **X** above **SOUND → All Settings**, choose
@@ -2635,6 +2679,18 @@ per track, up to 1,024 points each. All axes are −63 to 63. Flag bits
 A single `#tf-pad-cc mask` enables filter CC for the selected tracks
 (0–255, bit 0 for T1). Missing lanes and masks are neutral. These tags
 are shared by all scenes. Older builds ignore them and drop them on save.
+
+The optional v7/v8 bow comment follows an Ensemble `#tf-sound` record.
+Use `#tf-orch target instrument model stroke position rosin body players vibrato ring`.
+Target −1 means the base song. A scene uses its own zero-based target.
+Model 1 selects the bow. Stroke 0–4 means détaché, spiccato, sautillé,
+legato or bridge. Body 0–3 means violin, viola, cello or bass. Players
+ranges from 1 to 3. Other controls run from 0 to 100, with Spread stored
+in the Ensemble patch. An absent or all-zero payload keeps the original
+sound. An older reader skips the comment, plays the fallback patch and
+drops the bow settings on save. My Sounds stores the same payload from
+model onward on an optional `orch` line before `slices`. Older versions
+skip standalone sounds containing the new line.
 
 The Baroque Pluck stops use `#tf-keyboard target instrument stop palm 0 [sensitivity]`.
 Stops 7–11 select single, double, octave, tangent and Bebung. Both
