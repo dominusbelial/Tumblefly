@@ -371,6 +371,7 @@ static void stop(UI *u) {
 static void song_path(char path[64], int file) {
     if (file==0) strcpy(path,"songs/demo.tfly");
     else if (file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
+    else if (file==TUTORIAL2_FILE) strcpy(path,"songs/tutorial2.tfly");
     else if (file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
     else if (file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
     else if (file==MODELS_FILE) strcpy(path,"songs/models.tfly");
@@ -2524,6 +2525,7 @@ static void vary_action(UI *u, int action) {
         char *end=strrchr(title,' ');
         if (end && end[1]=='v') *end=0;
     } else if (u->active_file==TUTORIAL_FILE) strcpy(title,"Slip Angle");
+    else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
         char path[64];
         song_path(path,u->active_file);

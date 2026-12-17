@@ -307,14 +307,14 @@ static int compare_time(const void *a, const void *b) {
     return (x>y)-(x<y);
 }
 
-static void tutorial_budget(const Bank *bank) {
+static void tutorial_budget(const Bank *bank, int take) {
     static Queue q;
     static Song s;
-    enum { BLOCKS=180*RATE/256 };
+    enum { BLOCKS=210*RATE/256+1 };
     static double ms[BLOCKS], sorted[BLOCKS];
     float src[512], out[512];
     char error[96];
-    assert(song_load(&s,"app/songs/tutorial.tfly",error,sizeof error));
+    assert(song_load(&s,take ? "app/songs/tutorial2.tfly" : "app/songs/tutorial.tfly",error,sizeof error));
     for (int j=0; j<512; j++) src[j]=.15f*sinf(.025f*j);
     atomic_store(&q.jam.enabled,JAM_RUNNING);
     atomic_store(&q.input.gain,80);
@@ -327,6 +327,7 @@ static void tutorial_budget(const Bank *bank) {
         int n=0, late=0, first[SCENES+1]={0}, peak[SCENES]={0};
         while (!e.finished && n<BLOCKS) {
             int prev=e.letter;
+            atomic_store(&q.fill,take==2 && prev==9 && e.tempo_clock>=4*bar_units(&e.song));
             capture_feed(&q.input,src,256);
             double at=now();
             render_block(&q,&e,out,256);
@@ -352,10 +353,11 @@ static void tutorial_budget(const Bank *bank) {
             for (int j=a; j<b; j++) total+=ms[j];
             memcpy(sorted,ms+a,(b-a)*sizeof *ms);
             qsort(sorted,b-a,sizeof *ms,compare_time);
-            printf("Tutorial VIEW %d %c mean %.3f p95 %.3f max %.3f us",on,i==last ? '*' : 'A'+i,
+            printf("%s VIEW %d %c mean %.3f p95 %.3f max %.3f us",
+                take==2 ? "Held" : take ? "LowWater" : "Tutorial",on,i==last ? '*' : 'A'+i,
                 1000*total/(b-a),1000*sorted[(b-a)*95/100],1000*sorted[b-a-1]);
             if (i==last) printf(", %d blocks, %d late, 0 drops\n",n,late);
-            else printf(", voices %d, before/entry %.3f/%.3f us\n",peak[i],a ? 1000*ms[a-1] : 0,1000*ms[a]);
+            else printf(", %d blocks, voices %d, before/entry %.3f/%.3f us\n",b-a,peak[i],a ? 1000*ms[a-1] : 0,1000*ms[a]);
         }
     }
 }
@@ -654,6 +656,6 @@ int main(void) {
     assert(!chdir("../.."));
     arrangement_budget(&bank);
     effects_budget();
-    tutorial_budget(&bank);
+    for (int take=0; take<3; take++) tutorial_budget(&bank,take);
     bank_free(&bank);
 }

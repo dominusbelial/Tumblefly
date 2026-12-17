@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: vary-test pack-check transfer-test build/levels tutorial-test
+test: vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -95,9 +95,11 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test CFLAGS="$(CFLAGS)"
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
+	cmp app/songs/tutorial.tfly build/ui-fixture/songs/tutorial.tfly
+	cmp app/songs/tutorial2.tfly build/ui-fixture/songs/tutorial2.tfly
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/audio-test
@@ -110,7 +112,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/vary build/vary-test build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/vary build/vary-test build/compose-tutorial2 build/tutorial2-test build/low-water.tfly build/tutorial2.tfly build/tutorial2-roundtrip.tfly build/tutorial2-captions.txt build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages
@@ -160,3 +162,14 @@ vary-test:
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/vary-test tests/vary.c $(ENGINE) -lm
 	./build/vary-test app/songs/*.tfly tests/fixtures/*.tfly
+
+.PHONY: tutorial2-test
+tutorial2-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/compose-tutorial2 tools/tutorial2.c $(ENGINE) -lm
+	./build/compose-tutorial2 > build/tutorial2.tfly
+	cmp app/songs/tutorial2.tfly build/tutorial2.tfly
+	grep '^#tf-caption ' build/tutorial2.tfly > build/tutorial2-captions.txt
+	echo '34292a5595fb5f29c025fab32b103ada8bdf250be34c00d0f7449e53363f404d  build/tutorial2-captions.txt' | sha256sum -c -
+	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -o build/tutorial2-test tests/tutorial2.c $(ENGINE) -lm
+	./build/tutorial2-test

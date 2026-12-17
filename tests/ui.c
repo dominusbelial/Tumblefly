@@ -22,7 +22,7 @@ static Label labels[384];
 static int label_count, collisions, frames;
 static SDL_Renderer *checking;
 static SDL_Surface *square;
-static SDL_Renderer *square_renderer;
+static SDL_Renderer *square_renderer, *small_renderer;
 
 static int toast_top,toast_bottom;
 
@@ -3953,7 +3953,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<7; i++) press(&u,LEFT);
+    for (int i=0; i<8; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4034,6 +4034,170 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     for (int j=0; j<CAPTIONS; j++)
         list[j]=(Caption){j+1,{"0123456789012345678901234567890123456789","0123456789012345678901234567890123456789"}};
     capture(&u,surface,r,"../caption-width.bmp");
+    ui_finish(&u);
+    bank_free(&bank);
+    transfer_ticks=0;
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+}
+
+static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    static Song song;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    transfer_ticks=10000;
+    assert(sample_load(&bank.slot[1],"../../app/samples/01.wav"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,LOAD_SONG);
+    press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
+    press(&u,RIGHT); assert(!u.choice);
+    for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==TUTORIAL2_FILE);
+    press(&u,EDIT);
+    assert(u.menu==CONFIRM_LOAD);
+    press(&u,CLEAR);
+    assert(!u.menu && !u.song.arrangement.length);
+    choose(&u,LOAD_SONG);
+    press(&u,LEFT); press(&u,LEFT); assert(u.choice==16);
+    press(&u,RIGHT); assert(u.choice==TUTORIAL_FILE);
+    press(&u,RIGHT); assert(u.choice==TUTORIAL2_FILE);
+    capture(&u,surface,r,"../caption-low-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==TUTORIAL2_FILE && song_bars(&u.song)==96);
+    u.screen=SEQUENCE;
+    u.cursor[SEQUENCE]=0;
+    capture(&u,surface,r,"../caption-low-file.bmp");
+    assert(shown("TUTORIAL 2"));
+    u.screen=VIEW;
+    u.prefs.view_mode=VIEW_WATERFALL;
+    capture(&u,surface,r,"../caption-low-waterfall.bmp");
+    assert(shown("WATERFALL/TUTORIAL 2"));
+    u.screen=HOME;
+    press(&u,START);
+    float audio[512];
+    for (int i=0; i<12; i++) for (int j=0; j<2; j++) {
+        // Reach the cue on the real transport, freeze the UI clock between visits.
+        u.screen=i==5 || i==6 ? VIEW : HOME;
+        ui_update(&u);
+        do {
+            render_block(&q,&e,audio,256);
+            ui_receive(&u);
+            assert(!e.finished);
+        } while (u.live.letter!=i || u.live.bar!=j*4);
+        ui_update(&u);
+        const Caption *c=&u.song.arrangement.scene[i].caption[j];
+        assert(u.cue.index==j+1);
+        if (u.screen==VIEW) {
+            u.prefs.view_mode=i==5+j ? VIEW_EQ : VIEW_SCOPE;
+            for (int k=0; k<10; k++) {
+                for (int n=0; n<6; n++) render_block(&q,&e,audio,256);
+                transfer_ticks+=32;
+                ui_update(&u);
+                view_frame(&u,transfer_ticks);
+            }
+            const char *images[]={"../caption-low-f-eq.bmp","../caption-low-f-scope.bmp",
+                                  "../caption-low-g-scope.bmp","../caption-low-g-eq.bmp"};
+            capture(&u,surface,r,images[2*(i-5)+j]);
+            assert(shown(c->line[0]) && shown(c->line[1]));
+            u.view.fullscreen=true;
+            ui_draw(&u,r,0);
+            assert(!shown(c->line[0]));
+            u.view.fullscreen=false;
+            u.screen=HOME;
+        }
+        if (!i && !j) {
+            capture(&u,surface,r,"../caption-low-play.bmp");
+            u.recording=true;
+            ui_draw(&u,r,0);
+            assert(shown("REC TOOL") && shown(c->line[0]));
+            u.recording=false;
+            ui_message(&u,"Load error");
+            transfer_ticks+=500;
+            ui_update(&u); ui_draw(&u,r,0);
+            assert(shown("Load error") && !shown(c->line[0]) && !u.cue.elapsed);
+            u.message_until=0;
+        }
+        for (int line=0; line<2; line++) {
+            ui_update(&u);
+            ui_draw(&u,r,0);
+            assert(shown(c->line[line]));
+            int scale=u.prefs.ui_scale;
+            u.prefs.ui_scale=UI_SMALL;
+            ui_draw(&u,small_renderer,0);
+            ui_draw(&u,square_renderer,0);
+            u.prefs.ui_scale=scale;
+            if (!line) {
+                u.screen=VIEW;
+                ui_draw(&u,r,0);
+                assert(shown(c->line[0]) && shown(c->line[1]));
+                u.prefs.ui_scale=UI_SMALL;
+                ui_draw(&u,small_renderer,0);
+                ui_draw(&u,square_renderer,0);
+                u.prefs.ui_scale=scale;
+                u.screen=HOME;
+            }
+            if (line && !i && !j) capture(&u,surface,r,"../caption-low-tip.bmp");
+            if (line && i==9 && j) capture(&u,surface,r,"../caption-low-fill.bmp");
+            transfer_ticks+=3600;
+        }
+        ui_update(&u);
+        assert(!u.cue.index);
+        if (i==9 && j) for (int first=0; first<2; first++) {
+            button(&u,MENU,true); button(&u,EDIT,true);
+            play_blocks(&u,&e,1);
+            assert(e.fill && atomic_load(&q.fill));
+            button(&u,first ? MENU : EDIT,false);
+            play_blocks(&u,&e,1);
+            assert(!e.fill && !atomic_load(&q.fill));
+            button(&u,first ? EDIT : MENU,false);
+        }
+    }
+    press(&u,START); play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,2);
+    ui_update(&u);
+    assert(u.cue.index==1 && !u.live.letter);
+    press(&u,START); play_blocks(&u,&e,1);
+    u.screen=ARRANGE; u.arrange_row=TIMELINE;
+    for (int i=0; i<12; i++) {
+        u.block=i;
+        ui_update(&u);
+        for (int j=0; j<2; j++) {
+            const Caption *c=&u.song.arrangement.scene[i].caption[j];
+            ui_draw(&u,r,0);
+            assert(shown(c->line[0]) && shown(c->line[1]));
+            int scale=u.prefs.ui_scale;
+            u.prefs.ui_scale=UI_SMALL;
+            ui_draw(&u,small_renderer,0);
+            ui_draw(&u,square_renderer,0);
+            u.prefs.ui_scale=scale;
+            transfer_ticks+=7200;
+        }
+    }
+    u.block=9;
+    ui_update(&u); transfer_ticks+=7200;
+    capture(&u,surface,r,"../caption-low-preview.bmp");
+    assert(shown("Hold Menu + A now until the kick returns"));
+    u.prefs.captions=false;
+    ui_draw(&u,r,0);
+    assert(!shown("Hold Menu + A now until the kick returns"));
+    choose(&u,SAVE_SONG);
+    for (int i=1; i<=16; i++) {
+        assert(u.save_slot==i);
+        press(&u,RIGHT);
+    }
+    assert(u.save_slot==1);
+    press(&u,LEFT); assert(u.save_slot==16);
+    press(&u,EDIT); press(&u,EDIT);
+    char error[128];
+    assert(u.file==16 && song_load(&song,"songs/16.tfly",error,sizeof error));
+    assert(song_bars(&song)==96 && song.arrangement.scene[9].caption[1].bar==5);
+    remove("songs/16.tfly");
     ui_finish(&u);
     bank_free(&bank);
     transfer_ticks=0;
@@ -4662,7 +4826,6 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
 }
 
 static SDL_Surface *small_surface;
-static SDL_Renderer *small_renderer;
 
 static void small_capture(UI *u, const char *file) {
     int old=u->prefs.ui_scale;
@@ -6202,6 +6365,7 @@ int main(void) {
     models_song(s,r,true);
     dialogue_song(s,r);
     tutorial_song(s,r);
+    low_water(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

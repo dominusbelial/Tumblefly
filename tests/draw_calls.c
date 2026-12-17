@@ -244,8 +244,8 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial"};
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly","app/songs/tutorial2.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial","Low Water"};
     for (size_t j=0; j<SDL_arraysize(file); j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;
@@ -276,7 +276,7 @@ int main(void) {
         printf("%s playing CPU %.1f us/frame\n",label[j],1e6*cpu/CLOCKS_PER_SEC/257);
         assert(peak<=842);
         if (j==2 || j>=4) measure_small(&u,&e,label[j]);
-        if (j==2) {
+        if (j==2 || j==8) {
             measure_view(&u,&e,r);
             for (int k=0; k<2; k++) {
                 SDL_Surface *view=SDL_CreateRGBSurfaceWithFormat(0,k ? 720 : 640,k ? 720 : 480,32,SDL_PIXELFORMAT_ARGB8888);
@@ -289,6 +289,7 @@ int main(void) {
                 SDL_FreeSurface(view);
             }
             ui_layout(&u,r);
+            if (j==8) continue;
             measure_picker(&u,&e,r,false);
             measure_picker(&u,&e,r,true);
             measure_samples(&u,&e,r);
