@@ -7,12 +7,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 out = Path("build")
 app = Path("app")
 binary = out / "Tumblefly/tumblefly"
-assets = ["songs/demo.tfly", "songs/motion.tfly", "songs/models.tfly", "songs/forces.tfly", "songs/dialogue.tfly", "songs/tutorial.tfly", "songs/tutorial2.tfly", "songs/tutorial3.tfly", "songs/kit-demo.tfly", "songs/sounds.tfly", "songs/tools.tfly",
+assets = ["songs/demo.tfly", "songs/motion.tfly", "songs/models.tfly", "songs/forces.tfly", "songs/dialogue.tfly", "songs/tutorial.tfly", "songs/tutorial2.tfly", "songs/tutorial3.tfly", "songs/kit-demo.tfly", "songs/bach.tfly", "songs/bach-wtc.tfly", "songs/sounds.tfly", "songs/tools.tfly",
           "samples/00.wav", "samples/01.wav"]
 
 
 def payload(archive, root, stock=False):
     archive.write(binary, root + "tumblefly")
+    archive.write("CREDITS", root + "CREDITS")
     for asset in assets:
         archive.write(app / asset, root + asset)
     if stock:

@@ -18,6 +18,33 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "baroque-tuning": "9053a13956b720c9cda4d72c7531fcb8ce33aaeeba24213260e5f011868326fe",
+    "baroque-presets": "ca8cbcab621d52bcd059bafc37ce622dc6b374fbdedc0b465caa62e41aca402f",
+    "baroque-register": "9193adda7b40b5e49508a9c6c71534e497f1667221784141c8d7b5d36a5e47c2",
+    "baroque-help": "0dee939c7d21036d701e5a248539b6b9f1afbfc371b637df672c3d6af13b20b8",
+    "baroque-bach": "6c58f87fd96238465af2f272f7a549a2f0ad7a2e996b6f932deb3dee98287392",
+    "baroque-wtc": "081602f78b7f3842dbc813784c6a6125f2a632f459d5231fe7d71477dcae7c09",
+    "baroque-bach-play": "41ae0c52c8805e91109132be6fb046f48488065b6e593ea0bbd9d10efc55401c",
+    "baroque-wtc-play": "7ce68e1d5640c7fbcf4f88d14bd8dbcc131b49f43d775938b38e5fece8c7cb26",
+    "baroque-keys": "9ef0868d3fc2eeef641f821513587d2c53636f46dd342a49c27d5fe3e6dc2756",
+    "square-baroque-tuning": "721e228a13ec0675cf1f613728ebc8fbb3656b707a5442a41a833a7cfdfbe487",
+    "square-baroque-presets": "538959171b546a0364be3e9d6dcefe7c4c51ecf3f0865736d0be993f32c1be14",
+    "square-baroque-register": "6341fcee5c3898ad10eefcf258cefe6f3083fe845a64c6485809ea1fd6536978",
+    "square-baroque-help": "3948b81ba4d730cb4aa8d944a31c8ad97fa89f0e533421d1ec9270435858bd76",
+    "square-baroque-bach": "eb03969f739da20b670d6a5b44941b1db56d05f0446ce1e45796ff694e12f277",
+    "square-baroque-wtc": "e36354a0c1ca23e1bb9bf255b9f9e255be1dbcb5b98439fe8996d895646010b2",
+    "square-baroque-bach-play": "b99a5c036db24434fe04233b6e739cd2088b3bb43dbb521fa5bf221dc004c437",
+    "square-baroque-wtc-play": "b9cb767ba6470afe03d2e2de9c6c36e4df1f3a37f1711b886687e147dcb935aa",
+    "square-baroque-keys": "c3f0a3560e7afcbde2c21f179254e721d50ce1d74d5a1965658a6594109965c4",
+    "small-baroque-tuning": "f6adc42a54c9dac2f14b769d73e95643bd13080cb432e7a3a62c9d4e45478716",
+    "small-baroque-presets": "a9b040c9242f0680a8f8d99b10978177a1cdf597460bf99ae30b148d2ed14a21",
+    "small-baroque-register": "3689c8428e5af46c9ebe6488d86d69e02d48635b810c24753ac9893a34796713",
+    "small-baroque-help": "89e8b5efda7c33d6021b1b518ba8d7b6d918485cf66b672b68695481670f8709",
+    "small-baroque-bach": "1d399cc6a1e781ff5e59fd8de5272af2e7128df31c1d64e29e8fc8031d975d7b",
+    "small-baroque-wtc": "6808ccc096dd671b1c97eb83b45f7feb6437f78af806a96e906721aabad9feda",
+    "small-baroque-bach-play": "447de4f9371cc37d9a844463ac93971e3d1ca9ebc7c6d74f3ebeadc3464636f8",
+    "small-baroque-wtc-play": "cfc53c30b75e9bceb8ec384beada34483759f01cf1e40b7ecd5da1af5b34c25f",
+    "small-baroque-keys": "7eb3b9d38f4ebc82837cd1eb381cad9ad5bef73dba38bc84bad424b8c83d7f40",
     "caption-rime-file": "9d908dfd8ddbd0bccc41730ac42594ae2d33a2a4e93f02c0eee465f30657b6a8",
     "caption-rime-load": "be4ea7e9de23a27b4f6d0ab9c072864e6005e0e44913bdd7db802fc18103231c",
     "caption-rime-pass": "e97095213718e0273d6792f66d3067da35ec7508f7e23eadde8eb0e904bb530a",
@@ -372,10 +399,12 @@ pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","palm","snare","help","model","plate"))
+pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","baroque-bach","baroque-wtc",
+          "baroque-bach-play","baroque-wtc-play","baroque-keys")
 pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-", "metal-", "rock-")) or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-", "metal-", "rock-", "baroque-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

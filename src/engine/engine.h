@@ -188,6 +188,8 @@ typedef struct { uint8_t hits, ramp, condition, a, b; } StepRule;
 static inline bool has_rule(StepRule r) { return r.hits || r.condition; }
 typedef struct { int count, frame[SLICES+1]; } SliceMap;
 enum { MAP_NAME=12, MAP_LIMIT=32, MAP_ROOTS=44, MAP_LAYERS=3, MAP_BYTES=128*1024*1024 };
+// Disjoint Piece variants keep old Pluck and Drum records unambiguous.
+enum { QUILL=7, DOUBLE_QUILL, OCTAVE_QUILL, TANGENT, BEBUNG };
 enum { ORDINARY, CRASH, RIDE_BOW, RIDE_BELL, CHINA, SPLASH, STACK, PLATES };
 typedef struct {
     uint8_t variant:4, choke:4;
@@ -578,6 +580,11 @@ typedef struct {
     uint8_t owner; // One-based lead lane for harmony voices
     union {
         StringVoice string;
+        struct Keyboard {
+            uint32_t phase[2], pick[2], vibrato;
+            int delay, mip[2];
+            float ring, decay, edge, loss, board, tap, pressure, bright;
+        } keyboard;
         Modes modes;
         SawBank saw;
         DrumVoice drum;
@@ -747,7 +754,7 @@ typedef struct Engine {
     float input[INPUTS], mod[TRACKS][DESTS];
     Recording recording;
     LiveVoice live[VOICES];
-    int bend[16], live_count, first_step;
+    int bend[16], pressure, live_count, first_step;
     bool pedal[16];
     NoteTake *take;
     int bpm, row, chain_row, step, tick, loop_phrase, track, scene_row;

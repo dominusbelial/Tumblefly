@@ -56,7 +56,7 @@ enum { CLICK_ON, CLICK_LEVEL, CLICK_SOUND, CLICK_COUNT, CLICK_PRACTICE, CLICK_RE
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
-enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
+enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, SAVE_SOUND_ROW, ENGINE_ROW };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, PUMP_ROW, COMP_ROW, RHYTHM_ROW, MIDI_OUT_ROW, VARY_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
@@ -140,14 +140,22 @@ typedef struct {
 } Sampler;
 enum { SCL_FILES=32 };
 typedef struct {
-    int files, hz;
+    int files, hz, reference;
     Tuning current;
     bool scene;
     char file[SCL_FILES][256];
 } TuningList;
 void tuning_scan(TuningList *list);
 bool tuning_read(Tuning *dest, const char *name, int hz);
-static inline int first_file(const TuningList *list) { return SCALA+(list->current.id==SCALA); }
+// Keep file IDs stable. Group the circulating temperaments with Meantone.
+static inline int tuning_row(int id) {
+    return id>=WERCKMEISTER ? RAST+id-WERCKMEISTER : id>=RAST ? id+4 : id;
+}
+static inline int tuning_id(int row) {
+    return row<RAST ? row : row<RAST+4 ? WERCKMEISTER+row-RAST : row-4;
+}
+static inline bool well_row(int row) { return row>=RAST && row<RAST+4; }
+static inline int first_file(const TuningList *list) { return TUNINGS-1+(list->current.id==SCALA); }
 enum { HOLD_MS=200 };
 enum { SEND_DELAY=BUS_FIELDS, SEND_ROOM, TAPE_LENGTH,
        FX_BASE=TAPE_LENGTH, SPACE_ROW=FX_BASE+FREE_MS, DYNAMICS_ROW=FX_BASE+DUCK_KEY,
@@ -335,7 +343,7 @@ void view_frame(UI *u, Uint32 now);
 int sound_rows(const UI *u);
 int piece_field(const Instrument *a, int row);
 int drum_choice(const Instrument *a);
-enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP };
+enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP, REGISTER };
 int amp_choice(const Amp *a);
 void simple_new(Song *s);
 int simple_tiles(const Song *s, int tiles[TRACKS]);

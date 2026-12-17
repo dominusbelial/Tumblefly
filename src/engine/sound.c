@@ -116,6 +116,76 @@ static float pluck(StringVoice *s) {
     return s->next+(s->prev-s->next)*((float)--s->sub/s->divider);
 }
 
+// A stopped string in two spectral bands. The difference between
+// displaced saws cancels modes with a node at the pick. Its high partials
+// die faster than the fundamental. Both choirs fit in one Pluck voice.
+static void keyboard_control(Voice *v, const float *mod, double pitch, bool init) {
+    const int *p=v->patch.param;
+    Piece stop=v->patch.piece;
+    struct Keyboard *k=&v->keyboard;
+    bool tangent=stop.variant>=TANGENT;
+    float palm=.01f*stop.amount, touch=.01f*v->level;
+    k->mip[0]=mip(pitch*1.01);
+    k->mip[1]=mip(pitch*(stop.variant==OCTAVE_QUILL ? 2 : 1.01));
+    float damp=unit(.01f*p[DAMPING]+mod[MOD_DAMP]);
+    k->decay=expf(-(.55f+3*damp+19*palm*palm+36*pitch)/RATE);
+    k->loss=expf(-((tangent ? 12 : 4)+35*palm+110*pitch)/RATE);
+    k->bright=unit(.01f*p[BRIGHTNESS]+(tangent ? 0 : mod[MOD_BRIGHT]))*(1-.7f*palm);
+    if (tangent) k->bright*=touch*touch;
+    if (!init) return;
+    k->ring=k->edge=1;
+    k->delay=144;
+    float pick=.045f+.00455f*p[PICK];
+    k->pick[0]=(uint32_t)(TURN*pick);
+    k->pick[1]=(uint32_t)(TURN*pick*(stop.variant==DOUBLE_QUILL ? 1.45 : .68));
+}
+
+static float choir(const Engine *e, struct Keyboard *k, int i, double pitch, bool tangent) {
+    uint32_t p=k->phase[i];
+    const float *saw=e->table[k->mip[i]][3];
+    k->phase[i]+=(uint32_t)(TURN*fmin(.46,pitch));
+    float wire=lookup(saw,p)-lookup(saw,p+k->pick[i]);
+    // Brass contact fixes the speaking endpoint throughout sustain.
+    // The narrow impact pulse leaves a weak fifth partial in the tail.
+    float tone=lookup(e->table[0][0],p);
+    if (tangent && k->mip[i]>=3) tone+=.14f*lookup(e->table[0][0],5*p);
+    float edge=(tangent ? .07f : .23f)+k->edge;
+    return .46f*tone+wire*edge*k->bright*(i ? .39f : .33f);
+}
+
+static float keyboard(const Engine *e, Voice *v) {
+    struct Keyboard *k=&v->keyboard;
+    int stop=v->patch.piece.variant;
+    bool tangent=stop>=TANGENT;
+    double pitch=v->increment;
+    if (tangent) {
+        // Press into the string. Start at rest, rise with pressure and
+        // oscillate about the raised pitch, never more than 14 cents up.
+        k->tap+=.001f*(k->pressure-k->tap);
+        k->vibrato+=492132;
+        pitch*=1+k->tap*(.00231+.00576*lookup(e->table[0][0],k->vibrato));
+    }
+    float x=choir(e,k,0,pitch,tangent);
+    if (stop==DOUBLE_QUILL || stop==OCTAVE_QUILL) {
+        bool octave=stop==OCTAVE_QUILL;
+        if (k->delay) k->delay--;
+        else x+=(octave ? .46f : .74f)*choir(e,k,1,pitch*(octave ? 2 : 1.00231316),false);
+        x*=octave ? .9f : .81f;
+    }
+    x*=k->ring;
+    k->ring=clean(k->ring*k->decay);
+    k->edge=clean(k->edge*k->loss);
+    if (v->stage==TAIL) {
+        k->ring*=tangent ? .992f : .998f;
+        if (!tangent) {
+            float click=unit(1-v->age/135.f), thunk=unit(1-v->age/1400.f);
+            x+=.072f*click*click*noise(v)+.045f*thunk*thunk*lookup(e->table[0][0],v->age*13869165u);
+        }
+    }
+    k->board=clean(k->board+.035f*(x-k->board));
+    return x+.22f*k->board;
+}
+
 // A struck impulse sets the initial velocity of four damped complex
 // resonators. Changing pitch rotates the existing state without resetting it.
 static void modes_control(Voice *v, double pitch, bool init) {
@@ -420,7 +490,10 @@ void sound_control(Voice *v, const float *mod, double pitch, bool init) {
         modes_control(v,pitch,init);
         v->color=.01f*p[STRIKE];
         return;
-    case PLUCK: string_control(v,mod,pitch,init); return;
+    case PLUCK:
+        if (v->patch.piece.variant) keyboard_control(v,mod,pitch,init);
+        else string_control(v,mod,pitch,init);
+        return;
     case DRUM:
         if (init) drum_start(v);
         color=unit(.01f*p[DRIVE]+mod[MOD_DRIVE]);
@@ -518,7 +591,7 @@ static int granular(const Bank *bank, Voice *v, float *out) {
 int sound_frame(const Engine *e, Voice *v, float *out) {
     const float *sine=e->table[0][0];
     int type=v->patch.param[TYPE];
-    if (type==PLUCK) { out[0]=pluck(&v->string); return 1; }
+    if (type==PLUCK) { out[0]=v->patch.piece.variant ? keyboard(e,v) : pluck(&v->string); return 1; }
     v->color+=v->color_step;
     if (type==GRANULAR) return granular(e->bank,v,out);
     if (type==MALLET || type==MEMBRANE) { out[0]=mallet(v); return 1; }

@@ -206,6 +206,8 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL_FILE) return "TUTORIAL";
     if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
+    if (file==BACH_FILE) return "BACH";
+    if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";
     if (file==DIALOGUE_FILE) return "DIALOGUE";
     if (file==FORCES_FILE) return "FORCES";
@@ -1918,12 +1920,14 @@ void ui_prepare_picker(SDL_Renderer *r) {
     SDL_FreeSurface(surface);
 }
 
+static const char *const reference_name[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
 static const char *const tuning_info[]={
         "12 EQUAL STEPS / STANDARD","5-LIMIT / PURE MAJOR TRIAD","5-LIMIT / 16/9 SEVENTH",
         "CHAIN OF PURE FIFTHS","NARROW FIFTHS / PURE THIRDS",
         "7 STEPS / NEUTRAL THIRD","7 STEPS / NEUTRAL SECOND","7 STEPS / RAST ABOVE FOURTH",
         "5 STEPS / GAMELAN RATIOS","7 STEPS / GAMELAN RATIOS","19 EQUAL STEPS PER OCTAVE",
-        "24 STEPS / QUARTER TONES","13 EQUAL STEPS TO 3/1","SAVED IN SONG"
+        "24 STEPS / QUARTER TONES","13 EQUAL STEPS TO 3/1","SAVED IN SONG",
+        "FOUR NARROW FIFTHS","PURE MAJOR THIRD","F TO B NARROW","C TO F# NARROW"
     };
 
 static void tuning_picker(const UI *u, SDL_Renderer *r) {
@@ -1937,19 +1941,20 @@ static void tuning_picker(const UI *u, SDL_Renderer *r) {
     text(r,32,46,3,TEXT,"TUNING");
     text(r,203,46,3,MUTED,"%s",list->scene ? "SCENE" : "SONG");
     text(r,44,97,4,BLUE,"A4   %d HZ",list->hz);
-    text(r,420,104,2,MUTED,"L/R   415 BAROQUE   432   440   442");
+    if (well_row(u->pick)) text(r,756,46,3,BLUE,"X REF %s",reference_name[list->reference]);
+    text(r,420,104,2,MUTED,well_row(u->pick) ? "L FROM 440   BAROQUE 415" : "L/R   415   432   440   442");
     scrollbar(r,992,156,435,top,9,count);
     for (int j=0; j<9; j++) {
         int i=top+j, y=156+49*j;
         bool focus=i==u->pick;
         rect(r,42,y,940,43,focus ? MINT : PANEL);
         int ink=focus ? BG : TEXT;
-        text(r,60,y+12,3,ink,"%s",i<first ? tuning_name[i] : "SCALA FILE");
-        text_fit(r,333,y+12,545,3,focus ? BG : MUTED,ALIGN_LEFT,i<first ? tuning_info[i] : list->file[i-first]);
-        if (i==list->current.id) text(r,896,y+12,3,focus ? BG : BLUE,"NOW");
+        text(r,60,y+12,3,ink,"%s",i<first ? tuning_name[tuning_id(i)] : "SCALA FILE");
+        text_fit(r,372,y+12,506,3,focus ? BG : MUTED,ALIGN_LEFT,i<first ? tuning_info[tuning_id(i)] : list->file[i-first]);
+        if (i==tuning_row(list->current.id)) text(r,896,y+12,3,focus ? BG : BLUE,"NOW");
     }
     text(r,46,624,3,MUTED,"%s",u->pick>=first ? "A IMPORTS FROM SONGS / SAVED WITH SONG" :
-              (u->pick==SCALA ? degree_mode(&list->current) : u->pick>=RAST) ? "TABLE DEGREES REPLACE THE SCALE" : "USES THE SELECTED SONG SCALE");
+              (tuning_id(u->pick)==SCALA ? degree_mode(&list->current) : u->pick>=RAST+4) ? "TABLE DEGREES REPLACE THE SCALE" : "USES THE SELECTED SONG SCALE");
     text(r,855,625,3,TEXT,"%2d/%d",u->pick+1,count);
 }
 
@@ -2227,7 +2232,14 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                 const int *p=a->param;
                 int f=piece_field(a,i-ENGINE_ROW-1), v=f<PARAMS ? p[f] : 0;
                 name=f<PARAMS ? names[f] : NULL;
-                if (f==CHOKE_GROUP) {
+                if (f==REGISTER) {
+                    static const char *const stops[]={"8'", "8'+8'", "8'+4'", "TANGENT", "BEBUNG"};
+                    name="REGISTER";
+                    strcpy(buf,stops[a->piece.variant-QUILL]);
+                } else if (f==DETAIL && p[TYPE]==PLUCK) {
+                    name="VEL SENS";
+                    snprintf(buf,sizeof buf,"%d",a->piece.detail);
+                } else if (f==CHOKE_GROUP) {
                     name="CHOKE";
                     if (a->piece.choke) snprintf(buf,sizeof buf,"%d",a->piece.choke);
                     else strcpy(buf,"OFF");
@@ -2877,10 +2889,13 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         bool save=u->menu==SAVE_SLOT;
         // Keep slots and the first two lessons at their familiar positions.
         // The next interval is shared by the third lesson and the kit.
-        int last=NEW_FILE-KIT_FILE, pos=3*last*u->choice;
+        int last=NEW_FILE-KIT_FILE-2, pos=3*last*u->choice;
         if (u->choice>TUTORIAL2_FILE) {
             int offset=u->choice==TUTORIAL3_FILE ? 1 : 2*(1+u->choice-KIT_FILE);
+            if (u->choice>=DIALOGUE_FILE) offset-=4;
             pos=TUTORIAL2_FILE*(6*last+offset)/2;
+            if (u->choice==BACH_FILE || u->choice==WTC_FILE)
+                pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }
         scrollbar(r,x+w-6*z,y+8*z,56*z,save ? u->save_slot-1 : pos,1,save ? 16 : 4*last*TUTORIAL2_FILE+1);
     }
@@ -2953,6 +2968,11 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         edit=false;
         a=row==ENGINE_ROW ? "ENGINE" : row==SAVE_SOUND_ROW ? "SAVE" : row==TONE_ROW ? "FILTER" :
           row==CATEGORY && type==LOOP ? "SAMPLE" : row<=PRESET && type!=LOOP ? "PRESETS" : NULL;
+        if (row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].piece.variant>=QUILL) {
+            int field=piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW);
+            if (field==REGISTER) pad="REGISTER";
+            if (field==DETAIL) pad="VEL SENS";
+        }
         if (row>ENGINE_ROW && piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW)==DRUM_MODEL) a="MODEL";
         x=type==LOOP ? "SAMPLE" : !type && row<ENGINE_ROW ? "STEPS" : "PREVIEW";
         if (type==LOOP) { select="SELECT+A"; what="TEMPO"; }
@@ -3260,6 +3280,11 @@ static void hints(const UI *u, SDL_Renderer *r) {
             if (i<u->song.pad_count[u->track]) snprintf(n[i],sizeof n[i],"P%d",i+1);
             else if (slices) note_name(n[i],sizeof n[i],SLICE_C3+i+(u->octave>0 ? PADS : 0));
             else pitch_name(n[i],sizeof n[i],&u->song,pad_note(&u->song,i,u->octave));
+        }
+        if (u->song.instrument[simple_patch(&u->song,u->track)].piece.variant>=TANGENT) {
+            hint_line(r,small,0,"LEFT STICK UP","BEBUNG","L/R","OCTAVE",NULL);
+            hint_line(r,small,1,"SELECT",u->notes ? "END" : "REC","MENU","EXIT KEYS",NULL);
+            return;
         }
         if (small) {
             hint_line(r,true,0,"UP",n[0],"DOWN",n[1],"LEFT",n[2],"RIGHT",n[3],"L/R",slices ? "BANK" : "OCT",NULL);
@@ -3964,8 +3989,8 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         int start=selected<7 ? 0 : selected-7;
         if (start>rows-14) start=rows-14;
         int line=small ? 20 : 33, heading=small ? 56 : 91;
-        bool rock=u->category==CAT_ROCK;
-        int engine=col+(rock ? 93 : 83)*z, filter=col+159*z;
+        bool rock=u->category==CAT_ROCK, baroque=u->category==CAT_BAROQUE;
+        int engine=col+(baroque ? 111 : rock ? 93 : 83)*z, filter=col+159*z;
         top=heading+12*z;
         dy=small ? 36 : 58;
         text_fit(r,x+83*z,small ? 27 : 46,90*z,z,TEXT,ALIGN_LEFT,category_name[u->category]);
@@ -3992,7 +4017,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
             int y=top+dy*(i-first);
             rect(r,col,y,3*w/4,dy-2*z,active ? MINT : PANEL);
             y+=5*z;
-            text_fit(r,col+3*z,y,(rock ? 86 : 76)*z,z,active ? BG : TEXT,ALIGN_LEFT,maps ? map->name : mine ? sound->name : preset[index].name);
+            text_fit(r,col+3*z,y,(baroque ? 106 : rock ? 86 : 76)*z,z,active ? BG : TEXT,ALIGN_LEFT,maps ? map->name : mine ? sound->name : preset[index].name);
             if (maps) text(r,engine,y,z,active ? BG : MUTED,"%d X %d",map->roots,map->layers);
             else {
                 const char *kind=mine && *sound->patch.folder ? "AUTO" : v[SLOT]>=SAMPLES ? "PACK" : type_name[v[TYPE]];
@@ -4002,7 +4027,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
             if (index==current) text(r,x+w-22*z,y,z,active ? BG : MINT,"NOW");
         }
         text(r,x,top+8*dy+2*z,z,BLUE,"%02d / %02d",u->pick+1,n);
-        const char *info=rock ? "HATS CHOKE ON GROUP 1" : !maps && !mine && u->category>=CAT_808 ? "KICK / SNARE / HAT / TOM / ACCENT" : "";
+        const char *info=baroque ? "ALL SETTINGS / REGISTER + VEL SENS" : rock ? "HATS CHOKE ON GROUP 1" : !maps && !mine && u->category>=CAT_808 ? "KICK / SNARE / HAT / TOM / ACCENT" : "";
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)
@@ -4453,7 +4478,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     static const HelpPage engine={{"D-PAD","CHOOSE SYNTH TYPE"},{"A","APPLY"},{"B","CANCEL"},
         {"X","PRESETS"},{"DOWN ON SOUND","SCROLL TO ENGINE PARAMETERS"}};
     static const HelpPage tuning={{"UP/DOWN","TUNING"},{"LEFT/RIGHT","A4"},{"A","APPLY"},
-        {"B","BACK TO SCALE"},{"L/R","REFERENCE PRESETS"},{"SELECT+B","440 HZ"}};
+        {"B","BACK TO SCALE"},{"L/R","REFERENCE PRESETS"},{"SELECT+B","440 HZ"},{"X ON WELL","ROTATE REFERENCE NOTE"}};
     static const HelpPage setup={{"A","SET UP BUTTONS OR STICKS"},{"B","BACK TO MENU"},
         {"HOLD OLD MENU / B","ABORT BUTTON SETUP"}};
     static const HelpPage naming={{"D-PAD","CHOOSE CHARACTER"},{"A","TYPE"},{"B","CANCEL"},{"X","ERASE ONE"},{"START","SAVE"}};
@@ -4465,6 +4490,10 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     const char *title=tabs[u->screen];
     const HelpRow *lines=pages[u->screen];
     if (u->screen==SOUND && u->sound_row>ENGINE_ROW) lines=settings;
+    static const HelpPage keys_stop={{"REGISTER","8 FT / DOUBLE / OCTAVE"},
+        {"PICK","FRONT TO BACK COLOUR"},{"PALM MUTE","BUFF THE STRINGS"},
+        {"VEL SENS 0","FIXED LEVEL"},{"TANGENT","TOUCH SETS TONE AND LEVEL"},
+        {"BEBUNG","PRESSURE VIBRATO"},{"KEYS LEFT STICK UP","ADD PRESSURE"},{"MOD BRIGHT","SEQUENCE PRESSURE"}};
     static const HelpPage articulation={{"PALM MUTE","DAMP THE STRING AFTER THE PICK"},
         {"A ON MODEL","CHOOSE DRUM OR CYMBAL"},{"CHOKE 1-4","STOP SAME GROUP ON THIS TRACK"},
         {"TRIGGER","FIXED ATTACK ON KICK OR SNARE"},{"RIMSHOT","ADD METAL SHELL RING"},
@@ -4475,7 +4504,8 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         {"OUTPUT","ATTENUATE AFTER CAB"},{"SIGNAL","ALL NOTES BEFORE SENDS"}};
     if (u->screen==BUS && u->cursor[BUS]>=AMP_ROW) { title="AMP"; lines=amp; }
     if (u->screen==SOUND && u->sound_row>ENGINE_ROW &&
-        piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)>=PARAMS) lines=articulation;
+        piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)>=PARAMS)
+        lines=u->song.instrument[selected_instrument(u)].piece.variant>=QUILL ? keys_stop : articulation;
     if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) { title="KEYS"; lines=keys; }
     else if (u->menu) { title="MENU"; lines=menu; }
     else if (u->picker) {

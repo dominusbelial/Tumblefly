@@ -380,9 +380,10 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     switch (kind) {
     case TUNING_PICKER:
         n=first_file(list)+list->files;
-        current=list->current.id;
+        current=tuning_row(list->current.id);
         text(r,15,51,3,BLUE,"A4  %d HZ",list->hz);
-        text(r,252,54,2,MUTED,"L/R 415  432  440  442");
+        if (well_row(u->pick)) text(r,252,54,2,MUTED,"X REF %s  L/R HZ",reference_name[list->reference]);
+        else text(r,252,54,2,MUTED,"L/R 415  432  440  442");
         break;
     case PORT_PICKER:
         n=u->ports.count+1;
@@ -418,8 +419,8 @@ static void small_list(const UI *u, SDL_Renderer *r) {
             else strcpy(label,"FROM START");
         } else if (kind==TUNING_PICKER) {
             int f=first_file(list);
-            strcpy(label,i<f ? tuning_name[i] : "SCALA");
-            snprintf(value,sizeof value,"%s",i<f ? tuning_info[i] : list->file[i-f]);
+            strcpy(label,i<f ? tuning_name[tuning_id(i)] : "SCALA");
+            snprintf(value,sizeof value,"%s",i<f ? tuning_info[tuning_id(i)] : list->file[i-f]);
         } else if (kind==FX_PICKER) {
             strcpy(label,amp ? amp_name(i) : time ? division_name[i] : verb ? verb_name[i] : comp ? comp_name[i] : key_name[i]);
             if (amp) amp_info(value,sizeof value,i);

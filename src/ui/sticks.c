@@ -27,6 +27,7 @@ static void publish_pad(UI *u, int t, unsigned word) {
 }
 
 void stick_leave(UI *u) {
+    atomic_store_explicit(&u->queue->pressure,0,memory_order_relaxed);
     Sticks *s=&u->sticks;
     s->direction=s->combo=s->linger=0;
     s->knob=(Encoder){0};
@@ -99,6 +100,8 @@ void stick_tick(UI *u) {
         if (!a[2*i] && !a[2*i+1]) s->blocked[i]=false;
         a[2*i]=a[2*i+1]=0;
     }
+    unsigned pressure=u->keys && !u->menu && a[1]>0 ? lroundf(PAD_RANGE*a[1]) : 0;
+    atomic_store_explicit(&u->queue->pressure,pressure,memory_order_relaxed);
     if (u->job.pending || u->picker==STICK_SETUP || u->layer || (u->keys && !u->menu)) return;
     if (stick_home(u)) {
         if (u->add_tile) return;

@@ -6,10 +6,10 @@
 
 // File IDs. Degree zero is implicit, cents[n] is the repeating interval.
 enum { TET, JUST_MAJOR, JUST_MINOR, PYTHAGOREAN, MEANTONE, RAST, BAYATI, HIJAZ,
-       SLENDRO, TUNE_PELOG, EDO19, EDO24, BOHLEN_PIERCE, SCALA, TUNINGS };
+       SLENDRO, TUNE_PELOG, EDO19, EDO24, BOHLEN_PIERCE, SCALA, WERCKMEISTER, KIRNBERGER, VALLOTTI, YOUNG, TUNINGS };
 enum { DEGREES=24, A4_MIN=415, A4_MAX=466, SCL_BYTES=16384 };
 typedef struct {
-    int id, hz, n;
+    int id, hz, n, reference;
     double cents[DEGREES+1];
 } Tuning;
 extern const char *const tuning_name[TUNINGS];

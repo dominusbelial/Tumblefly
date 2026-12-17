@@ -85,7 +85,9 @@ static void chord(UI *u, int mod, int action) {
     ui_action(u,mod,false);
 }
 static void small_capture(UI *u, const char *file);
+static bool legacy_groups;
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
+    legacy_groups=u->category!=CAT_BAROQUE;
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
     char path[128];
@@ -98,13 +100,14 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
     u->prefs.ui_scale=old;
     u->compact_output=compact;
     u->letterbox=bars;
+    legacy_groups=false;
 }
 // Drive the real blocking wizard with an SDL virtual pad. Only advance
 // virtual time during setup so the full timeout paths run deterministically.
@@ -1208,7 +1211,14 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
     tap(&u,CLEAR);
     assert(u.picker==SCALE_PICKER && u.song.tuning.hz==440);
     tap(&u,AUDITION); tap(&u,L);
-    for (int i=0; i<RAST; i++) tap(&u,DOWN);
+    for (int i=0; i<tuning_row(WERCKMEISTER); i++) tap(&u,DOWN);
+    tap(&u,AUDITION);
+    assert(u.tunings.reference==1);
+    tap(&u,R); tap(&u,L);
+    assert(u.tunings.hz==415);
+    capture(&u,s,r,"../baroque-tuning.bmp");
+    tap(&u,R);
+    for (int i=0; i<4; i++) tap(&u,DOWN);
     capture(&u,s,r,"../tuning.bmp");
     tap(&u,START); tap(&u,EDIT);
     play_blocks(&u,&e,1);
@@ -2846,6 +2856,7 @@ static bool old_catalog;
 int __real_next_category(const UI *, int, int, bool);
 int __wrap_next_category(const UI *u, int cat, int d, bool recordings) {
     int next=__real_next_category(u,cat,d,recordings);
+    if (legacy_groups && next==CAT_BAROQUE) next=__real_next_category(u,next,d,recordings);
     if (old_catalog && next==CAT_ROCK) next=__real_next_category(u,next,d,recordings);
     return next;
 }
@@ -3586,7 +3597,7 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     static KeyMap map={.name="PIANO",.roots=4,.layers=2};
     bank.map[0]=&map;
     bank.maps=1;
-    assert(categories(&bank)+2==20);
+    assert(categories(&bank)+2==21);
     old_catalog=true;
     capture(&u,s,r,"../categories-19.bmp");
     old_catalog=false;
@@ -3702,6 +3713,16 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     assert(!u.picker && !memcmp(&song,&u.song,sizeof song));
     press(&u,DOWN);
     press(&u,EDIT);
+    while (u.category!=CAT_BAROQUE) press(&u,RIGHT);
+    capture(&u,s,r,"../baroque-presets.bmp");
+    static UI keys_ui;
+    keys_ui=u;
+    keys_ui.picker=NO_PICKER;
+    keys_ui.song.instrument[selected_instrument(&keys_ui)]=preset_sound(HARPSICHORD_DOUBLE);
+    keys_ui.sound_row=sound_rows(&keys_ui)-1;
+    capture(&keys_ui,s,r,"../baroque-register.bmp");
+    keys_ui.help=true;
+    capture(&keys_ui,s,r,"../baroque-help.bmp");
     while (u.category!=CAT_808) press(&u,RIGHT);
     press(&u,DOWN); press(&u,DOWN); press(&u,RIGHT);
     assert(u.pick==2 && u.category==CAT_ROOM);
@@ -3976,7 +3997,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<10; i++) press(&u,LEFT);
+    for (int i=0; i<12; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4081,7 +4102,7 @@ static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
     int file=rime ? TUTORIAL3_FILE : TUTORIAL2_FILE, slots=rime ? 135 : 96;
-    for (int i=0; i<(rime ? 8 : 9); i++) press(&u,LEFT);
+    for (int i=0; i<(rime ? 10 : 11); i++) press(&u,LEFT);
     assert(u.choice==file);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
@@ -6490,6 +6511,66 @@ static void vary_test(SDL_Surface *surface, SDL_Renderer *r) {
     puts("Vary panel, overrides, cancel, bar and scene boundaries, Keep, undo and rebuild passed");
 }
 
+static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static Song song;
+    static UI u;
+    static Queue q;
+    static Engine e;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    u.prefs.captions=true;
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==WTC_FILE);
+    capture(&u,surface,r,"../baroque-wtc.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==WTC_FILE && u.song.arrangement.length==8);
+    play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,20);
+    ui_update(&u);
+    assert(u.cue.index==1);
+    u.message_until=0;
+    capture(&u,surface,r,"../baroque-wtc-play.bmp");
+    press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE && u.choice!=BACH_FILE; i++) press(&u,LEFT);
+    assert(u.choice==BACH_FILE);
+    capture(&u,surface,r,"../baroque-bach.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==BACH_FILE && u.song.arrangement.length==12);
+    play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,20);
+    ui_update(&u);
+    assert(u.cue.index==1);
+    u.message_until=0;
+    capture(&u,surface,r,"../baroque-bach-play.bmp");
+    press(&u,START); play_blocks(&u,&e,1);
+    u.screen=SOUND;
+    u.sound_row=sound_rows(&u)-2;
+    press(&u,RIGHT);
+    assert(u.song.instrument[selected_instrument(&u)].piece.variant==OCTAVE_QUILL);
+    press(&u,RIGHT);
+    assert(u.song.instrument[selected_instrument(&u)].piece.variant==TANGENT);
+    press(&u,DOWN); press(&u,LEFT);
+    assert(u.song.instrument[selected_instrument(&u)].piece.detail==99);
+    u.screen=HOME;
+    choose(&u,KEYS_MODE);
+    u.sticks.axis[1]=32767;
+    stick_tick(&u);
+    play_blocks(&u,&e,1);
+    assert(e.pressure==PAD_RANGE);
+    capture(&u,surface,r,"../baroque-keys.bmp");
+    stick_leave(&u);
+    assert(!atomic_load(&q.pressure));
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+}
+
 static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     static Song song;
     static UI u;
@@ -6502,7 +6583,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<7; i++) press(&u,LEFT);
+    for (int i=0; i<9; i++) press(&u,LEFT);
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);
@@ -6623,6 +6704,7 @@ int main(void) {
     simple_test(s,r,&song);
     vary_test(s,r);
     scope_test(s,r);
+    bach_test(s,r);
     metal_test(s,r);
     view_test(s,r);
     tabs_test(s,r);

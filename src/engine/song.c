@@ -420,8 +420,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         bool offset=key && version>=7 && !strcmp(key,"#tf-offset");
-        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
-            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
+        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-keyboard") && strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+            strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-well") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
             strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-trim") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
@@ -451,7 +451,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (!detail && (!strcmp(key,"#tf-piece") || !strcmp(key,"#tf-amp"))) {
+        else if (!detail && (!strcmp(key,"#tf-keyboard") || !strcmp(key,"#tf-piece") || !strcmp(key,"#tf-amp"))) {
             if (order || n<2 || v[0]!=a->count-1 || !(part ? scene_mix : mix)) goto bad;
             Song *s=part ? part : tmp;
             int id=v[1];
@@ -462,6 +462,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             } else {
                 if ((unsigned)id>=INSTRUMENTS || (n!=5 && n!=6) ||
                     !(part ? (patches>>id)&1 : instruments[id]) ||
+                    ((v[2]>=QUILL)!=(!strcmp(key,"#tf-keyboard"))) ||
                     !piece_read(&s->instrument[id],v[2],v[3],v[4],n==6 ? v[5] : 0)) goto bad;
             }
         } else if (offset) {
@@ -624,7 +625,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             arpegs[v[0]+1]|=bit;
             Arpeggiator *bank=v[0]<0 ? tmp->arpeg : a->scene[v[0]].state.arpeg;
             bank[v[1]]=(Arpeggiator){v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]};
-        } else if (!strcmp(key,"#tf-tuning")) {
+        } else if (!strcmp(key,"#tf-tuning") || !strcmp(key,"#tf-well")) {
             // Separate tags (never nested under #tf-s) let older scene
             // readers ignore tuning data without rejecting the whole song.
             if (n<3 || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
@@ -633,7 +634,12 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (tuned&bit) goto bad;
             tuned|=bit;
             Tuning *t=v[0]<0 ? &tmp->tuning : &a->scene[v[0]].state.tuning;
-            if (v[1]==SCALA) {
+            if (!strcmp(key,"#tf-well")) {
+                if (v[1]<WERCKMEISTER || n!=4 || (unsigned)v[3]>=12) goto bad;
+                *t=tuning_builtin(v[1],v[2]);
+                t->reference=v[3];
+            } else if (v[1]>=WERCKMEISTER) goto bad;
+            else if (v[1]==SCALA) {
                 if (!tuning_custom(t,v[2],v+3,n-3)) goto bad;
             } else {
                 if (n!=3) goto bad;
@@ -942,6 +948,10 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
         }
         const Tuning *t=i<0 ? &s->tuning : &a->scene[i].state.tuning;
         if (t->id==TET && t->hz==440) continue;
+        if (t->id>=WERCKMEISTER) {
+            fprintf(f,"#tf-well %d %d %d %d\n",i,t->id,t->hz,t->reference);
+            continue;
+        }
         fprintf(f,"#tf-tuning %d %d %d",i,t->id,t->hz);
         if (t->id==SCALA) for (int j=1; j<=t->n; j++) fprintf(f," %d",(int)(t->cents[j]*1000+.5));
         fputc('\n',f);
@@ -1025,12 +1035,12 @@ bool piece_read(Instrument *a, int variant, int amount, int group, int detail) {
     Piece p=a->piece;
     if (p.variant || p.choke || p.amount || p.detail) return false;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
-    if ((unsigned)variant>=PLATES || (unsigned)amount>100 || (unsigned)group>4 ||
+    if ((unsigned)variant>BEBUNG || (unsigned)amount>100 || (unsigned)group>4 ||
         (unsigned)detail>100 || !(variant || amount || group || detail)) return false;
     if (type==PLUCK) {
-        if (variant || group || detail) return false;
+        if (group || (variant<QUILL && (variant || detail))) return false;
     } else if (type==DRUM) {
-        if (variant && model!=OPEN_HAT) return false;
+        if (variant>=PLATES || (variant && model!=OPEN_HAT)) return false;
         if (!variant && amount && model!=KICK && model!=SNARE && model!=TOM) return false;
         if (!variant && detail && model!=SNARE) return false;
     } else return false;
@@ -1042,7 +1052,7 @@ void piece_write(FILE *f, const Instrument *a, int scene, int id) {
     Piece p=a->piece;
     if (!(p.variant || p.amount || p.choke || p.detail)) return;
     if (id==EMPTY) fprintf(f,"\npiece");
-    else fprintf(f,"\n#tf-piece %d %d",scene,id);
+    else fprintf(f,"\n%s %d %d",p.variant>=QUILL ? "#tf-keyboard" : "#tf-piece",scene,id);
     fprintf(f," %d %d %d",p.variant,p.amount,p.choke);
     if (p.detail) fprintf(f," %d",p.detail);
 }

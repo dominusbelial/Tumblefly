@@ -3,7 +3,7 @@
 #include <string.h>
 
 const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX",
-    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Rock","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
+    "Strings","Choir","Brass","Texture","Baroque","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Rock","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
 
 // The common patch controls are followed by the engine's own controls,
 // in PATCH order. Unused controls keep the defaults when switching types.
@@ -197,6 +197,14 @@ const Preset preset[ALL_PRESETS]={
     SOUND("Rock 18", ROCK,DRUM,95,0,0,0,0,100,345,5900,9, TOM,43,17,19,64,52),
     SOUND("Bright Crash 2", ROCK,DRUM,52,0,0,0,0,100,1600,14900,8, OPEN_HAT,19,54,32,77,90),
     SOUND("Bright Ride", ROCK,DRUM,78,0,0,0,0,100,1380,15200,9, OPEN_HAT,4,64,24,65,82),
+    SOUND("Harpsichord 8'", BAROQUE,PLUCK,96,0,0,1,290,79,48,12900,8, 15,84,15,0),
+    SOUND("Harpsichord 8'+8'", BAROQUE,PLUCK,96,0,0,1,290,79,48,12900,8, 15,84,15,0),
+    SOUND("Harpsichord 8'+4'", BAROQUE,PLUCK,96,0,0,1,290,79,48,12900,8, 15,84,15,0),
+    SOUND("Harpsichord Lute", BAROQUE,PLUCK,95,6,0,1,140,67,32,5200,6, 18,48,27,0),
+    SOUND("Clavichord", BAROQUE,PLUCK,95,3,0,1,165,48,15,9800,9, 22,70,8,0),
+    SOUND("Clavichord Bebung", BAROQUE,PLUCK,95,3,0,1,165,48,15,9800,9, 22,70,8,0),
+    SOUND("Spinet", BAROQUE,PLUCK,96,1,0,1,200,71,42,14600,12, 32,96,6,0),
+    SOUND("Virginal", BAROQUE,PLUCK,76,0,0,1,360,80,48,7700,5, 14,58,85,0),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -260,7 +268,9 @@ Instrument preset_sound(int id) {
         {0,0,14,0},{0},{0},{0,0,42,0},{0,0,12,0},
         {0},{0,0,83,0},{0,1,0,0},{0,0,43,0},{CRASH,0,85,32},{0,1,0,0},
         {0,0,79,0},{0,0,59,0},{0,0,30,0},{0,0,17,0},{0,0,6,0},
-        {CRASH,0,74,63},{RIDE_BOW,0,71,53}
+        {CRASH,0,74,63},{RIDE_BOW,0,71,53},
+        {QUILL,0,0,0},{DOUBLE_QUILL,0,0,0},{OCTAVE_QUILL,0,0,0},{QUILL,0,57,0},
+        {TANGENT,0,0,100},{BEBUNG,0,0,100},{QUILL,0,0,0},{QUILL,0,0,0}
     };
     _Static_assert(sizeof pieces/sizeof *pieces==PRESETS-COLD_TREMOLO,"piece table");
     if (id>=COLD_TREMOLO && id<PRESETS) a.piece=pieces[id-COLD_TREMOLO];
@@ -302,7 +312,7 @@ int preset_category(const Instrument *inst) {
     if (id!=EMPTY) return preset[id].category;
     if (uses_sample(t) && inst->param[SLOT]>=2) return RECORDINGS;
     if (t==DRUM || t==SAMPLE || t==NOISE) return CAT_DRUMS;
-    if (t==PLUCK) return CAT_PLUCK;
+    if (t==PLUCK) return inst->piece.variant ? CAT_BAROQUE : CAT_PLUCK;
     if (t==MALLET || t==MEMBRANE) return CAT_MALLET;
     if (t==VOICE) return CAT_CHOIR;
     if (t==ENSEMBLE) return CAT_STRINGS;

@@ -22,6 +22,8 @@ assets = [*Path("app/songs").glob("*.tfly"), *Path("app/samples").glob("*.wav")]
 
 
 def check(archive, root, extras):
+    extras=extras | {"CREDITS"}
+    assert archive.read(root + "CREDITS") == Path("CREDITS").read_bytes()
     files = {str(p.relative_to("app")) for p in assets} | {"tumblefly", *extras}
     assert {f[len(root):] for f in archive.namelist() if f.startswith(root)} == files
     assert archive.read(root + "tumblefly") == binary

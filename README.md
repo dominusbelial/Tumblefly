@@ -439,7 +439,7 @@ contain takes. [My Sounds](#my-sounds) appears after your first save.
 LOOP keeps its own sample picker.
 
 The groups are Bass, Lead, Pad, Keys, Pluck, Mallet, Drums, FX, Strings,
-Choir, Brass, Texture, Kit 808, Kit Room, Kit Lo-fi, Kit Glitch and
+Choir, Brass, Texture, Baroque, Kit 808, Kit Room, Kit Lo-fi, Kit Glitch and
 **Kit Rock**. The first five sounds in each kit are kick, snare, hat, tom
 and accent. Move left/right between kits to keep one of those five parts
 highlighted. Load one part at a time. To build a multi-instrument pattern,
@@ -483,8 +483,8 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
 for **Motion**, four times for **Models**, five for **Forces**, six for **Dialogue**,
-seven for **Kit Demo**, eight for **Tutorial 3**, nine for **Tutorial 2**
-or ten for **Tutorial**, then A twice and Start. Tools plays Orrery, Fireflies and Life
+seven for **Bach WTC**, eight for **Bach**, nine for **Kit Demo**,
+ten for **Tutorial 3**, eleven for **Tutorial 2** or twelve for **Tutorial**, then A twice and Start. Tools plays Orrery, Fireflies and Life
 over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Models puts Bouncing Ball on marimba, Logistic
 Map on keys and 1D Automaton on a plucked sound for 12 bars in A minor
@@ -505,6 +505,23 @@ Press **A** to review, then **A** to confirm or **B** to cancel.
 **Menu → New Song** asks before creating four bars of bass, bells, drums
 and chords at your tempo, key and scale. Tracks 5–8 start disabled.
 File operations are available through the menu.
+
+### Bach on the Baroque keyboards
+
+In **Menu → Load Song**, move right five times from 16 for
+[BACH](app/songs/bach.tfly) or six for [BACH WTC](app/songs/bach-wtc.tfly).
+Press **A** twice, then **Start**. Turn on **Captions** in the menu to
+follow the changes of register. Both songs use Werckmeister III with A4
+at 415 Hz. They need no sound pack. Save your edits to a numbered slot.
+
+* **BACH** plays the A minor Prélude from English Suite No. 2, BWV 807.
+  Listen for the octave choir when the opening comes back at H. The
+  movement ends at K. L is a separate four-bar clavichord comparison.
+* **BACH WTC** plays just the D minor Prelude from Book II, BWV 875.
+  Follow the runs between T1 and T2 in SEQUENCE. Open the corresponding
+  chain and phrase to see the separate lines and held notes.
+
+See [the score credits](CREDITS) and [the playing guide](#baroque-keyboards).
 
 ### KIT DEMO
 
@@ -1109,6 +1126,7 @@ selected scene letter.
 | Up / down | Browse the built-ins, then Scala files from `songs/` |
 | Left / right | Adjust A4 by 1 Hz between 415 and 466 Hz |
 | L / R | Jump between 415 (Baroque), 432, 440 and 442 Hz |
+| X on a well temperament | Move its reference up one semitone, wrapping from B to C |
 | Select + B | Select the default 12-TET at 440 Hz |
 | A | Apply the highlighted tuning and reference |
 | B / Menu | Cancel and return to Scale |
@@ -1121,7 +1139,7 @@ scale picker again, then X and A to restore standard tuning.
 
 **Twelve-note systems** keep the selected scale, note names, keyboard
 layout, Phrase Lock and chord shapes. A4 defines the reference grid.
-The song root takes its frequency from that grid and anchors the table.
+Except for the four well temperaments, the song root takes its frequency from that grid and anchors the table.
 For example, in C just major at A4 = 440, C4 is about 261.63 Hz and
 E4 is exactly 5/4 of that. A played A may differ from the grid A.
 A change applies to new attacks. During arranged playback, tuning edits
@@ -1134,6 +1152,19 @@ update the playing letter. Arrange → Scale targets the selected block.
 | Just minor | A 10:12:15 minor triad. Uses 64/45 and 16/9 at those two positions. Select Minor in Scale for minor melodies. |
 | Pythagorean | A chain of pure 3/2 fifths from four fifths below the root to seven above |
 | 1/4 Meantone | The same chain, each fifth narrowed to the fourth root of 5 for pure major thirds |
+
+**Well temperaments** keep A4 exactly at the chosen pitch. The pattern
+of unequal fifths starts on C by default and stays put when you change
+the song key. On any of these four rows, press **L** once from 440 for
+**Baroque 415**. **R** from 415 visits 432. Use **X** to rotate the
+pattern and **A** to apply the tuning, reference note and pitch together.
+
+| Tuning | Listen for this with reference C |
+| --- | --- |
+| Werckmeister III | Narrow fifths C–G, G–D, D–A and B–F♯. Compare C major with F♯ major. |
+| Kirnberger III | A pure C–E and four slightly narrow fifths from C through E. |
+| Vallotti | Six equally narrow fifths from F through B. |
+| Young 1799 | The six narrow fifths start on C and end on F♯. |
 
 **Degree tables** supply the scale themselves. The regular Scale choice
 is remembered for a return to twelve notes. The maqam and gamelan choices
@@ -1956,6 +1987,34 @@ including inactive ones. Move the higher splits first if you need more
 room. Scroll down for the remaining controls. Save the song and keep
 the WAVs in their assigned slots. The bank is shared between songs.
 
+### Baroque keyboards
+
+On a Tracker track, press **X** above **SOUND → All Settings**, choose
+**Baroque** with left/right and a preset with up/down. Press **A**.
+The eight presets are synthesized Pluck stops. Try F1 through F6.
+
+* **Harpsichord 8'** has one choir. **8'+8'** adds another 4 cents
+  sharp, 3 ms later. **8'+4'** adds a quieter octave. Release a key to
+  hear the jack return and the string damp.
+* **Harpsichord Lute** uses Palm Mute to shorten and soften each note.
+  **Spinet** picks closer to the end of the wire. **Virginal** moves
+  toward the middle for a rounder sound.
+* On **Clavichord**, a harder attack brings out more high partials.
+  In **Keys**, hold a pad and push the left stick up to lean on the
+  tangent. The pitch rises slightly and rocks with the pressure.
+  **Clavichord Bebung** starts with gentle vibrato already applied.
+  For sequenced playing, route an LFO to **Bright** on this track in
+  **MODS**. Positive values add pressure. Use the plain Clavichord for
+  a route that can return all the way to zero.
+
+In **All Settings**, **Register** switches between the five mechanisms.
+**Vel Sens** at 0 gives every sounding note the same attack level.
+At 100 the note level controls touch. Changing between quill and tangent
+restores the corresponding default. **Pick Position** shifts the colour
+of the quill, and **Palm Mute** adds felt damping. Stretch applies only
+to ordinary Pluck. Press **Y** for help.
+
+
 ### Enable or disable a track
 
 SEQUENCE shows all eight columns. Disabled columns are grey and labelled **OFF**.
@@ -2148,7 +2207,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3 and KIT DEMO are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH and BACH WTC are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2563,6 +2622,14 @@ per track, up to 1,024 points each. All axes are −63 to 63. Flag bits
 A single `#tf-pad-cc mask` enables filter CC for the selected tracks
 (0–255, bit 0 for T1). Missing lanes and masks are neutral. These tags
 are shared by all scenes. Older builds ignore them and drop them on save.
+
+The Baroque Pluck stops use `#tf-keyboard target instrument stop palm 0 [sensitivity]`.
+Stops 7–11 select single, double, octave, tangent and Bebung. Both
+percentages run from 0 to 100. Omitted sensitivity means fixed attack.
+Ordinary Pluck keeps its original velocity response. The optional record
+`#tf-well target id hz reference` stores IDs 14–17 in the order shown in
+the tuning picker, with reference 0–11 for C through B. Old readers skip
+these comments and play ordinary Pluck in standard tuning.
 
 The optional v7/v8 comment `#tf-tuning target id hz [intervals...]` stores
 one [tuning](#choose-a-tuning) per target. Target −1 is the base song.

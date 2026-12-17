@@ -53,7 +53,7 @@ typedef struct {
     atomic_uint learned, consumed, overflow;
     unsigned lesson_epoch, editor_epoch;
     uint64_t musical_time, last_on[TRACKS];
-    atomic_uint pad[TRACKS];
+    atomic_uint pad[TRACKS], pressure;
     atomic_uint controls, fill, tape_ready, pass_ready, stopped;
     Jam jam;
     Capture input;
@@ -508,6 +508,7 @@ static inline void process_commands(Queue *q, Engine *e) {
         e->pad[t].live=word;
         if (word) e->pads_active=true;
     }
+    e->pressure=atomic_load_explicit(&q->pressure,memory_order_relaxed);
     e->fill=atomic_load_explicit(&q->fill,memory_order_relaxed);
     unsigned bits=atomic_load_explicit(&q->controls,memory_order_relaxed);
     int sweep=(bits>>6)&255;

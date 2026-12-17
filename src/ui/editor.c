@@ -374,6 +374,8 @@ static void song_path(char path[64], int file) {
     else if (file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
     else if (file==TUTORIAL2_FILE) strcpy(path,"songs/tutorial2.tfly");
     else if (file==TUTORIAL3_FILE) strcpy(path,"songs/tutorial3.tfly");
+    else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
+    else if (file==WTC_FILE) strcpy(path,"songs/bach-wtc.tfly");
     else if (file==KIT_FILE) strcpy(path,"songs/kit-demo.tfly");
     else if (file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
     else if (file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
@@ -480,7 +482,7 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
-    int n=type==PLUCK;
+    int n=type==PLUCK ? (a->piece.variant ? 3 : 1) : 0;
     if (type==DRUM) n=1+(a->piece.variant || model==SNARE ? 2 : model==KICK || model==TOM);
     return ENGINE_ROW+patch_rows(type)+n;
 }
@@ -493,7 +495,7 @@ int patch_field(int type, int row) {
 int piece_field(const Instrument *a, int row) {
     int type=a->param[TYPE], extra=row-patch_rows(type);
     if (extra<0) return patch_field(type,row);
-    if (type==PLUCK) return CONTACT;
+    if (type==PLUCK) return extra==2 ? DETAIL : extra ? REGISTER : CONTACT;
     return !extra ? CHOKE_GROUP : extra==1 ? CONTACT : DETAIL;
 }
 
@@ -786,10 +788,16 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; }
         if (y==DRUM_MODEL || y>=PARAMS) {
             if (y==DRUM_MODEL) set_model(a,reset ? KICK : bound(drum_choice(a)+d,0,DRUMS+PLATES-2));
+            else if (y==REGISTER) {
+                int stop=a->piece.variant;
+                a->piece.variant=reset ? QUILL : bound(stop+d,QUILL,BEBUNG);
+                if (reset || (stop>=TANGENT)!=(a->piece.variant>=TANGENT))
+                    a->piece.detail=a->piece.variant>=TANGENT ? 100 : 0;
+            }
             else if (y==CHOKE_GROUP) a->piece.choke=reset ? 0 : bound(a->piece.choke+d,0,4);
             else {
                 uint8_t *x=y==CONTACT ? &a->piece.amount : &a->piece.detail;
-                *x=reset ? 0 : bound(*x+d*(coarse ? 10 : 1),0,100);
+                *x=reset ? 100*(y==DETAIL && a->piece.variant>=TANGENT) : bound(*x+d*(coarse ? 10 : 1),0,100);
             }
             send_command(u,(Command){.type=SYNC});
             return;
@@ -1728,6 +1736,7 @@ static void tuning_action(UI *u, int action) {
     int first=first_file(list), count=first+list->files;
     if (action==UP || action==DOWN) u->pick=(u->pick+count+(action==UP ? -1 : 1))%count;
     else if (action==LEFT || action==RIGHT) list->hz=bound(list->hz+(action==LEFT ? -1 : 1),A4_MIN,A4_MAX);
+    else if (action==L && well_row(u->pick) && list->hz==440) list->hz=415;
     else if (action==L || action==R) {
         const int preset[]={415,432,440,442};
         int i=0;
@@ -1739,7 +1748,8 @@ static void tuning_action(UI *u, int action) {
             i%=4;
         }
         list->hz=preset[i];
-    } else if (action==RESET_FIELD) { list->hz=440; u->pick=TET; }
+    } else if (action==AUDITION && well_row(u->pick)) list->reference=(list->reference+1)%12;
+    else if (action==RESET_FIELD) { list->reference=0; list->hz=440; u->pick=TET; }
     else if (action==START) transport(u);
     else if (action==CLEAR || action==MENU) {
         u->pick=state ? state->scale : u->song.scale;
@@ -1751,10 +1761,13 @@ static void tuning_action(UI *u, int action) {
                 ui_message(u,"Invalid or unreadable Scala file");
                 return;
             }
-        } else if (u->pick==SCALA) {
+        } else if (tuning_id(u->pick)==SCALA) {
             *dest=list->current;
             dest->hz=list->hz;
-        } else *dest=tuning_builtin(u->pick,list->hz);
+        } else {
+            *dest=tuning_builtin(tuning_id(u->pick),list->hz);
+            if (well_row(u->pick)) dest->reference=list->reference;
+        }
         if (state) history_record(u,"SCENE TUNING");
         if (state && u->in_scene && !u->playing) ui_select_scene(u);
         else send_command(u,(Command){.type=state ? SET_ORDER : SYNC});
@@ -2285,7 +2298,8 @@ static void picker_action(UI *u, int action) {
         const Tuning *t=scene ? &a->scene[a->order[u->block]].state.tuning : &u->song.tuning;
         u->tunings=(TuningList){.hz=t->hz,.current=*t,.scene=scene};
         tuning_scan(&u->tunings);
-        u->pick=t->id;
+        u->tunings.reference=t->reference;
+        u->pick=tuning_row(t->id);
         u->picker=TUNING_PICKER;
         u->message_until=0;
         transition(u);

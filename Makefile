@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -95,10 +95,12 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test CFLAGS="$(CFLAGS)"
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
+	cmp app/songs/bach.tfly build/ui-fixture/songs/bach.tfly
+	cmp app/songs/bach-wtc.tfly build/ui-fixture/songs/bach-wtc.tfly
 	cmp app/songs/tutorial.tfly build/ui-fixture/songs/tutorial.tfly
 	cmp app/songs/tutorial2.tfly build/ui-fixture/songs/tutorial2.tfly
 	cmp app/songs/tutorial3.tfly build/ui-fixture/songs/tutorial3.tfly
@@ -115,6 +117,7 @@ endif
 .PHONY: clean
 clean:
 	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
+	$(RM) build/bach build/bach*.tfly build/baroque-test.tfly build/baroque
 	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen build/rock-listen
 	$(RM) build/vary build/vary-test build/compose-tutorial2 build/tutorial2-test build/low-water.tfly build/tutorial2.tfly build/tutorial2-roundtrip.tfly build/tutorial2-captions.txt build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
@@ -228,3 +231,21 @@ metal-budget-aarch64:
 	mkdir -p build
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/metal-budget-aarch64 tests/metal_budget.c $(ENGINE) -lm
+
+.PHONY: baroque-test baroque-listen
+baroque-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/bach tools/bach.c $(ENGINE) -lm
+	./build/bach
+	cmp app/songs/bach.tfly build/bach.tfly
+	cmp app/songs/bach-wtc.tfly build/bach-wtc.tfly
+	$(CC) $(CFLAGS) $(WARN) -o build/baroque tests/baroque.c $(ENGINE) -lm
+	./build/baroque
+
+baroque-listen: baroque-test
+	mkdir -p build/m54
+	cp docs/reports/TF-M54-LISTEN.md build/m54/LISTEN.md
+	./build/baroque listen
+	$(RM) build/m54/bach.wav build/m54/bach-T1.wav build/m54/bach-wtc.wav build/m54/bach-wtc-T1.wav build/m54/bach-wtc-T2.wav
+	build/desktop/tumblefly --render app/songs/bach.tfly build/m54/bach.wav --stems
+	build/desktop/tumblefly --render app/songs/bach-wtc.tfly build/m54/bach-wtc.wav --stems

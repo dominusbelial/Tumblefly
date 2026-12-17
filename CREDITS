@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Johann Sebastian Bach (1685–1750)
+
+The two Baroque demos use original transcriptions from these public-domain
+Bach-Gesellschaft Ausgabe scans on IMSLP. Both compositions are in the
+public domain. No recording, sound library or digital score encoding was
+used. The added playing directions, data and generator are distributed
+under GPL-3.0-or-later.
+
+English Suite No. 2 in A minor, BWV 807, I. Prélude
+Edited by Ernst Naumann, Band 45.1, Leipzig, Breitkopf und Härtel, 1895.
+Suite pp. 16–29, Prélude pp. 16–21. IMSLP #02095, public domain.
+https://vmirror.imslp.org/files/imglnks/usimg/a/a8/IMSLP02095-BWV0807.pdf
+SHA-256 0acf0e64b5f30e5fc4f354a11864f033f3e6a061bffbbb81b02f2c881464cee9
+
+The Well-Tempered Clavier II, No. 6 in D minor, BWV 875, Prelude
+Edited by Franz Kroll, Band 14, Leipzig, Breitkopf und Härtel, 1866.
+Pair pp. 112–115, Prelude pp. 112–113. IMSLP #02183, public domain.
+https://vmirror.imslp.org/files/imglnks/usimg/7/74/IMSLP02183-BWV0875.pdf
+SHA-256 85c602afbbdfca5c71f3ef81a263b084a0d7fdcb56c1b10dc3fbf48d9a70b8e5
+
+For the optional sound pack see CREDITS-SOUNDPACK.md.

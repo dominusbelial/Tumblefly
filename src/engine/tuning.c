@@ -7,7 +7,8 @@
 
 const char *const tuning_name[TUNINGS]={
     "12-TET","JUST MAJOR","JUST MINOR","PYTHAGOREAN","1/4 MEANTONE",
-    "RAST","BAYATI","HIJAZ","SLENDRO","PELOG","19-EDO","24-EDO","BOHLEN-PIERCE","SCALA"
+    "RAST","BAYATI","HIJAZ","SLENDRO","PELOG","19-EDO","24-EDO","BOHLEN-PIERCE","SCALA",
+    "WERCKMEISTER III","KIRNBERGER III","VALLOTTI","YOUNG 1799"
 };
 
 Tuning tuning_builtin(int id, int hz) {
@@ -21,6 +22,21 @@ Tuning tuning_builtin(int id, int hz) {
                                  {100,400,500,700,850,1000}};
     static const int fifths[]={0,7,2,-3,4,-1,6,1,-4,3,-2,5}; // Ab through D#
     Tuning a={.id=id,.hz=hz,.n=12};
+    if (id>=WERCKMEISTER && id<=YOUNG) {
+        // Walk C G D A E B F# C# G# Eb Bb F. Close the circle
+        // with the schisma on F#-C# in Kirnberger III.
+        double pure=1200*log2(1.5), comma=12*pure-8400, syntonic=1200*log2(81./80);
+        double c=0;
+        for (int i=0; i<11; i++) {
+            double loss=id==WERCKMEISTER ? (i<3 || i==5 ? comma/4 : 0) :
+                        id==KIRNBERGER ? (i<4 ? syntonic/4 : i==6 ? comma-syntonic : 0) :
+                        i<(id==VALLOTTI ? 5 : 6) ? comma/6 : 0;
+            c=fmod(c+pure-loss,1200);
+            a.cents[7*(i+1)%12]=c;
+        }
+        a.cents[12]=1200;
+        return a;
+    }
     double period=1200;
     if (id==SLENDRO) a.n=5;
     if (id==TUNE_PELOG || (id>=RAST && id<=HIJAZ)) a.n=7;

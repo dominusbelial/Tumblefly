@@ -23,6 +23,11 @@ static void tune(Engine *e, int t, Voice *v) {
         // pitch on the standard 440 Hz grid. Zero tracking stays native.
         double step=degree_cents(a,v->note+v->arp-e->song.root);
         double tuned=e->song.root+step/100;
+        if (a->id>=WERCKMEISTER) {
+            // Rotate the keyboard independently of the song key. Keep A4 exact.
+            tuned=69+(degree_cents(a,v->note+v->arp-a->reference)-
+                      degree_cents(a,69-a->reference))/100;
+        }
         // Very sparse tables can otherwise send the end keys hundreds
         // of octaves away. Fold extreme pitches back by whole periods.
         double period=a->cents[a->n]/100;
@@ -59,8 +64,10 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     const float *m=e->mod[t];
     static const float zero[DESTS]={0};
     bool plain=v->stream<0 && !memcmp(m,zero,sizeof zero);
+    bool tangent=v->patch.piece.variant>=TANGENT;
+    if (tangent) v->keyboard.pressure=clamp(m[MOD_BRIGHT],v->patch.piece.variant==BEBUNG ? .55f : 0,1);
     bool bite=p[TYPE]==ENSEMBLE && p[BITE];
-    if (!init && plain && v->steady && !bite) return;
+    if (!init && plain && v->steady && !bite && !tangent) return;
     float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
     if (v->stream>=0 && e->generator[t].scene.type==BUTTERFLY) {
         Lorenz l=e->generator[t].scene.orbit[v->stream];
@@ -175,9 +182,12 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     }
     bool restart=v->stage && e->song.instrument[inst].param[TYPE]==DRUM && v->patch.param[TYPE]==DRUM &&
         (v->patch.piece.choke || v->patch.piece.variant || v->patch.piece.amount || v->patch.piece.detail);
+    if (piece.variant>=QUILL && v->patch.piece.variant>=QUILL && v->stage) restart=true;
     float l=v->last[0], r=v->last[1];
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
+    if (piece.variant>=QUILL && level)
+        v->level=100-((100-level)*piece.detail+50)/100;
     if (restart) {
         v->restart=96;
         v->residual[0]=l; v->residual[1]=r;
@@ -1250,7 +1260,7 @@ static void cached_block(Engine *e, int t, Voice *restrict v, float (*restrict o
 }
 
 // Keep the normal mix loop small enough to inline for steady voices.
-// Only opted-in drums need trigger, choke and same-lane residual state.
+// Drums and keyboard stops smooth same-lane restarts over 2 ms.
 #ifdef __GNUC__
 __attribute__((noinline))
 #endif
@@ -1261,7 +1271,7 @@ static void piece_block(Engine *e, int t, Voice *v, float out[][2], int n) {
         sound_frame(e,v,src);
         float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
         float x=filtered(v,0,src[0])*gain;
-        if (v->level) x+=v->drum.fixed*v->env*e->song.volume[t]*.000045f;
+        if (v->level && v->patch.param[TYPE]==DRUM) x+=v->drum.fixed*v->env*e->song.volume[t]*.000045f;
         float fade=v->choke ? v->choke/144.f : 1;
         for (int j=0; j<2; j++) {
             v->last[j]=(x*v->coeff[LEFT_GAIN+j]+v->residual[j]*(v->restart/96.f))*fade;
@@ -1291,7 +1301,8 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
     if (mode==LADDER && !(e->bus.frames%CONTROL)) ladder_clean(&v->filter);
     if (!e->playing && type==ENSEMBLE && !(e->bus.frames%CONTROL)) coefficients(e,t,v,false);
     Piece p=v->patch.piece;
-    if (type==DRUM && (p.variant || p.amount || p.detail || p.choke || v->restart)) {
+    if ((type==PLUCK && p.variant) ||
+        (type==DRUM && (p.variant || p.amount || p.detail || p.choke || v->restart))) {
         piece_block(e,t,v,out,n);
     } else if (v->steady) {
         for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],type,true);
@@ -1662,6 +1673,10 @@ void engine_render(Engine *e, float *out, size_t frames) {
         if (e->audition) audition_block(e,stem[e->audition->track],n,boundary);
         for (int j=0; j<e->live_count; j++) {
             LiveVoice *v=&e->live[j];
+            if (v->voice.stage && v->channel==PAD_CHANNEL && v->voice.patch.piece.variant>=TANGENT) {
+                float base=v->voice.patch.piece.variant==BEBUNG ? .55f : 0;
+                v->voice.keyboard.pressure=base+(1-base)*e->pressure/PAD_RANGE;
+            }
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
         }
         while (e->live_count && !e->live[e->live_count-1].voice.stage) e->live_count--;
