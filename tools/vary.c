@@ -11,6 +11,7 @@ static Song input, output, one;
 
 static void usage(void) {
     fprintf(stderr,"vary in.tfly --seed N [--groups all|key,tempo,...] [--amount small|medium|wild]\n"
+                   "     [--scope song|track:3|sound:10|phrase:23|chain:20|scene:G|tool:2]\n"
                    "     [--lock 1,3] [--drums 2] [--group-seed sounds=42] [-o out.tfly] [--wav out.wav]\n");
     exit(2);
 }
@@ -25,6 +26,27 @@ static int lookup(const char *s, const char *const *names, int n) {
     for (int i=0; i<n; i++) if (!strcasecmp(s,names[i])) return i;
     usage();
     return 0;
+}
+static void scope(Variation *v, char *s) {
+    static const char *const names[]={"song","track","sound","phrase","chain","scene","tool"};
+    char *arg=strchr(s,':');
+    if (arg) *arg++=0;
+    v->scope=lookup(s,names,VS_COUNT);
+    v->id=0;
+    if (!v->scope) { if (arg) usage(); return; }
+    if (!arg || !*arg) usage();
+    if (v->scope==VS_TRACK || v->scope==VS_TOOL) {
+        unsigned n=number(arg+(*arg=='T' || *arg=='t'));
+        if (!n || n>TRACKS) usage();
+        v->id=n-1;
+    } else if (v->scope==VS_SCENE) {
+        if (arg[1]) usage();
+        v->id=(*arg>='a' ? *arg-'a' : *arg-'A');
+    } else {
+        if (strlen(arg)>2 || arg[strspn(arg,"0123456789abcdefABCDEF")]) usage();
+        v->id=strtol(arg,NULL,16);
+    }
+    if (!vary_valid(*v)) usage();
 }
 static unsigned mask(char *s, bool tracks) {
     if (!strcasecmp(s,"all")) return tracks ? TRACK_MASK : V_ALL;
@@ -78,6 +100,7 @@ int main(int argc, char **argv) {
         if (i+1>=argc) usage();
         char *k=argv[i], *x=argv[i+1];
         if (!strcmp(k,"--seed")) { v.seed=number(x); seeded=true; }
+        else if (!strcmp(k,"--scope")) scope(&v,x);
         else if (!strcmp(k,"--amount")) v.amount=lookup(x,vary_amount,3);
         else if (!strcmp(k,"--groups")) v.groups=mask(x,false);
         else if (!strcmp(k,"--lock")) v.locks=mask(x,true);
@@ -96,6 +119,8 @@ int main(int argc, char **argv) {
     if (!seeded) usage();
     char err[128], path[4096], name[256];
     if (!song_load(&input,argv[1],err,sizeof err)) { fprintf(stderr,"%s\n",err); return 1; }
+    if (v.scope==VS_SCENE && v.id>=input.arrangement.count) usage();
+    v.groups&=vary_groups(v.scope);
     const char *file=strrchr(argv[1],'/');
     snprintf(name,sizeof name,"%s",file ? file+1 : argv[1]);
     char *ext=strrchr(name,'.');

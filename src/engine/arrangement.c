@@ -132,11 +132,21 @@ static void enter(Engine *e, int slot) {
     if (!e->tempo_lock && !e->ramp_ticks) e->bpm=e->song.bpm;
 }
 
-void arrangement_start(Engine *e) {
+void arrangement_start(Engine *e, int slot) {
     e->sound_letter=EMPTY;
     e->arranged=true;
     scene_capture(&e->original,&e->song);
-    enter(e,0);
+    const Arrangement *a=&e->song.arrangement;
+    if ((unsigned)slot>=(unsigned)a->length) slot=0;
+    // Direct audition resolves Previous just like a stopped editor.
+    for (int i=slot-1; i>=0 && !a->scene[a->order[slot]].sounds; i--) {
+        int id=a->order[i];
+        if (!a->scene[id].sounds) continue;
+        e->sound_letter=id;
+        scene_restore(&e->song,&a->scene[id].state,true,0);
+        break;
+    }
+    enter(e,slot);
 }
 
 void scene_queue(Engine *e, int slot) {
@@ -173,6 +183,9 @@ static void preserve(Engine *e) {
     size_t start=offsetof(Song,source);
     memcpy((char *)&o->song+start,(char *)&e->song+start,offsetof(Song,phrase)-start);
     memcpy(o->song.instrument,e->song.instrument,sizeof o->song.instrument);
+    // A fade keeps the outgoing letter's modulation until its tail ends.
+    if (e->arranged) for (int i=0; i<MODS; i++)
+        o->song.mod[i][AMOUNT]=scene_depth(current(e),e->song.mod[i],i);
     bool phrases[PHRASES]={0};
     for (int t=0; t<TRACKS; t++) {
         if (e->generator[t].scene.type==LOOP) o->player[t]=e->player[t];
@@ -236,7 +249,7 @@ static void preserve(Engine *e) {
     o->playing=true;
 }
 
-// Vary never changes links, meter, type or order. Resolve the same
+// Vary preserves link lengths, meter, type and order. Resolve the same
 // sounding letter (including Previous reached by a manual cue), retaining
 // the clock, active voices and tails. A scene switch resets its own clocks.
 static void replace_music(Engine *e, bool entering) {

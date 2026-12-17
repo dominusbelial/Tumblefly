@@ -567,12 +567,16 @@ void engine_tracks(Engine *e) {
 }
 
 void engine_play(Engine *e, int row, int track, int loop_phrase) {
+    engine_play_slot(e,row,track,loop_phrase,0);
+}
+
+void engine_play_slot(Engine *e, int row, int track, int loop_phrase, int slot) {
     engine_stop(e);
     if (e->looper) looper_transport(e->looper,true);
     e->playing=true;
     e->bpm=e->song.bpm;
     if (loop_phrase==EMPTY && e->song.arrangement.length) {
-        arrangement_start(e);
+        arrangement_start(e,slot);
         row=e->scene_row;
         e->enabled=e->song.enabled;
         for (int t=0; t<TRACKS; t++) e->bus.mute[t]=(e->scene_mute>>t)&1;
@@ -903,7 +907,18 @@ static void tick_tracks(Engine *e, bool boundary) {
         if (tracker) {
             bool local=e->independent&(1<<t);
             if (local) step=c->step%STEPS;
-            if (e->loop_phrase!=EMPTY) phrase=t==e->track ? e->loop_phrase : EMPTY;
+            if (e->loop_phrase>=LOOP_CHAIN) {
+                int chain=e->song.order[e->row][t];
+                if (t==e->track && chain!=EMPTY) {
+                    int pos=e->loop_phrase-LOOP_LINK;
+                    if (e->loop_phrase==LOOP_CHAIN) {
+                        int n=STEPS;
+                        while (n>1 && e->song.chain[chain][n-1]==EMPTY) n--;
+                        pos=local_step(e,t)/STEPS%n;
+                    }
+                    if ((unsigned)pos<STEPS) phrase=e->song.chain[chain][pos];
+                }
+            } else if (e->loop_phrase!=EMPTY) phrase=t==e->track ? e->loop_phrase : EMPTY;
             else phrase=phrase_index(&e->song,t,local ? c->row : e->row,local ? c->pos : e->chain_row);
             // Tempo follows the swung grid, never human jitter or roles.
             if (phrase!=EMPTY && !tick && !e->tempo_lock && !e->arranged) for (int k=0; k<VOICES; k++) {

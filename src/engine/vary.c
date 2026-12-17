@@ -31,6 +31,89 @@ static int vary(Roll *r, int x, int range, int lo, int hi) {
 }
 static bool on(const Variation *v, int g) { return v->groups&(1u<<g); }
 
+unsigned vary_groups(int scope) {
+    unsigned notes=(1u<<V_NOTES)|(1u<<V_GROOVE);
+    switch (scope) {
+    case VS_SONG: return V_ALL;
+    case VS_SOUND: return 1u<<V_SOUNDS;
+    case VS_TOOL: return 1u<<V_TOOLS;
+    case VS_PHRASE: case VS_CHAIN: return notes;
+    case VS_TRACK: return V_DEFAULT & ~(1u<<V_CHORDS);
+    case VS_SCENE: return V_DEFAULT & ~(notes|(1u<<V_CHORDS));
+    default: return 0;
+    }
+}
+
+bool vary_valid(Variation v) {
+    static const unsigned count[]={1,TRACKS,INSTRUMENTS,PHRASES,CHAINS,SCENES,TRACKS};
+    return (unsigned)v.scope<VS_COUNT && (unsigned)v.id<count[v.scope] &&
+        (unsigned)v.track<TRACKS && (unsigned)v.row<ROWS && (unsigned)v.link<STEPS &&
+        (unsigned)v.scene<=SCENES && (unsigned)v.inherit<=SCENES && (unsigned)v.copy<=V_EVERYWHERE;
+}
+
+// Mark both sides of the selected edge(s), including otherwise unlinked
+// chains. Reserve every destination before changing any part of the graph.
+static int isolate(const Song *s, Variation *v, Song *out) {
+    bool track=v->scope==VS_TRACK, phrase=v->scope==VS_PHRASE;
+    if (!track && !phrase && v->scope!=VS_CHAIN) return V_PRIVATE;
+    int t=track ? v->id : v->track, c=s->order[v->row][t];
+    if (!track && (c<0 || (phrase ? s->chain[c][v->link] : c)!=v->id)) return V_PRIVATE;
+    enum { HERE=1, OTHER=2, BOTH=3 };
+    int chains[CHAINS]={0}, phrases[PHRASES]={0}, dest[CHAINS], copy[PHRASES];
+    for (int r=0; r<ROWS; r++) for (int j=0; j<TRACKS; j++) {
+        int id=s->order[r][j];
+        if (id>=0) chains[id]|=j==t && (track || r==v->row) ? HERE : OTHER;
+    }
+    for (int i=0; i<CHAINS; i++) for (int j=0; j<STEPS; j++) {
+        int p=s->chain[i][j];
+        if (p<0) continue;
+        if (!chains[i]) chains[i]=OTHER;
+        phrases[p]|=phrase && j!=v->link ? OTHER : chains[i];
+    }
+    bool shared=false;
+    int start=t*STEPS, end=start+STEPS, nc=start, np=start;
+    for (int i=0; i<CHAINS; i++) {
+        dest[i]=i;
+        if (chains[i]!=BOTH) continue;
+        while (nc<end && chains[nc]) nc++;
+        if (nc==end) return V_FULL;
+        dest[i]=nc++;
+        shared=true;
+    }
+    for (int p=0; p<PHRASES; p++) {
+        copy[p]=p;
+        if (phrases[p]!=BOTH) continue;
+        for (; np<end; np++) {
+            if (phrases[np]) continue;
+            bool clean=true;
+            for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
+                if (has_rule(s->rule[np][j][k]) || memcmp(&s->phrase[np][j][k],&empty_step,sizeof empty_step)) clean=false;
+            if (clean) break;
+        }
+        if (np==end) return V_FULL;
+        copy[p]=np++;
+        shared=true;
+    }
+    if (!shared) return V_PRIVATE;
+    if (!out) return V_SHARED;
+    for (int p=0; p<PHRASES; p++) if (p!=copy[p]) {
+        memcpy(out->phrase[copy[p]],s->phrase[p],sizeof s->phrase[p]);
+        memcpy(out->rule[copy[p]],s->rule[p],sizeof s->rule[p]);
+    }
+    for (int i=0; i<CHAINS; i++) if (chains[i]&HERE) for (int j=0; j<STEPS; j++) {
+        int p=s->chain[i][j];
+        out->chain[dest[i]][j]=p>=0 && (!phrase || j==v->link) ? copy[p] : p;
+    }
+    for (int r=0; r<ROWS; r++) if ((track || r==v->row) && s->order[r][t]>=0)
+        out->order[r][t]=dest[s->order[r][t]];
+    if (!track) v->id=phrase ? copy[v->id] : dest[c];
+    return V_SHARED;
+}
+
+int vary_sharing(const Song *s, Variation v) {
+    return vary_valid(v) ? isolate(s,&v,NULL) : V_FULL;
+}
+
 static int mode(int scale, Roll r) {
     static const int minor[]={MINOR,DORIAN,PHRYGIAN,HARMONIC_MINOR,MELODIC_MINOR,HUNGARIAN_MINOR};
     static const int major[]={MAJOR,LYDIAN,MIXOLYDIAN};
@@ -139,7 +222,7 @@ static bool percussion(const Instrument *a) {
 }
 
 typedef struct {
-    unsigned phrase[PHRASES], patch[INSTRUMENTS], drums;
+    unsigned phrase[PHRASES], patch[INSTRUMENTS], written[INSTRUMENTS], drums;
     bool kit[INSTRUMENTS], slices[INSTRUMENTS];
     int low, high, beat;
     bool hot;
@@ -161,6 +244,15 @@ static void scan(Usage *u, const SceneState *s) {
         u->kit[i]|=percussion(s->instrument+i);
         u->slices[i]|=s->instrument[i].slices.count!=0;
     }
+}
+
+static bool uses_sound(const SceneState *s, const Usage *u, int id) {
+    for (int t=0; t<TRACKS; t++) if (s->enabled&(1<<t)) {
+        const int *p=s->source[t].param;
+        if (p[PATCH_ID]==id || (!p[SOURCE_TYPE] && (u->written[id]&(1u<<t)))) return true;
+        for (int j=0; j<s->pad_count[t]; j++) if (s->pads[t][j]==id) return true;
+    }
+    return false;
 }
 
 static void state(SceneState *s, const Variation *v, const Usage *u, int key, int tempo) {
@@ -192,7 +284,9 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
     }
     if (on(v,V_SOUNDS)) for (int i=0; i<INSTRUMENTS; i++) {
         int *p=s->instrument[i].param;
-        if ((u->patch[i]&v->locks) || (!u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
+        if (v->scope==VS_SOUND && i!=v->id) continue;
+        if (v->scope==VS_TRACK && !(u->patch[i]&(1u<<v->id))) continue;
+        if ((u->patch[i]&v->locks) || (v->scope!=VS_SOUND && !u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
         sound(p,stream(v,V_SOUNDS,i),u->hot);
     }
 }
@@ -254,6 +348,12 @@ static void groove(Song *s, const Usage *u, int p) {
             int *f=a->field;
             if ((unsigned)f[NOTE]>=OFF || pitched(u,u->phrase[p],&s->vary,f) ||
                 !(u->kit[f[INSTRUMENT]] || (u->phrase[p]&s->vary.drums))) continue;
+            // A local groove has no trim or bus headroom to spend.
+            // In a hot mix vary accents down and avoid stacking attacks.
+            if (u->hot && s->vary.scope) {
+                if (f[LEVEL]>1) f[LEVEL]=clamp(f[LEVEL]-1-pick(&r,4*r.size),1,100);
+                continue;
+            }
             if (f[LEVEL]) f[LEVEL]=vary(&r,f[LEVEL],4*r.size,1,100);
             // Swap complete hit/rule pairs, never a tempo or cut, never
             // a beat anchor. Density (including ratchets) is unchanged.
@@ -290,18 +390,24 @@ static int relative(Roll *r, int x, int limit) {
     int d=abs(x)*r->size/8;
     return vary(r,x,d,-limit,limit);
 }
-static void mods(Song *s) {
+static void mods(Song *s, const Variation *v, SongScene *scene) {
     unsigned frozen=0;
     for (int i=0; i<MODS; i++) {
         int *m=s->mod[i];
-        if (s->vary.locks&(1u<<m[TARGET])) {
+        if (v->scope && bus_dest(m[DEST])) continue;
+        if (scene && !(scene->state.enabled&(1<<m[TARGET]))) continue;
+        if (v->locks&(1u<<m[TARGET])) {
             if (m[AMOUNT] && m[FROM]<LFOS) frozen|=1u<<m[FROM];
         } else {
             Roll r=stream(&s->vary,V_MODS,i);
-            int depth=relative(&r,m[AMOUNT],100);
-            if (m[DEST]!=MOD_DENSITY || abs(depth)<=abs(m[AMOUNT])) m[AMOUNT]=depth;
+            int old=scene ? scene_depth(scene,m,i) : m[AMOUNT];
+            int depth=relative(&r,old,100);
+            if (m[DEST]==MOD_DENSITY && abs(depth)>abs(old)) continue;
+            if (scene) scene->depth[i]=depth-m[AMOUNT];
+            else m[AMOUNT]=depth;
         }
     }
+    if (v->scope) return;
     for (int i=0; i<LFOS; i++) if (!(frozen&(1u<<i))) {
         Roll r=stream(&s->vary,V_MODS,MODS+i);
         int *l=s->lfo[i];
@@ -324,16 +430,27 @@ static int move_time(const Song *s, Roll *r, int x, int unit, int left, int righ
     }
     return y;
 }
-static void moves(Song *s) {
+static void moves(Song *s, const Variation *v, SongScene *scene) {
     Automation *a=&s->automation;
     Roll r=stream(&s->vary,V_MOVES,0);
-    for (int i=0; i<a->count; i++) {
+    if (scene) {
+        // One displacement per lane. Playback checks neighbours against
+        // the current pass, so later recordings remain ordered too.
+        if (!v->locks && a->count) scene->shift[0]=shift(&r,r.size);
+        for (int t=0; t<TRACKS; t++) if (a->lane[t].count &&
+            (scene->state.enabled&(1<<t)) && !(v->locks&(1u<<t))) {
+            r=stream(v,V_MOVES,t+1);
+            scene->shift[t+1]=shift(&r,r.size);
+        }
+        return;
+    }
+    for (int i=0; v->scope==VS_SONG && i<a->count; i++) {
         Move *m=a->move+i;
         if (s->vary.locks && (m->fx.solo || (m->fx.mute&s->vary.locks) ||
             (i && (m[-1].fx.solo || (m[-1].fx.mute&s->vary.locks))))) continue;
         m->step=move_time(s,&r,m->step,1,i ? m[-1].step : -1,i+1<a->count ? m[1].step : MAX_STEPS);
     }
-    for (int t=0; t<TRACKS; t++) if (!(s->vary.locks&(1u<<t))) {
+    for (int t=0; t<TRACKS; t++) if (!(v->locks&(1u<<t))) {
         PadLane *l=a->lane+t;
         r=stream(&s->vary,V_MOVES,t+1);
         for (int i=0; i<l->count; i++) {
@@ -344,12 +461,29 @@ static void moves(Song *s) {
 }
 
 void song_variation(const Song *in, Song *s, Variation v, const char *name) {
-    v.groups&=V_ALL; v.locks&=TRACK_MASK; v.drums&=TRACK_MASK;
+    *s=*in;
+    if (!vary_valid(v) || v.scene>s->arrangement.count || v.inherit>s->arrangement.count ||
+        (v.scope==VS_SCENE && v.id>=s->arrangement.count)) return;
+    v.groups&=vary_groups(v.scope); v.locks&=TRACK_MASK; v.drums&=TRACK_MASK;
     v.amount=clamp(v.amount,0,V_WILD);
     v.overrides&=V_ALL;
     v.hash=song_hash(in);
-    *s=*in;
+    Variation target=v;
+    if (v.copy==V_HERE && isolate(s,&target,s)!=V_SHARED) return;
+    if (*s->title && (!s->vary.result || s->vary.result==v.hash)) {
+        if (s->prior_count==V_HISTORY-1) {
+            memmove(s->prior,s->prior+1,(V_HISTORY-2)*sizeof v);
+            s->prior_count--;
+        }
+        s->prior[s->prior_count++]=s->vary;
+    } else {
+        memset(s->prior,0,sizeof s->prior);
+        s->prior_count=0;
+    }
     s->vary=v;
+    v.id=target.id;
+    unsigned locks=v.locks;
+    if (v.scope==VS_TRACK || v.scope==VS_TOOL) v.locks|=TRACK_MASK^(1u<<v.id);
     memset(s->title,0,sizeof s->title);
     snprintf(s->title,sizeof s->title,"%.34s v%u",name && *name ? name : "Song",v.seed);
     for (char *p=s->title; *p; p++) if (*p<32 || *p>126) *p='_';
@@ -370,17 +504,49 @@ void song_variation(const Song *in, Song *s, Variation v, const char *name) {
     }
     for (int p=0; p<PHRASES; p++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
         const int *f=s->phrase[p][j][k].field;
-        if ((unsigned)f[NOTE]<OFF) u.patch[f[INSTRUMENT]]|=u.phrase[p];
+        if ((unsigned)f[NOTE]<OFF) {
+            u.written[f[INSTRUMENT]]|=u.phrase[p];
+            u.patch[f[INSTRUMENT]]|=u.phrase[p];
+        }
         if (f[FX]==TEMPO) tempo_range(&u,f[VALUE]);
     }
     for (int i=0; i<INSTRUMENTS; i++) if (u.kit[i]) u.drums|=u.patch[i];
     Roll kr=stream(&v,V_KEY,0), tr=stream(&v,V_TEMPO,0);
     int old=s->scale, root=s->root, key=on(&v,V_KEY) ? shift(&kr,kr.size+1) : 0;
     int tempo=on(&v,V_TEMPO) ? clamp(shift(&tr,6+3*v.amount),40-u.low,300-u.high) : 0;
-    state(&base,&v,&u,key,tempo);
-    scene_restore(s,&base,true,0);
-    for (int i=0; i<s->arrangement.count; i++) state(&s->arrangement.scene[i].state,&v,&u,key,tempo);
-    for (int p=0; p<PHRASES; p++) if (!(u.phrase[p]&v.locks)) {
+    SongScene *scene=v.scope==VS_SCENE ? s->arrangement.scene+v.id : NULL;
+    if (scene) state(&scene->state,&v,&u,0,0);
+    else if (v.scene && (v.scope==VS_SOUND || v.scope==VS_TOOL)) {
+        SongScene *c=s->arrangement.scene+v.scene-1;
+        const SceneState *src=v.inherit ? &s->arrangement.scene[v.inherit-1].state : &base;
+        SceneState edit=c->state;
+        size_t offset=offsetof(SceneState,source), bytes=sizeof edit-offset;
+        if (!c->sounds) {
+            edit.seed=src->seed;
+            memcpy((char *)&edit+offset,(const char *)src+offset,bytes);
+        }
+        SceneState old=edit;
+        state(&edit,&v,&u,0,0);
+        if (memcmp(&edit,&old,sizeof edit)) { c->state=edit; c->sounds=1; }
+    } else if (v.scope!=VS_PHRASE && v.scope!=VS_CHAIN) {
+        state(&base,&v,&u,key,tempo);
+        scene_restore(s,&base,true,0);
+        if (v.scope!=VS_TOOL) for (int i=0; i<s->arrangement.count; i++) {
+            SongScene *c=s->arrangement.scene+i;
+            if (v.scope==VS_SOUND && (!c->sounds || !uses_sound(&c->state,&u,v.id))) continue;
+            state(&c->state,&v,&u,key,tempo);
+        }
+    }
+    bool linked[PHRASES]={0};
+    if (v.scope==VS_CHAIN) for (int j=0; j<STEPS; j++) {
+        int p=s->chain[v.id][j];
+        if (p>=0) linked[p]=true;
+    }
+    for (int p=0; p<PHRASES; p++) if (!(u.phrase[p]&locks)) {
+        if (v.scope==VS_TRACK && (!(u.phrase[p]&(1u<<v.id)) ||
+            (v.copy!=V_EVERYWHERE && (u.phrase[p]&v.locks)))) continue;
+        if (v.scope==VS_CHAIN && !linked[p]) continue;
+        if (v.scope==VS_PHRASE && p!=v.id) continue;
         for (int k=0; k<VOICES; k++) {
             if (tempo) for (int j=0; j<STEPS; j++) {
                 int *f=s->phrase[p][j][k].field;
@@ -390,9 +556,25 @@ void song_variation(const Song *in, Song *s, Variation v, const char *name) {
         }
         if (on(&v,V_GROOVE)) groove(s,&u,p);
     }
-    if (on(&v,V_MODS)) mods(s);
-    if (on(&v,V_FX)) effects(s);
-    if (on(&v,V_MOVES)) moves(s);
+    if (on(&v,V_MODS)) mods(s,&v,scene);
+    if (!v.scope && on(&v,V_FX)) effects(s);
+    if (on(&v,V_MOVES)) moves(s,&v,scene);
+    s->vary.result=song_hash(s);
+}
+
+// Recreate the first-free allocations against exactly the recorded input.
+// Replay in place, without allocating a Song for every intermediate step.
+bool vary_replay(const Song *base, const Song *recipe, Song *out, Variation last, const char *name) {
+    *out=*base;
+    memset(out->title,0,sizeof out->title);
+    out->vary=(Variation){0};
+    for (int i=0; i<=recipe->prior_count; i++) {
+        Variation step=i<recipe->prior_count ? recipe->prior[i] : last;
+        if (song_hash(out)!=step.hash) return false;
+        song_variation(out,out,step,name);
+        if (out->vary.hash!=step.hash || !*out->title) return false;
+    }
+    return true;
 }
 
 void song_vary(const Song *in, Song *out, uint32_t seed, unsigned groups, int amount) {

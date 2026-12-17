@@ -15,7 +15,7 @@ static int begin[LETTERS+2], kinds[TYPES], sources[SOURCES], filters[FILTERS];
 static int notes[LETTERS][TRACKS], fx[EFFECTS], rules[CONDITIONS], rolls[3];
 static int latch, gestures, lanes, routes, rows, transitions, roles, arp, chords, loop_frames;
 static double energy[LETTERS][TRACKS], reduction;
-static bool observe, varied;
+static bool observe, varied, scoped;
 
 // Called after condition, jitter and ratchet scheduling, on an actual attack.
 void tutorial_attack(const Engine *a, int t, int effect, StepRule r, int hit) {
@@ -139,7 +139,7 @@ static void measure(const char *name, int first, int last) {
     tp=fmax(tp,peak);
     printf("%s %.3fs %.2f LUFS %.2f dBFS %.2f dBTP\n",name,first/(double)RATE,lufs(first,last),
            20*log10(peak),20*log10(tp));
-    if (varied) assert(fabs(lufs(first,last)+9.01)<=2);
+    if (varied) assert(fabs(lufs(first,last)+9.01)<=(scoped ? 1.5 : 2));
     assert(tp<=pow(10,-1./20));
 }
 
@@ -264,11 +264,20 @@ int main(int argc, char **argv) {
     char err[128];
     assert(song_load(&song,"app/songs/tutorial.tfly",err,sizeof err));
     assert(!song_needs_pack(&song) && bank_load(&bank,"app/samples",&song));
-    varied=argc==2;
+    varied=argc>=2;
+    scoped=argc==3;
     if (varied) {
         static Song original;
         original=song;
-        song_vary(&original,&song,atoi(argv[1]),V_DEFAULT,V_MEDIUM);
+        Variation v={.seed=atoi(argv[1]),.groups=V_DEFAULT,.amount=V_MEDIUM};
+        if (scoped) {
+            if (!strcmp(argv[2],"track")) { v.scope=VS_TRACK; v.id=2; }
+            else if (!strcmp(argv[2],"scene")) { v.scope=VS_SCENE; v.id=6; }
+            else if (!strcmp(argv[2],"sound")) { v.scope=VS_SOUND; v.id=0x10; }
+            else { assert(!strcmp(argv[2],"phrase")); v.scope=VS_PHRASE; v.id=0x10; }
+        }
+        song_variation(&original,&song,v,NULL);
+        assert(song_hash(&song)!=song_hash(&original));
     }
     Plan plan;
     assert(export_plan(&song,0,&plan) && plan.frames<=MAX && plan.frames>=150*RATE);

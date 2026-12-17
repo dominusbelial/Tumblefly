@@ -143,6 +143,219 @@ static void ownership(void) {
     }
 }
 
+// Reconstruct the allowed changes in a clean copy of the original.
+// Include dormant storage and bytes omitted by the canonical writer.
+static void scoped(void) {
+    unsigned owner[PHRASES]={0}, patch[INSTRUMENTS]={0};
+    int phrase=0, chain=0;
+    for (int r=0; r<ROWS; r++) for (int t=0; t<TRACKS; t++) {
+        int c=base.order[r][t];
+        if (c==EMPTY) continue;
+        for (int j=0; j<STEPS; j++) {
+            int p=base.chain[c][j];
+            if (p==EMPTY) continue;
+            chain=c; phrase=p;
+            owner[p]|=1u<<t;
+        }
+    }
+    for (int p=0; p<PHRASES; p++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
+        const int *f=base.phrase[p][j][k].field;
+        if ((unsigned)f[NOTE]<OFF) patch[f[INSTRUMENT]]|=owner[p];
+    }
+    SceneState before;
+    scene_capture(&before,&base);
+    for (int i=-1; i<base.arrangement.count; i++) {
+        const SceneState *s=i<0 ? &before : &base.arrangement.scene[i].state;
+        for (int t=0; t<TRACKS; t++) {
+            patch[s->source[t].param[PATCH_ID]]|=1u<<t;
+            for (int j=0; j<s->pad_count[t]; j++) patch[s->pads[t][j]]|=1u<<t;
+        }
+    }
+    for (int scope=VS_TRACK; scope<VS_COUNT; scope++) for (int seed=0; seed<20; seed++) {
+        int t=seed%TRACKS, count=base.arrangement.count;
+        int id[]={0,t,before.source[t].param[PATCH_ID],phrase,chain,count ? seed%count : 0,t};
+        Variation v={.scope=scope,.id=id[scope],.seed=seed,.amount=seed%3,.groups=V_ALL};
+        if ((scope==VS_SOUND || scope==VS_TOOL) && count && seed%2 && base.arrangement.scene[seed%count].sounds)
+            v.scene=seed%count+1;
+        song_variation(&base,&a,v,NULL);
+        song_variation(&base,&b,v,NULL);
+        assert(!memcmp(&a,&b,sizeof a));
+        structure(&base,&a,0);
+        if (!count && scope==VS_SCENE) { assert(!memcmp(&a,&base,sizeof a)); continue; }
+        assert(a.vary.groups==vary_groups(scope));
+        b=base;
+        b.vary=a.vary;
+        memcpy(b.title,a.title,sizeof b.title);
+        if (scope==VS_TRACK) {
+            for (int j=0; j<MODS; j++) if (base.mod[j][TARGET]==t && !bus_dest(base.mod[j][DEST]))
+                b.mod[j][AMOUNT]=a.mod[j][AMOUNT];
+            for (int j=0; j<base.automation.lane[t].count; j++)
+                b.automation.lane[t].point[j].tick=a.automation.lane[t].point[j].tick;
+        }
+        for (int i=-1; i<count; i++) {
+            SceneState x,y;
+            if (i<0) { scene_capture(&x,&a); y=before; }
+            else { x=a.arrangement.scene[i].state; y=base.arrangement.scene[i].state; }
+            if (scope==VS_SCENE && i==v.id) {
+                SongScene *dst=b.arrangement.scene+i, *src=a.arrangement.scene+i;
+                memcpy(dst->depth,src->depth,sizeof dst->depth);
+                memcpy(dst->shift,src->shift,sizeof dst->shift);
+                memcpy(y.instrument,x.instrument,sizeof y.instrument);
+                memcpy(y.source,x.source,sizeof y.source);
+                memcpy(y.arpeg,x.arpeg,sizeof y.arpeg);
+                memcpy(y.send,x.send,sizeof y.send);
+            }
+            if (scope==VS_TRACK) {
+                y.feel[t]=x.feel[t];
+                memcpy(y.send[t],x.send[t],sizeof y.send[t]);
+                for (int j=0; j<INSTRUMENTS; j++) if (patch[j]==(1u<<t)) y.instrument[j]=x.instrument[j];
+            }
+            if (scope==VS_TRACK || (scope==VS_TOOL && v.scene==i+1)) {
+                y.source[t]=x.source[t]; y.arpeg[t].gate=x.arpeg[t].gate;
+            }
+            if (scope==VS_SOUND && (!v.scene || v.scene==i+1)) y.instrument[v.id]=x.instrument[v.id];
+            if (i<0) scene_restore(&b,&y,true,0);
+            else b.arrangement.scene[i].state=y;
+        }
+        for (int p=0; p<PHRASES; p++) {
+            bool allowed=(scope==VS_TRACK && owner[p]==(1u<<t)) || (scope==VS_PHRASE && p==phrase);
+            if (scope==VS_CHAIN) for (int j=0; j<STEPS; j++) allowed|=base.chain[chain][j]==p;
+            if (!allowed) continue;
+            memcpy(b.phrase[p],a.phrase[p],sizeof b.phrase[p]);
+            memcpy(b.rule[p],a.rule[p],sizeof b.rule[p]);
+        }
+        assert(!memcmp(&a,&b,sizeof a));
+        if (!seed) roundtrip();
+    }
+}
+
+static void sharing(void) {
+    song_init(&base);
+    base.order[0][1]=base.order[1][2]=base.chain[0][0]=base.chain[0][1]=base.chain[1][0]=0;
+    base.phrase[0][0][0]=(Step){{60,0,80,NONE,0}};
+    base.rule[0][0][0]=(StepRule){3,RAMP_UP,0,0,0};
+    base.instrument[0].param[TYPE]=DRUM;
+    for (int i=0; i<2; i++) base.arrangement.scene[scene_add(&base,0)].sounds=1;
+    base.automation.count=1;
+    base.automation.move[0].step=6;
+    base.mod[0][AMOUNT]=60;
+    Variation v={.scope=VS_PHRASE,.track=1,.copy=V_HERE,.groups=V_ALL,.seed=14};
+    assert(vary_sharing(&base,v)==V_SHARED);
+    song_variation(&base,&a,v,NULL);
+    assert(a.order[0][1]==16 && a.order[1][2]==0 && a.chain[16][0]==16 && a.chain[16][1]==0);
+    assert(a.phrase[16][0][0].field[LEVEL]!=80 && a.rule[16][0][0].hits==3);
+    SAME(&a,&base,phrase[0]); SAME(&a,&base,rule[0]); SAME(&a,&base,chain[0]); SAME(&a,&base,chain[1]);
+    v.scope=VS_CHAIN;
+    song_variation(&base,&b,v,NULL);
+    assert(b.chain[16][0]==16 && b.chain[16][1]==16);
+    SAME(&a,&b,phrase[16]); SAME(&base,&b,phrase[0]);
+    v.scope=VS_TRACK; v.id=1;
+    song_variation(&base,&b,v,NULL);
+    SAME(&a,&b,phrase[16]); SAME(&base,&b,phrase[0]);
+    v.scope=VS_PHRASE; v.id=0; v.copy=V_EVERYWHERE;
+    song_variation(&base,&b,v,NULL);
+    SAME(&base,&b,chain); SAME(&base,&b,order);
+    assert(b.phrase[0][0][0].field[LEVEL]!=80);
+    for (int i=0; i<3; i++) {
+        Variation next={.scope=i==0 ? VS_SCENE : i==1 ? VS_SOUND : VS_SONG,.groups=V_DEFAULT,
+                        .seed=i+1,.amount=V_WILD,.overrides=1u<<V_SOUNDS,.group={[V_SOUNDS]=52}};
+        song_variation(&a,&a,next,NULL);
+    }
+    assert(a.prior_count==3 && a.arrangement.scene[0].shift[0]);
+    b=a;
+    roundtrip();
+    SAME(&a,&loaded,prior);
+    assert(vary_replay(&base,&loaded,&b,loaded.vary,NULL));
+    assert(!memcmp(&a,&b,sizeof a));
+    for (int i=0; i<20; i++) song_variation(&a,&a,v,NULL);
+    assert(a.prior_count==V_HISTORY-1);
+    b=a;
+    roundtrip();
+    for (int i=16; i<32; i++) base.phrase[i][0][0]=base.phrase[0][0][0];
+    assert(vary_sharing(&base,v)==V_FULL);
+    v.copy=V_HERE;
+    song_variation(&base,&a,v,NULL);
+    assert(!memcmp(&a,&base,sizeof a));
+
+    // M49 stored only the song-wide line.
+    FILE *f=fopen("build/old-vary.tfly","w");
+    assert(f);
+    fputs("TUMBLEFLY 7\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\n"
+          "#tf-vary 3 1020 1 0 0 0 7 0 0 0 0 0 0 0 0 0 0 Song v3\nend\n",f);
+    fclose(f);
+    char error[96];
+    assert(song_load(&loaded,"build/old-vary.tfly",error,sizeof error));
+    assert(!loaded.prior_count && !loaded.vary.scope && loaded.vary.seed==3);
+}
+
+static void musical(void) {
+    song_init(&base);
+    base.root=60; base.scale=MINOR;
+    base.order[0][0]=base.chain[0][0]=base.chain[0][1]=0;
+    const int melody[]={60,63,63,70,65,60};
+    for (int j=0; j<6; j++) base.phrase[0][j][0]=(Step){{melody[j],0,75,GATE,2}};
+    for (int scope=VS_TRACK; scope<=VS_CHAIN; scope++) {
+        if (scope==VS_SOUND) continue;
+        bool changed=false;
+        for (int seed=0; seed<20; seed++) {
+            Variation v={.seed=seed,.scope=scope,.amount=V_WILD,.groups=1u<<V_NOTES};
+            song_variation(&base,&a,v,NULL);
+            changed|=memcmp(a.phrase,base.phrase,sizeof a.phrase)!=0;
+            for (int j=0; j<6; j++) {
+                int n=a.phrase[0][j][0].field[NOTE];
+                assert(snap_note(&base,n)==n);
+                if (j==2) assert(n==a.phrase[0][1][0].field[NOTE]);
+                else if (j) assert((n-a.phrase[0][j-1][0].field[NOTE])*(melody[j]-melody[j-1])>0);
+            }
+            v.overrides=v.groups;
+            v.group[V_NOTES]=v.seed;
+            v.seed=42;
+            song_variation(&base,&b,v,NULL);
+            SAME(&a,&b,phrase);
+        }
+        assert(changed);
+    }
+
+    // Two simultaneous renders share an identical first scene. Only the
+    // target letter can hear either the route edit or the moved gesture.
+    static Engine dry, wet;
+    static Bank bank;
+    base.mod[0][AMOUNT]=80;
+    base.mod[0][DEST]=MOD_GAIN;
+    base.automation.count=1;
+    base.automation.move[0]=(Move){6,{.mute=1}};
+    base.automation.lane[0].count=1;
+    base.automation.lane[0].point[0]=(PadMove){8*TICKS+2,PAD_LEFT|20};
+    for (int i=0; i<2; i++) base.arrangement.scene[scene_add(&base,0)].bars=1;
+    for (int g=V_MODS; g<=V_MOVES; g+=2) {
+        song_variation(&base,&a,(Variation){.scope=VS_SCENE,.id=1,.seed=3,.amount=V_MEDIUM,.groups=1u<<g},NULL);
+        engine_init(&dry,&base,&bank); engine_init(&wet,&a,&bank);
+        engine_play(&dry,0,0,EMPTY); engine_play(&wet,0,0,EMPTY);
+        bool heard=false, stem=false, pad=false;
+        for (int i=0; i<750; i++) {
+            float x[512], y[512];
+            engine_render(&dry,x,256); engine_render(&wet,y,256);
+            heard|=memcmp(x,y,sizeof x)!=0;
+            stem|=memcmp(dry.stem[0],wet.stem[0],sizeof dry.stem[0])!=0;
+            pad|=dry.pad[0].playback!=wet.pad[0].playback;
+            if (i<375) assert(!heard && !stem && !pad);
+        }
+        assert(heard && (g==V_MODS ? stem : pad));
+    }
+    // Both editors materialize the inherited source bank on first edit.
+    base.arrangement.scene[0].sounds=1;
+    base.arrangement.scene[0].state.instrument[0].param[TYPE]=SAW;
+    base.arrangement.scene[0].state.source[0].param[SOURCE_TYPE]=TUMBLER;
+    for (int i=0; i<2; i++) {
+        Variation v={.scope=i ? VS_TOOL : VS_SOUND,.scene=2,.inherit=1,.groups=V_DEFAULT};
+        song_variation(&base,&a,v,NULL);
+        assert(a.arrangement.scene[1].sounds);
+        const SceneState *s=&a.arrangement.scene[1].state;
+        assert(s->instrument[0].param[TYPE]==SAW && s->source[0].param[SOURCE_TYPE]==TUMBLER);
+        SAME(&a,&base,arrangement.scene[0]); SAME(&a,&base,instrument); SAME(&a,&base,source);
+    }
+}
+
 static void isolated(void) {
     song_init(&base);
     base.root=60; base.scale=MINOR;
@@ -177,12 +390,22 @@ static void isolated(void) {
 
 int main(int argc, char **argv) {
     isolated();
+    sharing();
+    musical();
     for (int i=1; i<argc; i++) {
         char error[96];
         assert(song_load(&base,argv[i],error,sizeof error));
         uint32_t hash=song_hash(&base);
         assert(hash && !*base.title);
         ownership();
+        if (!base.arrangement.count) {
+            // Also exercise real scene edits on the non-arranged examples.
+            scene_add(&base,0);
+            base.arrangement.scene[0].sounds=1;
+            scene_add(&base,0);
+            scoped();
+            memset(&base.arrangement,0,sizeof base.arrangement);
+        } else scoped();
         for (int amount=0; amount<=V_WILD; amount++) for (int seed=1; seed<=50; seed++) {
             Variation v={.amount=amount,.seed=seed,.groups=V_ALL};
             song_variation(&base,&a,v,NULL);
@@ -207,6 +430,6 @@ int main(int argc, char **argv) {
             assert(!memcmp(&a,&b,sizeof a));
         }
         assert(song_hash(&base)==hash);
-        printf("Vary %s: 150 structures, 24 locks and 10 disabled streams passed\n",argv[i]);
+        printf("Vary %s: 120 scoped checks, 150 structures, 24 locks and 10 disabled streams passed\n",argv[i]);
     }
 }

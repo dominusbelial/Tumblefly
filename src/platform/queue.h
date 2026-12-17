@@ -22,6 +22,7 @@ typedef struct {
     KeyMap *map;
     Looper *looper;
     bool restore, restart; // History cancels picker previews. Rebuild changed orders from their base.
+    int view; // Stopped audition scene + 1
     int scene; // Edited letter + 1, zero for ordinary commands
 } Command;
 enum { CAPACITY=16, MIDI_RING=512, MUTE_SHIFT=14, SOLO_SHIFT=MUTE_SHIFT+TRACKS };
@@ -30,7 +31,7 @@ typedef struct {
     LoopView loop;
     unsigned position;
     unsigned revision, transport;
-    int slot, letter, queued, bar;
+    int slot, letter, sound_letter, queued, bar;
     bool finished, varying;
     uint64_t frame, tempo_clock;
     Scene scene[TRACKS];
@@ -132,6 +133,7 @@ static inline void publish(Queue *q, Engine *e) {
     s->transport=q->started;
     s->slot=e->arranged ? e->slot : EMPTY;
     s->letter=e->letter;
+    s->sound_letter=e->sound_letter;
     s->queued=e->queued;
     s->varying=e->variation!=NULL;
     s->finished=q->pending_end;
@@ -173,8 +175,16 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     if (cmd.type==PLAY || cmd.type==WRITE_FX) cmd.id=++q->requested;
     if (!s) {
         if (cmd.type==SYNC || cmd.type==VARY_PREVIEW || cmd.type==SET_ORDER) return false;
-    } else if (cmd.type==VARY_PREVIEW) q->snapshot[i]=*s;
-    else if (cmd.type==SYNC) {
+    } else if (cmd.type==VARY_PREVIEW) {
+        Song *next=&q->snapshot[i];
+        *next=*s;
+        if (cmd.view) {
+            const SongScene *c=&s->arrangement.scene[cmd.view-1];
+            if (!c->sounds && cmd.row)
+                scene_restore(next,&s->arrangement.scene[cmd.row-1].state,true,0);
+            scene_restore(next,&c->state,c->sounds,c->transpose);
+        }
+    } else if (cmd.type==SYNC) {
         cmd.lesson_epoch=q->editor_epoch;
         cmd.id=cmd.restart ? ++q->requested : q->editor_revision;
         // Arranged edits publish live parameters and their saved scene together.
@@ -397,7 +407,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             q->pending_end=false;
             q->started=c.id;
             if (c.lead==LEAD_LIVE) engine_stop(e);
-            else engine_play(e,c.row,c.track,c.phrase);
+            else engine_play_slot(e,c.row,c.track,c.phrase,c.scene);
             if (c.lead) {
                 q->pending=c;
                 q->count=(ClickClock){.remaining=c.click.bars*meters[e->song.rhythm.meter].beats};

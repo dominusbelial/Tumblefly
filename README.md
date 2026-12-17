@@ -672,13 +672,48 @@ Keep gives the version a title such as **Slip Angle v17**. Previewing
 writes no files. The usual exit autosave still applies after Keep.
 
 For a repeatable version, keep the original in a separate slot. Vary
-remembers the last recipe in the varied song. From Original + Seed
-checks the in-memory base and searches the built-in songs and numbered
-slots by hash. If the original is missing, load the same original song
+remembers up to 16 Keeps in order, including copies. **From Original +
+Seed** replays them from the matching base in memory, a built-in song
+or a numbered slot. A separate manual edit starts a fresh recipe at
+the next Keep. After 16 Keeps the base moves forward one version per
+Keep. Save the version just before the first retained step if you want
+to rebuild after closing the app. If the original is missing, load it
 and enter its recipe. Sharing one number works with the same starting
 song, samples and default settings. Share any changes to groups, amount,
 tracks or individual seeds too. The captions stay in place and may
 describe details of the original arrangement.
+
+#### Vary one part
+
+Hold **Select** and press **Y** on the part. Only its groups and seeds
+appear. **Y** alone still opens help. **SONG → Vary** keeps its
+whole-song scope.
+
+| Tab | What changes |
+|---|---|
+| PLAY | The selected track's phrases, drum feel, private sounds, tool, route depths, sends and stick moves across the song. |
+| SOUND | The selected instrument's tone and Trim. In a scene, edit just its copy. From the base, include captured scenes using it. |
+| PHRASE | Notes and Groove in the selected phrase. |
+| CHAIN | Each linked phrase once, including repeats. Change **Target** before preview to vary just the selected row's phrase. |
+| ARRANGE | The selected letter's stored sounds, tools, sends, track modulation depths and move timing. Repeated blocks of that letter share the edits. |
+| TOOL | The selected track's generator settings and active arp gate in the current scene or base. |
+
+For shared links, choose with the D-pad and press **A** to continue.
+**Only Here** is the default. It copies shared phrases and any shared
+parent chain into free IDs on this track. PHRASE changes one link,
+CHAIN one sequence cell and PLAY this track's uses. **Everywhere** edits
+the shared phrases in place. If the track's 16 IDs are full, choose
+Everywhere or press **B**. On the CHAIN prompt, **L/R** switches
+between the chain and its selected phrase. Copies stay in the preview
+until **Keep → A**. One undo restores the links and the music.
+
+**A** previews, **X** tries another seed, **Select** compares and **B**
+discards. From stop, PHRASE and CHAIN loop on their track, SOUND plays
+a short note, and ARRANGE and TOOL start on the selected block.
+During playback the usual scene and bar boundaries apply. SOUND and
+TOOL edits in a Previous scene capture its inherited bank like normal
+edits. A local groove in a mix with compressor makeup or Auto varies
+accents downwards and keeps hits in place to leave peak headroom.
 
 #### Make a listening batch on Linux
 
@@ -693,7 +728,16 @@ make vary
 build/vary app/songs/tutorial.tfly --seed 17 --amount medium \
   --groups groove,notes,sounds --group-seed sounds=42 --lock 1 -o build/mix.tfly
 tools/variations.sh app/songs/tutorial.tfly 10 17
+build/vary app/songs/tutorial.tfly --scope phrase:10 --seed 3 -o build/hats.tfly
+tools/variations.sh app/songs/tutorial.tfly 2 1 --scope scene:G
 ```
+
+Use `--scope song`, `track:3`, `sound:10`, `phrase:23`, `chain:20`,
+`scene:G` or `tool:2`. Sound, phrase and chain IDs are hexadecimal as on
+the grid. Track and tool numbers start at 1. A phrase or chain ID
+edits all uses. Track batches skip phrases and instruments shared with
+other tracks. Tool batches edit the base. The script includes the
+scope in the output names, for example `variations-scene-G.md`.
 
 Use `--groups all` to include Key and Tempo. Track lists are one-based,
 for example `--lock 1,3 --drums 2`. Set `TUMBLEFLY_DATA` to a data folder
@@ -2326,8 +2370,20 @@ Group bits and seeds run in order from Key, Tempo, Groove, Notes, Chords,
 Sounds, Tools, Mods and FX to Moves. Track 1 is bit zero. The base hash
 is 32-bit FNV-1a of the canonical song text without Vary metadata. It
 identifies the music and settings, excluding external sample bytes.
-Earlier readers skip the comment. Songs without it keep their existing
-format.
+Up to 15 earlier steps appear in chronological order as
+`#tf-vary-step` with the same numbers, followed by the scope fields
+instead of a title. The last step carries its scope fields on
+`#tf-vary-scope`. These are scope (0–6 for song, track, sound, phrase,
+chain, scene, tool), ID, track, sequence row, chain position, copy mode
+(0 direct, 1 Only Here, 2 Everywhere), scene and inherited letter
+(0 base, 1–16 A–P), then the result hash. Replay uses the same first
+free IDs at each verified input. An older single recipe means song scope.
+
+An optional `#tf-offset` holds a zero-based scene ID, eight signed route
+depth adjustments and nine signed whole-step shifts for performance
+and the eight stick lanes. Shifts stay inside a bar and preserve point
+order. Older builds ignore these extra comments. Unvaried songs keep
+their format.
 
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 The grid uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect

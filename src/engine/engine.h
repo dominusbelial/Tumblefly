@@ -229,7 +229,17 @@ typedef struct {
     int bars, transition, fade, ramp, transpose, sounds, mute, row;
     Caption caption[CAPTIONS];
     SceneState state;
+    // Deltas over shared routes and lanes. Lane zero is performance.
+    int8_t depth[MODS], shift[TRACKS+1];
 } SongScene;
+static inline int scene_depth(const SongScene *c, const int *route, int i) {
+    int a=route[AMOUNT], d=c->depth[i];
+    if (!a || !d || bus_dest(route[DEST])) return a;
+    int limit=route[DEST]==MOD_DENSITY ? (a<0 ? -a : a) : 100;
+    int x=a+d;
+    if (a*x<=0) return a;
+    return x>limit ? limit : x< -limit ? -limit : x;
+}
 typedef struct {
     int count, length, loop, order[ORDER_SLOTS];
     SongScene scene[SCENES];
@@ -241,14 +251,21 @@ typedef struct {
 } MidiRoute;
 enum { V_KEY, V_TEMPO, V_GROOVE, V_NOTES, V_CHORDS, V_SOUNDS, V_TOOLS, V_MODS, V_FX, V_MOVES, V_GROUPS };
 enum { V_SMALL, V_MEDIUM, V_WILD, V_ALL=(1<<V_GROUPS)-1, V_DEFAULT=V_ALL-3 };
+enum { VS_SONG, VS_TRACK, VS_SOUND, VS_PHRASE, VS_CHAIN, VS_SCENE, VS_TOOL, VS_COUNT };
+enum { V_HISTORY=16 };
+enum { V_PRIVATE, V_SHARED, V_FULL };
+enum { V_PROTECT, V_HERE, V_EVERYWHERE };
 typedef struct {
-    uint32_t seed, group[V_GROUPS], hash;
+    uint32_t seed, group[V_GROUPS], hash, result;
+    int scope, id, track, row, link, copy;
+    int scene, inherit; // 0 base, otherwise letter + 1
     unsigned groups, locks, drums, overrides;
     int amount;
 } Variation;
 extern const char *const vary_group[V_GROUPS], *const vary_amount[3];
 typedef struct {
-    Variation vary;
+    Variation vary, prior[V_HISTORY-1];
+    int prior_count;
     char title[48];
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     MidiRoute midi[TRACKS];
@@ -320,6 +337,10 @@ bool track_has_notes(const Song *s, int t);
 void song_init(Song *s);
 uint32_t song_hash(const Song *s);
 void song_vary(const Song *in, Song *out, uint32_t seed, unsigned groups, int amount);
+unsigned vary_groups(int scope);
+bool vary_valid(Variation v);
+int vary_sharing(const Song *s, Variation v);
+bool vary_replay(const Song *base, const Song *recipe, Song *out, Variation last, const char *name);
 void song_variation(const Song *in, Song *out, Variation settings, const char *name);
 // Both stream readers close f. A NULL output requests validation only.
 bool song_read(Song *s, FILE *f, char *error, size_t size);
@@ -760,6 +781,14 @@ void clock_reset(Engine *e, int t);
 void track_edges(Engine *e, bool boundary);
 int accent_step(const Engine *e, int t);
 // Performance and pad lanes restart on scene entry or a grid wrap.
+static inline int scene_time(const Engine *e, int lane, int x, int left, int right) {
+    if (!e->arranged || !x) return x;
+    const SongScene *c=&e->song.arrangement.scene[e->letter];
+    int d=c->shift[lane];
+    if (!d) return x;
+    int unit=lane ? TICKS : 1, bar=bar_steps(&e->song)*unit, y=x+d*unit;
+    return y>left && y<right && y/bar==x/bar && (!c->bars || x/bar<c->bars) ? y : x;
+}
 static inline bool order_start(const Engine *e) {
     return !e->chain_row && !e->step && (!e->row || (e->arranged && e->tempo_clock<TICK_UNITS));
 }
@@ -781,10 +810,13 @@ void engine_init(Engine *e, const Song *song, const Bank *bank);
 void engine_tracks(Engine *e);
 void engine_browse(Engine *e, Engine *scratch, int track, int type);
 void engine_choose(Engine *e, int track);
+// Panel auditions follow the selected order edge through clone and A/B.
+enum { LOOP_CHAIN=PHRASES, LOOP_LINK };
+void engine_play_slot(Engine *e, int row, int track, int loop_phrase, int slot);
 void engine_play(Engine *e, int row, int track, int loop_phrase);
 void engine_stop(Engine *e);
 void scene_queue(Engine *e, int slot);
-void arrangement_start(Engine *e);
+void arrangement_start(Engine *e, int slot);
 void arrangement_tick(Engine *e);
 void apply_variation(Engine *e);
 uint64_t arrangement_frames(const Song *s, int *bars, bool whole);

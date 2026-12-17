@@ -308,7 +308,8 @@ static void control(Engine *e) {
     for (int i=0; i<MODS; i++) {
         const int *m=e->song.mod[i];
         if (!bus_dest(m[DEST]) && !track_enabled(&e->song,m[TARGET])) continue;
-        sum[bus_dest(m[DEST]) ? 0 : m[TARGET]][m[DEST]]+=e->input[m[FROM]]*m[AMOUNT]*0.01f;
+        int depth=e->arranged ? scene_depth(&e->song.arrangement.scene[e->letter],m,i) : m[AMOUNT];
+        sum[bus_dest(m[DEST]) ? 0 : m[TARGET]][m[DEST]]+=e->input[m[FROM]]*depth*0.01f;
     }
     static const float zero[DESTS]={0};
     for (int t=0; t<TRACKS; t++) {

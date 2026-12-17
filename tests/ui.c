@@ -5260,8 +5260,10 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
         tap(&u,CLEAR);
         assert(!u.help && u.screen==i);
         chord(&u,NAV,HELP);
-        assert(u.help);
-        tap(&u,CLEAR);
+        if (!vary_tab(i)) assert(u.help);
+        else if (i==ARRANGE && !u.song.arrangement.length) assert(u.help);
+        else assert(u.picker==VARY_PICKER && u.vary.edit.scope==vary_tab(i));
+        if (u.help || u.picker) tap(&u,CLEAR);
         chord(&u,NAV,CLEAR);
         assert(u.song.bpm!=293 && !u.menu);
         if (u.screen!=i) choose(&u,i);
@@ -6190,6 +6192,118 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     puts("Transfer playback, uploads, library, restart, address changes, waiting, sessions and lockout passed");
 }
 
+static void scope_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    static Song s, original;
+    Bank bank={0};
+    song_init(&s);
+    s.order[0][1]=s.order[1][2]=s.chain[0x10][0]=s.chain[0x10][1]=0x10;
+    s.phrase[0x10][0][0]=(Step){{60,8,90,GATE,3}};
+    s.instrument[8].param[TYPE]=DRUM;
+    s.source[1].param[PATCH_ID]=8;
+    ui_init(&u,&q,&bank,&s);
+    engine_init(&e,&s,&q.bank);
+    u.track=1;
+    u.screen=PHRASE;
+    chord(&u,NAV,HELP);
+    assert(u.vary.prompt && u.vary.edit.copy==V_HERE);
+    capture(&u,surface,r,"build/vary-share.bmp");
+    press(&u,RIGHT);
+    assert(u.vary.edit.copy==V_EVERYWHERE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(play_blocks(&u,&e,1)>0 && e.loop_phrase==LOOP_LINK && e.track==1);
+    assert(e.song.order[0][1]==0x10 && e.song.phrase[0x10][0][0].field[LEVEL]!=90);
+    press(&u,CLEAR); play_blocks(&u,&e,1);
+    assert(!memcmp(&s,&e.song,sizeof s));
+    u.screen=CHAIN;
+    chord(&u,NAV,HELP);
+    assert(u.vary.prompt && u.vary.edit.scope==VS_CHAIN);
+    press(&u,EDIT);
+    capture(&u,surface,r,"build/vary-chain.bmp");
+    press(&u,EDIT);
+    assert(play_blocks(&u,&e,376)>0 && e.loop_phrase==LOOP_CHAIN && e.serial>=2);
+    assert(e.song.order[0][1]==0x11 && e.song.chain[0x11][1]==0x11);
+    press(&u,CLEAR); play_blocks(&u,&e,1);
+    assert(!memcmp(&s,&e.song,sizeof s) && !memcmp(&s,&u.song,sizeof s));
+    chord(&u,NAV,HELP); press(&u,R);
+    assert(u.vary.prompt && u.vary.edit.scope==VS_PHRASE);
+    press(&u,EDIT); press(&u,HELP);
+    capture(&u,surface,r,"build/vary-part-help.bmp");
+    press(&u,HELP); press(&u,EDIT);
+    assert(play_blocks(&u,&e,1)>0 && e.song.chain[0x11][1]==0x10);
+    capture(&u,surface,r,"build/vary-phrase.bmp");
+    press(&u,NAV); play_blocks(&u,&e,374);
+    assert(e.song.order[0][1]==0x11);
+    play_blocks(&u,&e,1);
+    assert(!memcmp(&s,&e.song,sizeof s));
+    press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+    assert(u.history.count==1 && selected_phrase(&u)==0x11);
+    ui_history(&u,false); play_blocks(&u,&e,1);
+    assert(!memcmp(&s,&u.song,sizeof s) && !memcmp(&s,&e.song,sizeof s));
+    if (u.playing) { press(&u,START); play_blocks(&u,&e,1); }
+    for (int p=0x11; p<0x20; p++) u.song.phrase[p][0][0]=s.phrase[0x10][0][0];
+    history_reset(&u);
+    chord(&u,NAV,HELP);
+    press(&u,LEFT);
+    assert(u.vary.full && u.vary.edit.copy==V_EVERYWHERE);
+    capture(&u,surface,r,"build/vary-full.bmp");
+    press(&u,CLEAR);
+    free(u.vary.candidate); free(u.vary.origin);
+    history_free(&u.history);
+
+    s.order[1][2]=EMPTY;
+    s.source[1].param[SOURCE_TYPE]=TUMBLER;
+    for (int i=0; i<2; i++) s.arrangement.scene[scene_add(&s,0)].sounds=1;
+    ui_init(&u,&q,&bank,&s);
+    engine_init(&e,&s,&q.bank);
+    u.track=1;
+    u.block=1;
+    ui_select_scene(&u);
+    play_blocks(&u,&e,1);
+    int screens[]={HOME,SOUND,SOURCE,ARRANGE}, scopes[]={VS_TRACK,VS_SOUND,VS_TOOL,VS_SCENE};
+    const char *images[]={"build/vary-track.bmp","build/vary-sound.bmp","build/vary-tool.bmp","build/vary-scene.bmp"};
+    for (int i=0; i<4; i++) {
+        u.screen=screens[i];
+        chord(&u,NAV,HELP);
+        assert(u.picker==VARY_PICKER && u.vary.edit.scope==scopes[i] && !u.vary.prompt);
+        assert(u.vary.edit.id==(i==1 ? 8 : 1));
+        capture(&u,surface,r,images[i]);
+        assert(!shown("KEY") && !shown("TEMPO") && !shown("CHORDS"));
+        press(&u,EDIT);
+        float peak=play_blocks(&u,&e,4);
+        if (i==1) {
+            assert(!e.playing && peak>0 && u.preview_track==1);
+            u.vary.note_time-=350;
+            ui_update(&u);
+            assert(u.preview_track==EMPTY);
+        } else assert(e.playing && e.letter==(i ? 1 : 0));
+        press(&u,CLEAR);
+        play_blocks(&u,&e,1);
+        saved_mix(&original,&u);
+        assert(!memcmp(&s,&original,sizeof s) && !e.playing);
+    }
+    for (int i=0; i<2; i++) {
+        u.screen=i ? SOURCE : SOUND;
+        chord(&u,NAV,HELP);
+        press(&u,EDIT); play_blocks(&u,&e,2);
+        press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+        if (u.playing) press(&u,START);
+        play_blocks(&u,&e,1);
+    }
+    assert(u.history.count==2 && u.song.prior_count==1 && u.song.prior[0].scope==VS_SOUND);
+    saved_mix(&original,&u);
+    choose(&u,SONG); press(&u,UP); press(&u,EDIT);
+    for (int i=0; i<VAR_REBUILD; i++) press(&u,DOWN);
+    press(&u,EDIT);
+    assert(u.vary.rebuild && !memcmp(&original,u.vary.candidate,sizeof original));
+    press(&u,CLEAR); play_blocks(&u,&e,1);
+    free(u.vary.candidate); free(u.vary.origin);
+    history_free(&u.history);
+    puts("Scoped Vary: targets, sharing, auditions, compare, discard and single undo passed");
+}
+
 static void vary_test(SDL_Surface *surface, SDL_Renderer *r) {
     static UI u;
     static Queue q;
@@ -6331,6 +6445,7 @@ int main(void) {
     stick_test(s,r,&song);
     simple_test(s,r,&song);
     vary_test(s,r);
+    scope_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);

@@ -4,11 +4,14 @@
 
 // Seek by musical time. Lanes can be edited during playback and the
 // tracker order restarts on scene entry, including manual cues.
-static unsigned at_tick(const PadLane *lane, int tick) {
+static unsigned at_tick(const Engine *e, int t, int tick) {
+    const PadLane *lane=&e->song.automation.lane[t];
     int lo=0, hi=lane->count;
     while (lo<hi) {
         int mid=(lo+hi)/2;
-        if (lane->point[mid].tick<=tick) lo=mid+1;
+        int time=scene_time(e,t+1,lane->point[mid].tick,mid ? lane->point[mid-1].tick : 0,
+                            mid+1<lane->count ? lane->point[mid+1].tick : MAX_STEPS*TICKS);
+        if (time<=tick) lo=mid+1;
         else hi=mid;
     }
     return lo ? lane->point[lo-1].word : 0;
@@ -40,7 +43,7 @@ void pad_tick(Engine *e) {
             p->playback=track_enabled(&e->song,t) ? p->live : 0;
             append(lane,tick,p->playback);
             if (lane->count==MOVES) full=true;
-        } else p->playback=e->loop_phrase==EMPTY ? at_tick(&e->song.automation.lane[t],tick) : 0;
+        } else p->playback=e->loop_phrase==EMPTY ? at_tick(e,t,tick) : 0;
         if (p->playback || p->live) e->pads_active=true;
     }
     if (full) {
@@ -74,7 +77,7 @@ unsigned tracker_pad(const Engine *e, int t, bool boundary) {
             step++;
             if (order_start(e)) step=0;
         }
-        v=at_tick(lane,step*TICKS+e->tick);
+        v=at_tick(e,t,step*TICKS+e->tick);
     }
     unsigned l=pair(v,live,LEFT_PAIR), r=pair(v,live,RIGHT_PAIR);
     return ((l&PAD_STEER) ? l&LEFT_PAIR : 0) |

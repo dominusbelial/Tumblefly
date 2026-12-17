@@ -339,25 +339,39 @@ static bool read_caption(Arrangement *a, char *text) {
 }
 
 // Fixed field count and bounded text keep this a skippable v7 comment.
-static bool read_vary(Song *s, char *line) {
+static bool read_vary(Song *s, char *line, bool prior, bool scope) {
     Variation *v=&s->vary;
-    uint32_t x[7+V_GROUPS];
-    for (unsigned i=0; i<7+V_GROUPS; i++) {
-        char *word=strtok_r(i ? NULL : line," \t\r",&line), *end;
+    if (prior) {
+        if (*s->title || s->prior_count>=V_HISTORY-1) return false;
+        v=&s->prior[s->prior_count++];
+    }
+    uint32_t x[7+V_GROUPS+9];
+    unsigned start=scope ? 7+V_GROUPS : 0, count=7+V_GROUPS+(prior || scope ? 9 : 0);
+    for (unsigned i=start; i<count; i++) {
+        char *word=strtok_r(i!=start ? NULL : line," \t\r",&line), *end;
         if (!word || *word<'0' || *word>'9') return false;
         errno=0;
         unsigned long n=strtoul(word,&end,10);
         if (errno || *end || n>UINT32_MAX) return false;
         x[i]=n;
     }
+    if (scope || prior) {
+        uint32_t *p=x+7+V_GROUPS;
+        if (strtok_r(NULL," \t\r",&line) || (scope && !*s->title)) return false;
+        v->scope=p[0]; v->id=p[1]; v->track=p[2]; v->row=p[3]; v->link=p[4];
+        v->copy=p[5]; v->scene=p[6]; v->inherit=p[7]; v->result=p[8];
+        if (!vary_valid(*v)) return false;
+        if (scope) return true;
+    }
     if (*s->title || x[1]>V_ALL || x[2]>V_WILD || x[3]>TRACK_MASK ||
         x[4]>TRACK_MASK || x[5]>V_ALL) return false;
+    v->seed=x[0]; v->groups=x[1]; v->amount=x[2]; v->locks=x[3];
+    v->drums=x[4]; v->overrides=x[5]; v->hash=x[6];
+    memcpy(v->group,x+7,sizeof v->group);
+    if (prior) return true;
     line[strcspn(line,"\r")]=0;
     if (!*line || strlen(line)>=sizeof s->title) return false;
     for (char *p=line; *p; p++) if (*p<32 || *p>126) return false;
-    *v=(Variation){.seed=x[0],.groups=x[1],.amount=x[2],.locks=x[3],
-                   .drums=x[4],.overrides=x[5],.hash=x[6]};
-    memcpy(v->group,x+7,sizeof v->group);
     strcpy(s->title,line);
     return true;
 }
@@ -369,7 +383,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
-    unsigned rows=0, tuned=0, models[3][SCENES+1]={{0}}, model_mod=0;
+    bool scoped=false;
+    unsigned offsets=0, rows=0, tuned=0, models[3][SCENES+1]={{0}}, model_mod=0;
     int expected[SCENES+1][TRACKS]={{0}};
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
@@ -390,8 +405,11 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *cursor, *key=strtok_r(buf," \t\r",&cursor);
-        if (key && version>=7 && !strcmp(key,"#tf-vary")) {
-            if (end || !read_vary(tmp,cursor)) goto bad;
+        bool prior=key && !strcmp(key,"#tf-vary-step");
+        bool scope=key && !strcmp(key,"#tf-vary-scope");
+        if (key && version>=7 && (scope || prior || !strcmp(key,"#tf-vary"))) {
+            if (end || scoped || !read_vary(tmp,cursor,prior,scope)) goto bad;
+            scoped=scope;
             continue;
         }
         if (key && version>=7 && !strcmp(key,"#tf-caption")) {
@@ -401,7 +419,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool row=key && version>=7 && !strcmp(key,"#tf-row");
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
-        if (!row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+        bool offset=key && version>=7 && !strcmp(key,"#tf-offset");
+        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
@@ -432,7 +451,20 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (row) {
+        else if (offset) {
+            if (!order || n!=2+MODS+TRACKS || (unsigned)v[0]>=(unsigned)a->count ||
+                (offsets&(1u<<v[0]))) goto bad;
+            offsets|=1u<<v[0];
+            SongScene *c=a->scene+v[0];
+            for (int j=0; j<MODS; j++) {
+                if (abs(v[1+j])>100) goto bad;
+                c->depth[j]=v[1+j];
+            }
+            for (int j=0; j<=TRACKS; j++) {
+                if (abs(v[1+MODS+j])>4) goto bad;
+                c->shift[j]=v[1+MODS+j];
+            }
+        } else if (row) {
             if (!order || n!=2 || (unsigned)v[0]>=(unsigned)a->count || (unsigned)v[1]>=ROWS ||
                 (rows&(1u<<v[0]))) goto bad;
             rows|=1u<<v[0];
@@ -656,6 +688,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (!strcmp(key,"key")) have_key=true;
         }
     }
+    if (tmp->prior_count && !scoped) goto bad;
     if ((part && !order) || (version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
     for (int i=-1; i<a->count; i++) {
         const Source *src=i<0 ? tmp->source : a->scene[i].state.source;
@@ -845,6 +878,13 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
         fputc('\n',f);
         for (int i=0; i<a->count; i++) {
             const SongScene *c=a->scene+i;
+            if (memcmp(c->depth,(int8_t[MODS]){0},MODS) ||
+                memcmp(c->shift,(int8_t[TRACKS+1]){0},TRACKS+1)) {
+                fprintf(f,"#tf-offset %d",i);
+                for (int j=0; j<MODS; j++) fprintf(f," %d",c->depth[j]);
+                for (int j=0; j<=TRACKS; j++) fprintf(f," %d",c->shift[j]);
+                fputc('\n',f);
+            }
             if (c->row) fprintf(f,"#tf-row %d %d\n",i,c->row);
             for (int j=0; j<CAPTIONS; j++) {
                 const Caption *p=c->caption+j;
@@ -886,12 +926,15 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
         if (t->id==SCALA) for (int j=1; j<=t->n; j++) fprintf(f," %d",(int)(t->cents[j]*1000+.5));
         fputc('\n',f);
     }
-    if (metadata && *s->title) {
-        const Variation *v=&s->vary;
-        fprintf(f,"#tf-vary %u %u %d %u %u %u %u",v->seed,v->groups,v->amount,
+    if (metadata && *s->title) for (int j=0; j<=s->prior_count; j++) {
+        bool last=j==s->prior_count;
+        const Variation *v=last ? &s->vary : &s->prior[j];
+        fprintf(f,"#tf-vary%s %u %u %d %u %u %u %u",last ? "" : "-step",v->seed,v->groups,v->amount,
                 v->locks,v->drums,v->overrides,v->hash);
         for (int i=0; i<V_GROUPS; i++) fprintf(f," %u",v->group[i]);
-        fprintf(f," %s\n",s->title);
+        if (last) fprintf(f," %s\n#tf-vary-scope",s->title);
+        fprintf(f," %d %d %d %d %d %d %d %d %u\n",v->scope,v->id,v->track,v->row,v->link,
+                v->copy,v->scene,v->inherit,v->result);
     }
     fprintf(f,"end\n");
     return !ferror(f);

@@ -199,12 +199,17 @@ typedef struct {
     bool join;
 } History;
 enum { VAR_SEED, VAR_AMOUNT, VAR_KEEP, VAR_REBUILD, VAR_GROUP, VAR_TRACK=VAR_GROUP+V_GROUPS,
-       VAR_EXPAND=VAR_TRACK+TRACKS, VAR_SEEDS, VAR_ROWS=VAR_SEEDS+V_GROUPS };
+       VAR_EXPAND=VAR_TRACK+TRACKS, VAR_SEEDS, VAR_ROWS=VAR_SEEDS+V_GROUPS, VAR_TARGET=VAR_ROWS };
 typedef struct {
     Variation edit;
     Song *candidate, *origin;
     bool preview, compare, rebuild, expanded, edited, started;
+    bool prompt, full, toggle;
+    int slot;
+    Uint32 note_time;
 } VaryPanel;
+int vary_rows(const VaryPanel *p, int *rows);
+int vary_tab(int screen);
 typedef struct {
     VaryPanel vary;
     Transfer transfer;

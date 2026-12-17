@@ -18,6 +18,33 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "vary-track": "0b753e4a211404c6dfb65c48d6c2b07ec619763b62d7d6ebe80dfa6bab191948",
+    "vary-scene": "e54cf65a4a35fdaeab66dcf03a916c4d1af846a458c8cf923f42e795f0feb825",
+    "vary-sound": "a95d8e5d2d40b9d39cbea30c095e211fc78faca4561c48823c3defacaf9df1eb",
+    "vary-tool": "d0fd3b408e6add0c5d67f7951ff6f7b427f12e1fa9d09b8d81d5b13b46776140",
+    "vary-phrase": "559e0ac0775f52a709eff4d8eefd36bd7c5b9ad3ec9fdd5a85b0759fe97cb640",
+    "vary-chain": "3ae6e3a957db1e31e462c030435d17ef9bb99816cc0b046c33e8529145e1f1da",
+    "vary-share": "8450426d9bf740a3ce2787678cefd6af71ae011e8d751c537758c4ac2a4ab23a",
+    "vary-full": "d9bf8d12925f83b0ae4376ad5f6aea89edd9f0715fc9ea0b40497c2fc1ebf3b1",
+    "vary-part-help": "e43a9d4a64c6d7b0762bb87fc91e3a92efd562ba5f369599fcca0460c885bebf",
+    "small-vary-track": "0ddab9033d8b77974192157ccdd8ee07137772b07ec61e7ba389f8786ef65029",
+    "small-vary-scene": "ea751bbae7cce18dea2a40ea60e7f0b322293bff04369e71c1ea103de28677f3",
+    "small-vary-sound": "d3e9cf5f2468d0cf62649d4b2492750694670338a02f6e3aefdd4cc590f85fd5",
+    "small-vary-tool": "39544f4c27e0e6f7c413ecc6c1db0663cfe848da3265d0273036990621847692",
+    "small-vary-phrase": "922af60f4a88e6cf7c47414191cd5bde9bb7323fed468005bf7f25122ec6c601",
+    "small-vary-chain": "8f61fb1c9a8421f09cff7ca1e5f694c3addaf08ba446ea37286425b245e835b8",
+    "small-vary-share": "4c5b4117c2e641724d42ab057699f066d08b4923acaad2eb8e473f090c99bbcd",
+    "small-vary-full": "0b9465d1904d120037e4c41df02f599bd93c0f4f864a823150e77528cfe2472c",
+    "small-vary-part-help": "1bd9f7b1a8669c3a31a0e8036ace3f531f7bcefbf21e14caad4a0a42cf9afe35",
+    "square-vary-track": "86c7991c315f9d8d17a30391c985fdd9656474c38e4854f4bf816f2dc385cb9a",
+    "square-vary-scene": "dff438d551bb17fcc51d03cc8c7386db330277848d2b58ecd74c575764e4ec29",
+    "square-vary-sound": "2e6c2e326b13772b4404147120b7c4d236a2316c8fde4e436c3180566b8fbb3e",
+    "square-vary-tool": "c43d1a92a417454cac418fbf51e54da2c150be907c8b86d87970152c945dd405",
+    "square-vary-phrase": "b936fb2c541524cbda757f07f7eeb9c2ece1a94c324abe48efa53fc15e9ba328",
+    "square-vary-chain": "d11fc6244b7c75ba6cc188086297d3226ce3d64363ee9b3712bbdbde1c36fa7b",
+    "square-vary-share": "9a490ead1107f377c77d71a58415b2e477d486e27f95e0be65361205c5580c17",
+    "square-vary-full": "3e7a40adb446082b6ca46eb3f04353cd93f43456bee37b99bbd9e5203c7122ed",
+    "square-vary-part-help": "fbe6156e92a5b512a056c02ed9c33e66f21d4c2557d9c8fb602ca58a94ef68b4",
     "vary-row": "c4ac3dd24b9b74baab6640e6a378f49a43ebfe49a95d1ef5323a61be858a7a78",
     "vary-panel": "41444426841238ca3a657c92369494d0c110466428d83908678362e01ec89007",
     "vary-help": "a26393be7a7be1ad22e27969029de1f4b3820e77dc4276cd652ae0a2c48584fc",
@@ -289,6 +316,7 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "patch-organ", "patch-mallet", "patch-granular", "three", "remove", "muted", "off-song", "off-source", "eight", "eight-song", "eight-fx", "rec", "input", "no-input", "keys", "slices", "midi", "play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
              "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-more", "progress")
 pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3")
+pages += ('vary-track', 'vary-scene', 'vary-sound', 'vary-tool', 'vary-phrase', 'vary-chain', 'vary-share', 'vary-full', 'vary-part-help')
 pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-seeds", "vary-tracks", "vary-queued")
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")

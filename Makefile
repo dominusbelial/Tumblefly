@@ -173,3 +173,8 @@ tutorial2-test:
 	echo '34292a5595fb5f29c025fab32b103ada8bdf250be34c00d0f7449e53363f404d  build/tutorial2-captions.txt' | sha256sum -c -
 	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -o build/tutorial2-test tests/tutorial2.c $(ENGINE) -lm
 	./build/tutorial2-test
+
+.PHONY: scope-gates
+scope-gates: tutorial-test
+	@set -e; for scope in track scene sound phrase; do \
+	    for seed in $$(seq 1 10); do ./build/tutorial-test $$seed $$scope; done; done

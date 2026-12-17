@@ -50,8 +50,13 @@ static Performance step_move(Engine *e) {
     }
     const Automation *a=&e->song.automation;
     if (e->loop_phrase==EMPTY) {
-        while (e->move<a->count && a->move[e->move].step<=e->song_step)
+        while (e->move<a->count) {
+            int i=e->move;
+            int step=scene_time(e,0,a->move[i].step,i ? a->move[i-1].step : 0,
+                                i+1<a->count ? a->move[i+1].step : MAX_STEPS);
+            if (step>e->song_step) break;
             b->automated=a->move[e->move++].fx;
+        }
     }
     Performance p=b->automated;
     if (live.repeat) p.repeat=live.repeat;

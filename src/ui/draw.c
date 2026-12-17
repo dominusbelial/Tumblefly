@@ -3036,8 +3036,13 @@ static void hints(const UI *u, SDL_Renderer *r) {
             hint_line(r,small,1,"MENU","RELEASE TO GO BACK",NULL);
         else hint_line(r,small,1,"A","HOLD FILL","HOLD MENU","QUIT PROMPT","START","REC WAV",NULL);
     } else if (u->picker==VARY_PICKER) {
+        if (u->vary.prompt) {
+            hint_line(r,small,0,"D-PAD","CHOOSE","A","CONTINUE","B","BACK",NULL);
+            if (u->vary.toggle) hint_line(r,small,1,"L/R","CHAIN / PHRASE","Y","HELP",NULL);
+            return;
+        }
         const char *a=u->pick==VAR_KEEP ? "KEEP" : u->pick==VAR_REBUILD ? "REBUILD" :
-                      u->pick==VAR_EXPAND ? "TOGGLE" : "VARY";
+                      u->pick==VAR_EXPAND || u->pick==VAR_TARGET ? "TOGGLE" : "VARY";
         hint_line(r,small,0,"D-PAD","EDIT","L/R","PAGE","A",a,"X","AGAIN",NULL);
         hint_line(r,small,1,"SELECT","A/B","B","DISCARD","Y","HELP",NULL);
     } else if (u->picker==VARY_HELP) {
@@ -3198,6 +3203,11 @@ static void hints(const UI *u, SDL_Renderer *r) {
         }
         hint_line(r,small,0,"UP",n[0],"DOWN",n[1],"LEFT",n[2],"RIGHT",n[3],"A",n[4],"B",n[5],"X",n[6],"Y",n[7],NULL);
         hint_line(r,small,1,"L/R",slices ? "BANK" : "OCTAVE","START",start,"SELECT",u->notes ? "END TAKE" : "REC NOTES","MENU","EXIT KEYS",NULL);
+    } else if (u->held[NAV] && !u->consumed[NAV] && !u->layer &&
+               (screen==HOME || screen==SOUND || screen==ARRANGE)) {
+        hint_line(r,small,0,"Y","VARY","LEFT/RIGHT","TAB","START","QUIT PROMPT",NULL);
+        if (screen==HOME) hint_line(r,small,1,"SELECT","THROW",NULL);
+        else hint_line(r,small,1,"A",screen==SOUND ? "SAVE SOUND" : "REPEAT","B",screen==SOUND ? "RESET" : "REMOVE",NULL);
     } else if (screen==HOME && (u->held[L] || u->held[R])) {
         if (u->held[L]) hint_line(r,small,0,"L","REPEAT","LEFT","1/4","UP","1/8","RIGHT","1/16","DOWN","1/32",NULL);
         else hint_line(r,small,0,"R","FILTER","STICK","SWEEP","LEFT / RIGHT","LOW / HIGH","UP / DOWN","CENTER",NULL);
@@ -3214,7 +3224,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
         else if (screen==SOURCE) hint_line(r,small,0,source_type==LOOP ? "A" : "DOWN",source_type==LOOP ? "SET TEMPO" : "RECORD TOOL",NULL);
         else if (screen==SEQUENCE) hint_line(r,small,0,"A","ARRANGE","X","MIDI","UP","TOOL","DOWN","FX",NULL);
         else hint_line(r,small,0,"UP","TOOL",NULL);
-        hint_line(r,small,1,"LEFT/RIGHT",screen==BUS ? "GROUP" : "TAB","B",clear,"START","QUIT PROMPT",NULL);
+        hint_line(r,small,1,"LEFT/RIGHT",screen==BUS ? "GROUP" : "TAB","B",clear,"START","QUIT PROMPT",
+                  vary_tab(screen) ? "Y" : NULL,"VARY",NULL);
     } else if (screen==SOURCE && u->drawing) {
         if (source_type==RAIN) hint_line(r,small,0,"D-PAD","MOVE","A","PLACE / REMOVE","X / B","PARAMETERS",NULL);
         else hint_line(r,small,0,"D-PAD","MOVE","A","TOGGLE","B","BACK","SELECT+A","SEED",NULL);
@@ -3308,6 +3319,7 @@ static void status_header(const UI *u, SDL_Renderer *r) {
     else if (u->p95>0) text(r,215*z,y,2,MUTED,small ? "P95 %4.1F" : "P95 %4.1F MS",fminf(u->p95,99.9f));
 
     // Scene and chord have their own line. Modal titles share its left half.
+    if (u->picker==VARY_PICKER || u->picker==VARY_HELP) return;
     int line=modal ? (small ? 27 : 46) : (small ? 46 : 64);
     int x=modal ? (small ? 376 : 665) : (small ? 10 : 16);
     if (!modal && u->screen==HOME && !u->keys) {
@@ -4002,8 +4014,19 @@ static void vary_page(const UI *u, SDL_Renderer *r) {
     ui_canvas(r,small);
     color(r,BG);
     SDL_RenderClear(r);
-    text(r,x,small ? 27 : 46,z,MINT,"VARY / %s",u->picker==VARY_HELP ? "HELP" :
-         !p->preview ? "SONG" : u->live.varying ? "QUEUED" : p->compare ? "ORIGINAL" : "PREVIEW");
+    const char *status_label=u->picker==VARY_HELP ? "HELP" :
+         !p->preview ? "SONG" : u->live.varying ? "QUEUED" : p->compare ? "ORIGINAL" : "PREVIEW";
+    char target[32];
+    switch (v->scope) {
+    case VS_TRACK: snprintf(target,sizeof target,"TRACK T%d",v->id+1); break;
+    case VS_SCENE: snprintf(target,sizeof target,"SCENE %c",'A'+v->id); break;
+    case VS_SOUND: snprintf(target,sizeof target,"SOUND %02X / T%d",v->id,v->track+1); break;
+    case VS_TOOL: snprintf(target,sizeof target,"TOOL T%d",v->track+1); break;
+    case VS_PHRASE: snprintf(target,sizeof target,"PHRASE %02X",v->id); break;
+    case VS_CHAIN: snprintf(target,sizeof target,"CHAIN %02X",v->id); break;
+    default: snprintf(target,sizeof target,"/ %s",status_label);
+    }
+    text(r,x,small ? 27 : 46,z,MINT,"VARY %s",target);
     if (u->picker==VARY_HELP) {
         const char *lines[]={
             "A  NEW SEED / PREVIEW AN EDITED SEED",
@@ -4017,18 +4040,42 @@ static void vary_page(const UI *u, SDL_Renderer *r) {
             "KEEP  ONE UNDO / SAVE SONG TO WRITE",
             "B  DISCARD THE PREVIEW"
         };
+        if (v->scope) {
+            lines[2]="SELECT + Y  VARY THE CURRENT PART";
+            lines[5]="ONLY HERE COPIES SHARED LINKS";
+            lines[7]="EVERYWHERE CHANGES ALL USES";
+        }
         for (int i=0; i<10; i++) text(r,x,top+i*dy,z,i%3 ? TEXT : BLUE,"%s",lines[i]);
+    } else if (p->prompt) {
+        text(r,x,top+dy,z,GOLD,"SHARED LINKS");
+        text(r,x,top+2*dy,z,TEXT,"%s",p->full ? "NO FREE ID ON THIS TRACK" : "CHOOSE BEFORE PREVIEWING");
+        for (int i=p->full; i<2; i++) {
+            bool focus=v->copy==(i ? V_EVERYWHERE : V_HERE);
+            int y=top+(4+i)*dy;
+            rect(r,x,y,w,dy-z,focus ? MINT : PANEL);
+            text(r,x+5*z,y+4*z,z,focus ? BG : TEXT,"%s",i ? "EVERYWHERE" : "ONLY HERE");
+        }
+        text(r,x,top+7*dy,z,TEXT,"%s",v->copy==V_EVERYWHERE ? "ALL USES WILL CHANGE" :
+             v->scope==VS_TRACK ? "COPY LINKS FOR THIS TRACK" : "COPY LINKS FOR THIS POSITION");
     } else {
-        int n=p->expanded ? VAR_ROWS : VAR_SEEDS;
-        int first=u->pick<9 ? 0 : u->pick-8;
-        if (first>n-10) first=n-10;
+        int rows[VAR_ROWS+1], n=vary_rows(p,rows), pos=0;
+        while (pos<n && rows[pos]!=u->pick) pos++;
+        int first=pos<9 ? 0 : pos-8;
+        if (first>n-10) first=n>10 ? n-10 : 0;
         char status[64];
         if (p->preview) snprintf(status,sizeof status,"%s",p->candidate->title);
         else snprintf(status,sizeof status,"%s",*u->song.title ? u->song.title : "KEEP THE STRUCTURE");
+        if (v->scope) {
+            if (p->preview) snprintf(status,sizeof status,"%s",status_label);
+            else if (v->scene) snprintf(status,sizeof status,"SCENE %c",'A'+v->scene-1);
+            else snprintf(status,sizeof status,"%s",v->copy==V_HERE ? "ONLY HERE" : v->copy==V_EVERYWHERE ? "EVERYWHERE" : "");
+        }
         text_fit(r,x+w/2,small ? 27 : 46,w/2,z,GOLD,ALIGN_RIGHT,status);
-        for (int i=first; i<first+10; i++) {
+        for (int j=first; j<n && j<first+10; j++) {
+            int i=rows[j];
             char label[48]="", value[40]="";
-            if (i==VAR_SEED) { strcpy(label,"SEED"); snprintf(value,sizeof value,"%u",v->seed); }
+            if (i==VAR_TARGET) { strcpy(label,"TARGET"); strcpy(value,target); }
+            else if (i==VAR_SEED) { strcpy(label,"SEED"); snprintf(value,sizeof value,"%u",v->seed); }
             else if (i==VAR_AMOUNT) { strcpy(label,"AMOUNT"); strcpy(value,vary_amount[v->amount]); }
             else if (i==VAR_KEEP) {
                 strcpy(label,"KEEP");
@@ -4051,7 +4098,7 @@ static void vary_page(const UI *u, SDL_Renderer *r) {
                 strcpy(value,v->groups&(1u<<g) ? "ON" : "LOCKED");
             }
             bool focus=i==u->pick;
-            int y=top+(i-first)*dy;
+            int y=top+(j-first)*dy;
             rect(r,x,y,w,dy-z,focus ? MINT : PANEL);
             text(r,x+5*z,y+4*z,z,focus ? BG : TEXT,"%s",label);
             text_fit(r,x+w*3/5,y+4*z,w*2/5-6*z,z,focus ? BG : MINT,ALIGN_RIGHT,value);
