@@ -16,8 +16,8 @@ static void setup(void) {
     s.order[0][0]=s.chain[0][0]=0;
     s.instrument[0]=preset_sound(SOLO_VIOLIN);
     s.instrument[1]=preset_sound(VIOLIN_LEGATO);
-    s.phrase[0][0][0]=(Step){{69,0,90,GATE,7}};
-    s.phrase[0][1][0]=(Step){{71,1,76,GATE,4}};
+    s.phrase[0][0][0]=make_step(69,0,90,GATE,7,0);
+    s.phrase[0][1][0]=make_step(71,1,76,GATE,4,0);
 }
 
 static void play(void) {
@@ -106,11 +106,11 @@ static void joins(void) {
     // unrelated long voice. No duplicate sound after either handoff.
     setup();
     for (int k=0; k<=2; k+=2) {
-        s.phrase[0][0][k]=(Step){{67+k,0,88,GATE,4}};
-        s.phrase[0][0][k+1]=(Step){{69+k,1,85,GATE,4,3}};
-        s.phrase[0][1][k]=(Step){{67+k,1,85,GATE,5}};
+        s.phrase[0][0][k]=make_step(67+k,0,88,GATE,4,0);
+        s.phrase[0][0][k+1]=make_step(69+k,1,85,GATE,4,3);
+        s.phrase[0][1][k]=make_step(67+k,1,85,GATE,5,0);
     }
-    s.phrase[0][0][4]=(Step){{48,0,80,GATE,24}};
+    s.phrase[0][0][4]=make_step(48,0,80,GATE,24,0);
     play();
     engine_render(&e,x,3001);
     for (int k=0; k<=2; k+=2) assert(!v[k].stage && v[k+1].bow.cross==143);
@@ -125,7 +125,7 @@ static void joins(void) {
     assert(v[0].bow.cross && !v[1].bow.cross && v[1].bow.age==1);
     for (int i=0; i<5; i++) {
         setup();
-        if (i==0) s.phrase[0][0][0].field[VALUE]=6;
+        if (i==0) s.phrase[0][0][0].value=6;
         if (i==1) s.instrument[0]=preset_sound(CELLO);
         if (i==2) s.instrument[0]=preset_sound(VIOLIN_SECTION);
         if (i==3) s.instrument[0]=preset_sound(HARPSICHORD);
@@ -142,8 +142,8 @@ static void joins(void) {
 static void scenes(void) {
     for (int fade=0; fade<=1; fade++) {
         setup();
-        s.phrase[0][0][0]=(Step){{65,1,90,GATE,7}};
-        s.phrase[0][15][0]=(Step){{64,0,80,GATE,7}};
+        s.phrase[0][0][0]=make_step(65,1,90,GATE,7,0);
+        s.phrase[0][15][0]=make_step(64,0,80,GATE,7,0);
         assert(scene_add(&s,0)==0 && scene_add(&s,0)==1);
         s.arrangement.scene[0].bars=1;
         s.arrangement.scene[0].transition=fade ? SCENE_FADE : SCENE_CUT;
@@ -172,8 +172,8 @@ static void attacks(void) {
     assert(v->serial==2 && v->patch.param[RELEASE]<release && v->bow.accent<weight);
     // A held note on the other lane isn't an invitation to slur.
     setup();
-    s.phrase[0][0][0].field[VALUE]=18;
-    s.phrase[0][0][1]=(Step){{70,1,80,GATE,3,3}};
+    s.phrase[0][0][0].value=18;
+    s.phrase[0][0][1]=make_step(70,1,80,GATE,3,3);
     play();
     engine_render(&e,x,3001);
     assert(v[0].stage && v[0].serial==1 && v[1].bow.age==1 && !v[1].bow.cross);
@@ -280,10 +280,10 @@ static void tones(void) {
 // with identical notes and levels, but the link must consume no RNG.
 static void seams(void) {
     setup();
-    s.phrase[0][0][0]=(Step){{69,0,80,GATE,4}};
-    s.phrase[0][1][0]=(Step){{69,0,80,GATE,7}};
-    s.phrase[0][2][0]=(Step){{70,1,80,GATE,7}};
-    s.phrase[0][3][0]=(Step){{76,1,80,GATE,4}};
+    s.phrase[0][0][0]=make_step(69,0,80,GATE,4,0);
+    s.phrase[0][1][0]=make_step(69,0,80,GATE,7,0);
+    s.phrase[0][2][0]=make_step(70,1,80,GATE,7,0);
+    s.phrase[0][3][0]=make_step(76,1,80,GATE,4,0);
     play();
     float last=0, max=0, span=0;
     uint32_t rng=0;
@@ -309,7 +309,7 @@ static void timing(void) {
         s.bpm=(int[]){76,120,156}[tempo];
         s.instrument[0]=preset_sound(bounce ? VIOLIN_SAUTILLE : SOLO_VIOLIN);
         for (int i=0; i<16; i++) {
-            s.phrase[0][i][0]=(Step){{72,0,90,GATE,bounce ? 2 : 4}};
+            s.phrase[0][i][0]=make_step(72,0,90,GATE,bounce ? 2 : 4,0);
             if (bounce) s.rule[0][i][0].hits=2;
         }
         play();

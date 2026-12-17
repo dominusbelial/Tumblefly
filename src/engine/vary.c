@@ -71,26 +71,32 @@ static int isolate(const Song *s, Variation *v, Song *out) {
         phrases[p]|=phrase && j!=v->link ? OTHER : chains[i];
     }
     bool shared=false;
+    // Replay legacy recipes in the same 16 slots first. Spill into the
+    // shared extension without consuming another track's original slots.
     int start=t*STEPS, end=start+STEPS, nc=start, np=start;
     for (int i=0; i<CHAINS; i++) {
         dest[i]=i;
         if (chains[i]!=BOTH) continue;
-        while (nc<end && chains[nc]) nc++;
-        if (nc==end) return V_FULL;
+        for (; nc<CHAINS; nc++) {
+            if (nc==end) nc=LEGACY_IDS;
+            if (!chains[nc]) break;
+        }
+        if (nc==CHAINS) return V_FULL;
         dest[i]=nc++;
         shared=true;
     }
     for (int p=0; p<PHRASES; p++) {
         copy[p]=p;
         if (phrases[p]!=BOTH) continue;
-        for (; np<end; np++) {
+        for (; np<PHRASES; np++) {
+            if (np==end) np=LEGACY_IDS;
             if (phrases[np]) continue;
             bool clean=true;
             for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
                 if (has_rule(s->rule[np][j][k]) || memcmp(&s->phrase[np][j][k],&empty_step,sizeof empty_step)) clean=false;
             if (clean) break;
         }
-        if (np==end) return V_FULL;
+        if (np==PHRASES) return V_FULL;
         copy[p]=np++;
         shared=true;
     }
@@ -267,7 +273,7 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
     for (int t=0; t<TRACKS; t++) if (!(v->locks&(1u<<t))) {
         if (on(v,V_TOOLS)) tool(&s->source[t],&s->arpeg[t],stream(v,V_TOOLS,t));
         if (on(v,V_GROOVE) && (u->drums&(1u<<t))) {
-            Roll r=stream(v,V_GROOVE,PHRASES+t);
+            Roll r=stream(v,V_GROOVE,LEGACY_IDS+t);
             Feel *f=s->feel+t;
             int swing=f->swing<0 ? s->rhythm.swing : f->swing;
             f->swing=vary(&r,swing,3*r.size,0,75);
@@ -298,9 +304,9 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
     }
 }
 
-static bool pitched(const Usage *u, unsigned owners, const Variation *v, const int *f) {
-    int id=f[INSTRUMENT];
-    return (unsigned)f[NOTE]<OFF && !(owners&v->drums) && !u->kit[id] && !u->slices[id];
+static bool pitched(const Usage *u, unsigned owners, const Variation *v, const Step *f) {
+    int id=f->instrument;
+    return (unsigned)f->note<OFF && !(owners&v->drums) && !u->kit[id] && !u->slices[id];
 }
 
 // Constrain each edit by both neighbours in its lane. Preserve extrema,
@@ -312,19 +318,19 @@ static void melody(Song *s, const Usage *u, int p, int k, int key, int old_scale
     bool degree=degree_mode(&s->tuning);
     Roll r=stream(v,V_NOTES,p*VOICES+k);
     for (int j=0; j<STEPS; j++) {
-        int *f=s->phrase[p][j][k].field;
+        Step *f=&s->phrase[p][j][k];
         if (!pitched(u,u->phrase[p],v,f)) continue;
-        int note=f[NOTE];
+        int note=f->note;
         bool chromatic=!degree && snap_pitch(scales+old_scale,s->root-key,note)!=note;
         if (key) {
             note=wrap_note(s,note+key);
-            f[NOTE]=chromatic || degree ? note : snap_note(s,note);
+            f->note=chromatic || degree ? note : snap_note(s,note);
         }
         if (chromatic) continue;
         index[n]=j;
-        pitch[n++]=f[NOTE];
-        if (f[NOTE]<lo) lo=f[NOTE];
-        if (f[NOTE]>hi) hi=f[NOTE];
+        pitch[n++]=f->note;
+        if (f->note<lo) lo=f->note;
+        if (f->note>hi) hi=f->note;
     }
     if (!on(v,V_NOTES)) return;
     int prev=0;
@@ -342,35 +348,34 @@ static void melody(Song *s, const Usage *u, int p, int k, int key, int old_scale
                 break;
             }
         }
-        s->phrase[p][index[i]][k].field[NOTE]=prev=y;
+        s->phrase[p][index[i]][k].note=prev=y;
     }
 }
 
 static void groove(Song *s, const Usage *u, int p) {
-    Roll r=stream(&s->vary,V_GROOVE,p);
+    Roll r=stream(&s->vary,V_GROOVE,p<LEGACY_IDS ? p : p+TRACKS);
     for (int k=0; k<VOICES; k++) {
         unsigned moved=0;
         for (int j=0; j<STEPS; j++) {
-            Step *a=&s->phrase[p][j][k];
-            int *f=a->field;
-            if ((unsigned)f[NOTE]>=OFF || pitched(u,u->phrase[p],&s->vary,f) ||
-                !(u->kit[f[INSTRUMENT]] || (u->phrase[p]&s->vary.drums))) continue;
+            Step *f=&s->phrase[p][j][k];
+            if ((unsigned)f->note>=OFF || pitched(u,u->phrase[p],&s->vary,f) ||
+                !(u->kit[f->instrument] || (u->phrase[p]&s->vary.drums))) continue;
             // A local groove has no trim or bus headroom to spend.
             // In a hot mix vary accents down and avoid stacking attacks.
             if (u->hot && s->vary.scope) {
-                if (f[LEVEL]>1) f[LEVEL]=clamp(f[LEVEL]-1-pick(&r,4*r.size),1,100);
+                if (f->level>1) f->level=clamp(f->level-1-pick(&r,4*r.size),1,100);
                 continue;
             }
-            if (f[LEVEL]) f[LEVEL]=vary(&r,f[LEVEL],4*r.size,1,100);
+            if (f->level) f->level=vary(&r,f->level,4*r.size,1,100);
             // Swap complete hit/rule pairs, never a tempo or cut, never
             // a beat anchor. Density (including ratchets) is unchanged.
-            if (!(j%u->beat) || f[FX]!=NONE || (moved&(1u<<j)) || pick(&r,8)>=r.size) continue;
+            if (!(j%u->beat) || f->fx!=NONE || (moved&(1u<<j)) || pick(&r,8)>=r.size) continue;
             int b=j+shift(&r,r.size);
             if ((unsigned)b>=STEPS || !(b%u->beat) || (moved&(1u<<b))) continue;
             Step *other=&s->phrase[p][b][k];
-            if (other->field[FX]!=NONE || other->field[NOTE]==OFF ||
-                (other->field[NOTE]!=EMPTY && pitched(u,u->phrase[p],&s->vary,other->field))) continue;
-            Step tmp=*a; *a=*other; *other=tmp;
+            if (other->fx!=NONE || other->note==OFF ||
+                (other->note!=EMPTY && pitched(u,u->phrase[p],&s->vary,other))) continue;
+            Step tmp=*f; *f=*other; *other=tmp;
             StepRule rule=s->rule[p][j][k];
             s->rule[p][j][k]=s->rule[p][b][k]; s->rule[p][b][k]=rule;
             moved|=1u<<b;
@@ -510,12 +515,12 @@ void song_variation(const Song *in, Song *s, Variation v, const char *name) {
         }
     }
     for (int p=0; p<PHRASES; p++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
-        const int *f=s->phrase[p][j][k].field;
-        if ((unsigned)f[NOTE]<OFF) {
-            u.written[f[INSTRUMENT]]|=u.phrase[p];
-            u.patch[f[INSTRUMENT]]|=u.phrase[p];
+        const Step *f=&s->phrase[p][j][k];
+        if ((unsigned)f->note<OFF) {
+            u.written[f->instrument]|=u.phrase[p];
+            u.patch[f->instrument]|=u.phrase[p];
         }
-        if (f[FX]==TEMPO) tempo_range(&u,f[VALUE]);
+        if (f->fx==TEMPO) tempo_range(&u,f->value);
     }
     for (int i=0; i<INSTRUMENTS; i++) if (u.kit[i]) u.drums|=u.patch[i];
     Roll kr=stream(&v,V_KEY,0), tr=stream(&v,V_TEMPO,0);
@@ -556,8 +561,8 @@ void song_variation(const Song *in, Song *s, Variation v, const char *name) {
         if (v.scope==VS_PHRASE && p!=v.id) continue;
         for (int k=0; k<VOICES; k++) {
             if (tempo) for (int j=0; j<STEPS; j++) {
-                int *f=s->phrase[p][j][k].field;
-                if (f[FX]==TEMPO) f[VALUE]+=tempo;
+                Step *f=&s->phrase[p][j][k];
+                if (f->fx==TEMPO) f->value+=tempo;
             }
             if (key || on(&v,V_NOTES)) melody(s,&u,p,k,s->root-root,old);
         }

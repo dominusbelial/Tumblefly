@@ -6,7 +6,7 @@
 static double unit(double x) { return x<0 ? 0 : x>1 ? 1 : x; }
 
 static void play(Engine *e, int t, int degree, int patch, int level) {
-    generate_note(e,t,(Step){{scale_note(&e->song,degree),patch,level,GATE,TICKS}},EMPTY);
+    generate_note(e,t,make_step(scale_note(&e->song,degree),patch,level,GATE,TICKS,0),EMPTY);
 }
 
 // In units of the initial fall time, gravity is 2. Time is signed

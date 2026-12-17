@@ -18,6 +18,18 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "capacity-chain": "1889b674dfc0d088ed2c8df2dc0d68471b8dcbb2bd0a9c83eb7a8ddfb0297bd2",
+    "capacity-phrase": "afbb67cfea8149b3a0fb03c423f44135a97b99cf5c6abd4cac5050369a10d1af",
+    "capacity-step": "37d6a4dd1cfb160b546f2b41b0f89e87ee0f77c966fcf5d06cfe5b820974e0cf",
+    "capacity-vary": "5f8dee553f9009c8a1c6178c7e28fb25a0b6eeda1db32d7675280a38b14a1b28",
+    "small-capacity-chain": "1990e7f778939d2e0017ea543f4c0ca9d15d69dfb6ec0348dda29a3ed500aac4",
+    "small-capacity-phrase": "c933ee1c7fc52a858a3a248049a027739d9b007cbc2ac681c68d6545e6bdb9c6",
+    "small-capacity-step": "a642a4e27c555f27354701291de4b9f08225eba610f102fdc6f6e0d112c9394b",
+    "small-capacity-vary": "e5c776d71c88b936cec8aaeecc910c39ac8d94253e3f279892d9753dbd3ce1e6",
+    "square-capacity-chain": "6df32861bfad26193cfebaf09ea407a1dccf90bc7671c6463352e33b6ddf5fa2",
+    "square-capacity-phrase": "df6103ef796269f8ca4bb628caa1ed67f51bd97f4e339b92648e07f6274c69b0",
+    "square-capacity-step": "bc60c4da2e91dca56e027693b18092af2fabfe522a97842ec24878a92a36e20b",
+    "square-capacity-vary": "389fb7ad29f881f752fb41e838d3c230c31a3c103bfd7acd956316fc8a8b2a16",
     "bow-help": "5c07b4d389c579874407acc4dc38e45742efc956008a8c9ce9e32d75f6459320",
     "bow-keys": "7f4876612fe8f9fd303e9cd79c99a69e7da8e4d300cf9acfae10f4010dcec4c0",
     "bow-presets": "3dfb3a83f2003539ff46e5cd54050308ec1dd3d7caca3365bdd5e7e6906653a3",
@@ -417,13 +429,14 @@ pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","amp-warning","amp-warning-help","palm","snare","help","model","plate"))
+pages += ("capacity-chain","capacity-phrase","capacity-step","capacity-vary")
 pages += ("bow-presets","bow-settings","bow-help","bow-keys")
 pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","baroque-bach","baroque-wtc",
           "baroque-bach-play","baroque-wtc-play","baroque-keys")
 pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-", "metal-", "rock-", "bow-", "baroque-")) or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("capacity-", "tab-", "vary-", "metal-", "rock-", "bow-", "baroque-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

@@ -20,8 +20,8 @@ static void grid(int tracks, int bars, int bpm) {
 
 static void cell(int t, int pos, int lane, int key, int patch, int level, int gate, int offset) {
     Step *a=&s.phrase[t*STEPS+pos/STEPS][pos%STEPS][lane];
-    assert(a->field[NOTE]==EMPTY);
-    *a=(Step){{key,patch,level,GATE,gate,offset}};
+    assert(a->note==EMPTY);
+    *a=make_step(key,patch,level,GATE,gate,offset);
 }
 
 static void pressure(int rate, bool pitch) {

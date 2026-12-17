@@ -26,7 +26,7 @@ int selected_instrument(const UI *u) {
     if (u->screen==SOURCE || u->screen==MATRIX ||
         (u->screen==SEQUENCE && u->song.source[u->track].param[SOURCE_TYPE]))
         return u->song.source[u->track].param[PATCH_ID];
-    return selected_step(u)->field[INSTRUMENT];
+    return selected_step(u)->instrument;
 }
 
 // An all-empty legacy song can open directly on ADD TRACK.
@@ -61,8 +61,15 @@ static void bank_warning(UI *u) {
 }
 
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
-    *u=(UI){.song=*song,.queue=q,.bank=bank,.cursor={[SEQUENCE]=3},.file=1,.length=16,
-            .preview_track=-1,.button=-1,.hat=-1,.last_patch=EMPTY,.bars=1};
+    memset(u,0,sizeof *u);
+    u->song=*song;
+    u->queue=q;
+    u->bank=bank;
+    u->cursor[SEQUENCE]=3;
+    u->file=u->bars=1;
+    u->length=16;
+    u->preview_track=u->button=u->hat=u->last_patch=EMPTY;
+    q->last_sync=0;
     u->division=3;
     u->save_slot=1;
     settings_load(u);
@@ -445,17 +452,17 @@ static void file_action(UI *u, bool save) {
 
 static void preview(UI *u) {
     if (!track_enabled(&u->song,u->track)) { ui_message(u,"Track off"); return; }
-    const int *f=selected_step(u)->field;
+    const Step *f=selected_step(u);
     int inst=selected_instrument(u);
     const int *p=u->song.instrument[inst].param;
-    int note=(unsigned)f[NOTE]<OFF ? f[NOTE] :
+    int note=(unsigned)f->note<OFF ? f->note :
         degree_mode(&u->song.tuning) && !u->song.instrument[inst].slices.count ? u->song.root : 60;
     int z=p[TYPE]==SAMPLE ? sample_zone(p,note) : 0;
     if (*u->song.instrument[inst].folder) bank_warning(u);
     else if (p[SLOT]>=SAMPLES && !u->bank->pack) bank_warning(u);
     else if (uses_sample(p[TYPE]) && !u->bank->slot[p[zone_slot(z)]].pcm) ui_message(u,"Sample slot empty");
     u->preview_track=u->track;
-    send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=note,.instrument=inst,.level=f[LEVEL]});
+    send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=note,.instrument=inst,.level=f->level});
 }
 
 // SOUND shows only the common controls and those belonging to this engine.
@@ -649,6 +656,7 @@ static void before_patch_edit(UI *u, Instrument *a, int field) {
 }
 
 static void change(UI *u, int d, bool coarse, bool reset) {
+    int fields[FIELDS];
     if ((u->screen==CHAIN && selected_chain(u)==EMPTY) ||
         (u->screen==PHRASE && selected_phrase(u)==EMPTY)) return;
     int y=u->cursor[u->screen], *v, min=0, max=100, def=EMPTY, jump=16;
@@ -762,9 +770,11 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         break;
     case PHRASE: {
         int i=u->column;
-        int *fields=u->song.phrase[selected_phrase(u)][y][u->lane].field;
+        int defaults[FIELDS];
+        step_fields(&empty_step,defaults);
+        step_fields(selected_step(u),fields);
         v=&fields[i];
-        min=field_min[i]; max=field_max[i]; def=empty_step.field[i];
+        min=field_min[i]; max=field_max[i]; def=defaults[i];
         if (i==OFFSET && fields[FX]==TEMPO) max=0;
         if (i==VALUE) {
             if (fields[FX]==TEMPO) { max=300; min=40; def=u->song.bpm; jump=10; }
@@ -854,12 +864,12 @@ sync:
     if (u->screen==PHRASE && u->column==NOTE && (unsigned)*v<OFF)
         u->song.enabled|=1<<u->track;
     if (u->screen==PHRASE && u->column==FX) {
-        int *fields=u->song.phrase[selected_phrase(u)][y][u->lane].field;
         if (fields[FX]==TEMPO) fields[OFFSET]=0;
         if (fields[FX]==TEMPO && fields[VALUE]<40) fields[VALUE]=u->song.bpm;
         if (fields[FX]==TEMPO && fields[VALUE]>300) fields[VALUE]=300;
         if (fields[FX]!=GATE && fields[FX]!=TEMPO && fields[VALUE]>255) fields[VALUE]=255;
     }
+    if (u->screen==PHRASE) u->song.phrase[selected_phrase(u)][y][u->lane]=step_from_fields(fields);
     send_command(u,(Command){.type=SYNC});
 }
 

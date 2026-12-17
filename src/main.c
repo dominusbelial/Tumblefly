@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
     const char *path=offline ? argv[2] : "songs/demo.tfly";
     if (!offline && !demo && (!access("songs/autosave.tfly",F_OK) || errno!=ENOENT))
         path="songs/autosave.tfly";
-    Song song;
+    static Song song;
     char error[128];
     if (!song_load(&song,path,error,sizeof error)) {
         fprintf(stderr,"%s: %s\n",path,error);

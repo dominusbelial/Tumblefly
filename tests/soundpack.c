@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
     song.instrument[0].param[CUTOFF]=300;
     song.instrument[0].param[SPLIT2]++;
     song.order[0][0]=song.chain[0][0]=0;
-    song.phrase[0][0][0]=(Step){{60,0,90}};
+    song.phrase[0][0][0]=make_step(60,0,90,NONE,0,0);
     assert(scene_add(&song,0)==0);
     song.arrangement.scene[0].sounds=1;
     char error[128];

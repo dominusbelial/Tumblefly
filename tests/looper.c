@@ -320,7 +320,7 @@ int main(void) {
     s.fx[COMP_ON]=s.fx[COMP_AUTO]=s.fx[PUMP_ON]=s.fx[PUMP_KEY]=1;
     s.fx[PUMP_MASK]=TRACK_MASK;
     for (int t=0; t<TRACKS; t++) s.order[0][t]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{60,0,100}};
+    s.phrase[0][0][0]=make_step(60,0,100,NONE,0,0);
     for (int mode=0; mode<=1; mode++) {
         s.fx[PUMP_MODE]=mode;
         engine_init(&e,&s,NULL);

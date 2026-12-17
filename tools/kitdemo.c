@@ -69,8 +69,8 @@ static void hit(Song *s, int row, int t, int i, int lane, int pad, int note, int
         for (int j=0; j<bars; j++) s->chain[chain][j]=first+j%2;
     }
     Step *step=&s->phrase[first+i/16][i%16][lane];
-    assert(step->field[NOTE]==EMPTY);
-    *step=(Step){{note,t*8+pad,level,gate ? GATE : NONE,gate}};
+    assert(step->note==EMPTY);
+    *step=make_step(note,t*8+pad,level,gate ? GATE : NONE,gate,0);
 }
 
 // Four bars on the M52a pad map, then a separate row with one amp per
@@ -149,7 +149,7 @@ static void rock(Song *s) {
     hit(s,SOLOS,5,2,0,0,67,84,9);
     hit(s,SOLOS,5,4,0,0,69,93,0);
     int bend=s->chain[s->order[SOLOS][5]][2];
-    s->phrase[bend][5][0]=(Step){{EMPTY,0,0,PITCH,40}}; // Five ticks to B4.
+    s->phrase[bend][5][0]=make_step(EMPTY,0,0,PITCH,40,0); // Five ticks to B4.
     hit(s,SOLOS,5,12,0,0,67,86,10);
     hit(s,SOLOS,5,14,0,0,64,82,9);
     hit(s,SOLOS,5,16,0,0,76,92,82);

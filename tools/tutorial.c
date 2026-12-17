@@ -8,7 +8,7 @@ static Song s;
 static SceneState base;
 
 static void hit(int p, int step, int lane, int patch, int pitch, int level, int fx, int value) {
-    s.phrase[p][step][lane]=(Step){{pitch,patch,level,fx,value}};
+    s.phrase[p][step][lane]=make_step(pitch,patch,level,fx,value,0);
 }
 
 static void drums(void) {

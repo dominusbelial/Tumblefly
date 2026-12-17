@@ -108,7 +108,7 @@ int main(void) {
         s.chain[0][0]=0;
         for (int t=0; t<TRACKS; t++) s.order[0][t]=0;
         for (int i=0; i<16; i++) for (int j=0; j<4; j++) {
-            s.phrase[0][i][j]=(Step){{33+7*j,0,65}};
+            s.phrase[0][i][j]=make_step(33+7*j,0,65,NONE,0,0);
             s.rule[0][i][j].hits=2;
         }
         for (int n=0; n<=8; n++) {
@@ -133,7 +133,7 @@ int main(void) {
         for (int i=1; i<16; i++) for (int j=0; j<4; j++) s.phrase[0][i][j]=empty_step;
         s.instrument[0]=preset_sound(COLD_TREMOLO);
         run("sustain",8,1200,false,false);
-        for (int j=0; j<4; j++) s.phrase[0][0][j]=(Step){{40+7*j,0,65,GATE,3}};
+        for (int j=0; j<4; j++) s.phrase[0][0][j]=make_step(40+7*j,0,65,GATE,3,0);
         run("sparse",8,1200,false,false);
     }
     for (int stereo=0; stereo<=1; stereo++) {

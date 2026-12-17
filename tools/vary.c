@@ -43,7 +43,7 @@ static void scope(Variation *v, char *s) {
         if (arg[1]) usage();
         v->id=(*arg>='a' ? *arg-'a' : *arg-'A');
     } else {
-        if (strlen(arg)>2 || arg[strspn(arg,"0123456789abcdefABCDEF")]) usage();
+        if (strlen(arg)>(v->scope==VS_PHRASE ? 3u : 2u) || arg[strspn(arg,"0123456789abcdefABCDEF")]) usage();
         v->id=strtol(arg,NULL,16);
     }
     if (!vary_valid(*v)) usage();

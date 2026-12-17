@@ -19,7 +19,11 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 ## What's new
 
-Unreleased changes since **v0.9.0**. Use the [source build](#build-and-play) to try them before the next release.
+Since **v0.10.0**, in the [source build](#build-and-play):
+
+- [Bigger songs](#write-a-pattern): 2,048 phrases and 256 chains, up from 128 each. Existing songs load, play and save exactly as before.
+
+New in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10.0)**:
 
 - [Vary one part](#vary-one-part) with **Select + Y**. Audition a track, sound, phrase, chain, scene or tool and keep the result as one edit.
 - [Build a metal kit](#kit-demo) with triggered kicks, snares, toms, cymbals and choke groups. Try Palm Mute and four guitar presets with the new per-track [AMP](#amp-and-effects).
@@ -190,7 +194,7 @@ Hold **A** with **Left/Right** for small changes or **Up/Down** for larger ones.
 
 On SEQUENCE, link a chain with **A + Right**. Press **Select + Right** to enter CHAIN, link a phrase the same way and open PHRASE. Enter notes with **A + D-pad**. **Select + Up/Down** changes lane. [First pattern](docs/MANUAL.md#write-a-pattern)
 
-The 256 sequence rows (00–FF) share 128 chains and 128 phrases (00–7F each). A chain has 16 positions, a phrase has 16 steps and a song has 64 instrument slots (00–3F). Editing a shared phrase changes every occurrence.
+The 256 sequence rows (00–FF) share 256 chains (00–FF) and 2,048 phrases (000–7FF). A chain has 16 positions, a phrase has 16 steps and a song has 64 instrument slots (00–3F). Editing a shared phrase changes every occurrence.
 
 ### Enable or disable a track
 

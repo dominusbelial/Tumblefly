@@ -146,8 +146,8 @@ static void compose(Song *s, bool book) {
             int vel=coda ? 60+((a.bar*5+step*9)%30)+(step%4==0 ? 9 : 0) : 90;
             Step *cell=&s->phrase[id][step%STEPS][lane];
             if (tick+a.length>bars*BAR) fprintf(stderr,"tie across scene at bar %d\n",a.bar);
-            assert(cell->field[NOTE]==EMPTY && tick+a.length<=bars*BAR);
-            *cell=(Step){{a.pitch,t,vel,GATE,a.length,offset}};
+            assert(cell->note==EMPTY && tick+a.length<=bars*BAR);
+            *cell=make_step(a.pitch,t,vel,GATE,a.length,offset);
         }
         begin=part.end+1;
     }

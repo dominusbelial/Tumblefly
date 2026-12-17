@@ -14,7 +14,7 @@ static void setup(void) {
     song_init(&s);
     s.enabled=1;
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{60,0,90,GATE,3}};
+    s.phrase[0][0][0]=make_step(60,0,90,GATE,3,0);
 }
 
 static void play(void) {
@@ -37,7 +37,7 @@ static void clocks(void) {
         s.feel[0].speed=(int[]){NORMAL_RATE,TRIPLET_RATE,QUAD_RATE}[grid];
         s.instrument[0].param[TYPE]=(int[]){DRUM,SINE,SAMPLE}[grid];
         for (int i=0; i<STEPS; i++) {
-            s.phrase[0][i][0]=(Step){{60,0,90,NONE,0,i==15 ? 5 : 0}};
+            s.phrase[0][i][0]=make_step(60,0,90,NONE,0,i==15 ? 5 : 0);
             s.rule[0][i][0]=(StepRule){.hits=n,.ramp=i%3};
         }
         play();
@@ -146,7 +146,7 @@ static void split_render(void) {
     s.bpm=299;
     s.feel[0]=(Feel){.speed=QUAD_RATE,.swing=EMPTY,.timing=20,.velocity=25};
     for (int i=0; i<16; i++) for (int k=0; k<VOICES; k++) {
-        s.phrase[0][i][k]=(Step){{50+k,0,80,GATE,3,k}};
+        s.phrase[0][i][k]=make_step(50+k,0,80,GATE,3,k);
         s.rule[0][i][k]=(StepRule){4,RAMP_DOWN,CHANCE,90,0};
     }
     play();
@@ -172,7 +172,7 @@ static void exports(void) {
         s.order[0][t]=s.chain[t][0]=t;
         s.instrument[t].param[TYPE]=(int[]){DRUM,SINE,SAMPLE}[t];
         for (int i=0; i<16; i++) {
-            s.phrase[t][i][0]=(Step){{60,t,80}};
+            s.phrase[t][i][0]=make_step(60,t,80,NONE,0,0);
             s.rule[t][i][0]=(StepRule){3,RAMP_UP,CHANCE,50,0};
         }
     }

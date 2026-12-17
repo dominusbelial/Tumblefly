@@ -18,7 +18,7 @@ static void patch(int id, const char *name) {
 
 static void hit(int track, int bar, int step, int lane, int id, int note, int level, int gate) {
     int phrase=song.chain[track][bar];
-    song.phrase[phrase][step][lane]=(Step){{note,id,level,gate ? GATE : NONE,gate}};
+    song.phrase[phrase][step][lane]=make_step(note,id,level,gate ? GATE : NONE,gate,0);
 }
 
 int main(void) {

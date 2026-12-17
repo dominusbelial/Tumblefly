@@ -179,8 +179,8 @@ static void pairing(void) {
     printf("MIDI owner: %d paired notes. BOTH and INTERNAL identical\n",total);
     init();
     e.song.midi[0].mode=OUT_MIDI;
-    e.song.order[0][0]=e.song.chain[0][0]=0;
-    e.song.phrase[0][0][0]=(Step){{60,0,90,GATE,2}};
+    e.song.order[0][0]=CHAINS-1; e.song.chain[CHAINS-1][0]=PHRASES-1;
+    e.song.phrase[PHRASES-1][0][0]=make_step(60,0,90,GATE,2,0);
     engine_play(&e,0,0,EMPTY);
     render(2001);
     setup();

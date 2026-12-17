@@ -24,7 +24,7 @@ static void setup(int type) {
         p[PROBABILITY]=100;
     }
     song.order[0][0]=song.chain[0][0]=0;
-    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{60+i,0,50,GATE,4}};
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=make_step(60+i,0,50,GATE,4,0);
 }
 
 static void play(void) {
@@ -283,7 +283,7 @@ static void speeds(void) {
         p[PICKUPS]=1;
         p[RATIO_SET]=FRACTIONS;
         song.order[1][0]=song.chain[1][0]=1;
-        for (int i=0; i<STEPS; i++) song.phrase[1][i][0]=(Step){{40+i,0,50,GATE,4}};
+        for (int i=0; i<STEPS; i++) song.phrase[1][i][0]=make_step(40+i,0,50,GATE,4,0);
         play();
         uint64_t bar=14*STEP_UNITS, duration=bar*8;
         int events=type==ORRERY ? 1 : type==RINGS ? 16 : 14;
@@ -302,7 +302,7 @@ static void speeds(void) {
     setup(PHRASE_SOURCE);
     song.rhythm.swing=50;
     song.feel[0].speed=TRIPLET_RATE;
-    song.phrase[0][1][0]=(Step){{62,0,60,TEMPO,180}};
+    song.phrase[0][1][0]=make_step(62,0,60,TEMPO,180,0);
     song.output[LENGTH_MODE]=BY_BARS;
     song.output[BARS]=1;
     Plan plan;
@@ -324,7 +324,7 @@ static void speeds(void) {
     int skipped;
     assert(notes_apply(&song,&take,&undo,&skipped) && !skipped);
     int id=phrase_index(&song,0,0,0);
-    assert(song.phrase[id][2][0].field[NOTE]==60 && song.phrase[id][2][0].field[VALUE]==12);
+    assert(song.phrase[id][2][0].note==60 && song.phrase[id][2][0].value==12);
     undo_free(&undo);
     puts("All six speeds over eight 7/8 bars on Tracker, Rings and Orrery, swung tempo export passed");
 }

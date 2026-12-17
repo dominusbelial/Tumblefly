@@ -75,7 +75,7 @@ static void notes(void) {
     int skipped;
     assert(notes_apply(s,&take,&undo,&skipped) && !skipped);
     Step *a=&s->phrase[0][0][0];
-    assert(a->field[NOTE]==62 && a->field[OFFSET]==4 && a->field[VALUE]==5);
+    assert(a->note==62 && a->offset==4 && a->value==5);
     engine_init(e,s,NULL);
     engine_play(e,0,0,EMPTY);
     advance(4000);
@@ -87,7 +87,7 @@ static void notes(void) {
     assert(notes_undo(s,&undo) && !notes_undo(s,&undo) && s->order[0][0]==EMPTY);
     s->order[0][0]=s->order[0][1]=0;
     s->chain[0][0]=s->chain[0][1]=0;
-    s->phrase[0][0][0]=(Step){{55,0,90,GATE,18}};
+    s->phrase[0][0][0]=make_step(55,0,90,GATE,18,0);
     for (int grid=1; grid<=2; grid++) {
         take.grid=grid;
         take.note[0].start=7000*120;
@@ -95,9 +95,9 @@ static void notes(void) {
         assert(notes_apply(s,&take,&undo,&skipped) && !skipped);
         int c=s->order[0][0], p=s->chain[c][0];
         assert(c!=0 && p!=0 && s->chain[c][1]==0 && s->order[0][1]==0);
-        assert(s->phrase[p][0][0].field[NOTE]==55);
-        assert(s->phrase[p][grid][1].field[NOTE]==62 && s->phrase[p][grid][1].field[VALUE]==12);
-        assert(s->phrase[0][grid][1].field[NOTE]==EMPTY);
+        assert(s->phrase[p][0][0].note==55);
+        assert(s->phrase[p][grid][1].note==62 && s->phrase[p][grid][1].value==12);
+        assert(s->phrase[0][grid][1].note==EMPTY);
         s->bpm=140;
         assert(notes_undo(s,&undo) && s->order[0][0]==0 && s->bpm==140);
     }
@@ -116,7 +116,7 @@ static void notes(void) {
     assert(take.done && notes_apply(s,&take,&undo,&skipped));
     int chain=s->order[3][0];
     assert(chain>=0 && row_bars(s,3)==2);
-    for (int i=0; i<2; i++) assert(s->phrase[s->chain[chain][i]][0][0].field[NOTE]==60+i);
+    for (int i=0; i<2; i++) assert(s->phrase[s->chain[chain][i]][0][0].note==60+i);
     assert(notes_undo(s,&undo));
     puts("Keys in all scales, pedal-held note, bend, 1-bar finish, tick replay, both grids, copy/undo and capacity passed");
 }
@@ -132,7 +132,7 @@ static void format(void) {
     fclose(legacy);
     assert(song_load(&song,"take.tfly",error,sizeof error));
     assert(!song.enabled); // An unlinked note and pad map do not play.
-    assert(song.pads[3][0]==63 && song.phrase[0][0][0].field[OFFSET]==4 && song.order[0][7]==EMPTY);
+    assert(song.pads[3][0]==63 && song.phrase[0][0][0].offset==4 && song.order[0][7]==EMPTY);
     FILE *wide=fopen("take.tfly","w");
     assert(wide);
     fputs("BRICKSYNTH 4\norder 0 7 1\nmix 120 80 80 80 80 80 80 80 80\nkey 50 0 1\nchain 1 0 0\nlane 0 0 5 0 0 90 0 0 0\nend\n",wide);
@@ -153,7 +153,7 @@ static void format(void) {
     original.automation.move[0].fx=(Performance){.mute=255,.solo=128};
     original.pad_count[7]=2;
     original.pads[7][1]=63;
-    original.phrase[2][3][4]=(Step){{60,1,50,GATE,65535,5}};
+    original.phrase[2][3][4]=make_step(60,1,50,GATE,65535,5);
     assert(song_save(&original,"take.tfly") && song_load(&song,"take.tfly",error,sizeof error));
     assert(!memcmp(&original,&song,sizeof song));
     const char *bad[]={"enabled 256","enabled -1","enabled 7 8","enabled","pads 8 0","order 255 8 127","send 8 10 10","mod 7 50 0 0 10",

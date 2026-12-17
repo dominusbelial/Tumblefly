@@ -7,7 +7,7 @@
 
 static void play(Engine *e, int t, int note, int velocity) {
     int patch=e->song.source[t].param[PATCH_ID];
-    generate_note(e,t,(Step){{note,patch,velocity,GATE,TICKS}},EMPTY);
+    generate_note(e,t,make_step(note,patch,velocity,GATE,TICKS,0),EMPTY);
 }
 
 // Compute every crossing from the origin, rounding up only once. Swing

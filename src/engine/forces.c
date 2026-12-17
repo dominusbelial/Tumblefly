@@ -8,7 +8,7 @@ static double bounded(double x, double limit) {
 }
 
 static void sound(Engine *e, int t, int note, int patch, int level) {
-    generate_note(e,t,(Step){{note,patch,level,GATE,TICKS}},EMPTY);
+    generate_note(e,t,make_step(note,patch,level,GATE,TICKS,0),EMPTY);
 }
 
 static void pluck(Generator *g, int mass, int direction) {

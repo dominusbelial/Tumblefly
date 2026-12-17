@@ -761,8 +761,9 @@ For shared links, choose with the D-pad and press **A** to continue.
 **Only Here** is the default. It copies shared phrases and any shared
 parent chain into free IDs on this track. PHRASE changes one link,
 CHAIN one sequence cell and PLAY this track's uses. **Everywhere** edits
-the shared phrases in place. If the track's 16 IDs are full, choose
-Everywhere or press **B**. On the CHAIN prompt, **L/R** switches
+the shared phrases in place. Only Here tries the track's original 16
+IDs first, then shared space from 80 hex upward. If there is no room
+for all copies, choose Everywhere or press **B**. On the CHAIN prompt, **L/R** switches
 between the chain and its selected phrase. Copies stay in the preview
 until **Keep → A**. One undo restores the links and the music.
 
@@ -2244,6 +2245,11 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 
 ### Write a pattern
 
+A song has 256 SEQUENCE rows, 256 chains and 2,048 phrases. The grid shows
+rows and chains as **00–FF** and phrases as **00–7FF**. When linking,
+hold **A** and press **left/right** for one ID or **up/down** for 16.
+**Select + B** unlinks the cell. Other links still play the same music.
+
 1. Save your edits with **Menu → Save Song**. Select an unused track on
    **SEQUENCE** and open TOOL. Pick Tracker and enable the track.
 2. Return to SEQUENCE. On an empty row, use A + right to link a chain.
@@ -2567,7 +2573,16 @@ values except tempo. Lines may contain up to 255 bytes before newline. Blank lin
 starting with `#` are ignored except for the optional tags below.
 The writer uses `TUMBLEFLY 7` by default and `TUMBLEFLY 8` when the base
 bank contains a one-shot or slice map. Scene-only maps work in either.
-Both versions require `mix` and `key` records and finish with `end`. Version 1 loads into lane 1 with all tracks set to Tracker. This minimal song plays middle C and releases it four steps later.
+Both versions require `mix` and `key` records and finish with `end`. Version 1 loads into lane 1 with all tracks set to Tracker.
+
+Versions 7 and 8 accept chain IDs through 255 and phrase IDs through
+2047. Versions 1–6 keep the original 0–127 range for both. To share a
+song with TF-M56a, keep all chain and phrase IDs below 128, including
+unlinked notes, step rules and saved Vary targets. TF-M56a rejects the
+whole file at the first out-of-range record and reports its line number.
+This also applies to autosaves, so back up before switching builds.
+
+This minimal song plays middle C and releases it four steps later.
 
 ```text
 TUMBLEFLY 7
@@ -2585,9 +2600,9 @@ end
 | --- | --- |
 | `mix` | BPM 40–300, eight track levels 0–100 |
 | `enabled` | optional v4–v8 track mask 0–255, bit 0 for T1 through bit 7 for T8 |
-| `order` | song row 0–255, track 0–7, chain 0–127 |
-| `chain` | chain 0–127, position 0–15, phrase 0–127 |
-| `step` | phrase 0–127, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
+| `order` | song row 0–255, track 0–7, chain 0–255 |
+| `chain` | chain 0–255, position 0–15, phrase 0–2047 |
+| `step` | phrase 0–2047, position 0–15, MIDI note 0–127 (−1 empty, 128 off), instrument 0–63, volume 0–100, effect ID, value, tick offset |
 | `lane` | phrase, position, additional lane 1–5, then the same note fields as `step` (lane 0) |
 | `key` | root MIDI 0–127, scale 0–21, seed 1–20000 |
 | `pads` | track 0–7 and one to eight instrument IDs (0–63) in pad order |

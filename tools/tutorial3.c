@@ -36,11 +36,11 @@ static void sequence(void) {
 }
 
 // Write against the musical clock, even when bars straddle links.
-static int *note(int first, int at, int lane, int patch, int pitch, int level, int gate) {
+static Step *note(int first, int at, int lane, int patch, int pitch, int level, int gate) {
     Step *p=&s.phrase[first+at/16][at%16][lane];
-    assert(p->field[NOTE]==EMPTY);
-    *p=(Step){{pitch,patch,level,gate ? GATE : NONE,gate}};
-    return p->field;
+    assert(p->note==EMPTY);
+    *p=make_step(pitch,patch,level,gate ? GATE : NONE,gate,0);
+    return p;
 }
 
 static void drums(int p, int i, int lane, int patch, int level) {
@@ -51,8 +51,8 @@ static void snare(int p, int i, int level, int hits) {
     drums(p,i,0,8,level);
     if (hits==2) s.rule[p][i][0]=(StepRule){.hits=2,.ramp=RAMP_UP};
     if (hits==3) {
-        int *f=s.phrase[p][i][0].field;
-        f[FX]=RETRIG; f[VALUE]=3;
+        Step *f=&s.phrase[p][i][0];
+        f->fx=RETRIG; f->value=3;
     }
 }
 
@@ -119,10 +119,10 @@ static void exposed(void) {
         for (int b=0; b<(verse ? 4 : 8); b++) {
             const Tone *line=verse ? undertow[b] : frost[b%2];
             for (int i=0,k=0; i<size; i+=line[k++].steps)
-                note(p,size*b+i,0,patch,line[k].pitch,88-4*side-3*(k%2),6*line[k].steps)[OFFSET]=side && i%4==2;
+                note(p,size*b+i,0,patch,line[k].pitch,88-4*side-3*(k%2),6*line[k].steps)->offset=side && i%4==2;
             for (int k=0; k<3; k++) {
                 int i=verse ? 0 : 2*k;
-                note(p,size*b+i,k+1,patch,shell[verse ? b+2 : b%2][k],46-4*k+side*3,6*(size-i))[OFFSET]=side && k==1;
+                note(p,size*b+i,k+1,patch,shell[verse ? b+2 : b%2][k],46-4*k+side*3,6*(size-i))->offset=side && k==1;
             }
         }
     }
@@ -151,7 +151,7 @@ static void riffs(void) {
     for (int side=0; side<2; side++) for (int b=0; b<2; b++) {
         int p=0x4b+side*16+b*3, root=33+2*b, patch=34+8*side;
         for (int i=0; i<16-4*b; i++) if (i%4!=3) {
-            note(p,i,0,patch,root,touch[side][i%4],3)[OFFSET]=side && i%4==1;
+            note(p,i,0,patch,root,touch[side][i%4],3)->offset=side && i%4==1;
             if (!(i%4)) note(p,i,1,patch,root+7,61+side,3);
         }
     }
@@ -160,7 +160,7 @@ static void riffs(void) {
         for (int i=0,k=0; i<16; i+=line[k++].steps) {
             int pitch=line[k].pitch, len=line[k].steps;
             for (int j=i; j<i+len; j++) for (int side=0; side<2; side++)
-                note(0x47+b+16*side,j,0,33+8*side,pitch,touch[side][j%4],5)[OFFSET]=side && j%4==3;
+                note(0x47+b+16*side,j,0,33+8*side,pitch,touch[side][j%4],5)->offset=side && j%4==3;
             note((int[]){0x4c,0x4d,0x5c,0x5d}[b],i,0,56,pitch,76,6*len);
             note(0x70+b,i,0,56,pitch+12,79,6*len);
         }

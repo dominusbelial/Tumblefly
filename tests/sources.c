@@ -101,18 +101,18 @@ static void all_scales(void) {
         p[OCTAVES]=4; p[TWIN]=1; p[NOTE_SPREAD]=7; p[N_PLANETS]=PLANETS;
         p[N_BOBS]=BOBS; p[INTERVAL]=4; p[DEGREE]=24;
         song.order[0][0]=song.chain[0][0]=0;
-        for (int j=0; j<STEPS; j++) song.phrase[0][j][0]=(Step){{j*8,7,80,GATE,TICKS}};
+        for (int j=0; j<STEPS; j++) song.phrase[0][j][0]=make_step(j*8,7,80,GATE,TICKS,0);
         start();
         for (int frame=0; frame<30*RATE; frame+=256) {
             events=0;
             render(256,256,NULL);
             for (int j=0; j<events; j++) {
-                int note=logbook[j].step.field[NOTE];
+                int note=logbook[j].step.note;
                 assert((unsigned)note<128 && snap_note(&song,note)==note);
             }
             if (type==PHRASE_SOURCE) {
                 int note=e.voice[0][0].note;
-                assert((unsigned)note<128 && note==snap_note(&song,song.phrase[0][e.step][0].field[NOTE]));
+                assert((unsigned)note<128 && note==snap_note(&song,song.phrase[0][e.step][0].note));
             }
         }
         assert(e.serial && e.frame==30*RATE);
@@ -129,7 +129,7 @@ static void all_scales(void) {
     e.generator[0].pending=1;
     e.song.scale=IWATO;
     render(1,1,NULL);
-    assert(events==1 && logbook[0].step.field[NOTE]==song.root+12+5);
+    assert(events==1 && logbook[0].step.note==song.root+12+5);
 }
 
 static void repeat(int type, int mode) {
@@ -155,9 +155,9 @@ static void repeat(int type, int mode) {
     assert(events>10 && e.recording.count==32 && (type>=BOUNCING_BALL || e.mod[0][MOD_PAN]>0));
     int n=events;
     for (int i=0; i<n; i++) {
-        const int *f=logbook[i].step.field;
-        assert(f[NOTE]==snap_note(&song,f[NOTE]) && f[INSTRUMENT]==7);
-        assert(f[LEVEL]>0 && f[LEVEL]<=100 && f[FX]==GATE && f[VALUE]==TICKS);
+        const Step *f=&logbook[i].step;
+        assert(f->note==snap_note(&song,f->note) && f->instrument==7);
+        assert(f->level>0 && f->level<=100 && f->fx==GATE && f->value==TICKS);
         if (type==FIREFLIES && p[FLASH_GRID]) {
             unsigned units=RATE*15*p[FLASH_GRID];
             assert(logbook[i].frame*song.bpm%units<(unsigned)song.bpm);
@@ -173,7 +173,7 @@ static void repeat(int type, int mode) {
     for (int i=0; i<32; i++) for (int j=0; j<VOICES; j++) {
         const Step *a=&song.phrase[i/STEPS][i%STEPS][j];
         assert(!memcmp(a,&e.recording.step[i][j],sizeof *a));
-        if (a->field[NOTE]!=EMPTY) notes++;
+        if (a->note!=EMPTY) notes++;
     }
     assert(notes>0);
     p[SOURCE_TYPE]=PHRASE_SOURCE;
@@ -193,7 +193,7 @@ static void timing(void) {
     assert(events==8*(3+4+5));
     for (int i=0; i<3; i++) {
         int seen=0;
-        for (int j=0; j<events; j++) if (logbook[j].step.field[NOTE]==scale_note(&song,2*i)) {
+        for (int j=0; j<events; j++) if (logbook[j].step.note==scale_note(&song,2*i)) {
             int target=BAR/(3+i)*seen++;
             int frame=target<=CHANGE*137 ? (target+136)/137 : CHANGE+(target-CHANGE*137+90)/91;
             assert(logbook[j].frame==(unsigned)frame);
@@ -298,7 +298,7 @@ static void patterns(void) {
         render(96000,123,NULL);
         assert(events==cap*STEPS);
         for (int i=0; i<events; i++) {
-            assert(logbook[i].step.field[NOTE]==scale_note(&song,i%cap));
+            assert(logbook[i].step.note==scale_note(&song,i%cap));
             assert(logbook[i].frame==(unsigned)(i/cap*6000));
         }
     }
@@ -393,7 +393,7 @@ static void waves(void) {
         for (int i=0; i<BOBS; i++) {
             assert(!e.generator[0].scene.swing[i]);
             assert(logbook[events-BOBS+i].frame==(unsigned)frames);
-            assert(logbook[events-BOBS+i].step.field[NOTE]==scale_note(&song,i*p[INTERVAL]));
+            assert(logbook[events-BOBS+i].step.note==scale_note(&song,i*p[INTERVAL]));
         }
         assert(events==BOBS*(2*bars+BOBS));
     }
@@ -406,7 +406,7 @@ static void waves(void) {
     render((8*BAR-CHANGE*137+90)/91,256,NULL);
     for (int i=0; i<BOBS; i++) {
         int k=0;
-        for (int j=0; j<events; j++) if (logbook[j].step.field[NOTE]==scale_note(&song,i*p[INTERVAL])) {
+        for (int j=0; j<events; j++) if (logbook[j].step.note==scale_note(&song,i*p[INTERVAL])) {
             int div=4*(8+i);
             uint64_t target=((uint64_t)8*BAR*(2*k+1)+div-1)/div;
             uint64_t expected=target<=137*CHANGE ? (target+136)/137 : CHANGE+(target-137*CHANGE+90)/91;
@@ -483,9 +483,9 @@ static void showers(void) {
         int c=song.source[0].stone[i];
         double d=hypot((c%16+0.5)/8-0.19,(c/16+0.5)/8-0.46);
         int j=0;
-        while (j<events && logbook[j].step.field[NOTE]!=scale_note(&song,5+i)) j++;
+        while (j<events && logbook[j].step.note!=scale_note(&song,5+i)) j++;
         assert(j<events && logbook[j].frame==CONTROL*(unsigned)ceil(d*RATE/CONTROL));
-        assert(logbook[j].step.field[LEVEL]==(int)(96/(1+2.05*d)));
+        assert(logbook[j].step.level==(int)(96/(1+2.05*d)));
     }
     p[RAIN_GRID]=2; p[DROP_RATE]=60;
     start();
@@ -516,7 +516,7 @@ static void bounds(void) {
         assert(events>50);
         uint64_t next[128]={0};
         for (int i=0; i<events; i++) {
-            int key=logbook[i].step.field[NOTE];
+            int key=logbook[i].step.note;
             uint64_t frame=logbook[i].frame;
             assert(frame>=next[key]);
             next[key]=frame+RATE/5;
@@ -545,7 +545,7 @@ static void euclidean(void) {
         int target=i*RATE*15;
         int expected=target<=CHANGE*137 ? (target+136)/137 : CHANGE+(target-CHANGE*137+90)/91;
         assert(logbook[hits].frame==(unsigned)expected);
-        assert(logbook[hits++].step.field[LEVEL]==p[VELOCITY]+(i%13==4 ? p[ACCENT] : 0));
+        assert(logbook[hits++].step.level==p[VELOCITY]+(i%13==4 ? p[ACCENT] : 0));
     }
     assert(hits==events);
     p[PROBABILITY]=0;
@@ -752,8 +752,8 @@ static void bounce_test(void) {
     int expected[]={24000,48000,60000,66000,69000,70500};
     for (int i=0; i<5; i++) {
         assert(logbook[i].frame-expected[i]<CONTROL);
-        assert(logbook[i].step.field[NOTE]==scale_note(&song,i));
-        if (i) assert(logbook[i].step.field[LEVEL]<logbook[i-1].step.field[LEVEL]);
+        assert(logbook[i].step.note==scale_note(&song,i));
+        if (i) assert(logbook[i].step.level<logbook[i-1].step.level);
     }
     assert(events>=6 && logbook[events-1].frame-120000<CONTROL);
     p[HEIGHT_SYNC]=0; p[RESTITUTION]=70;
@@ -765,7 +765,7 @@ static void bounce_test(void) {
     p[FLOOR_TILT]=100; p[FLOOR_ZONES]=4; p[PITCH_DRIFT]=0;
     start(); render(2*RATE,256,NULL);
     bool changed=false;
-    for (int i=1; i<events; i++) changed|=logbook[i].step.field[NOTE]!=logbook[0].step.field[NOTE];
+    for (int i=1; i<events; i++) changed|=logbook[i].step.note!=logbook[0].step.note;
     assert(changed);
     puts("Geometric roll, level, drift, zones, free time and bar re-drop passed");
 }
@@ -784,7 +784,7 @@ static void maps_test(void) {
         }
         assert(events==400 && e.generator[0].scene.map.period==periods[i]);
         for (int j=0; j<periods[i]; j++)
-            assert(logbook[399-j].step.field[NOTE]==logbook[399-j-periods[i]].step.field[NOTE]);
+            assert(logbook[399-j].step.note==logbook[399-j-periods[i]].step.note);
     }
     for (int mode=MAP_RHYTHM; mode<=MAP_BOTH; mode++) {
         p[MAP_R]=3977; p[MAP_MODE]=mode;
@@ -794,7 +794,7 @@ static void maps_test(void) {
             render(6000,256,NULL);
             const double *x=e.generator[0].scene.map.x;
             assert(events==n+(x[1]<.6 && x[0]>=.6));
-            if (events!=n) assert((logbook[n].step.field[NOTE]==song.root)==(mode==MAP_RHYTHM));
+            if (events!=n) assert((logbook[n].step.note==song.root)==(mode==MAP_RHYTHM));
         }
         assert(events>5);
     }
@@ -815,7 +815,7 @@ static void cells_test(void) {
     for (int i=0; i<4; i++) song.pads[0][i]=i;
     start(); render(1,1,NULL);
     assert(events==4);
-    for (int i=0; i<4; i++) assert(logbook[i].step.field[INSTRUMENT]==i);
+    for (int i=0; i<4; i++) assert(logbook[i].step.instrument==i);
     p[CELL_SEED]=CELL_SINGLE; p[CELL_DRUMS]=0; p[CELL_RULE]=90; p[CELL_CAP]=1;
     song.bpm=120;
     start(); render(12001,256,NULL);
@@ -845,7 +845,7 @@ static void forces_test(void) {
         if (s->mass[1]>.1) edge=true;
         if (edge && s->mass[1]<-.1) reflected=true;
     }
-    assert(reflected && events && logbook[0].step.field[NOTE]==scale_note(&song,4));
+    assert(reflected && events && logbook[0].step.note==scale_note(&song,4));
     assert(e.input[force_base(0)+CHAIN_ENERGY]<energy);
     for (int scale=0; scale<SCALES; scale++) {
         song.scale=scale; song.root=127;
@@ -864,8 +864,8 @@ static void forces_test(void) {
     uint32_t seed=e.generator[0].rng;
     for (int i=0; i<5*750 && !s->magnet.settled; i++) render(CONTROL,64,NULL);
     assert(s->magnet.settled && events>1 && e.generator[0].rng==seed);
-    assert(logbook[events-1].step.field[LEVEL]==100);
-    assert(logbook[events-1].step.field[NOTE]==scale_note(&song,2*s->magnet.nearest));
+    assert(logbook[events-1].step.level==100);
+    assert(logbook[events-1].step.note==scale_note(&song,2*s->magnet.nearest));
     render(RATE/4,256,NULL);
     assert(seed!=e.generator[0].rng && !s->magnet.settled);
     p[MAGNET_DRAG]=1; p[RELEASE_BARS]=1;
@@ -881,7 +881,7 @@ static void forces_test(void) {
     render(RATE*2,256,NULL);
     assert(events);
     for (int i=0; i<events; i++) {
-        int d=logbook[i].step.field[NOTE]-song.root;
+        int d=logbook[i].step.note-song.root;
         assert(d==0 || d==3 || d==7);
     }
 
@@ -895,12 +895,12 @@ static void forces_test(void) {
     force_step(&e,0);
     assert(events==1 && s->pile.grains==4 && !s->pile.sand[21]);
     assert(s->pile.sand[15] && s->pile.sand[20] && s->pile.sand[22] && s->pile.sand[27]);
-    assert(logbook[0].step.field[INSTRUMENT]==2);
+    assert(logbook[0].step.instrument==2);
     e.song.source[0].param[DROP_POS]=GRAIN_STICK;
     e.pad[0].x=-1; e.pad[0].y=1;
     force_step(&e,0);
     assert(s->pile.drop==0 && s->pile.grains==6 && s->pile.sand[1] && s->pile.sand[6]);
-    assert(events==2 && logbook[1].step.field[INSTRUMENT]==0);
+    assert(events==2 && logbook[1].step.instrument==0);
 
     // Stabilise an overfull board by repeated full scans as an independent
     // reference for the queue. Capping sound must leave every grain intact.
@@ -939,7 +939,7 @@ static void duets(void) {
     double x=z->chase.x,y=z->chase.y;
     assert(x>1 && y<1);
     render(1,1,NULL);
-    assert(events==2 && logbook[0].step.field[NOTE]>logbook[1].step.field[NOTE]);
+    assert(events==2 && logbook[0].step.note>logbook[1].step.note);
     // The unperturbed normalised system conserves x+y-log(x*y).
     double invariant=x+y-log(x*y), high=0, low=10;
     for (int i=0; i<8*RATE/CONTROL; i++) {
@@ -958,10 +958,10 @@ static void duets(void) {
     assert(fabs(z->chase.x-x)>.001);
     p[BALANCE]=0;
     start(); render(1,1,NULL);
-    assert(events==1 && logbook[0].step.field[NOTE]<song.root+12);
+    assert(events==1 && logbook[0].step.note<song.root+12);
     p[BALANCE]=100;
     start(); render(1,1,NULL);
-    assert(events==1 && logbook[0].step.field[NOTE]>=song.root+12);
+    assert(events==1 && logbook[0].step.note>=song.root+12);
 
     p=setup(MARKOV);
     Source *src=song.source;
@@ -981,8 +981,8 @@ static void duets(void) {
         start();
         assert(z->prediction.next[0]==127+next && z->prediction.choices==3-order);
         render(RATE,317,NULL);
-        assert(events==3 && logbook[0].step.field[NOTE]==song.root+next);
-        assert(logbook[0].step.field[LEVEL]==4+next*96/15);
+        assert(events==3 && logbook[0].step.note==song.root+next);
+        assert(logbook[0].step.level==4+next*96/15);
         assert(logbook[1].frame==18000 && logbook[2].frame==36000);
         song.root+=7;
     }

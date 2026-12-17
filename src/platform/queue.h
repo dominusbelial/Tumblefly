@@ -15,6 +15,7 @@ enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
     unsigned id, lesson_epoch;
+    uint64_t grid; // SYNC pages changed since the preceding snapshot
     int lead;
     ClickSettings click;
     Sample sample;
@@ -80,7 +81,7 @@ typedef struct {
     uint64_t preview[TRACKS];
     Engine outgoing;
     unsigned published, started; // Audio-owned
-    unsigned editor_revision, requested; // UI-owned
+    unsigned editor_revision, requested, last_sync; // UI-owned
     SceneState state[CAPACITY]; // Only written at scene changes
     Command cmd[CAPACITY];
     Song snapshot[CAPACITY], variation;
@@ -166,6 +167,34 @@ static inline void publish(Queue *q, Engine *e) {
     atomic_store_explicit(&q->write,next,memory_order_release);
 }
 
+// The UI publishes full snapshots in order. Only the producer writes
+// phrase/rule storage in the ring, so the preceding grid stays readable
+// even if audio is updating that slot's live scene. Compare before reuse.
+enum { PAGE_PHRASES=32 };
+_Static_assert(PHRASES==64*PAGE_PHRASES,"one grid mask per sync");
+static inline uint64_t grid_changes(const Song *a, const Song *b) {
+    uint64_t mask=0;
+    for (int i=0; i<PHRASES; i+=PAGE_PHRASES)
+        if (memcmp(a->phrase+i,b->phrase+i,PAGE_PHRASES*sizeof a->phrase[0]) ||
+            memcmp(a->rule+i,b->rule+i,PAGE_PHRASES*sizeof a->rule[0]))
+            mask|=UINT64_C(1)<<(i/PAGE_PHRASES);
+    return mask;
+}
+
+static inline void sync_song(Song *dst, const Song *src, uint64_t mask) {
+    if (mask==UINT64_MAX) memcpy(dst,src,offsetof(Song,arrangement));
+    else {
+        memcpy(dst,src,offsetof(Song,phrase));
+        memcpy(dst->instrument,src->instrument,sizeof dst->instrument);
+        for (int i=0; mask; i+=PAGE_PHRASES,mask>>=1) if (mask&1) {
+            memcpy(dst->phrase+i,src->phrase+i,PAGE_PHRASES*sizeof dst->phrase[0]);
+            memcpy(dst->rule+i,src->rule+i,PAGE_PHRASES*sizeof dst->rule[0]);
+        }
+    }
+    if (src->arrangement.length) dst->arrangement=src->arrangement;
+    else if (dst->arrangement.length) memset(&dst->arrangement,0,sizeof dst->arrangement);
+}
+
 // The producer owns an entry until publishing head. Only edits copy a song.
 static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     unsigned i=atomic_load_explicit(&q->head,memory_order_relaxed);
@@ -176,6 +205,7 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     if (!s) {
         if (cmd.type==SYNC || cmd.type==VARY_PREVIEW || cmd.type==SET_ORDER) return false;
     } else if (cmd.type==VARY_PREVIEW) {
+        q->last_sync=0; // A preview can replace the grid at a future boundary.
         Song *next=&q->snapshot[i];
         *next=*s;
         if (cmd.view) {
@@ -185,6 +215,8 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
             scene_restore(next,&c->state,c->sounds,c->transpose);
         }
     } else if (cmd.type==SYNC) {
+        cmd.grid=q->last_sync ? grid_changes(&q->snapshot[q->last_sync-1],s) : UINT64_MAX;
+        q->last_sync=i+1;
         cmd.lesson_epoch=q->editor_epoch;
         cmd.id=cmd.restart ? ++q->requested : q->editor_revision;
         // Arranged edits publish live parameters and their saved scene together.
@@ -367,11 +399,7 @@ static inline void process_commands(Queue *q, Engine *e) {
             Feel feel[TRACKS];
             memcpy(feel,e->song.feel,sizeof feel);
             for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
-            if (q->snapshot[i].arrangement.length) e->song=q->snapshot[i];
-            else {
-                memcpy(&e->song,&q->snapshot[i],offsetof(Song,arrangement));
-                if (e->song.arrangement.length) memset(&e->song.arrangement,0,sizeof(Arrangement));
-            }
+            sync_song(&e->song,&q->snapshot[i],c.grid);
             if (c.restore && e->arranged && c.scene==e->letter+1)
                 e->scene_mute=e->song.arrangement.scene[e->letter].mute;
             // A recording may finish and publish an edit mid-audition.

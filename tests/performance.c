@@ -14,7 +14,7 @@ static void play(int bpm) {
     song_init(&song);
     song.bpm=bpm;
     song.chain[0][0]=song.order[0][0]=0;
-    song.phrase[0][0][0]=(Step){{48,0,76,NONE,0}};
+    song.phrase[0][0][0]=make_step(48,0,76,NONE,0,0);
     engine_init(&e,&song,NULL);
     engine_play(&e,0,0,EMPTY);
 }
@@ -163,7 +163,7 @@ static void capture(void) {
     tape_arm(&e,pcm,1);
     for (int i=0; i<2; i++) engine_render(&e,audio,RATE);
     assert(e.tape.frames==99);
-    e.song.phrase[0][8][0]=(Step){{EMPTY,0,100,TEMPO,150}};
+    e.song.phrase[0][8][0]=make_step(EMPTY,0,100,TEMPO,150,0);
     engine_render(&e,audio,RATE);
     engine_render(&e,audio,RATE);
     assert(e.tape.done && e.tape.frames==86400);
@@ -203,7 +203,7 @@ static void exports(void) {
     assert(export_plan(s,0,&plan) && plan.bars==5 && plan.frames==10*RATE);
     s->output[LENGTH_MODE]=BY_BARS;
     s->output[BARS]=2;
-    s->phrase[0][8][0]=(Step){{EMPTY,0,0,TEMPO,150}};
+    s->phrase[0][8][0]=make_step(EMPTY,0,0,TEMPO,150,0);
     assert(export_plan(s,0,&plan) && plan.frames==163200);
     assert(export_wav(&e,"build/bars.wav",&plan,NULL,NULL));
     check("build/bars.wav",163200,RATE,16,false);
@@ -212,7 +212,7 @@ static void exports(void) {
     for (int i=1; i<TRACKS; i++) {
         s->order[0][i]=i;
         s->chain[i][0]=i;
-        s->phrase[i][0][0]=(Step){{48+3*i,0,45,NONE,0}};
+        s->phrase[i][0][0]=make_step(48+3*i,0,45,NONE,0,0);
     }
     assert(export_plan(s,1.23456,&plan) && plan.frames==59259);
     assert(export_wav(&e,"build/mix.wav",&plan,NULL,NULL));
@@ -414,7 +414,7 @@ static void format(void) {
     assert(f);
     fputs("BRICKSYNTH 2\nmix 120 80 80 80 80\nkey 50 3 99\norder 0 2 1\nchain 1 15 0\nlane 0 1 2 60 2 70 7 9\nend\n",f);
     fclose(f);
-    assert(song_load(&song,path,error,sizeof error) && song.phrase[0][1][2].field[NOTE]==60);
+    assert(song_load(&song,path,error,sizeof error) && song.phrase[0][1][2].note==60);
     assert(song.enabled==4);
     for (int t=4; t<TRACKS; t++)
         assert(song.order[0][t]==EMPTY && !song.source[t].param[SOURCE_TYPE]);

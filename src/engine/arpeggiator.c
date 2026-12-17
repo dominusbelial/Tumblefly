@@ -109,24 +109,24 @@ void arpeg_tick(Engine *e, int t, int phrase, int step, int tick) {
     if (p->input==ARPEG_HARMONY) return;
     const Step *row=phrase==EMPTY ? NULL : e->song.phrase[phrase][step];
     const TrackClock *c=e->rhythm+t;
-    bool fill=row && !tick && c->fill.field[NOTE]!=EMPTY;
+    bool fill=row && !tick && c->fill.note!=EMPTY;
     for (int i=p->count-1; i>=0; i--) {
         ArpegKey *k=p->key+i;
         if (k->channel<LANE || !k->down) continue;
         bool end=k->ticks && !--k->ticks;
         if (k->channel==LANE) {
-            const int *f=row && !(e->rhythm[t].skip&(1<<k->key)) ? row[k->key].field : empty_step.field;
+            const Step *f=row && !(e->rhythm[t].skip&(1<<k->key)) ? &row[k->key] : &empty_step;
             if (fill && !k->key && !(c->skip&1)) end=true;
-            if ((!row && !tick && !step) || (f[NOTE]==OFF && !tick) ||
-                ((unsigned)f[NOTE]<OFF && f[OFFSET]==tick)) end=true;
+            if ((!row && !tick && !step) || (f->note==OFF && !tick) ||
+                ((unsigned)f->note<OFF && f->offset==tick)) end=true;
         }
         if (end) lift(e,t,i);
     }
     if (row) for (int i=0; i<VOICES; i++) {
         if (e->rhythm[t].skip&(1<<i)) continue;
-        const int *f=fill && !i ? c->fill.field : row[i].field;
-        if ((unsigned)f[NOTE]>=OFF || f[OFFSET]!=tick) continue;
-        int note=f[NOTE], inst=f[INSTRUMENT];
+        const Step *f=fill && !i ? &c->fill : &row[i];
+        if ((unsigned)f->note>=OFF || f->offset!=tick) continue;
+        int note=f->note, inst=f->instrument;
         const Instrument *a=e->song.instrument+inst;
         if (e->transpose && !a->slices.count && a->param[TYPE]!=DRUM)
             note=wrap_note(&e->song,note+e->transpose);
@@ -135,25 +135,24 @@ void arpeg_tick(Engine *e, int t, int phrase, int step, int tick) {
         // ring. Recreate that pool by pitch, just like a live collision.
         bool hit=p->input==ARPEG_GENERATOR;
         press(e,t,(ArpegKey){.channel=hit ? GENERATED : LANE,.key=hit ? note : i,
-                              .note=note,.instrument=inst,.level=f[LEVEL],
-                              .ticks=hit ? 4*TICKS : f[FX]==GATE ? f[VALUE] : 0});
+                              .note=note,.instrument=inst,.level=f->level,
+                              .ticks=hit ? 4*TICKS : f->fx==GATE ? f->value : 0});
     }
     if (!p->count) arpeg_off(e,t);
 }
 
 void arpeg_generate(Engine *e, int t, Step note) {
     if (e->song.arpeg[t].input!=ARPEG_GENERATOR) return;
-    int *f=note.field;
-    f[NOTE]=follow_note(e,t,f[NOTE]);
-    f[FX]=GATE;
-    f[VALUE]=4*TICKS;
-    press(e,t,(ArpegKey){.channel=GENERATED,.key=f[NOTE],.note=f[NOTE],
-                         .instrument=f[INSTRUMENT],.level=f[LEVEL],.ticks=f[VALUE]});
+    note.note=follow_note(e,t,note.note);
+    note.fx=GATE;
+    note.value=4*TICKS;
+    press(e,t,(ArpegKey){.channel=GENERATED,.key=note.note,.note=note.note,
+                         .instrument=note.instrument,.level=note.level,.ticks=note.value});
     Recording *r=&e->recording;
     if (t==r->track && r->count<r->length) {
         Step *bin=r->step[r->count];
         int lane=0;
-        while (lane<VOICES-1 && bin[lane].field[NOTE]!=EMPTY) lane++;
+        while (lane<VOICES-1 && bin[lane].note!=EMPTY) lane++;
         bin[lane]=note;
     }
 }

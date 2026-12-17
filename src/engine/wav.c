@@ -119,8 +119,8 @@ static double grid_seconds(const Song *s, uint64_t end) {
                 if (!i && step[t]) advance_order(s,&row[t],&pos[t]);
                 int p=phrase_index(s,t,row[t],pos[t]);
                 if (p!=EMPTY) for (int k=0; k<VOICES; k++) {
-                    const int *f=s->phrase[p][i][k].field;
-                    if (f[FX]==TEMPO) bpm=f[VALUE];
+                    const Step *f=&s->phrase[p][i][k];
+                    if (f->fx==TEMPO) bpm=f->value;
                 }
                 next[t]=track_deadline(s,t,++step[t]*STEP_UNITS);
             }

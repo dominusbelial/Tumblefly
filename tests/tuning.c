@@ -186,7 +186,7 @@ static void stems(void) {
     s.tuning=tuning_builtin(RAST,432);
     s.progression=(Progression){1,{{4,MAJ,1}}};
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{71,0,90,NONE,0}};
+    s.phrase[0][0][0]=make_step(71,0,90,NONE,0,0);
     for (int i=0; i<3; i++) {
         s.instrument[i].param[ROOT_NOTE]=69;
         s.instrument[i].param[TYPE]=i ? SAMPLE : SINE;
@@ -236,7 +236,7 @@ static void fade(void) {
     s.root=60;
     s.tuning=tuning_builtin(BAYATI,440);
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][15][0]=(Step){{61,0,85,NONE,0}};
+    s.phrase[0][15][0]=make_step(61,0,85,NONE,0,0);
     assert(scene_add(&s,0)==0);
     SongScene *a=&s.arrangement.scene[0];
     a->bars=1; a->transition=SCENE_FADE;

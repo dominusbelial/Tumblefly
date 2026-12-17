@@ -63,7 +63,7 @@ static void boundaries(void) {
         song.bpm=137;
         song.feel[1]=(Feel){TRIPLET_RATE,65,7,11};
         song.order[0][1]=song.chain[0][0]=0;
-        song.phrase[0][0][0]=(Step){{60,0,80,TEMPO,212}};
+        song.phrase[0][0][0]=make_step(60,0,80,TEMPO,212,0);
         uint64_t units=bar_units(&song);
         SongScene *a=add(1);
         song.rhythm=(Rhythm){(m+1)%METERS,0,55,1,12,14,22,1};
@@ -326,7 +326,7 @@ static void tutorial_records(void) {
     song.feel[1].swing=20;
     for (int i=0; i<6; i++) {
         song.order[i][0]=song.order[i][1]=song.chain[i][0]=i;
-        song.phrase[i][0][0]=(Step){{60+i,0,80,GATE,24}};
+        song.phrase[i][0][0]=make_step(60+i,0,80,GATE,24,0);
     }
     a=add(2); a->row=1; a->transition=SCENE_FADE;
     SongScene *b=add(1); b->row=4; b->transition=SCENE_FILL;

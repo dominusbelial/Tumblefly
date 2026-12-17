@@ -55,7 +55,7 @@ bool song_needs_pack(const Song *s) {
     return false;
 }
 
-const Step empty_step = {{EMPTY,0,100,NONE,0}};
+const Step empty_step = {.note=EMPTY,.level=100};
 
 const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
     1,0,1,1,0,0, 4,0,0,0, 0,1,0,1,0,0,
@@ -121,7 +121,7 @@ bool track_has_notes(const Song *s, int t) {
             int p=s->chain[c][i];
             if (p==EMPTY) continue;
             for (int k=0; k<STEPS*VOICES; k++)
-                if ((unsigned)s->phrase[p][k/VOICES][k%VOICES].field[NOTE]<OFF) return true;
+                if ((unsigned)s->phrase[p][k/VOICES][k%VOICES].note<OFF) return true;
         }
     }
     return false;
@@ -176,6 +176,7 @@ static bool valid(const int *v, const int *lo, const int *hi, int count) {
 }
 
 static bool parse_record(Song *s, const char *key, const int *v, int n, int version, unsigned tracks) {
+    unsigned chains=version<7 ? LEGACY_IDS : CHAINS, phrases=version<7 ? LEGACY_IDS : PHRASES;
     if (!strcmp(key,"mix") && n==(int)tracks+1 && v[0]>=40 && v[0]<=300) {
         s->bpm = v[0];
         for (unsigned i=0; i<tracks; i++) {
@@ -203,15 +204,15 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
                (unsigned)v[4]<=5) {
         s->harmony[v[0]]=(Harmony){v[1],v[2],v[3],v[4]};
     } else if (!strcmp(key,"order") && n==3 &&
-               (unsigned)v[0]<(version==1 ? 16u : ROWS) && (unsigned)v[1]<tracks && (unsigned)v[2]<CHAINS) {
+               (unsigned)v[0]<(version==1 ? 16u : ROWS) && (unsigned)v[1]<tracks && (unsigned)v[2]<chains) {
         s->order[v[0]][v[1]] = v[2];
     } else if (!strcmp(key,"chain") && n==3 &&
-               (unsigned)v[0]<CHAINS && (unsigned)v[1]<STEPS && (unsigned)v[2]<PHRASES) {
+               (unsigned)v[0]<chains && (unsigned)v[1]<STEPS && (unsigned)v[2]<phrases) {
         s->chain[v[0]][v[1]] = v[2];
     } else if (!strcmp(key,"step") || (version>=2 && !strcmp(key,"lane"))) {
         int extra=!strcmp(key,"lane");
         int width=version>=4 ? FIELDS : FIELDS-1;
-        if (n!=width+2+extra || (unsigned)v[0]>=PHRASES || (unsigned)v[1]>=STEPS) return false;
+        if (n!=width+2+extra || (unsigned)v[0]>=phrases || (unsigned)v[1]>=STEPS) return false;
         int lane=extra ? v[2] : 0;
         const int *f=v+2+extra;
         if (lane<extra || lane>=VOICES || !valid(f,field_min,field_max,width)) return false;
@@ -219,7 +220,7 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
         if (version>=4 && f[FX]==TEMPO && f[OFFSET]) return false;
         if (f[FX]==TEMPO ? (f[VALUE]<40 || f[VALUE]>300) :
             f[VALUE]>255 && (version<4 || f[FX]!=GATE)) return false;
-        memcpy(s->phrase[v[0]][v[1]][lane].field,f,width*sizeof(int));
+        s->phrase[v[0]][v[1]][lane]=make_step(f[NOTE],f[INSTRUMENT],f[LEVEL],f[FX],f[VALUE],version>=4 ? f[OFFSET] : 0);
     } else if (version>=4 && !strcmp(key,"pads") && n>=2 && n<=PADS+1 && (unsigned)v[0]<tracks) {
         for (int i=1; i<n; i++) if ((unsigned)v[i]>=INSTRUMENTS) return false;
         memset(s->pads[v[0]],0,sizeof s->pads[v[0]]);
@@ -887,10 +888,12 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
             StepRule r=s->rule[i][j][lane];
             if (has_rule(r)) fprintf(f,"#tf-step %d %d %d %d %d %d %d %d\n",
                                      i,j,lane,r.hits,r.ramp,r.condition,r.a,r.b);
-            const int *p=s->phrase[i][j][lane].field;
-            if (!memcmp(p,empty_step.field,sizeof empty_step.field)) continue;
+            const Step *cell=&s->phrase[i][j][lane];
+            if (!memcmp(cell,&empty_step,sizeof *cell)) continue;
             if (lane) fprintf(f,"lane %d %d %d",i,j,lane);
             else fprintf(f,"step %d %d",i,j);
+            int p[FIELDS];
+            step_fields(cell,p);
             for (int k=0; k<FIELDS; k++) fprintf(f," %d",p[k]);
             fprintf(f,"\n");
         }

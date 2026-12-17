@@ -15,7 +15,7 @@ static double uniform(Generator *g) {
 
 static void strike(Engine *e, int t, int degree, int level, int stream) {
     int patch=e->song.source[t].param[PATCH_ID];
-    generate_note(e,t,(Step){{scale_note(&e->song,degree),patch,level,GATE,TICKS}},stream);
+    generate_note(e,t,make_step(scale_note(&e->song,degree),patch,level,GATE,TICKS,0),stream);
 }
 
 // Frequencies differ by exactly one revolution per cycle. Count quarter

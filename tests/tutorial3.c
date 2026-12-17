@@ -104,7 +104,7 @@ static void grid(void) {
                 used[p]=true;
                 int notes=0;
                 for (int k=0; k<16; k++) for (int v=0; v<VOICES; v++)
-                    notes+=song.phrase[p][k][v].field[NOTE]!=EMPTY;
+                    notes+=song.phrase[p][k][v].note!=EMPTY;
                 assert(!!notes==(p!=0x7e));
             }
         }
@@ -112,21 +112,21 @@ static void grid(void) {
     }
     printf("Grid %d chains, %d phrases, %d bars, %d captions\n",nc,np,count,cards);
     assert(nc==52 && np==121);
-    assert(song.instrument[song.phrase[0x2b][0][0].field[INSTRUMENT]].piece.variant==RIDE_BELL);
-    assert(song.phrase[0x79][4][0].field[NOTE]==64);
-    assert(song.phrase[0x16][14][0].field[FX]==RETRIG && song.phrase[0x16][14][0].field[VALUE]==3);
+    assert(song.instrument[song.phrase[0x2b][0][0].instrument].piece.variant==RIDE_BELL);
+    assert(song.phrase[0x79][4][0].note==64);
+    assert(song.phrase[0x16][14][0].fx==RETRIG && song.phrase[0x16][14][0].value==3);
     assert(song.rule[0x18][14][0].hits==2 && song.rule[0x18][14][0].ramp==RAMP_UP);
     const int tune[][8]={{64,64,67,69,71,71,69,69},{72,72,72,71,67,67,64,64},
                           {62,62,67,67,71,71,74,74},{72,71,69,69,66,66,63,63}};
     for (int i=0; i<64; i++) {
         int pitch=tune[i/16][i%16/2];
         for (int side=0; side<2; side++) {
-            int *f=song.phrase[0x47+side*16+i/16][i%16][0].field;
-            assert(f[NOTE]==pitch && f[VALUE]==5 && f[FX]==GATE);
+            Step *f=&song.phrase[0x47+side*16+i/16][i%16][0];
+            assert(f->note==pitch && f->value==5 && f->fx==GATE);
         }
         if (!(i%16) || pitch!=tune[i/16][(i%16-1)/2]) {
-            assert(song.phrase[0x70+i/16][i%16][0].field[NOTE]==pitch+12);
-            assert(song.phrase[song.chain[0x71][i/16]][i%16][0].field[NOTE]==pitch);
+            assert(song.phrase[0x70+i/16][i%16][0].note==pitch+12);
+            assert(song.phrase[song.chain[0x71][i/16]][i%16][0].note==pitch);
         }
     }
 }

@@ -27,7 +27,7 @@ static void phrase(void) {
     song_init(&song);
     song.enabled=3;
     song.order[0][1]=song.order[0][0]=song.chain[0][0]=0;
-    song.phrase[0][0][0]=(Step){{48,0,74,NONE,0}};
+    song.phrase[0][0][0]=make_step(48,0,74,NONE,0,0);
     song.instrument[0].param[CUTOFF]=800;
     song.send[0][0]=song.send[0][1]=10;
 }
@@ -279,7 +279,7 @@ static void tracker(void) {
     move(&e,xy(9,63,32,63,PAD_STEER),1);
     assert(e.voice[0][0].note==62 && e.voice[0][0].level==100);
     engine_render(&e,samples,6000);
-    assert(e.rhythm[0].fill.field[NOTE]==48 && e.serial==3);
+    assert(e.rhythm[0].fill.note==48 && e.serial==3);
     assert(!memcmp(&e.song,&song,sizeof song));
     song.enabled=1;
     start(&e,&song);
@@ -291,7 +291,7 @@ static void tracker(void) {
         start(&e,&song);
         for (int i=0; i<16; i++) {
             move(&e,xy(0,32,0,0,PAD_STEER),6000);
-            if (e.rhythm[0].fill.field[NOTE]!=EMPTY) masks[j]|=1u<<i;
+            if (e.rhythm[0].fill.note!=EMPTY) masks[j]|=1u<<i;
         }
     }
     assert(masks[0] && masks[1] && masks[0]!=masks[1]);

@@ -25,6 +25,8 @@ static SDL_Surface *square;
 static SDL_Renderer *square_renderer, *small_renderer;
 
 static int toast_top,toast_bottom;
+// The cases run serially. Keep one queue instead of several GiB of static snapshots.
+static Queue q;
 
 void ui_layer(SDL_Renderer *r, bool small) {
     toast_top=small ? 422*8 : 682*5;
@@ -100,7 +102,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"capacity-",9) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -359,7 +361,7 @@ static void check_history(UI *u, Engine *e, const Song *before, int cursor, int 
 
 static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song,before;
     Bank bank={0};
@@ -571,13 +573,13 @@ static void shared_test(void) {
     song_init(s);
     s->order[0][0]=s->order[1][0]=s->order[0][1]=0;
     s->chain[0][0]=s->chain[0][1]=0;
-    s->phrase[0][0][0]=(Step){{60,0,80,NONE,0}};
+    s->phrase[0][0][0]=make_step(60,0,80,NONE,0,0);
     s->instrument[1].param[GAIN]=42; // Unlinked custom sound
     before=*s;
     assert(simple_change(&u,1));
     int c=s->order[0][0], p=s->chain[c][0];
     assert(c!=0 && s->order[1][0]==c && p!=0 && s->chain[c][1]==p);
-    assert(simple_patch(s,0)==2 && s->phrase[p][0][0].field[INSTRUMENT]==2);
+    assert(simple_patch(s,0)==2 && s->phrase[p][0][0].instrument==2);
     assert(s->order[0][1]==0 && simple_patch(s,1)==0 && s->instrument[1].param[GAIN]==42);
     assert(!memcmp(s->chain[0],before.chain[0],sizeof s->chain[0]));
     assert(!memcmp(s->phrase[0],before.phrase[0],sizeof s->phrase[0]));
@@ -592,7 +594,7 @@ static void shared_test(void) {
 static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song *demo) {
     static UI u;
     static Engine e;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Song saved;
     Bank bank={0};
     assert(input_load(pad,"app/buttons.cfg"));
@@ -694,7 +696,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
     press(&u,EDIT);
     for (int i=0; i<16; i++) if (i/4!=2)
         for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
-            int note=u.song.phrase[i][j][k].field[NOTE];
+            int note=u.song.phrase[i][j][k].note;
             if (note>=0) assert(snap_note(&u.song,note)==note);
         }
     assert(u.screen==HOME && !u.playing && u.song.bpm==113 && u.song.root==51 && u.song.scale==PHRYGIAN);
@@ -905,7 +907,7 @@ static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song
 }
 
 static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song demo;
@@ -992,9 +994,9 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     chord(&u,NAV,RIGHT);
     assert(u.screen==PHRASE && u.song.enabled==7);
     press(&u,DOWN);
-    assert(selected_step(&u)->field[NOTE]==EMPTY);
+    assert(selected_step(&u)->note==EMPTY);
     chord(&u,EDIT,RIGHT);
-    assert(u.song.enabled==15 && selected_step(&u)->field[NOTE]==60);
+    assert(u.song.enabled==15 && selected_step(&u)->note==60);
     choose(&u,HOME);
     choose(&u,REMOVE_TRACK); press(&u,EDIT);
     assert(u.track==0 && u.song.enabled==7);
@@ -1004,7 +1006,7 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     for (int i=0; i<3; i++) press(&u,RIGHT);
     assert(u.add_tile);
     press(&u,EDIT);
-    assert(u.track==3 && u.song.enabled==15 && selected_step(&u)->field[NOTE]==60);
+    assert(u.track==3 && u.song.enabled==15 && selected_step(&u)->note==60);
     assert(u.picker && !u.pick);
     press(&u,EDIT);
     play_blocks(&u,&e,1);
@@ -1033,7 +1035,7 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
 }
 
 static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e, ref;
     static UI u;
     Song song;
@@ -1192,7 +1194,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -1232,9 +1234,9 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
     tap(&u,CLEAR);
 
     u.screen=PHRASE;
-    chord(&u,EDIT,RIGHT); assert(selected_step(&u)->field[NOTE]==60);
-    chord(&u,EDIT,RIGHT); assert(selected_step(&u)->field[NOTE]==61);
-    chord(&u,EDIT,UP); assert(selected_step(&u)->field[NOTE]==68);
+    chord(&u,EDIT,RIGHT); assert(selected_step(&u)->note==60);
+    chord(&u,EDIT,RIGHT); assert(selected_step(&u)->note==61);
+    chord(&u,EDIT,UP); assert(selected_step(&u)->note==68);
     capture(&u,s,r,"../tuning-phrase.bmp");
     play_blocks(&u,&e,1);
     u.screen=SOURCE;
@@ -1264,7 +1266,7 @@ static void tuning_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e, ref;
     static UI u;
     Song song;
@@ -1276,7 +1278,7 @@ static void scale_picker_test(SDL_Surface *s, SDL_Renderer *r) {
     song.root=60; song.scale=MAJOR; song.bpm=120;
     song.source[0].param[LOCK]=1;
     song.order[0][0]=song.chain[0][0]=0;
-    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{63,0,85,NONE,0}};
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=make_step(63,0,85,NONE,0,0);
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     choose(&u,SONG);
@@ -1389,7 +1391,7 @@ static void scene_restart(UI *u, Engine *e) {
 
 static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song, loaded;
     Bank bank={0};
@@ -1583,7 +1585,7 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
 
 static void scene_cursor_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song;
     Bank bank={0};
@@ -1662,7 +1664,7 @@ static void scene_cursor_test(SDL_Surface *s, SDL_Renderer *r) {
 
 static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song;
     Bank bank={0};
@@ -1762,7 +1764,7 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void midi_ui_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -1850,7 +1852,7 @@ static void midi_ui_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void master_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -1948,7 +1950,7 @@ static void master_test(SDL_Surface *s, SDL_Renderer *r) {
 static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u, loaded;
     static Engine e;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Song song;
     Bank bank={0};
     float out[2*BLOCK];
@@ -1957,7 +1959,7 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     song_init(&song);
     song.enabled=1;
     song.order[0][0]=song.chain[0][0]=0;
-    song.phrase[0][0][0]=(Step){{60,0,80,GATE,6}};
+    song.phrase[0][0][0]=make_step(60,0,80,GATE,6,0);
     engine_init(&e,&song,NULL);
     ui_init(&u,&q,&bank,&song);
     assert(u.prefs.click.level==50 && !u.prefs.click.sound && !u.prefs.click.bars &&
@@ -2126,7 +2128,7 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -2137,7 +2139,7 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     song.enabled=3;
     song.source[1].param[SOURCE_TYPE]=LOOP;
     song.order[0][0]=song.chain[0][0]=0;
-    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{60+i,0,60,GATE,4}};
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=make_step(60+i,0,60,GATE,4,0);
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     choose(&u,SONG);
@@ -2194,8 +2196,48 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     puts("Rhythm, meter picker, grouping, live sync, LOOP controls and tracker display passed");
 }
 
+static void capacity_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static UI u;
+    static Song song;
+    static Engine e;
+    Bank bank={0};
+    memset(&q,0,sizeof q);
+    song_init(&song);
+    song.order[0][0]=CHAINS-2;
+    song.chain[CHAINS-1][0]=PHRASES-2;
+    song.phrase[PHRASES-1][0][0]=make_step(60,63,100,GATE,65535,5);
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&bank);
+    u.screen=SEQUENCE;
+    chord(&u,EDIT,RIGHT);
+    assert(selected_chain(&u)==CHAINS-1);
+    chord(&u,NAV,RIGHT);
+    chord(&u,EDIT,UP);
+    assert(selected_phrase(&u)==PHRASES-1);
+    capture(&u,surface,r,"build/capacity-chain.bmp");
+    chord(&u,NAV,RIGHT);
+    assert(selected_step(&u)->value==65535);
+    capture(&u,surface,r,"build/capacity-phrase.bmp");
+    chord(&u,NAV,EDIT);
+    assert(u.picker==STEP_EDITOR && u.step_phrase==PHRASES-1);
+    capture(&u,surface,r,"build/capacity-step.bmp");
+    tap(&u,CLEAR);
+    process_commands(&q,&e);
+    chord(&u,EDIT,CLEAR);
+    assert(selected_step(&u)->note==EMPTY);
+    chord(&u,MENU,LEFT);
+    process_commands(&q,&e);
+    assert(selected_step(&u)->note==60 && !memcmp(&u.song,&e.song,sizeof song));
+    chord(&u,NAV,HELP);
+    assert(u.vary.edit.scope==VS_PHRASE && u.vary.edit.id==PHRASES-1);
+    capture(&u,surface,r,"build/capacity-vary.bmp");
+    press(&u,CLEAR);
+    free(u.vary.candidate); free(u.vary.origin);
+    history_free(&u.history);
+}
+
 static void step_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song, before;
@@ -2207,7 +2249,7 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
     song.order[0][0]=song.chain[0][0]=0;
     song.chain[0][1]=3;
     for (int i=0; i<STEPS; i++) {
-        song.phrase[0][i][0]=(Step){{60,0,90,GATE,3}};
+        song.phrase[0][i][0]=make_step(60,0,90,GATE,3,0);
         song.rule[0][i][0]=(StepRule){.condition=ON_FILL};
     }
     song.rule[0][6][0]=(StepRule){.hits=2};
@@ -2289,7 +2331,7 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song;
@@ -2356,7 +2398,7 @@ static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e, ref;
     static UI u;
     Song song;
@@ -2368,7 +2410,7 @@ static void chords_test(SDL_Surface *s, SDL_Renderer *r) {
     song.root=60;
     song.scale=MAJOR;
     song.order[0][0]=song.chain[0][0]=0;
-    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=(Step){{65,0,85,NONE,0}};
+    for (int i=0; i<STEPS; i++) song.phrase[0][i][0]=make_step(65,0,85,NONE,0,0);
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     choose(&u,SOURCE); u.cursor[SOURCE]=source_rows(PHRASE_SOURCE);
@@ -2481,7 +2523,7 @@ static void settle(UI *u) {
 }
 
 static void live_loop_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static UI u;
     static Engine e;
     static Song song, before;
@@ -2632,7 +2674,7 @@ static void live_loop_test(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -2752,12 +2794,12 @@ static void loop_test(SDL_Surface *s, SDL_Renderer *r) {
 // Only the UI snapshot is modified. No frames are submitted during the test.
 static void status_test(SDL_Thread *writer, SDL_Surface *surface, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    static Queue q; // recording_test still has a live writer.
     static Bank bank;
     song_init(&u.song);
     u.song.enabled=1;
     u.song.order[0][0]=u.song.chain[0][0]=0;
-    u.song.phrase[0][0][0].field[NOTE]=64;
+    u.song.phrase[0][0][0].note=64;
     u.cursor[SEQUENCE]=3;
     u.sampler.slot=EMPTY;
     u.queue=&q;
@@ -2929,7 +2971,7 @@ static void confirm_test(const UI *base, SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song, before;
@@ -3058,7 +3100,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     button(&u,EDIT,false);
     press(&u,NAV);
     play_blocks(&u,&e,1);
-    assert(!u.notes && u.song.order[0][7]==0 && u.song.phrase[0][0][0].field[NOTE]==67);
+    assert(!u.notes && u.song.order[0][7]==0 && u.song.phrase[0][0][0].note==67);
     choose(&u,UNDO_TAKE);
     assert(!memcmp(&u.song,&song,sizeof song));
     play_blocks(&u,&e,1);
@@ -3093,7 +3135,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     assert(!u.midi_name[0] && e.live[0].voice.stage==TAIL);
     press(&u,START);
     play_blocks(&u,&e,1);
-    assert(!u.notes && u.song.order[0][7]==0 && u.song.order[0][0]==EMPTY && u.song.phrase[0][0][0].field[NOTE]==64 && u.song.phrase[0][0][1].field[NOTE]==67);
+    assert(!u.notes && u.song.order[0][7]==0 && u.song.order[0][0]==EMPTY && u.song.phrase[0][0][0].note==64 && u.song.phrase[0][0][1].note==67);
     assert(!mkfifo(fifo,0600));
     for (int i=0; i<400 && !u.midi_name[0]; i++) { SDL_Delay(10); ui_receive(&u); }
     assert(!strcmp(u.midi_name,fifo));
@@ -3154,7 +3196,7 @@ static void recording_test(SDL_Surface *surface, SDL_Renderer *renderer) {
 }
 
 static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static UI u;
     static Song song;
     Bank bank={0};
@@ -3292,7 +3334,7 @@ static void mic_test(SDL_Surface *surface, SDL_Renderer *renderer) {
 
 static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     Song song;
     Bank bank={0};
@@ -3357,7 +3399,7 @@ static void cc0_pack(SDL_Surface *s, SDL_Renderer *r) {
 
 static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song;
     Bank bank={0};
@@ -3491,7 +3533,7 @@ static void auto_sampler(SDL_Surface *surface, SDL_Renderer *r) {
 }
 
 static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static UI u;
     static Engine e;
     static Song song;
@@ -3664,7 +3706,7 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
 
 static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     Song song;
     Bank bank={0};
@@ -3899,7 +3941,7 @@ static void lit_swarm(UI *u, Engine *e) {
 }
 
 static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -4021,7 +4063,7 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
 }
 
 static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song;
@@ -4124,7 +4166,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
 }
 
 static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song;
@@ -4336,7 +4378,7 @@ static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
 }
 
 static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song;
@@ -4484,7 +4526,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
 }
 
 static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     static Song song;
@@ -4652,7 +4694,7 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
 }
 
 static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static UI u;
     Song song;
@@ -4767,7 +4809,7 @@ static void motion_song(SDL_Surface *s, SDL_Renderer *r) {
 
 static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song, loaded;
     Bank b={0};
@@ -4920,7 +4962,7 @@ static void sample_section(SDL_Surface *surface, SDL_Renderer *renderer) {
             e.song.source[0].param[LOCK]=1;
             e.song.scale=MAJOR; e.song.root=60;
             e.song.order[0][0]=e.song.chain[0][0]=0;
-            e.song.phrase[0][0][0]=(Step){{49,id,100,NONE,0}};
+            e.song.phrase[0][0][0]=make_step(49,id,100,NONE,0,0);
             engine_play(&e,0,0,EMPTY);
             engine_render(&e,audio,1);
             assert(e.voice[0][0].position==3421);
@@ -4978,7 +5020,7 @@ static void audit_rows(UI *u, SDL_Renderer *r, int *row, int n) {
 }
 
 static void simple_audit(SDL_Renderer *normal) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static UI u;
     Song song;
     Bank bank={0};
@@ -5199,7 +5241,7 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
 // Freeze both the signal history and UI clock, including the reflection,
 // gravity, phosphor decay and track levels. No capture device is opened.
 static void view_test(SDL_Surface *s, SDL_Renderer *r) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static UI u;
     static Engine engine;
     static Song song;
@@ -5344,7 +5386,7 @@ static void view_test(SDL_Surface *s, SDL_Renderer *r) {
 
 static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine engine;
     static Song song, disk;
     Bank bank={0};
@@ -5355,7 +5397,7 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     song_init(&song);
     song.enabled=1;
     song.order[0][0]=song.chain[0][0]=0;
-    song.phrase[0][0][0].field[NOTE]=68;
+    song.phrase[0][0][0].note=68;
     disk=song;
     disk.bpm=293;
     engine_init(&engine,&song,&q.bank);
@@ -5422,10 +5464,10 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     for (int i=0; i<2; i++) {
         int mod=i ? NAV : EDIT;
         u.song.order[0][0]=u.song.chain[0][0]=0;
-        u.song.phrase[0][0][0].field[NOTE]=68;
+        u.song.phrase[0][0][0].note=68;
         choose(&u,PHRASE);
         chord(&u,mod,CLEAR);
-        assert(u.screen==PHRASE && selected_step(&u)->field[NOTE]==EMPTY);
+        assert(u.screen==PHRASE && selected_step(&u)->note==EMPTY);
         choose(&u,CHAIN);
         chord(&u,mod,CLEAR);
         assert(u.screen==CHAIN && selected_phrase(&u)==EMPTY);
@@ -5446,9 +5488,9 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
     tap(&u,EDIT);
     process_commands(&q,&engine);
     u.song.chain[0][0]=0;
-    u.song.phrase[0][0][0].field[NOTE]=68;
-    u.song.phrase[0][0][1].field[NOTE]=69;
-    u.song.phrase[0][0][1].field[INSTRUMENT]=5;
+    u.song.phrase[0][0][0].note=68;
+    u.song.phrase[0][0][1].note=69;
+    u.song.phrase[0][0][1].instrument=5;
     choose(&u,PHRASE);
     chord(&u,NAV,UP);
     chord(&u,NAV,AUDITION);
@@ -5521,7 +5563,7 @@ static void tab_pixels(UI *u, SDL_Renderer *r, SDL_Surface *s, int lw) {
 
 static void crowded_tabs(const UI *base, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    static Queue q; // Nested inside layout_test.
     u=*base;
     u.queue=&q;
     u.song.rhythm.click=1;
@@ -5555,7 +5597,7 @@ static void crowded_tabs(const UI *base, SDL_Renderer *r) {
 }
 
 static void layout_test(void) {
-    static Queue q;
+    memset(&q,0,sizeof q);
     static UI u;
     static Engine e;
     Song song;
@@ -5696,7 +5738,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
     assert(slow==2 && encoder_turn(&k,cosf(0.5f),-sinf(0.5f))>slow);
     static UI u;
     static Engine e;
-    static Queue q;
+    memset(&q,0,sizeof q);
     Bank bank={0};
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
@@ -5978,7 +6020,7 @@ static void controller_test(void) {
     assert(!remove("build/gamecontrollerdb.txt"));
     assert(pad);
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     u.queue=&q;
 
     u.song.enabled=1;
@@ -6127,7 +6169,7 @@ static void renew_test(UI *u, SDL_Surface *surface, SDL_Renderer *r, struct ifad
 
 static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine engine;
     Bank bank={0};
     char tmp[]="build/wifi-ui-XXXXXX";
@@ -6324,13 +6366,13 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
 
 static void scope_test(SDL_Surface *surface, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song s, original;
     Bank bank={0};
     song_init(&s);
     s.order[0][1]=s.order[1][2]=s.chain[0x10][0]=s.chain[0x10][1]=0x10;
-    s.phrase[0x10][0][0]=(Step){{60,8,90,GATE,3}};
+    s.phrase[0x10][0][0]=make_step(60,8,90,GATE,3,0);
     s.instrument[8].param[TYPE]=DRUM;
     s.source[1].param[PATCH_ID]=8;
     ui_init(&u,&q,&bank,&s);
@@ -6344,7 +6386,7 @@ static void scope_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(u.vary.edit.copy==V_EVERYWHERE);
     press(&u,EDIT); press(&u,EDIT);
     assert(play_blocks(&u,&e,1)>0 && e.loop_phrase==LOOP_LINK && e.track==1);
-    assert(e.song.order[0][1]==0x10 && e.song.phrase[0x10][0][0].field[LEVEL]!=90);
+    assert(e.song.order[0][1]==0x10 && e.song.phrase[0x10][0][0].level!=90);
     press(&u,CLEAR); play_blocks(&u,&e,1);
     assert(!memcmp(&s,&e.song,sizeof s));
     u.screen=CHAIN;
@@ -6373,7 +6415,7 @@ static void scope_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_history(&u,false); play_blocks(&u,&e,1);
     assert(!memcmp(&s,&u.song,sizeof s) && !memcmp(&s,&e.song,sizeof s));
     if (u.playing) { press(&u,START); play_blocks(&u,&e,1); }
-    for (int p=0x11; p<0x20; p++) u.song.phrase[p][0][0]=s.phrase[0x10][0][0];
+    for (int p=0x11; p<PHRASES; p++) u.song.phrase[p][0][0]=s.phrase[0x10][0][0];
     history_reset(&u);
     chord(&u,NAV,HELP);
     press(&u,LEFT);
@@ -6436,13 +6478,13 @@ static void scope_test(SDL_Surface *surface, SDL_Renderer *r) {
 
 static void vary_test(SDL_Surface *surface, SDL_Renderer *r) {
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     static Song song, saved, kept;
     Bank bank={0};
     song_init(&song);
     song.order[0][0]=song.chain[0][0]=0;
-    song.phrase[0][0][0]=(Step){{60,0,90,GATE,3}};
+    song.phrase[0][0][0]=make_step(60,0,90,GATE,3,0);
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,SONG);
@@ -6552,7 +6594,7 @@ static void vary_test(SDL_Surface *surface, SDL_Renderer *r) {
 static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     static Song song;
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     Bank bank={0};
     song_init(&song);
@@ -6614,7 +6656,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
 static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     static Song song;
     static UI u;
-    static Queue q;
+    memset(&q,0,sizeof q);
     static Engine e;
     Bank bank={0};
     song_init(&song);
@@ -6750,7 +6792,7 @@ int main(void) {
     assert(s);
     SDL_Renderer *r=SDL_CreateSoftwareRenderer(s);
     assert(r);
-    Song song;
+    static Song song;
     Bank bank={0};
     char error[80];
     assert(song_load(&song,"tests/fixtures/prism-drift.tfly",error,sizeof error));
@@ -6782,6 +6824,7 @@ int main(void) {
     loop_test(s,r);
     scale_picker_test(s,r);
     tuning_test(s,r);
+    capacity_test(s,r);
     step_test(s,r);
     arpeg_test(s,r);
     chords_test(s,r);
@@ -6811,8 +6854,8 @@ int main(void) {
     lesson(s,r,true);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
-    UI u;
-    static Queue q;
+    static UI u;
+    memset(&q,0,sizeof q);
     static Engine e;
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
@@ -6883,7 +6926,7 @@ int main(void) {
         assert(u.screen==i);
         if (i==PHRASE) {
             chord(&u,NAV,UP);
-            assert(u.lane==1 && selected_step(&u)->field[NOTE]==53);
+            assert(u.lane==1 && selected_step(&u)->note==53);
         }
         capture(&u,s,r,i==CHAIN ? "build/chain.bmp" : "build/phrase.bmp");
 
@@ -6938,18 +6981,18 @@ int main(void) {
         chord(&u,EDIT,RIGHT);
         chord(&u,NAV,RIGHT);
     }
-    assert(selected_step(&u)->field[NOTE]==60);
+    assert(selected_step(&u)->note==60);
     chord(&u,NAV,LEFT);
     chord(&u,EDIT,CLEAR);
-    assert(selected_step(&u)->field[NOTE]==EMPTY);
+    assert(selected_step(&u)->note==EMPTY);
     chord(&u,EDIT,CLEAR);
-    assert(selected_step(&u)->field[NOTE]==OFF);
+    assert(selected_step(&u)->note==OFF);
     choose(&u,SAVE_SONG); tap(&u,EDIT); tap(&u,EDIT);
     assert(song_load(&song,"songs/01.tfly",error,sizeof error));
-    assert(song.phrase[0][0][0].field[NOTE]==OFF);
+    assert(song.phrase[0][0][0].note==OFF);
     chord(&u,EDIT,CLEAR);
     u.choice=1; choose(&u,LOAD_SONG); tap(&u,EDIT); tap(&u,EDIT);
-    assert(u.screen==HOME && selected_step(&u)->field[NOTE]==OFF);
+    assert(u.screen==HOME && selected_step(&u)->note==OFF);
     sampler_disconnect(&u);
     remove("settings.cfg");
     process_commands(&q,&e);

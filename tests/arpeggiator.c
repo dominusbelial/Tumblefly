@@ -106,7 +106,7 @@ static void clocks(void) {
     }
     init(ARPEG_UP,ARPEG_HARMONY);
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][1][0]=(Step){{EMPTY,0,0,TEMPO,240}};
+    s.phrase[0][1][0]=make_step(EMPTY,0,0,TEMPO,240,0);
     play();
     render(9000); assert(e.serial==2 && e.bpm==240);
     render(1); assert(e.serial==3);
@@ -201,7 +201,7 @@ static void rolls(void) {
         s.order[0][0]=s.chain[0][0]=0;
         s.rhythm.swing=50;
         for (int i=0; i<4; i++) {
-            s.phrase[0][i][i%2]=(Step){{60,0,90,GATE,6}};
+            s.phrase[0][i][i%2]=make_step(60,0,90,GATE,6,0);
             s.rule[0][i][i%2]=(StepRule){.hits=n,.ramp=RAMP_DOWN};
         }
         play(); e.midi=&q.output;
@@ -210,7 +210,7 @@ static void rolls(void) {
         render(72001);
         assert(wire(false)==1);
         engine_stop(&e); wire(true);
-        s.phrase[0][0][0].field[FX]=NONE;
+        s.phrase[0][0][0].fx=NONE;
         memset(&q.output,0,sizeof q.output);
         play(); e.midi=&q.output;
         render(1); assert(wire(false)==1);
@@ -236,7 +236,7 @@ static void rolls(void) {
     s.feel[0].speed=QUAD_RATE;
     s.feel[0].timing=20;
     for (int i=0; i<STEPS; i++) {
-        s.phrase[0][i][0]=(Step){{60,0,90,GATE,6,5}};
+        s.phrase[0][i][0]=make_step(60,0,90,GATE,6,5);
         if (i%2) s.rule[0][i][0].hits=4;
     }
     play(); e.midi=&q.output;
@@ -359,13 +359,13 @@ static void sources(void) {
     play();
     engine_record(&e,0,1,1);
     render(1);
-    assert(e.serial && e.recording.count==1 && e.recording.step[0][0].field[VALUE]==24);
+    assert(e.serial && e.recording.count==1 && e.recording.step[0][0].value==24);
     assert(song_insert(&s,&e.recording,0)==0);
     int first=latest()->note;
     s.source[0].param[SOURCE_TYPE]=PHRASE_SOURCE;
     play(); render(1); assert(latest()->note==first);
     render(24000); assert(e.serial==4);
-    s.phrase[0][1][0]=(Step){{first+2,0,90,GATE,24}};
+    s.phrase[0][1][0]=make_step(first+2,0,90,GATE,24,0);
     play(); render(6001);
     assert(e.arpeggio[0].count==2 && latest()->note==first+2);
     render(18000); assert(e.arpeggio[0].count==1);

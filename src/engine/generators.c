@@ -125,7 +125,7 @@ static void butterfly(Engine *e, int t) {
             const Tuning *a=&e->song.tuning;
             int fifth=degree_mode(a) ? nearest_degree(a,700) : 7;
             int pitch=wrap_note(&e->song,e->song.root-a->n+(l->x<0 ? fifth : 0));
-            generate_note(e,t,(Step){{snap_note(&e->song,pitch),p[PATCH_ID],90,GATE,24}},b);
+            generate_note(e,t,make_step(snap_note(&e->song,pitch),p[PATCH_ID],90,GATE,24,0),b);
         }
     }
 }
@@ -153,14 +153,14 @@ static void melody(Engine *e, int t) {
         if (z<0.3 && ((local_step(e,t)/period)&1)) continue;
         int degree=limit((l.x+20)/40*range,0,range-1);
         int note=scale_note(&e->song,degree+n);
-        generate_note(e,t,(Step){{note,p[PATCH_ID],(int)(25+60*z),GATE,period*TICKS}},b);
+        generate_note(e,t,make_step(note,p[PATCH_ID],(int)(25+60*z),GATE,period*TICKS,0),b);
     }
 }
 
 // Resolve quantised collisions on the beat, using the scale then in effect.
 static void play_hit(Engine *e, int t, WallHit hit) {
     int degree=hit.wall+scale_size(&e->song)*hit.octave;
-    generate_note(e,t,(Step){{scale_note(&e->song,degree),hit.patch,hit.level,GATE,TICKS}},EMPTY);
+    generate_note(e,t,make_step(scale_note(&e->song,degree),hit.patch,hit.level,GATE,TICKS,0),EMPTY);
 }
 
 static void hit(Engine *e, int t, int wall, int ball, double speed) {

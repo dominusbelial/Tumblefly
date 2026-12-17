@@ -188,7 +188,7 @@ static void link_cell(SDL_Renderer *r, bool small, int x, int y, bool active, in
     char label[16]="--";
     if (v>=0) snprintf(label,sizeof label,"%02X",v);
     if (!enabled && !active) text(r,x,y,small ? 2 : 3,DIM,"%s",label);
-    else grid_cell(r,small,x,y,small ? 42 : 58,active,label);
+    else grid_cell(r,small,x,y,v>255 ? (small ? 52 : 70) : (small ? 42 : 58),active,label);
 }
 static void note_name(char *s, size_t len, int n) {
     const char *notes[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -276,7 +276,7 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         for (int k=0; k<VOICES; k++) {
             bool used=false;
             for (int i=0; i<STEPS; i++)
-                if (u->song.phrase[phrase][i][k].field[NOTE]!=EMPTY) used=true;
+                if (u->song.phrase[phrase][i][k].note!=EMPTY) used=true;
             rect(r,small ? 40+22*k : 489+25*k,small ? 89 : 107,17,small ? 8 : 16,k==u->lane ? MINT : used ? BLUE : LINE);
         }
         text(r,small ? 95 : 132,columns,2,MUTED,"%s   INST   VOL    FX     VALUE  TICK",degree_mode(&u->song.tuning) ? "DEG " : "NOTE");
@@ -313,7 +313,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
             StepRule rule=u->song.rule[phrase][i][u->lane];
             if (rule.hits) text(r,small ? 593 : 611,small ? y : y+3,2,MINT,"X%d",rule.hits);
             if (rule.condition) rect(r,small ? 581 : 611,small ? y : y+20,small ? 5 : 23,small ? 14 : 4,BLUE);
-            const int *v=u->song.phrase[phrase][i][u->lane].field;
+            int v[FIELDS];
+            step_fields(&u->song.phrase[phrase][i][u->lane],v);
             for (int j=0; j<FIELDS; j++) {
                 if (j==NOTE && u->song.instrument[v[INSTRUMENT]].slices.count) note_name(s,sizeof s,v[j]);
                 else if (j==NOTE) pitch_name(s,sizeof s,&u->song,v[j]);
@@ -1667,8 +1668,8 @@ static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accen
     for (int i=0; i<STEPS; i++) {
         int height=6;
         for (int k=0; p!=EMPTY && k<VOICES; k++) {
-            const int *f=u->song.phrase[p][i][k].field;
-            if ((unsigned)f[NOTE]<OFF) height+=8+f[LEVEL]/5;
+            const Step *f=&u->song.phrase[p][i][k];
+            if ((unsigned)f->note<OFF) height+=8+f->level/5;
         }
         if (height>94) height=94;
         bool now=i==step;
@@ -1888,21 +1889,23 @@ static SDL_Texture *picker_grid[PICK_PAGES], *scale_grid, *view_grid;
 static SDL_Renderer *picker_owner;
 
 void ui_prepare_picker(SDL_Renderer *r) {
-    UI demo={.picker=SOURCE_PICKER};
-    demo.song.source[0]=default_source;
-    demo.song.source[0].param[N_BALLS]=5;
-    demo.song.enabled=3;
+    UI *demo=calloc(1,sizeof *demo);
+    if (!demo) return;
+    demo->picker=SOURCE_PICKER;
+    demo->song.source[0]=default_source;
+    demo->song.source[0].param[N_BALLS]=5;
+    demo->song.enabled=3;
     for (int i=0; i<STEPS; i++) {
-        for (int k=0; k<VOICES; k++) demo.song.phrase[0][i][k]=empty_step;
-        if (i%3) demo.song.phrase[0][i][0]=(Step){{60,0,40+i*4}};
+        for (int k=0; k<VOICES; k++) demo->song.phrase[0][i][k]=empty_step;
+        if (i%3) demo->song.phrase[0][i][0]=make_step(60,0,40+i*4,NONE,0,0);
     }
     SDL_Surface *surface=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
-    if (!surface) return;
+    if (!surface) { free(demo); return; }
     SDL_Renderer *canvas=SDL_CreateSoftwareRenderer(surface);
     if (canvas) {
         SDL_SetSurfaceBlendMode(surface,SDL_BLENDMODE_NONE);
         for (int page=0; page<PICK_PAGES; page++) {
-            pick_background(&demo,canvas,page*PICK_PAGE);
+            pick_background(demo,canvas,page*PICK_PAGE);
             SDL_RenderPresent(canvas);
             picker_grid[page]=SDL_CreateTextureFromSurface(r,surface);
         }
@@ -1920,6 +1923,7 @@ void ui_prepare_picker(SDL_Renderer *r) {
         view_grid=SDL_CreateTexture(r,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,FREQS,HISTORY_ROWS);
         picker_owner=r;
     }
+    free(demo);
     SDL_FreeSurface(surface);
 }
 
@@ -3114,7 +3118,7 @@ static void hints(const UI *u, SDL_Renderer *r) {
         else snprintf(axis[j],32,"%s/%s",a->name,a[1].name);
     }
     if (screen==CHAIN || (screen==SEQUENCE && u->cursor[screen]>=3)) clear="UNLINK";
-    if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->field[NOTE]==EMPTY ? "ADD OFF" : "CLEAR";
+    if (screen==PHRASE && u->column==NOTE) clear=selected_step(u)->note==EMPTY ? "ADD OFF" : "CLEAR";
     if (u->lead) {
         hint_line(r,small,0,"B / START","CANCEL COUNT-IN",NULL);
         hint_line(r,small,1,"BEAT 1",u->lead==LEAD_PLAY ? "PLAYBACK STARTS" : "RECORDING STARTS",NULL);
@@ -4264,14 +4268,14 @@ static void step_page(const UI *u, SDL_Renderer *r) {
         }
         text(r,x,top+dy*7+6*z,z,MUTED,"ONE DECISION FOR ALL HITS ON THE STEP");
     } else {
-        const int *f=u->song.phrase[p][step][k].field;
+        const Step *f=&u->song.phrase[p][step][k];
         char note[16], hits[8], pass[12], cycle[8], lane[16], phrase[12];
-        pitch_name(note,sizeof note,&u->song,f[NOTE]);
-        text(r,x+63*z,small ? 27 : 46,z,TEXT,"P%02X L%d %02X %s I%02X",p,k+1,step,note,f[INSTRUMENT]);
+        pitch_name(note,sizeof note,&u->song,f->note);
+        text(r,x+63*z,small ? 27 : 46,z,TEXT,"P%02X L%d %02X %s I%02X",p,k+1,step,note,f->instrument);
         for (int i=0; i<STEPS; i++) {
             StepRule m=u->song.rule[p][i][k];
             int left=x+i*w/STEPS, width=w/STEPS-2*z;
-            bool used=(unsigned)u->song.phrase[p][i][k].field[NOTE]<OFF;
+            bool used=(unsigned)u->song.phrase[p][i][k].note<OFF;
             int ink=i==step ? BG : used ? TEXT : DIM;
             rect(r,left,top,width,dy+8*z,i==step ? MINT : used ? LINE : PANEL);
             text(r,left+3*z,top+4*z,z,ink,"%02X",i);
@@ -4299,7 +4303,7 @@ static void step_page(const UI *u, SDL_Renderer *r) {
             y+=dy;
         }
         const char *tip=arpeg_enabled(&u->song,u->track) ? "ARPEGGIATOR ON / RATCHETS BYPASSED" :
-                        (unsigned)f[NOTE]>=OFF ? "NO ATTACK HERE / L OR R TO MOVE" : detail[a.condition];
+                        (unsigned)f->note>=OFF ? "NO ATTACK HERE / L OR R TO MOVE" : detail[a.condition];
         text(r,x,small ? 395 : 630,z,MUTED,"%s",tip);
     }
     hint_bar(u,r);

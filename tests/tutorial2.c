@@ -158,7 +158,7 @@ static void trace(int n, uint64_t serial, uint64_t previous) {
             if (t==3) {
                 int chain=e.song.order[e.row][t], phrase=e.song.chain[chain][e.chain_row];
                 int step=i==5 || i==8 ? 0 : e.bar_step;
-                assert(k<4 && v->note==song.phrase[phrase][step][k].field[NOTE]+e.transpose);
+                assert(k<4 && v->note==song.phrase[phrase][step][k].note+e.transpose);
             }
             if (t==1) {
                 assert(k<4 && v->instrument==8+k);

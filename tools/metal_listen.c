@@ -96,8 +96,8 @@ static void drums(void) {
             s.instrument[3]=preset_sound(find_sound("Ember tom"));
             for (int i=9; i<=14; i++) s.instrument[i]=s.instrument[3];
             for (int p=8; p<12; p++) for (int j=0; j<14; j+=2)
-                if (s.phrase[p][j][j/2%6].field[NOTE]!=EMPTY)
-                    s.phrase[p][j][j/2%6].field[NOTE]=77-2*j;
+                if (s.phrase[p][j][j/2%6].note!=EMPTY)
+                    s.phrase[p][j][j/2%6].note=77-2*j;
         }
         render(old ? "toms-before" : "toms-after",SHELLS,2,false,true);
         part(HANDS);
@@ -178,7 +178,7 @@ static void strings(void) {
         s.enabled=17;
         s.instrument[32]=preset_sound(LOW_A_CHUG); s.amp[4]=amp_preset[2];
         s.amp[4].value[AMP_TIGHT]=(int[]){30,80,110}[i];
-        for (int p=72; p<74; p++) for (int j=0; j<16; j++) s.phrase[p][j][0].field[NOTE]=33;
+        for (int p=72; p<74; p++) for (int j=0; j<16; j++) s.phrase[p][j][0].note=33;
         snprintf(name,sizeof name,"tight-%d",s.amp[4].value[AMP_TIGHT]);
         render(name,BAND,2,false,true);
     }
@@ -246,12 +246,12 @@ static void cells(void) {
                 Step *a=s.phrase[lane][j%16];
                 if (clean && !(j%8)) for (int k=0; k<3; k++) {
                     int key=(int[][3]){{52,59,65},{53,59,64},{52,58,62},{51,57,64}}[j/8][k];
-                    a[k]=(Step){{key,8*t,t ? 42 : 64,GATE,40}};
+                    a[k]=make_step(key,8*t,t ? 42 : 64,GATE,40,0);
                 }
-                if (i<3 && (i!=2 || j%4!=3)) *a=(Step){{root+7*t,8*t,t ? 32 : 77,GATE,i==2 ? 3 : 5}};
-                if (i==5 && !(j%2)) *a=(Step){{root-12,t*8,t ? 38 : 74,GATE,t ? 9 : 10}};
+                if (i<3 && (i!=2 || j%4!=3)) *a=make_step(root+7*t,8*t,t ? 32 : 77,GATE,i==2 ? 3 : 5,0);
+                if (i==5 && !(j%2)) *a=make_step(root-12,t*8,t ? 38 : 74,GATE,t ? 9 : 10,0);
                 if (i==6) {
-                    *a=(Step){{40+4*t+j/4%3,8*t,27}};
+                    *a=make_step(40+4*t+j/4%3,8*t,27,NONE,0,0);
                     s.rule[lane][j%16][0].hits=2;
                 }
             }

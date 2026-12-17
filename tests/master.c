@@ -200,7 +200,7 @@ static void dynamics(void) {
     for (int t=0; t<TRACKS; t++) {
         s.order[0][t]=s.chain[0][0]=0;
         for (int k=0; k<VOICE_BUDGET/TRACKS; k++)
-            s.phrase[0][0][k]=(Step){{60,0,100,NONE,0}};
+            s.phrase[0][0][k]=make_step(60,0,100,NONE,0,0);
     }
     engine_init(&e,&s,NULL);
     engine_play(&e,0,0,EMPTY);
@@ -229,7 +229,7 @@ static void arrangement(void) {
     song_init(&s);
     s.enabled=3;
     s.order[0][0]=s.order[0][1]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{57,0,90,NONE,0}};
+    s.phrase[0][0][0]=make_step(57,0,90,NONE,0,0);
     s.instrument[0].param[SUSTAIN]=95;
     s.send[0][0]=s.send[1][1]=80;
     assert(scene_add(&s,0)==0);
@@ -375,7 +375,7 @@ static void pump(void) {
     s.midi[2].mode=OUT_MIDI;
     s.bpm=120;
     s.chain[0][0]=s.order[0][2]=0;
-    s.phrase[0][1][0]=(Step){{60,0,100}};
+    s.phrase[0][1][0]=make_step(60,0,100,NONE,0,0);
     s.rule[0][1][0].hits=2;
     f[PUMP_TIME]=PUMP_16;
     for (int audio=0; audio<=1; audio++) {
@@ -403,8 +403,8 @@ static void pump_fade(void) {
     s.enabled=3;
     s.order[0][0]=s.chain[0][0]=0;
     s.order[0][1]=s.chain[1][0]=1;
-    s.phrase[0][1][0]=(Step){{48,0,90}};
-    s.phrase[1][0][0]=(Step){{60,0,100}};
+    s.phrase[0][1][0]=make_step(48,0,90,NONE,0,0);
+    s.phrase[1][0][0]=make_step(60,0,100,NONE,0,0);
     s.instrument[0].param[SUSTAIN]=100;
     s.fx[PUMP_ON]=s.fx[PUMP_KEY]=s.fx[COMP_ON]=1;
     s.fx[PUMP_DEPTH]=100;
@@ -446,7 +446,7 @@ static void recordings(void) {
     s.enabled=3;
     s.bpm=120;
     s.chain[0][0]=s.order[0][0]=s.order[0][1]=0;
-    for (int i=0; i<STEPS; i+=4) s.phrase[0][i][0]=(Step){{57,0,95}};
+    for (int i=0; i<STEPS; i+=4) s.phrase[0][i][0]=make_step(57,0,95,NONE,0,0);
     s.instrument[0].param[SUSTAIN]=100;
     s.fx[PUMP_KEY]=1; s.fx[PUMP_MASK]=3; s.fx[PUMP_DEPTH]=90;
     s.fx[COMP_AMOUNT]=24; s.fx[COMP_AUTO]=1;

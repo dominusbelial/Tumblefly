@@ -338,11 +338,10 @@ static void postpone(Engine *e, int t, Delayed event) {
 
 static void play_generated(Engine *e, int t, Step note, int stream) {
     const Harmony *h=&e->song.harmony[t];
-    if (h->follow || h->role) note.field[NOTE]=follow_note(e,t,note.field[NOTE]);
-    const int *f=note.field;
+    if (h->follow || h->role) note.note=follow_note(e,t,note.note);
     Voice *v=allocate(e,t,false);
-    trigger(e,t,v,f[NOTE],f[INSTRUMENT],f[LEVEL],stream);
-    v->gate=f[VALUE];
+    trigger(e,t,v,note.note,note.instrument,note.level,stream);
+    v->gate=note.value;
     layer_note(e,t,v);
     Recording *r=&e->recording;
     if (t!=r->track || r->count>=r->length) return;
@@ -358,24 +357,23 @@ void generate_note(Engine *e, int t, Step note, int stream) {
         int type=e->generator[t].scene.type;
         if (type==BUTTERFLY || type==ORRERY || type==FIREFLIES) {
             int shift=lroundf(2*pad->rx);
-            note.field[NOTE]=steer_pitch(&e->song,note.field[NOTE],0,shift);
-            note.field[LEVEL]=steer_level(note.field[LEVEL],pad->ry);
+            note.note=steer_pitch(&e->song,note.note,0,shift);
+            note.level=steer_level(note.level,pad->ry);
         }
     }
     // Capture the input to the arp, just like the live keyboard. Generator
     // gates are in local ticks, while note takes use master tempo units.
     NoteTake *a=e->take;
     if (a && a->track==t && e->generator[t].scene.type>=BOUNCING_BALL) {
-        const int *f=note.field;
-        uint64_t off=e->tempo_clock+(uint64_t)f[VALUE]*TICK_UNITS*4/track_rate(&e->song,t);
-        a->note[a->count++]=(Played){e->tempo_clock,off,f[NOTE],f[INSTRUMENT],f[LEVEL]};
+        uint64_t off=e->tempo_clock+(uint64_t)note.value*TICK_UNITS*4/track_rate(&e->song,t);
+        a->note[a->count++]=(Played){e->tempo_clock,off,note.note,note.instrument,note.level};
         if (a->count==MAX_NOTES) { a->full=true; notes_finish(e); }
     }
     if (e->arpeggios&(1<<t)) { arpeg_generate(e,t,note); return; }
     const Harmony *h=&e->song.harmony[t];
     if (h->role==ROLE_ROOT || h->role==ROLE_DRONE ||
         (h->role==ROLE_BASS && e->frame==e->generator[t].bass_frame)) return;
-    note.field[LEVEL]=velocity(e,t,note.field[LEVEL],EMPTY);
+    note.level=velocity(e,t,note.level,EMPTY);
     if (e->song.feel[t].timing) {
         unsigned delay=jitter(e,t);
         if (delay) {
@@ -659,6 +657,11 @@ void engine_record(Engine *e, int track, int length, unsigned id) {
     for (int i=0; i<length; i++) for (int k=0; k<VOICES; k++) r->step[i][k]=empty_step;
 }
 
+// Keep legacy streams stable and allocate disjoint IDs beyond the original bank.
+static int stream_id(int t, int p) {
+    return p<LEGACY_IDS ? t*LEGACY_IDS+p : TRACKS*LEGACY_IDS+(p-LEGACY_IDS)*TRACKS+t;
+}
+
 // Draw once per lane and pass. Address the random stream by musical
 // position so muting, block sizes and other lanes cannot move the draw.
 static bool accepts(const Engine *e, int t, int p, int step, int k, StepRule r) {
@@ -666,7 +669,7 @@ static bool accepts(const Engine *e, int t, int p, int step, int k, StepRule r) 
     switch (r.condition) {
     case CHANCE: {
         uint32_t seed=e->song.seed*0x9e3779b9u ^ pass*0x85ebca6bu ^
-                      (((t*PHRASES+p)*STEPS+step)*VOICES+k)*0xc2b2ae35u;
+                      ((stream_id(t,p)*STEPS+step)*VOICES+k)*0xc2b2ae35u;
         return random_word(&seed)%100<r.a;
     }
     case EVERY: return (pass-1)%r.b+1==r.a;
@@ -682,20 +685,20 @@ static bool accepts(const Engine *e, int t, int p, int step, int k, StepRule r) 
 // A fill borrows one real attack, never its effects, offsets or ratchets.
 static unsigned density_roll(const Engine *e, int t, int p, int step, int k) {
     uint32_t seed=e->song.seed*0x9e3779b9u ^ e->passes[t][p]*0x85ebca6bu ^
-                  (((t*PHRASES+p)*STEPS+step)*(VOICES+1)+k)*0x27d4eb2du;
+                  ((stream_id(t,p)*STEPS+step)*(VOICES+1)+k)*0x27d4eb2du;
     return random_word(&seed)%PAD_RANGE;
 }
 
 static void tracker_fill(Engine *e, int t, int p, int step, int density) {
     if (density<=0 || (int)density_roll(e,t,p,step,VOICES)>=density) return;
     for (int k=0; k<VOICES; k++) {
-        const int *f=e->song.phrase[p][step][k].field;
-        if (f[NOTE]!=EMPTY || f[FX]!=NONE) return;
+        const Step *f=&e->song.phrase[p][step][k];
+        if (f->note!=EMPTY || f->fx!=NONE) return;
     }
     for (int j=1; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
-        const int *f=e->song.phrase[p][(step+STEPS-j)%STEPS][k].field;
-        if ((unsigned)f[NOTE]<OFF) {
-            e->rhythm[t].fill=(Step){{f[NOTE],f[INSTRUMENT],f[LEVEL],GATE,TICKS}};
+        const Step *f=&e->song.phrase[p][(step+STEPS-j)%STEPS][k];
+        if ((unsigned)f->note<OFF) {
+            e->rhythm[t].fill=make_step(f->note,f->instrument,f->level,GATE,TICKS,0);
             return;
         }
     }
@@ -715,17 +718,17 @@ static void plan_step(Engine *e, int t, int p, int step, int beat, bool roll) {
     for (int k=0; k<VOICES; k++) {
         StepRule r=e->song.rule[p][step][k];
         if (r.condition && !accepts(e,t,p,step,k,r)) { c->skip|=1<<k; continue; }
-        const int *f=e->song.phrase[p][step][k].field;
-        if (density<0 && (unsigned)f[NOTE]<OFF && (int)density_roll(e,t,p,step,k)<-density) {
+        const Step *f=&e->song.phrase[p][step][k];
+        if (density<0 && (unsigned)f->note<OFF && (int)density_roll(e,t,p,step,k)<-density) {
             c->skip|=1<<k;
             continue;
         }
-        if (!roll || !r.hits || (unsigned)f[NOTE]>=OFF) continue;
+        if (!roll || !r.hits || (unsigned)f->note>=OFF) continue;
         c->phrase=p;
         c->position=step;
         c->beat=beat;
         uint64_t end=(local_step(e,t)+1)*STEP_UNITS;
-        unsigned gap=(TICKS-f[OFFSET])*TICK_UNITS/r.hits;
+        unsigned gap=(TICKS-f->offset)*TICK_UNITS/r.hits;
         for (int h=1; h<r.hits; h++) {
             uint64_t due=track_deadline(&e->song,t,end-(r.hits-h)*gap);
             int i=c->repeats++;
@@ -792,32 +795,32 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
         end_layers(e,t,v,false);
         release(v);
     }
-    const int *f=phrase==EMPTY || (skip&(1<<k)) ? empty_step.field : e->song.phrase[phrase][step][k].field;
+    const Step *f=phrase==EMPTY || (skip&(1<<k)) ? &empty_step : &e->song.phrase[phrase][step][k];
     StepRule r=phrase==EMPTY ? (StepRule){0} : e->song.rule[phrase][step][k];
-    if (!tick && !k && !hit && fill && fill->field[NOTE]!=EMPTY && !(skip&1)) {
-        f=fill->field;
+    if (!tick && !k && !hit && fill && fill->note!=EMPTY && !(skip&1)) {
+        f=fill;
         r=(StepRule){0};
     }
     if (hit) {
-        if ((unsigned)f[NOTE]>=OFF || hit>=r.hits) return;
-        tick=f[OFFSET];
+        if ((unsigned)f->note>=OFF || hit>=r.hits) return;
+        tick=f->offset;
     }
-    if (v->owner && ((unsigned)f[NOTE]>=OFF || f[OFFSET]!=tick)) {
+    if (v->owner && ((unsigned)f->note>=OFF || f->offset!=tick)) {
         return;
     }
     if (!tick && v->arp) { v->arp=0; tune(e,t,v); }
     if (!tick) v->effect=NONE;
-    if ((unsigned)f[NOTE]<OFF && f[OFFSET]!=tick) return;
-    if (tick && (unsigned)f[NOTE]>=OFF) return;
-    if (f[NOTE]==OFF) { end_layers(e,t,v,false); release(v); }
-    else if (f[NOTE]!=EMPTY) {
-        bool lock=e->song.source[t].param[LOCK] && !e->song.instrument[f[INSTRUMENT]].slices.count;
+    if ((unsigned)f->note<OFF && f->offset!=tick) return;
+    if (tick && (unsigned)f->note>=OFF) return;
+    if (f->note==OFF) { end_layers(e,t,v,false); release(v); }
+    else if (f->note!=EMPTY) {
+        bool lock=e->song.source[t].param[LOCK] && !e->song.instrument[f->instrument].slices.count;
         for (int i=0; i<e->song.pad_count[t]; i++)
-            if (f[INSTRUMENT]==e->song.pads[t][i]) lock=false;
+            if (f->instrument==e->song.pads[t][i]) lock=false;
         const Harmony *h=&e->song.harmony[t];
-        int note=f[NOTE];
-        if (e->transpose && !e->song.instrument[f[INSTRUMENT]].slices.count &&
-            e->song.instrument[f[INSTRUMENT]].param[TYPE]!=DRUM) {
+        int note=f->note;
+        if (e->transpose && !e->song.instrument[f->instrument].slices.count &&
+            e->song.instrument[f->instrument].param[TYPE]!=DRUM) {
             note+=e->transpose;
             note=wrap_note(&e->song,note);
         }
@@ -825,31 +828,31 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
         if (steer) note=tracker_pitch(&e->song,note,steer);
         if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
         if (h->follow || h->role) note=follow_note(e,t,note);
-        int level=velocity(e,t,f[LEVEL],beat);
+        int level=velocity(e,t,f->level,beat);
         if (steer) level=steer_level(level,pad_axis(steer,3)/(float)PAD_RANGE);
         if (r.hits && r.ramp) {
             int last=r.hits-1, i=r.ramp==RAMP_UP ? hit : last-hit;
             level=(level*(last+i)+last)/(2*last);
         }
-        const Orchestra *o=&e->song.instrument[f[INSTRUMENT]].orch;
-        if (!o->model || o->value[STROKE]!=LEGATO || r.hits || !link_bow(e,t,k,note,f[INSTRUMENT],level,f[OFFSET]))
-            trigger(e,t,v,note,f[INSTRUMENT],level,EMPTY);
-        if (o->model) v->bow.offset=f[OFFSET];
+        const Orchestra *o=&e->song.instrument[f->instrument].orch;
+        if (!o->model || o->value[STROKE]!=LEGATO || r.hits || !link_bow(e,t,k,note,f->instrument,level,f->offset))
+            trigger(e,t,v,note,f->instrument,level,EMPTY);
+        if (o->model) v->bow.offset=f->offset;
 #ifdef TUTORIAL_TEST
         extern void tutorial_attack(const Engine *, int, int, StepRule, int);
-        tutorial_attack(e,t,f[FX],r,hit);
+        tutorial_attack(e,t,f->fx,r,hit);
 #endif
         layer_note(e,t,v);
     }
     // The roll owns retrigger timing. The final hit releases at the
     // next grid step, even for an otherwise sustained synth or MIDI key.
-    v->effect=r.hits && f[FX]==RETRIG ? NONE : f[FX];
-    v->value=f[VALUE];
+    v->effect=r.hits && f->fx==RETRIG ? NONE : f->fx;
+    v->value=f->value;
     if (v->effect==GATE) v->gate=v->value;
-    if (r.hits && (unsigned)f[NOTE]<OFF) {
+    if (r.hits && (unsigned)f->note<OFF) {
         // Bound every gate so cancelling a roll mid-step cannot leave
         // the previous hit held. Fractional hits round up to a tick.
-        int left=((TICKS-f[OFFSET])*(r.hits-hit)+r.hits-1)/r.hits;
+        int left=((TICKS-f->offset)*(r.hits-hit)+r.hits-1)/r.hits;
         if (!v->gate || v->gate>left) v->gate=left;
     }
 }
@@ -1007,8 +1010,8 @@ static void tick_tracks(Engine *e, bool boundary) {
             else phrase=phrase_index(&e->song,t,local ? c->row : e->row,local ? c->pos : e->chain_row);
             // Tempo follows the swung grid, never human jitter or roles.
             if (phrase!=EMPTY && !tick && !e->tempo_lock && !e->arranged) for (int k=0; k<VOICES; k++) {
-                const int *f=e->song.phrase[phrase][step][k].field;
-                if (f[FX]==TEMPO) e->bpm=f[VALUE];
+                const Step *f=&e->song.phrase[phrase][step][k];
+                if (f->fx==TEMPO) e->bpm=f->value;
             }
         }
         int beat=e->bar_step;
@@ -1465,7 +1468,26 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
         return;
     }
     source_fade(e,t);
-    if (!e->audition) memcpy(&a->song,&e->song,offsetof(Song,arrangement));
+    if (!e->audition || a->track!=t) {
+        // Freeze only the auditioned track's reachable grid, including an
+        // isolated loop whose link may already have been removed.
+        memcpy(&a->song,&e->song,offsetof(Song,phrase));
+        memcpy(a->song.instrument,e->song.instrument,sizeof a->song.instrument);
+        bool used[PHRASES]={0};
+        if ((unsigned)e->loop_phrase<PHRASES) used[e->loop_phrase]=true;
+        for (int i=0; i<ROWS; i++) {
+            int c=e->song.order[i][t];
+            if (c==EMPTY) continue;
+            for (int j=0; j<STEPS; j++) {
+                int p=e->song.chain[c][j];
+                if (p!=EMPTY) used[p]=true;
+            }
+        }
+        for (int p=0; p<PHRASES; p++) if (used[p]) {
+            memcpy(a->song.phrase[p],e->song.phrase[p],sizeof a->song.phrase[p]);
+            memcpy(a->song.rule[p],e->song.rule[p],sizeof a->song.rule[p]);
+        }
+    }
     a->parent=e;
     a->bank=e->bank;
     if (a->track!=t) { a->generator[a->track]=(Generator){0}; a->delayed[a->track].count=0; }

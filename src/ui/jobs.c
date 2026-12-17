@@ -81,7 +81,7 @@ int free_patch(const Song *s) {
     for (int t=0; t<TRACKS; t++) used[s->source[t].param[PATCH_ID]]=true;
     for (int t=0; t<TRACKS; t++) for (int i=0; i<s->pad_count[t]; i++) used[s->pads[t][i]]=true;
     for (int i=0; i<PHRASES; i++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
-        used[s->phrase[i][j][k].field[INSTRUMENT]]=true;
+        used[s->phrase[i][j][k].instrument]=true;
     for (int i=INSTRUMENTS-1; i>=0; i--)
         if (!used[i] && !memcmp(&s->instrument[i],&default_instrument,sizeof default_instrument)) return i;
     return EMPTY;

@@ -15,7 +15,7 @@ const char *preset_name(const Instrument *inst) {
 }
 
 static bool trigger(const Step *step) {
-    return (unsigned)step->field[NOTE]<OFF;
+    return (unsigned)step->note<OFF;
 }
 
 // For multi-instrument tracks prefer the assigned generator patch when used,
@@ -35,8 +35,8 @@ static int main_sound(const Song *s, int t) {
             for (int n=0; n<STEPS; n++) for (int k=0; k<VOICES; k++) {
                 const Step *a=&s->phrase[p][n][k];
                 if (!trigger(a)) continue;
-                if (a->field[INSTRUMENT]==id) return id;
-                if (first==EMPTY) first=a->field[INSTRUMENT];
+                if (a->instrument==id) return id;
+                if (first==EMPTY) first=a->instrument;
             }
         }
     }
@@ -59,7 +59,7 @@ static bool isolate(Song *s, int t, int id, int copy, const unsigned *chains, co
         phrase[p]=p;
         for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++) {
             Step *a=&s->phrase[p][i][k];
-            if (trigger(a) && a->field[INSTRUMENT]==id) uses[p]=true;
+            if (trigger(a) && a->instrument==id) uses[p]=true;
             if (has_rule(s->rule[p][i][k]) || memcmp(a,&empty_step,sizeof *a)) busy=true;
         }
         if (!busy) free_p[np++]=p;
@@ -91,7 +91,7 @@ static bool isolate(Song *s, int t, int id, int copy, const unsigned *chains, co
         }
         for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++) {
             Step *a=&s->phrase[phrase[p]][i][k];
-            if (trigger(a) && a->field[INSTRUMENT]==id) a->field[INSTRUMENT]=copy;
+            if (trigger(a) && a->instrument==id) a->instrument=copy;
         }
     }
     for (int c=0; c<CHAINS; c++) if (chains[c]&mine)
@@ -133,8 +133,8 @@ Instrument *simple_editable(UI *u, int t, bool fresh) {
     for (int p=0; p<PHRASES; p++) for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++) {
         Step *a=&s->phrase[p][i][k];
         if (!trigger(a)) continue;
-        used[a->field[INSTRUMENT]]=true;
-        if (a->field[INSTRUMENT]==id && owners[p]!=(1u<<t)) shared=true;
+        used[a->instrument]=true;
+        if (a->instrument==id && owners[p]!=(1u<<t)) shared=true;
     }
     if (!fresh && !shared) return &s->instrument[id];
     int copy=0;
@@ -185,17 +185,17 @@ void simple_new(Song *s) {
         int low=scale_note(s,degree);
         if (low>=tuning.n) low-=tuning.n;
         for (int n=0; n<16; n+=4) {
-            s->phrase[bar][n][0]=(Step){{low,0,88,GATE,19}};
-            s->phrase[4+bar][n+2][0]=(Step){{scale_note(s,degree+n/2),1,68,GATE,9}};
-            s->phrase[8+bar][n][0]=(Step){{60,n%8 ? 4 : 2,95,NONE,0}};
-            s->phrase[8+bar][n+2][1]=(Step){{60,5,68,NONE,0}};
+            s->phrase[bar][n][0]=make_step(low,0,88,GATE,19,0);
+            s->phrase[4+bar][n+2][0]=make_step(scale_note(s,degree+n/2),1,68,GATE,9,0);
+            s->phrase[8+bar][n][0]=make_step(60,n%8 ? 4 : 2,95,NONE,0,0);
+            s->phrase[8+bar][n+2][1]=make_step(60,5,68,NONE,0,0);
         }
-        s->phrase[8+bar][bar%2 ? 14 : 6][0]=(Step){{60,2,78,NONE,0}};
+        s->phrase[8+bar][bar%2 ? 14 : 6][0]=make_step(60,2,78,NONE,0,0);
         for (int k=0; k<3; k++) {
             const int triad[]={0,4,7};
             int interval=degree_mode(&tuning) ? (tuning.n>8 ? nearest_degree(&tuning,100*triad[k]) : 2*k) :
                          scale==CHROMATIC ? triad[k] : 2*k;
-            s->phrase[12+bar][0][k]=(Step){{scale_note(s,degree+interval),3,74,GATE,79}};
+            s->phrase[12+bar][0][k]=make_step(scale_note(s,degree+interval),3,74,GATE,79,0);
         }
     }
 }

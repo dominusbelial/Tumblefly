@@ -9,7 +9,7 @@ static SceneState base;
 
 static void note(int phrase, int step, int lane, int pitch, int velocity, int gate) {
     int patch=8*(phrase/16)+(phrase/16==1 ? lane : phrase==0x72);
-    s.phrase[phrase][step][lane]=(Step){{pitch,patch,velocity,gate ? GATE : NONE,gate}};
+    s.phrase[phrase][step][lane]=make_step(pitch,patch,velocity,gate ? GATE : NONE,gate,0);
 }
 
 static void drums(void) {

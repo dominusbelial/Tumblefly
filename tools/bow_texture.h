@@ -25,7 +25,7 @@ static void bow_texture(Song *s) {
             if ((i>15 && i!=16 && i!=24) || (t==5 && i%4)) continue;
             int key=root[t]+turn[i%16]+(t==4 ? -12*k : t==5 ? (int[]){0,4,7,12}[k] : k*7);
             int gate=i>=16 ? 36 : t==5 ? 20 : 4;
-            s->phrase[3*t+i/16][i%16][k]=(Step){{key,t==4 && k ? 6 : t,i%4 ? 75 : 90,GATE,gate}};
+            s->phrase[3*t+i/16][i%16][k]=make_step(key,t==4 && k ? 6 : t,i%4 ? 75 : 90,GATE,gate,0);
         }
     }
 }

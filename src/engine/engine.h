@@ -9,7 +9,7 @@
 #include "midi.h"
 #include "tuning.h"
 
-enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=128, PHRASES=128, STEPS=16,
+enum { RATE=48000, TRACKS=8, TRACK_MASK=(1<<TRACKS)-1, ROWS=256, CHAINS=256, PHRASES=2048, LEGACY_IDS=128, STEPS=16,
        INSTRUMENTS=64, SAMPLES=64, PADS=8, SLICES=16, SLICE_C3=48, WAV_LIMIT=8388608, TICKS=6, EMPTY=-1, OFF=128, VOICES=6, VOICE_BUDGET=32, SINE_SIZE=256,
        BALLS=12, SIDES=8, CONTROL=64, PHYSICS=RATE/480, MODS=8, LFOS=2, TAKE=STEPS*STEPS };
 enum { SINE, PULSE, SAW, TRIANGLE, NOISE, FM, SAMPLE, PLUCK, DRUM, WAVETABLE, SUPERSAW, ORGAN, MALLET, GRANULAR,
@@ -181,7 +181,24 @@ typedef struct {
     float rx, ry;
     float x, y; // steering force, positive right and up
 } TrackPad;
-typedef struct { int field[FIELDS]; } Step;
+// EMPTY (-1) and OFF (128) need a signed short. GAT uses all 16 value bits.
+// Keep the wire/editor order in the accessors and the aligned pair together.
+typedef struct {
+    int16_t note;
+    uint16_t value;
+    uint8_t instrument, level, fx, offset;
+} Step;
+_Static_assert(sizeof(Step)==8,"compact step without padding");
+static inline Step make_step(int note, int instrument, int level, int fx, int value, int offset) {
+    return (Step){note,value,instrument,level,fx,offset};
+}
+static inline void step_fields(const Step *s, int f[FIELDS]) {
+    f[NOTE]=s->note; f[INSTRUMENT]=s->instrument; f[LEVEL]=s->level;
+    f[FX]=s->fx; f[VALUE]=s->value; f[OFFSET]=s->offset;
+}
+static inline Step step_from_fields(const int f[FIELDS]) {
+    return make_step(f[NOTE],f[INSTRUMENT],f[LEVEL],f[FX],f[VALUE],f[OFFSET]);
+}
 enum { ALWAYS, CHANCE, EVERY, FIRST_PASS, LATER_PASS, ON_FILL, NO_FILL, CONDITIONS };
 enum { RAMP_FLAT, RAMP_UP, RAMP_DOWN };
 typedef struct { uint8_t hits, ramp, condition, a, b; } StepRule;

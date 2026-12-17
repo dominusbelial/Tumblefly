@@ -367,7 +367,7 @@ static void tutorial_budget(const Bank *bank, int take) {
 }
 
 int main(void) {
-    Song s;
+    static Song s;
     Bank bank={0};
     char error[96];
     assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
@@ -566,7 +566,7 @@ int main(void) {
                 s.send[t][0]=s.send[t][1]=100;
             }
             for (int i=0; i<STEPS; i++) for (int k=0; k<4; k++) {
-                s.phrase[0][i][k]=(Step){{45+5*k,0,80}};
+                s.phrase[0][i][k]=make_step(45+5*k,0,80,NONE,0,0);
                 if (pass==14) s.rule[0][i][k]=(StepRule){.hits=4,.ramp=RAMP_UP};
             }
         }

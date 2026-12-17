@@ -90,9 +90,9 @@ static void timing(void) {
     reset();
     s.progression=progressions[4];
     s.bpm=137;
-    s.phrase[0][8][1]=(Step){{EMPTY,0,100,TEMPO,173}};
-    s.phrase[0][0][1]=(Step){{EMPTY,0,100,TEMPO,137}};
-    s.phrase[0][0][0]=(Step){{61,0,90,NONE,0,3}};
+    s.phrase[0][8][1]=make_step(EMPTY,0,100,TEMPO,173,0);
+    s.phrase[0][0][1]=make_step(EMPTY,0,100,TEMPO,137,0);
+    s.phrase[0][0][0]=make_step(61,0,90,NONE,0,3);
     s.harmony[0].follow=FOLLOW_CHORD;
     play();
     // Each order loop is one bar. Carry fractional frame debt across
@@ -132,14 +132,14 @@ static void tracker(void) {
         s.order[0][t]=0;
         s.harmony[t].follow=t;
     }
-    for (int i=0; i<STEPS; i++) s.phrase[0][i][0]=(Step){{66,0,80,NONE,0}};
+    for (int i=0; i<STEPS; i++) s.phrase[0][i][0]=make_step(66,0,80,NONE,0,0);
     play();
     for (int i=0; i<STEPS; i++) {
         advance(i ? 6000 : 1);
         assert(e.voice[0][0].note==66 && e.voice[1][0].note==67);
         assert(e.voice[2][0].note==(i%4 ? 65 : 67));
     }
-    assert(e.song.phrase[0][0][0].field[NOTE]==66);
+    assert(e.song.phrase[0][0][0].note==66);
     s.progression=(Progression){0};
     play();
     advance(1);
@@ -151,7 +151,7 @@ static void layers(void) {
     const int parts[][3]={{62},{62,65},{62,69},{62,65,69},{62,74},{62,69,74}};
     const int count[]={1,2,2,3,2,3};
     reset();
-    s.phrase[0][0][0]=(Step){{62,0,80,GATE,2}};
+    s.phrase[0][0][0]=make_step(62,0,80,GATE,2,0);
     for (int mode=0; mode<HARMONIES; mode++) {
         s.harmony[0].harmony=mode;
         play();
@@ -162,9 +162,9 @@ static void layers(void) {
         assert(!sounding(0,EMPTY));
     }
     s.harmony[0].harmony=TRIAD;
-    s.phrase[0][0][0]=(Step){{62,0,80,NONE,0}};
-    s.phrase[0][1][0]=(Step){{OFF,0,80,NONE,0}};
-    s.phrase[0][0][5]=(Step){{70,0,80,CUT,1}};
+    s.phrase[0][0][0]=make_step(62,0,80,NONE,0,0);
+    s.phrase[0][1][0]=make_step(OFF,0,80,NONE,0,0);
+    s.phrase[0][0][5]=make_step(70,0,80,CUT,1,0);
     play();
     advance(1);
     assert(sounding(0,70) && sounding(0,62));
@@ -177,7 +177,7 @@ static void layers(void) {
     s.harmony[0].harmony=TRIAD;
     s.enabled=TRACK_MASK;
     play();
-    Step d={{62,0,90,GATE,24}};
+    Step d=make_step(62,0,90,GATE,24,0);
     generate_note(&e,0,d,EMPTY);
     for (int i=0; i<29; i++) note_on(&e,1+i/6,50+i,0,90);
     for (int j=0; j<3; j++) {
@@ -193,7 +193,7 @@ static void layers(void) {
     assert(e.serial==serial+1 && sounding(7,62));
     play();
     for (int i=0; i<6; i++) {
-        d.field[NOTE]=60+i;
+        d.note=60+i;
         generate_note(&e,0,d,EMPTY);
     }
     for (int i=0; i<6; i++) assert(sounding(0,60+i)==1);
@@ -213,7 +213,7 @@ static void roles(void) {
     play();
     advance(1);
     assert(e.serial==4 && sounding(0,24) && sounding(1,36) && sounding(2,48) && sounding(2,55));
-    Step f={{77,0,75,GATE,6}};
+    Step f=make_step(77,0,75,GATE,6,0);
     advance(6000);
     for (int t=0; t<3; t++) generate_note(&e,t,f,EMPTY);
     assert(e.serial==5 && sounding(1,41));
@@ -231,7 +231,7 @@ static void roles(void) {
     assert(!sounding(2,EMPTY));
     reset();
     s.harmony[0].role=ROLE_ROOT;
-    s.phrase[0][0][0]=(Step){{60,0,90,TEMPO,240}};
+    s.phrase[0][0][0]=make_step(60,0,90,TEMPO,240,0);
     play();
     advance(48001);
     assert(e.bpm==240 && e.serial==2 && sounding(0,43));
@@ -246,21 +246,21 @@ static void stems(void) {
     s.output[LENGTH_MODE]=BY_BARS;
     s.output[BARS]=4;
     s.harmony[0].follow=FOLLOW_CHORD;
-    for (int i=0; i<STEPS; i++) s.phrase[0][i][0]=(Step){{57+i,0,80,GATE,5}};
+    for (int i=0; i<STEPS; i++) s.phrase[0][i][0]=make_step(57+i,0,80,GATE,5,0);
     ref=s;
     ref.harmony[0].follow=FOLLOW_SCALE;
     ref.order[0][0]=1;
     ref.progression=(Progression){0};
     s.order[0][2]=2;
     s.chain[2][0]=5;
-    s.phrase[5][0][0]=(Step){{62,0,80,GATE,8}};
+    s.phrase[5][0][0]=make_step(62,0,80,GATE,8,0);
     s.harmony[2].harmony=TRIAD;
     s.harmony[3].role=ROLE_DRONE;
     s.harmony[4].role=ROLE_ROOT;
     s.harmony[5].role=ROLE_BASS;
     s.order[0][5]=3;
     s.chain[3][0]=6;
-    s.phrase[6][5][0]=(Step){{76,0,80,GATE,8}};
+    s.phrase[6][5][0]=make_step(76,0,80,GATE,8,0);
     int *r=s.source[6].param;
     r[SOURCE_TYPE]=RINGS;
     r[N_RINGS]=1;
@@ -269,11 +269,11 @@ static void stems(void) {
     r[DEGREE]=3;
     s.harmony[6].follow=FOLLOW_CHORD;
     for (int t=2; t<7; t++) ref.order[0][t]=t;
-    ref.phrase[5][0][0]=(Step){{62,0,80,GATE,8}};
-    ref.phrase[5][0][5]=(Step){{65,0,60,GATE,8}};
-    ref.phrase[5][0][4]=(Step){{69,0,60,GATE,8}};
-    ref.phrase[6][0][0]=(Step){{36,0,85,NONE,0}};
-    ref.phrase[6][0][1]=(Step){{43,0,65,NONE,0}};
+    ref.phrase[5][0][0]=make_step(62,0,80,GATE,8,0);
+    ref.phrase[5][0][5]=make_step(65,0,60,GATE,8,0);
+    ref.phrase[5][0][4]=make_step(69,0,60,GATE,8,0);
+    ref.phrase[6][0][0]=make_step(36,0,85,NONE,0,0);
+    ref.phrase[6][0][1]=make_step(43,0,65,NONE,0,0);
     for (int b=0; b<4; b++) {
         Chord c=s.progression.chord[b];
         ref.chain[1][b]=b+1;
@@ -283,12 +283,12 @@ static void stems(void) {
         ref.chain[4][b]=8+b;
         ref.chain[5][b]=12+b;
         ref.chain[6][b]=16+b;
-        ref.phrase[8+b][0][b%2]=(Step){{36+c.degree,0,85,GATE,96}};
-        ref.phrase[12+b][0][0]=(Step){{36+c.degree,0,85,GATE,24}};
-        ref.phrase[12+b][5][0]=(Step){{40,0,80,GATE,8}};
-        ref.phrase[16+b][0][0]=(Step){{nearest(60+c.degree,c.quality,65),0,98,GATE,6}};
+        ref.phrase[8+b][0][b%2]=make_step(36+c.degree,0,85,GATE,96,0);
+        ref.phrase[12+b][0][0]=make_step(36+c.degree,0,85,GATE,24,0);
+        ref.phrase[12+b][5][0]=make_step(40,0,80,GATE,8,0);
+        ref.phrase[16+b][0][0]=make_step(nearest(60+c.degree,c.quality,65),0,98,GATE,6,0);
         for (int i=0; i<STEPS; i++)
-            ref.phrase[b+1][i][0]=(Step){{nearest(60+c.degree,c.quality,57+i),0,80,GATE,5}};
+            ref.phrase[b+1][i][0]=make_step(nearest(60+c.degree,c.quality,57+i),0,80,GATE,5,0);
     }
     Plan plan;
     assert(export_plan(&s,0,&plan));

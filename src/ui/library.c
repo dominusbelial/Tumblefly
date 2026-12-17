@@ -86,8 +86,8 @@ static void usage(UI *u) {
         if (s->chain[c][j]!=EMPTY) phrases[s->chain[c][j]]|=chains[c];
     for (int i=0; i<PHRASES; i++) if (phrases[i]) for (int j=0; j<STEPS; j++)
         for (int k=0; k<VOICES; k++) {
-            const int *f=s->phrase[i][j][k].field;
-            if ((unsigned)f[NOTE]<OFF) owners[f[INSTRUMENT]]|=phrases[i];
+            const Step *f=&s->phrase[i][j][k];
+            if ((unsigned)f->note<OFF) owners[f->instrument]|=phrases[i];
         }
     for (int i=0; i<BANK_SLOTS; i++) u->sampler.entry[i].tracks=0;
     for (int i=0; i<INSTRUMENTS; i++) {

@@ -67,12 +67,12 @@ static void structure(const Song *x, const Song *y, int lock) {
     for (int p=0; p<PHRASES; p++) {
         int hits=0;
         for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
-            const int *f=x->phrase[p][j][k].field,*g=y->phrase[p][j][k].field;
-            hits+=((unsigned)f[NOTE]<OFF)-((unsigned)g[NOTE]<OFF);
-            if ((unsigned)f[NOTE]>=OFF) continue;
-            const int *q=x->instrument[f[INSTRUMENT]].param;
+            const Step *f=&x->phrase[p][j][k], *g=&y->phrase[p][j][k];
+            hits+=((unsigned)f->note<OFF)-((unsigned)g->note<OFF);
+            if ((unsigned)f->note>=OFF) continue;
+            const int *q=x->instrument[f->instrument].param;
             if (q[TYPE]==DRUM && q[DRUM_MODEL]==KICK && !(j%4))
-                assert(f[NOTE]==g[NOTE] && f[INSTRUMENT]==g[INSTRUMENT]);
+                assert(f->note==g->note && f->instrument==g->instrument);
         }
         assert(!hits);
     }
@@ -126,13 +126,13 @@ static void ownership(void) {
             else b.arrangement.scene[i].state=y;
         }
         for (int p=0; p<PHRASES; p++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
-            int *f=b.phrase[p][j][k].field, *h=a.phrase[p][j][k].field;
-            if (g==V_TEMPO && f[FX]==TEMPO) f[VALUE]=h[VALUE];
-            if ((g==V_KEY || g==V_NOTES) && (unsigned)f[NOTE]<OFF) {
-                assert((unsigned)h[NOTE]<OFF);
-                if (h[NOTE]!=f[NOTE] && snap_note(&base,f[NOTE])==f[NOTE])
-                    assert(snap_note(&a,h[NOTE])==h[NOTE]);
-                f[NOTE]=h[NOTE];
+            Step *f=&b.phrase[p][j][k], *h=&a.phrase[p][j][k];
+            if (g==V_TEMPO && f->fx==TEMPO) f->value=h->value;
+            if ((g==V_KEY || g==V_NOTES) && (unsigned)f->note<OFF) {
+                assert((unsigned)h->note<OFF);
+                if (h->note!=f->note && snap_note(&base,f->note)==f->note)
+                    assert(snap_note(&a,h->note)==h->note);
+                f->note=h->note;
             }
             if (g==V_GROOVE) {
                 b.phrase[p][j][k]=a.phrase[p][j][k];
@@ -159,8 +159,8 @@ static void scoped(void) {
         }
     }
     for (int p=0; p<PHRASES; p++) for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++) {
-        const int *f=base.phrase[p][j][k].field;
-        if ((unsigned)f[NOTE]<OFF) patch[f[INSTRUMENT]]|=owner[p];
+        const Step *f=&base.phrase[p][j][k];
+        if ((unsigned)f->note<OFF) patch[f->instrument]|=owner[p];
     }
     SceneState before;
     scene_capture(&before,&base);
@@ -232,7 +232,7 @@ static void scoped(void) {
 static void sharing(void) {
     song_init(&base);
     base.order[0][1]=base.order[1][2]=base.chain[0][0]=base.chain[0][1]=base.chain[1][0]=0;
-    base.phrase[0][0][0]=(Step){{60,0,80,NONE,0}};
+    base.phrase[0][0][0]=make_step(60,0,80,NONE,0,0);
     base.rule[0][0][0]=(StepRule){3,RAMP_UP,0,0,0};
     base.instrument[0].param[TYPE]=DRUM;
     for (int i=0; i<2; i++) base.arrangement.scene[scene_add(&base,0)].sounds=1;
@@ -243,7 +243,7 @@ static void sharing(void) {
     assert(vary_sharing(&base,v)==V_SHARED);
     song_variation(&base,&a,v,NULL);
     assert(a.order[0][1]==16 && a.order[1][2]==0 && a.chain[16][0]==16 && a.chain[16][1]==0);
-    assert(a.phrase[16][0][0].field[LEVEL]!=80 && a.rule[16][0][0].hits==3);
+    assert(a.phrase[16][0][0].level!=80 && a.rule[16][0][0].hits==3);
     SAME(&a,&base,phrase[0]); SAME(&a,&base,rule[0]); SAME(&a,&base,chain[0]); SAME(&a,&base,chain[1]);
     v.scope=VS_CHAIN;
     song_variation(&base,&b,v,NULL);
@@ -255,7 +255,7 @@ static void sharing(void) {
     v.scope=VS_PHRASE; v.id=0; v.copy=V_EVERYWHERE;
     song_variation(&base,&b,v,NULL);
     SAME(&base,&b,chain); SAME(&base,&b,order);
-    assert(b.phrase[0][0][0].field[LEVEL]!=80);
+    assert(b.phrase[0][0][0].level!=80);
     for (int i=0; i<3; i++) {
         Variation next={.scope=i==0 ? VS_SCENE : i==1 ? VS_SOUND : VS_SONG,.groups=V_DEFAULT,
                         .seed=i+1,.amount=V_WILD,.overrides=1u<<V_SOUNDS,.group={[V_SOUNDS]=52}};
@@ -272,6 +272,8 @@ static void sharing(void) {
     b=a;
     roundtrip();
     for (int i=16; i<32; i++) base.phrase[i][0][0]=base.phrase[0][0][0];
+    assert(vary_sharing(&base,v)==V_SHARED);
+    for (int i=LEGACY_IDS; i<PHRASES; i++) base.phrase[i][0][0]=base.phrase[0][0][0];
     assert(vary_sharing(&base,v)==V_FULL);
     v.copy=V_HERE;
     song_variation(&base,&a,v,NULL);
@@ -293,7 +295,7 @@ static void musical(void) {
     base.root=60; base.scale=MINOR;
     base.order[0][0]=base.chain[0][0]=base.chain[0][1]=0;
     const int melody[]={60,63,63,70,65,60};
-    for (int j=0; j<6; j++) base.phrase[0][j][0]=(Step){{melody[j],0,75,GATE,2}};
+    for (int j=0; j<6; j++) base.phrase[0][j][0]=make_step(melody[j],0,75,GATE,2,0);
     for (int scope=VS_TRACK; scope<=VS_CHAIN; scope++) {
         if (scope==VS_SOUND) continue;
         bool changed=false;
@@ -302,10 +304,10 @@ static void musical(void) {
             song_variation(&base,&a,v,NULL);
             changed|=memcmp(a.phrase,base.phrase,sizeof a.phrase)!=0;
             for (int j=0; j<6; j++) {
-                int n=a.phrase[0][j][0].field[NOTE];
+                int n=a.phrase[0][j][0].note;
                 assert(snap_note(&base,n)==n);
-                if (j==2) assert(n==a.phrase[0][1][0].field[NOTE]);
-                else if (j) assert((n-a.phrase[0][j-1][0].field[NOTE])*(melody[j]-melody[j-1])>0);
+                if (j==2) assert(n==a.phrase[0][1][0].note);
+                else if (j) assert((n-a.phrase[0][j-1][0].note)*(melody[j]-melody[j-1])>0);
             }
             v.overrides=v.groups;
             v.group[V_NOTES]=v.seed;
@@ -361,12 +363,12 @@ static void isolated(void) {
     base.root=60; base.scale=MINOR;
     base.order[0][0]=base.order[1][1]=base.chain[0][0]=0;
     int pitches[]={60,63,67,65,70,69,62};
-    for (int i=0; i<7; i++) base.phrase[0][i][0].field[NOTE]=pitches[i];
+    for (int i=0; i<7; i++) base.phrase[0][i][0].note=pitches[i];
     for (int seed=0; seed<50; seed++) {
         song_vary(&base,&a,seed,3|(1<<V_NOTES),V_MEDIUM);
         assert(a.scale==MINOR || a.scale==DORIAN || a.scale==PHRYGIAN || a.scale==HARMONIC_MINOR);
         for (int i=0; i<STEPS; i++) {
-            int n=a.phrase[0][i][0].field[NOTE];
+            int n=a.phrase[0][i][0].note;
             if (i>=7) assert(n==EMPTY);
             else if (i==5) assert(n==69+a.root-base.root);
             else assert(snap_note(&a,n)==n);

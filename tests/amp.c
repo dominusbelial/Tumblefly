@@ -132,7 +132,7 @@ static void fade(void) {
     song.amp[0]=amp_preset[3];
     song.instrument[0]=preset_sound(GLASS_CLEAN);
     song.order[0][0]=song.order[0][1]=song.chain[0][0]=0;
-    song.phrase[0][15][0]=(Step){{45,0,90}};
+    song.phrase[0][15][0]=make_step(45,0,90,NONE,0,0);
     for (int i=0; i<2; i++) {
         SongScene *c=&song.arrangement.scene[scene_add(&song,0)];
         c->bars=c->fade=1;

@@ -12,7 +12,7 @@ static void start(Engine *e, int bpm, int fx, int value) {
     song_init(&s);
     s.bpm=bpm;
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{60,0,80,fx,value}};
+    s.phrase[0][0][0]=make_step(60,0,80,fx,value,0);
     engine_init(e,&s,NULL);
     engine_play(e,0,0,EMPTY);
 }
@@ -29,7 +29,7 @@ static void advance(Engine *e, int frames) {
 static void timing(void) {
     const int tempos[]={40,97,120,137,299,300};
     for (int i=0; i<6; i++) {
-        Engine e;
+        static Engine e;
         int bpm=tempos[i], frame=0;
         start(&e,bpm,NONE,0);
         for (int step=0; step<129; step++) {
@@ -63,7 +63,7 @@ static void timing(void) {
 }
 
 static void envelopes(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     int *p=e.song.instrument[0].param;
     p[ATTACK]=p[DECAY]=p[RELEASE]=10;
@@ -91,7 +91,7 @@ static void envelopes(void) {
 }
 
 static void effects(void) {
-    Engine e;
+    static Engine e;
     Voice *v=&e.voice[0][0];
     start(&e,120,ARP,0x47);
     advance(&e,1);
@@ -155,7 +155,7 @@ static void wav(void) {
         assert(!sample_load(&bank.slot[2],path));
         wave[corrupt[i]]^=255;
     }
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     e.bank=&bank;
     int *p=e.song.instrument[0].param;
@@ -179,7 +179,7 @@ static void wav(void) {
 static void mixer(void) {
     Song song;
     song_init(&song);
-    Engine e;
+    static Engine e;
     Bank bank={0};
     assert(sample_load(&bank.slot[0],"app/samples/01.wav"));
     engine_init(&e,&song,&bank);
@@ -213,7 +213,7 @@ static void mixer(void) {
 }
 
 static void songs(void) {
-    Song a,b;
+    static Song a,b;
     char error[128];
     assert(song_load(&a,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     for (int t=4; t<TRACKS; t++) {
@@ -221,7 +221,7 @@ static void songs(void) {
         for (int i=0; i<ROWS; i++) assert(a.order[i][t]==EMPTY);
     }
     a.chain[127][15]=127;
-    a.phrase[127][15][0]=(Step){{OFF,63,0,TEMPO,300}};
+    a.phrase[127][15][0]=make_step(OFF,63,0,TEMPO,300,0);
     a.instrument[63].param[PAN]=-100;
     const char *path="build/test.tfly";
     assert(song_save(&a,path));
@@ -259,7 +259,7 @@ static void queue_test(void) {
     assert(q);
     atomic_init(&q->head,0);
     atomic_init(&q->tail,0);
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     Song s=e.song;
     s.bpm=150;
@@ -272,6 +272,22 @@ static void queue_test(void) {
     assert(enqueue(q,(Command){.type=PLAY,.phrase=EMPTY},NULL));
     process_commands(q,&e);
     assert(e.playing && e.step==-1);
+    // The next edit reuses the first slot. Include an unlinked rule,
+    // a distant step and a subsequent clear in the same callback.
+    s.rule[PHRASES-1][15][5].hits=3;
+    assert(enqueue(q,(Command){.type=SYNC},&s));
+    assert(q->cmd[0].grid==(UINT64_C(1)<<63));
+    s.phrase[256][0][0]=make_step(60,0,100,GATE,65535,5);
+    assert(enqueue(q,(Command){.type=SYNC},&s));
+    s.rule[PHRASES-1][15][5].hits=0;
+    assert(enqueue(q,(Command){.type=SYNC},&s));
+    process_commands(q,&e);
+    assert(!memcmp(&s,&e.song,sizeof s));
+    assert(enqueue(q,(Command){.type=VARY_PREVIEW,.restore=true},&s));
+    assert(enqueue(q,(Command){.type=SYNC},&s));
+    assert(q->cmd[4].grid==UINT64_MAX);
+    process_commands(q,&e);
+    assert(!memcmp(&s,&e.song,sizeof s));
     pthread_t thread;
     assert(!pthread_create(&thread,NULL,producer,q));
     for (int n=0; n<100000; n++) {
@@ -298,7 +314,7 @@ static void queue_test(void) {
     assert(atomic_load(&q->ready) && q->result.id==42 && q->result.count==16);
     int notes=0;
     for (int i=0; i<16; i++) for (int k=0; k<VOICES; k++)
-        if (q->result.step[i][k].field[NOTE]!=EMPTY) notes++;
+        if (q->result.step[i][k].note!=EMPTY) notes++;
     assert(notes>0 && q->result.track==7);
     assert(song_insert(&s,&q->result,0)==0 && s.order[0][7]>=0);
     atomic_store(&q->read,CAPACITY-1);
@@ -310,12 +326,12 @@ static void queue_test(void) {
 }
 
 static void golden(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,ARP,0x47);
-    e.song.phrase[0][1][0]=(Step){{64,1,75,RETRIG,3}};
+    e.song.phrase[0][1][0]=make_step(64,1,75,RETRIG,3,0);
     e.song.instrument[1].param[TYPE]=PULSE;
     e.song.instrument[1].param[WIDTH]=27;
-    e.song.phrase[0][2][0]=(Step){{OFF,0,100,NONE,0}};
+    e.song.phrase[0][2][0]=make_step(OFF,0,100,NONE,0,0);
     assert(render_wav(&e,"build/golden.wav",1));
     Sample sample={0};
     assert(sample_load(&sample,"build/golden.wav"));
@@ -338,7 +354,7 @@ static void migration(void) {
     assert(song_load(&a,path,error,sizeof error));
     assert(a.enabled==8);
     assert(a.order[15][3]==7 && a.order[16][3]==EMPTY && a.order[255][3]==EMPTY);
-    assert(a.chain[7][15]==5 && a.phrase[5][2][0].field[NOTE]==64);
+    assert(a.chain[7][15]==5 && a.phrase[5][2][0].note==64);
     assert(!a.source[3].param[SOURCE_TYPE] && !a.scale && !a.mod[0][AMOUNT]);
     for (int t=4; t<TRACKS; t++)
         assert(a.order[15][t]==EMPTY && !a.source[t].param[SOURCE_TYPE]);
@@ -347,7 +363,7 @@ static void migration(void) {
     a.mod[7][AMOUNT]=-100;
     a.mod[7][FROM]=INPUTS-1;
     a.mod[7][DEST]=MOD_SPEED;
-    a.phrase[127][15][5]=(Step){{127,63,100,GATE,255}};
+    a.phrase[127][15][5]=make_step(127,63,100,GATE,255,0);
     a.source[2].param[SPIN]=-40;
     assert(song_save(&a,path) && song_load(&b,path,error,sizeof error));
     assert(!memcmp(&a,&b,sizeof a));
@@ -367,7 +383,7 @@ static void migration(void) {
         assert(!song_load(&b,path,error,sizeof error) && strstr(error,"line 4"));
         assert(!memcmp(&a,&b,sizeof b));
     }
-    Engine e;
+    static Engine e;
     engine_init(&e,&a,NULL);
     engine_play(&e,254,0,EMPTY);
     advance(&e,96001);
@@ -378,7 +394,7 @@ static void migration(void) {
 }
 
 static void scales_and_voices(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     Song *s=&e.song;
     // One character per semitone (A=10, B=11), in on-disk order.
@@ -421,7 +437,7 @@ static void scales_and_voices(void) {
     printf("%d scales, 128 roots, degree and snap checks, round trips and unknown scale fallback passed\n",SCALES);
     s->scale=MAJOR;
     s->source[0].param[LOCK]=1;
-    s->phrase[0][0][0].field[NOTE]=62;
+    s->phrase[0][0][0].note=62;
     advance(&e,1);
     assert(e.voice[0][0].note==61);
     s->source[0].param[LOCK]=0;
@@ -440,7 +456,7 @@ static void scales_and_voices(void) {
 }
 
 static void polyphony(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     engine_stop(&e);
     // Fill the pool from six tracks, then ask the other two for their share.
@@ -465,7 +481,7 @@ static void polyphony(void) {
     }
     // A simultaneous Tracker chord on every lane must obey the same cap.
     for (int t=0; t<TRACKS; t++) e.song.order[0][t]=0;
-    for (int k=0; k<VOICES; k++) e.song.phrase[0][0][k]=(Step){{60+k,0,90,NONE,0}};
+    for (int k=0; k<VOICES; k++) e.song.phrase[0][0][k]=make_step(60+k,0,90,NONE,0,0);
     engine_play(&e,0,0,EMPTY);
     advance(&e,1);
     assert(e.serial==TRACKS*VOICES);
@@ -478,7 +494,7 @@ static void polyphony(void) {
 }
 
 static void upper_tracks(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     Song *s=&e.song;
     s->source[7].param[SOURCE_TYPE]=BUTTERFLY;
@@ -500,7 +516,7 @@ static void upper_tracks(void) {
 }
 
 static uint32_t tumbler(int seed, int timing) {
-    Engine e;
+    static Engine e;
     start(&e,137,NONE,0);
     int *p=e.song.source[0].param;
     p[SOURCE_TYPE]=TUMBLER; p[N_BALLS]=12; p[TIMING]=timing; p[PATCH_ID]=9;
@@ -561,7 +577,7 @@ static void butterfly_test(void) {
         lorenz_step(&l,28,0.002);
         assert(fabs(x[0]-l.x)<1e-9 && fabs(x[1]-l.y)<1e-9 && fabs(x[2]-l.z)<1e-9);
     }
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     int *p=e.song.source[0].param;
     p[SOURCE_TYPE]=BUTTERFLY; p[TWIN]=1; p[BASS]=0; p[SPEED]=15;
@@ -585,7 +601,7 @@ static void butterfly_test(void) {
 }
 
 static void modulation(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     e.song.lfo[0][SHAPE]=LFO_SQUARE;
     for (int i=0; i<MODS; i++) {
@@ -636,13 +652,13 @@ static void modulation(void) {
 }
 
 static void recording(void) {
-    Engine e;
+    static Engine e;
     start(&e,120,NONE,0);
     Song *s=&e.song;
     int *p=s->source[0].param;
     p[SOURCE_TYPE]=BUTTERFLY; p[TWIN]=1; p[BASS]=0; p[PATCH_ID]=5;
     s->chain[1][0]=1;
-    s->phrase[2][15][5].field[LEVEL]=0;
+    s->phrase[2][15][5].level=0;
     engine_play(&e,0,0,EMPTY);
     engine_record(&e,0,17,11);
     advance(&e,96000);
@@ -651,10 +667,10 @@ static void recording(void) {
     advance(&e,1);
     assert(r->count==17 && r->id==11 && song_insert(s,r,0)==1);
     assert(s->order[1][0]==2 && s->chain[2][0]==3 && s->chain[2][1]==4);
-    assert(s->phrase[3][0][1].field[INSTRUMENT]==5 && s->phrase[3][0][0].field[FX]==GATE);
-    assert(s->phrase[3][1][0].field[NOTE]==EMPTY && s->phrase[3][1][2].field[NOTE]!=EMPTY);
+    assert(s->phrase[3][0][1].instrument==5 && s->phrase[3][0][0].fx==GATE);
+    assert(s->phrase[3][1][0].note==EMPTY && s->phrase[3][1][2].note!=EMPTY);
     assert(!memcmp(s->phrase[4][0],r->step[16],sizeof r->step[16]));
-    assert(s->phrase[4][1][0].field[NOTE]==EMPTY);
+    assert(s->phrase[4][1][0].note==EMPTY);
     p[SOURCE_TYPE]=PHRASE_SOURCE;
     engine_play(&e,1,0,EMPTY);
     advance(&e,1);
@@ -678,7 +694,7 @@ static void track_switches(void) {
     s.send[1][0]=s.send[2][1]=100;
     s.order[0][7]=s.order[255][7]=0;
     s.chain[0][0]=s.chain[0][15]=0;
-    s.phrase[0][0][0]=(Step){{60,0,90,TEMPO,240}};
+    s.phrase[0][0][0]=make_step(60,0,90,TEMPO,240,0);
     s.automation.count=1;
     s.automation.move[0].fx=(Performance){.mute=128,.solo=2};
     Plan plan;
@@ -772,13 +788,13 @@ static void browsing(void) {
     for (int t=0; t<TRACKS; t++) {
         s.order[0][t]=s.chain[t][0]=t;
         for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++)
-            s.phrase[t][i][k]=(Step){{48+t+k,0,85,GATE,9}};
+            s.phrase[t][i][k]=make_step(48+t+k,0,85,GATE,9,0);
     }
     s.source[0].param[SOURCE_TYPE]=BUTTERFLY;
     s.source[0].param[PATCH_ID]=3;
     s.source[0].param[DIVISION]=2;
     s.source[0].param[DENSITY]=100;
-    s.phrase[0][1][0]=(Step){{60,0,85,TEMPO,208}};
+    s.phrase[0][1][0]=make_step(60,0,85,TEMPO,208,0);
     s.mod[0][FROM]=LFOS;
     s.mod[0][TARGET]=1;
     s.mod[0][DEST]=MOD_PITCH;
@@ -861,7 +877,7 @@ static void browsing(void) {
     song_init(&s);
     s.enabled=1;
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{0,0,100}};
+    s.phrase[0][0][0]=make_step(0,0,100,NONE,0,0);
     int *p=s.instrument[0].param;
     p[TYPE]=PULSE; p[ATTACK]=p[DECAY]=0; p[SUSTAIN]=100;
     engine_init(&e,&s,NULL);
@@ -879,6 +895,19 @@ static void browsing(void) {
         if (i==799) assert(!prev);
     }
     assert(prev>0.15f && delta<0.005f);
+    // The audition can reach both an unlinked loop and a late order row.
+    s.order[ROWS-1][0]=CHAINS-1;
+    s.chain[CHAINS-1][STEPS-1]=PHRASES-2;
+    s.phrase[PHRASES-2][0][0]=make_step(61,0,100,NONE,0,0);
+    s.phrase[PHRASES-1][0][0]=make_step(62,0,100,GATE,65535,0);
+    s.rule[PHRASES-1][0][0].hits=2;
+    engine_init(&e,&s,NULL);
+    engine_play(&e,0,0,PHRASES-1);
+    engine_browse(&e,&q.audition,0,PHRASE_SOURCE);
+    assert(e.audition && e.audition->loop_phrase==PHRASES-1);
+    assert(e.audition->song.phrase[PHRASES-2][0][0].note==61);
+    assert(e.audition->song.phrase[PHRASES-1][0][0].value==65535);
+    assert(e.audition->song.rule[PHRASES-1][0][0].hits==2);
     printf("Source audition: %d changed frames, seven identical stems, pulse peak step %.6f passed\n",changed,delta);
 }
 
@@ -889,7 +918,7 @@ static void demo_golden(void) {
     assert(song_load(&s,"tests/fixtures/prism-drift.tfly",error,sizeof error));
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
-    Engine e;
+    static Engine e;
     engine_init(&e,&s,&bank);
     assert(s.enabled==15);
     assert(render_wav(&e,"build/prism.wav",8));

@@ -108,7 +108,7 @@ static void routes(void) {
     s.mod[0][DEST]=MOD_BRIGHT;
     s.mod[0][AMOUNT]=100;
     s.order[0][0]=s.chain[0][0]=0;
-    s.phrase[0][0][0]=(Step){{60,0,100,GATE,24,0}};
+    s.phrase[0][0][0]=make_step(60,0,100,GATE,24,0);
     s.tuning=tuning_builtin(YOUNG,415);
     s.tuning.reference=7;
     char err[128];

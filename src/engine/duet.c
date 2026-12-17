@@ -71,7 +71,7 @@ static void chase_notes(Engine *e, int t) {
         int gain=i ? 100-p[BALANCE] : p[BALANCE];
         if (!gain) continue;
         int level=(48+48*density)*sqrt(gain*.01);
-        generate_note(e,t,(Step){{note,p[PATCH_ID],level,GATE,TICKS}},EMPTY);
+        generate_note(e,t,make_step(note,p[PATCH_ID],level,GATE,TICKS,0),EMPTY);
         s->glow[i]=1;
     }
     if (p[CHASE_NOISE]) {
@@ -202,7 +202,7 @@ static void improvise(Engine *e, int t) {
         if ((int)(random_word(&g->rng)%100)<p[PLAY_DENSITY]) {
             int note=snap_note(&e->song,wrap_note(&e->song,e->song.root+pitch-127));
             int level=4+velocity*96/15;
-            generate_note(e,t,(Step){{note,p[PATCH_ID],level,GATE,TICKS}},EMPTY);
+            generate_note(e,t,make_step(note,p[PATCH_ID],level,GATE,TICKS,0),EMPTY);
             g->scene.glow[0]=1;
             g->learner.hits|=1;
             v->density+=1/16.f;

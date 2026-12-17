@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: capacity-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -131,6 +131,7 @@ endif
 .PHONY: clean
 clean:
 	$(RM) build/readme-presets
+	$(RM) build/capacity build/capacity-aarch64 build/capacity*.tfly build/capacity*.wav
 	$(RM) build/amp-test build/amp-test-aarch64 build/brick-bench.tar.gz
 	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
 	$(RM) build/bach build/bach*.tfly build/baroque-test.tfly build/baroque
@@ -268,11 +269,11 @@ baroque-listen: baroque-test
 
 # Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
+brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -314,3 +315,15 @@ bow-listen:
 	cp docs/reports/TF-M56a-LISTEN.md build/m56a/LISTEN.md
 	cp CREDITS build/m56a/
 	cd build/m56a && sha256sum *.wav >waves.sha256 && tar czf listen.tar.gz *.wav solo-line.tfly section-line.tfly winter-I-1-8.tfly rain-II.tfly group-B.tfly LISTEN.md CREDITS probes.tsv waves.sha256
+
+.PHONY: capacity-test capacity-aarch64
+capacity-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/capacity tests/capacity.c $(ENGINE) -lm
+	./build/capacity
+	cmp build/capacity.tfly build/capacity-copy.tfly
+
+capacity-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/capacity-aarch64 tests/capacity.c $(ENGINE) -lm

@@ -117,10 +117,9 @@ static int layout(Layout *l, const Song *s, int t) {
         for (int k=0; k<VOICES; k++) {
             if (p==EMPTY) { left[k]=0; continue; }
             const Step *a=&s->phrase[p][i%STEPS][k];
-            const int *f=a->field;
-            if (f[NOTE]==OFF) left[k]=0;
-            else if (f[NOTE]!=EMPTY) left[k]=f[FX]==GATE && f[VALUE] ?
-                    (f[OFFSET]+f[VALUE]+TICKS-1)/TICKS : MAX_STEPS;
+            if (a->note==OFF) left[k]=0;
+            else if (a->note!=EMPTY) left[k]=a->fx==GATE && a->value ?
+                    (a->offset+a->value+TICKS-1)/TICKS : MAX_STEPS;
             if (left[k] || has_rule(s->rule[p][i%STEPS][k]) || memcmp(a,&empty_step,sizeof *a)) l->busy[i]|=1<<k;
             if (left[k]) left[k]--;
         }
@@ -178,7 +177,7 @@ bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped) {
             if (j && x%STEPS) continue;
             int p=writable(work,l,t,x/STEPS);
             if (p==EMPTY) goto fail;
-            if (!j) work->phrase[p][x%STEPS][k]=(Step){{a->note,a->instrument,a->level,GATE,gate,delay}};
+            if (!j) work->phrase[p][x%STEPS][k]=make_step(a->note,a->instrument,a->level,GATE,gate,delay);
         }
     }
     if (*skipped==take->count) goto fail;

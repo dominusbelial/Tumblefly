@@ -40,13 +40,13 @@ static void prepare(int id, int voices, int test) {
         int t=j%TRACKS, k=j/TRACKS, key=(id==VIOLONE ? 24 : id==CELLO ? 36 : 55)+t+k*5;
         for (int i=0; i<STEPS; i++) {
             Step *f=&s.phrase[t][i][k];
-            if (test==SLUR) *f=(Step){{key+i%4,1,80,GATE,7}};
+            if (test==SLUR) *f=make_step(key+i%4,1,80,GATE,7,0);
             else if (test==RESTART) {
-                *f=(Step){{key,0,80,GATE,3}};
+                *f=make_step(key,0,80,GATE,3,0);
                 s.rule[t][i][k].hits=2;
-            } else if (test==RELEASES && !(i%4)) *f=(Step){{key,0,80,GATE,20}};
-            else if (!i) *f=(Step){{key,0,80,NONE,0}};
-            else if (test==SLIDE) *f=(Step){{EMPTY,0,0,PITCH,i&1 ? 8 : 248}};
+            } else if (test==RELEASES && !(i%4)) *f=make_step(key,0,80,GATE,20,0);
+            else if (!i) *f=make_step(key,0,80,NONE,0,0);
+            else if (test==SLIDE) *f=make_step(EMPTY,0,0,PITCH,i&1 ? 8 : 248,0);
         }
     }
 }
