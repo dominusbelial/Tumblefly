@@ -87,7 +87,7 @@ static void string_control(Voice *v, const float *mod, double pitch, bool init) 
     float mean=0;
     for (int i=0; i<n; i++) {
         float u=(float)i/n, x=u<pick ? u/pick : (1-u)/(1-pick);
-        s->line[i]=1.38f*x+bright*.22f*(burst[i]-burst[(i+offset)%n]);
+        s->line[i]=1.38f*x+bright*.22f*(burst[i]-burst[i+offset<n ? i+offset : i+offset-n]);
         mean+=s->line[i];
     }
     for (int i=0; i<n; i++) s->line[i]-=mean/n;
@@ -108,12 +108,13 @@ static float pluck(StringVoice *s) {
         x=allpass(x,s->dispersion,s->z);
         x=allpass(x,s->fraction,s->z+1);
         s->prev=s->next;
-        s->next=clean(fmaxf(-1.5f,fminf(1.5f,x*s->gain)));
+        x*=s->gain;
+        s->next=clean(x>1.5f ? 1.5f : x< -1.5f ? -1.5f : x);
         s->line[s->write&mask]=s->next;
         s->write=(s->write+1)&mask;
         s->sub=s->divider;
     }
-    return s->next+(s->prev-s->next)*((float)--s->sub/s->divider);
+    return s->next+(s->prev-s->next)*(--s->sub*.25f); // divider is 1 (sub=0) or 4
 }
 
 // A stopped string in two spectral bands. The difference between

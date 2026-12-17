@@ -24,7 +24,7 @@ enum { BLOCK_COUNT=20000 };
 static void run(const char *name, int amps, int blocks, bool move, bool keys) {
     static double dt[SCENES][BLOCK_COUNT];
     double sum[SCENES]={0}, entry[SCENES]={0};
-    int count[SCENES]={0}, max[SCENES]={0}, late=0;
+    int count[SCENES]={0}, max[SCENES]={0}, late[SCENES]={0};
     float out[512], input[512], view[4096];
     for (int j=0; j<512; j++) input[j]=.1f*sinf(.025f*j);
     engine_init(&e,&s,NULL);
@@ -48,7 +48,7 @@ static void run(const char *name, int amps, int blocks, bool move, bool keys) {
         if (!count[k]) entry[k]=d;
         dt[k][count[k]++]=d;
         sum[k]+=d;
-        late+=d>256e6/RATE;
+        late[k]+=d>256e6/RATE;
         int voices=0;
         for (int t=0; t<TRACKS; t++) for (int j=0; j<VOICES; j++)
             voices+=!!e.voice[t][j].stage+(e.fade_units && q.outgoing.voice[t][j].stage);
@@ -69,8 +69,31 @@ static void run(const char *name, int amps, int blocks, bool move, bool keys) {
             for (int t=0; t<TRACKS; t++) if ((scene->enabled&(1<<t)) && scene->amp[t].value[AMP_DRIVE]) inserts++;
         }
         printf("%s %d %d %c %.2f %.2f %.2f %.2f %d %u %d %d\n",name,inserts,amps<0 ? s.arrangement.scene[i].state.bpm : s.bpm,'A'+i,
-            sum[i]/n,dt[i][n*95/100],dt[i][n-1],entry[i],max[i],e.steals,late,atomic_load(&q.jam.drops));
+            sum[i]/n,dt[i][n*95/100],dt[i][n-1],entry[i],max[i],e.steals,late[i],atomic_load(&q.jam.drops));
     }
+}
+
+// Direct paired cost on identical input, including the same scratch copy.
+// Run after the end-to-end cases to keep their table machine-readable.
+static double insert_cost(bool stereo, bool scalar) {
+    float x[TRACKS][CONTROL][2], y[TRACKS][CONTROL][2];
+    memset(e.amp,0,sizeof e.amp);
+    for (int t=0; t<TRACKS; t++) {
+        e.song.amp[t]=amp_preset[1];
+        for (int i=0; i<CONTROL; i++) {
+            x[t][i][0]=.2f*sinf(.3f*i+t);
+            x[t][i][1]=x[t][i][0]*(stereo ? .8f : 1);
+        }
+    }
+    enum { N=4000 };
+    double start=us();
+    for (int j=0; j<N; j++) {
+        memcpy(y,x,sizeof x);
+        if (scalar) for (int t=0; t<TRACKS; t++)
+            amp_block(e.amp+t,e.song.amp[t],y[t],CONTROL);
+        else amp_tracks(&e,y,CONTROL,TRACK_MASK);
+    }
+    return (us()-start)*256/(N*TRACKS*CONTROL);
 }
 
 int main(void) {
@@ -90,10 +113,13 @@ int main(void) {
         }
         for (int n=0; n<=8; n++) {
             if (n) s.amp[n-1]=amp_preset[1];
-            if (n<=3 || n==8) run("x2",n,1200,false,false);
+            run("x2",n,1200,false,false);
         }
         s.instrument[0].param[PAN]=20;
-        run("stereo",8,1200,false,false);
+        for (int n=0; n<=8; n++) {
+            for (int t=0; t<TRACKS; t++) s.amp[t]=t<n ? amp_preset[1] : (Amp){0};
+            run("stereo",n,1200,false,false);
+        }
         run("switch",8,1200,true,true);
         for (int i=0; i<16; i++) for (int j=0; j<4; j++) s.rule[0][i][j].hits=4;
         run("x4",8,1200,false,true);
@@ -109,5 +135,11 @@ int main(void) {
         run("sustain",8,1200,false,false);
         for (int j=0; j<4; j++) s.phrase[0][0][j]=(Step){{40+7*j,0,65,GATE,3}};
         run("sparse",8,1200,false,false);
+    }
+    for (int stereo=0; stereo<=1; stereo++) {
+        double old=insert_cost(stereo,true);
+        double current=insert_cost(stereo,false);
+        printf("# %s us/amp/256 at eight tracks: scalar %.3f batch %.3f speedup %.2fx\n",
+               stereo ? "stereo" : "centre",old,current,old/current);
     }
 }

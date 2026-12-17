@@ -2,6 +2,7 @@
 // Reuse both the song patterns and the M48a analysis, avoiding a second DSP path.
 #define KIT_LIBRARY
 #include "kitdemo.c"
+#include "amp_phrases.h"
 #define main levels_main
 #include "levels.c"
 #undef main
@@ -148,15 +149,7 @@ static void drums(void) {
 static void strings(void) {
     char name[80];
     for (int k=0; k<4; k++) for (int wet=0; wet<2; wet++) {
-        reset(); s.bpm=220;
-        s.instrument[0]=preset_sound(COLD_TREMOLO+k);
-        if (wet) s.amp[0]=amp_preset[k];
-        for (int i=0; i<32; i++) {
-            int key=i<8 ? 40 : i<16 ? 38 : i<24 ? 33 : 88;
-            if ((i<16 || i>=24) && i%4) continue;
-            hit(&s,0,0,i,0,0,key,88,i>=16 && i<24 ? 3 : 22);
-            if (i>=8 && i<24) hit(&s,0,0,i,1,0,key+7,76,i<16 ? 22 : 3);
-        }
+        string_phrase(&s,k,wet);
         snprintf(name,sizeof name,"amp-%d-%s",k+1,wet ? "wet" : "dry");
         render(name,0,4,false,true);
     }
@@ -292,12 +285,7 @@ static void rock_takes(void) {
     render("kit",ROCK,4,false,false);
     for (int i=0; i<5; i++) for (int wet=0; wet<=1; wet++) {
         part(SOLOS);
-        int t=solo_track(i);
-        s.enabled=1<<t;
-        int *chain=s.chain[s.order[SOLOS][t]];
-        chain[0]=chain[2*i];
-        chain[1]=chain[2*i+1];
-        if (!wet) s.amp[t]=(Amp){0};
+        rock_phrase(&s,i,wet);
         char name[40];
         snprintf(name,sizeof name,"%d-%s",i+1,wet ? "amp" : "dry");
         render(name,SOLOS,2,false,true);

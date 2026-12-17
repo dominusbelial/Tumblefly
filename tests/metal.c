@@ -232,15 +232,24 @@ static void reference(int test) {
     enum { N=12000, R=8, W=32 };
     static double high[N*R], kernel[2*W*R+1], pre[N];
     static float audio[N][2];
-    AmpState amp={0};
+    memset(e.amp,0,sizeof e.amp);
+    for (int t=0; t<4; t++) e.song.amp[t]=amp_preset[0];
     double phase=0, tau=6.283185307179586;
     for (int i=0; i<N; i++) {
         phase+=tau*(test==0 ? 55 : test==1 ? 1318.51 : 55+2600.*i/N)/RATE;
         audio[i][0]=.16*sin(phase)+(test ? 0 : .12*sin(1.5*phase));
         audio[i][1]=0;
     }
-    amp_block(&amp,amp_preset[0],audio,N);
-    AmpPath *path=amp.path;
+    // Four hard-panned channels exercise the batch kernel, including
+    // the control-span boundary and inactive side.
+    for (int i=0; i<N; i+=CONTROL) {
+        int n=N-i<CONTROL ? N-i : CONTROL;
+        float stem[TRACKS][CONTROL][2];
+        for (int t=0; t<4; t++) memcpy(stem[t],audio+i,n*sizeof *audio);
+        amp_tracks(&e,stem,n,15);
+        memcpy(audio+i,stem[0],n*sizeof *audio);
+    }
+    AmpPath *path=e.amp[0].path;
     double z[AMP_FILTERS][2]={{0}}, dc=0;
     phase=0;
     for (int i=0; i<N; i++) {
@@ -272,7 +281,8 @@ static void reference(int test) {
         sum+=sample;
     }
     printf("8x reference %d residual %.2f dB, mean %.6f\n",test,10*log10(err/power),sum/(N-W-2400));
-    assert(err<power*.1 && fabs(sum/(N-W-2400))<.005);
+    static const double limit[]={-73.8,-50.4,-41.0};
+    assert(10*log10(err/power)<=limit[test] && fabs(sum/(N-W-2400))<.005);
 }
 
 static double held_level(int id) {

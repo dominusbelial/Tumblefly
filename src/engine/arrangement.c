@@ -176,6 +176,13 @@ static void copy_voice(Voice *dst, const Voice *src) {
     dst->cache=-src->cache;
 }
 
+// These voices no longer get control ticks. Hold the instantaneous
+// coefficients instead of extrapolating a 64-frame ramp for 12 ms.
+static void hold_controls(Voice *v) {
+    v->steady=true;
+    v->color_step=0;
+}
+
 // The outgoing clock advances the order even without tracker lanes. Freeze
 // linked phrase data only when it can be read, including delayed attacks
 // whose link may already have been edited away.
@@ -250,6 +257,21 @@ static void preserve(Engine *e) {
     o->edges=e->edges;
     o->bar_step=e->bar_step;
     o->playing=true;
+    // Finish existing amplified voices, without triggering a second chord
+    // on the downbeat. Other tracks keep their full arrangement clocks.
+    o->amp_age=o->amp_mask=0;
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&o->song,t) &&
+            (o->song.amp[t].value[AMP_DRIVE] || o->amp[t].tail)) {
+        o->amp_mask|=1u<<t;
+        for (int k=0; k<VOICES; k++) hold_controls(&o->voice[t][k]);
+        for (int j=0; j<o->live_count; j++)
+            if (o->live[j].track==t) hold_controls(&o->live[j].voice);
+        if (o->generator[t].scene.type==LOOP) hold_controls(&o->player[t].filter);
+        o->rhythm[t].repeats=o->delayed[t].count=0;
+    }
+    o->song.enabled&=~o->amp_mask;
+    o->enabled&=~o->amp_mask;
+    o->arpeggios&=~o->amp_mask;
 }
 
 // Vary preserves link lengths, meter, type and order. Resolve the same

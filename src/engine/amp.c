@@ -149,3 +149,181 @@ void amp_block(AmpState *s, Amp settings, float audio[][2], int n) {
         }
     }
 }
+
+// Independent channels occupy the four lanes, so recursive operations
+// stay in sample order. Keep the scalar path for short or changing spans.
+#if defined(__SSE2__) || defined(__ARM_NEON)
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+typedef float32x4_t Four;
+#else
+#include <xmmintrin.h>
+typedef __m128 Four;
+#endif
+typedef struct {
+    AmpPath *path;
+    AmpChannel *side;
+    float (*audio)[2];
+    int ch;
+} Lane;
+
+#define PACK(field) (Four){lane[0].field,lane[1].field,lane[2].field,lane[3].field}
+#define STORE(field,v) do { for (int k=0; k<4; k++) lane[k].field=(v)[k]; } while (0)
+
+static inline Four saturate(Four x) {
+    // The rational curve evaluates to exactly +/-1 at +/-3.
+    Four hi={3,3,3,3}, lo=-hi;
+#ifdef __ARM_NEON
+    x=vmaxq_f32(lo,vminq_f32(x,hi));
+#else
+    x=_mm_max_ps(lo,_mm_min_ps(x,hi));
+#endif
+    Four u=x*x;
+    return x*(27.f+u)/(27.f+9.f*u);
+}
+
+static inline Four drive(Four pre, Four post, Four *dc, Four x) {
+    Four y=saturate(pre*x+.16f)-soft(.16f)-*dc;
+    *dc+=.0028f*y;
+    return saturate(post*y-.24f)-soft(-.24f);
+}
+
+static inline Four phase(Four *z, Four x) {
+    Four y=.012f*(x+z[4])-.087f*(z[0]+z[3])+.575f*(z[1]+z[2]);
+    for (int j=4; j>0; j--) z[j]=z[j-1];
+    z[0]=x;
+    return y;
+}
+
+typedef struct { Four b0,b1,b2,a1,a2,z0,z1; } BankEQ;
+
+static inline BankEQ load_eq(const Lane lane[4], int j) {
+    return (BankEQ){PACK(path->eq[j].b0),PACK(path->eq[j].b1),PACK(path->eq[j].b2),
+                    PACK(path->eq[j].a1),PACK(path->eq[j].a2),PACK(side->z[j][0]),PACK(side->z[j][1])};
+}
+
+static inline void save_eq(const Lane lane[4], int j, BankEQ f) {
+    STORE(side->z[j][0],f.z0);
+    STORE(side->z[j][1],f.z1);
+}
+
+static inline Four filter(BankEQ *f, Four x) {
+    Four y=x*f->b0+f->z0;
+    f->z0=x*f->b1-y*f->a1+f->z1;
+    f->z1=x*f->b2-y*f->a2;
+    return y;
+}
+
+static void valves(const Lane lane[4], Four *buf, int n) {
+    Four up[5], down[5], even[3];
+    for (int k=0; k<5; k++) {
+        up[k]=PACK(side->up[k]);
+        down[k]=PACK(side->down[k]);
+    }
+    for (int k=0; k<3; k++) even[k]=PACK(side->even[k]);
+    Four pre=PACK(path->pre), post=PACK(path->post);
+    Four dc=PACK(side->dc[0]), out=PACK(side->dc[1]);
+    for (int i=0; i<n; i++) {
+        Four odd=drive(pre,post,&dc,phase(up,buf[i]));
+        Four x=.5f*(phase(down,odd)+even[2])-out;
+        even[2]=even[1]; even[1]=even[0];
+        even[0]=drive(pre,post,&dc,up[2]);
+        out+=.0026f*x;
+        buf[i]=x;
+    }
+    for (int h=0; h<5; h++) {
+        STORE(side->up[h],up[h]);
+        STORE(side->down[h],down[h]);
+    }
+    for (int h=0; h<3; h++) STORE(side->even[h],even[h]);
+    STORE(side->dc[0],dc);
+    STORE(side->dc[1],out);
+}
+
+static void batch(const Lane lane[4], int n) {
+    Four buf[CONTROL];
+    float (*a)[2]=lane[0].audio, (*b)[2]=lane[1].audio;
+    float (*c)[2]=lane[2].audio, (*d)[2]=lane[3].audio;
+    int l=lane[0].ch, m=lane[1].ch, r=lane[2].ch, s=lane[3].ch;
+    for (int i=0; i<n; i++) buf[i]=(Four){a[i][l],b[i][m],c[i][r],d[i][s]};
+
+    BankEQ tight=load_eq(lane,0);
+    for (int i=0; i<n; i++) buf[i]=filter(&tight,buf[i]);
+    save_eq(lane,0,tight);
+    valves(lane,buf,n);
+
+    // Two sections per pass interleave independent feedback updates
+    // without changing the rounding order of either section.
+    _Static_assert(AMP_FILTERS%2==1,"Paired EQ after Tight");
+    for (int j=1; j<AMP_FILTERS; j+=2) {
+        BankEQ first=load_eq(lane,j), second=load_eq(lane,j+1);
+        for (int i=0; i<n; i++) buf[i]=filter(&second,filter(&first,buf[i]));
+        save_eq(lane,j,first);
+        save_eq(lane,j+1,second);
+    }
+    Four level=PACK(path->level);
+    for (int i=0; i<n; i++) {
+        Four x=buf[i]*level;
+        a[i][l]=x[0]; b[i][m]=x[1]; c[i][r]=x[2]; d[i][s]=x[3];
+    }
+}
+#undef PACK
+#undef STORE
+#endif
+
+void amp_tracks(Engine *e, float stem[][CONTROL][2], int n, unsigned mask) {
+#if defined(__SSE2__) || defined(__ARM_NEON)
+    Lane lane[4];
+    int used=0, mono=0;
+#endif
+    for (int t=0; t<TRACKS; t++) {
+        if (!(mask&(1u<<t))) continue;
+        AmpState *s=e->amp+t;
+        Amp settings=e->song.amp[t];
+        float (*x)[2]=stem[t];
+        if (!s->tail && !settings.value[AMP_DRIVE]) {
+            s->dry=x[n-1][0] || x[n-1][1];
+            continue;
+        }
+#if defined(__SSE2__) || defined(__ARM_NEON)
+        AmpPath *p=s->path+s->current;
+        if (n>=16 && s->tail>n && !s->fade && !memcmp(&p->settings,&settings,sizeof settings)) {
+            int diff=0;
+            if (!p->stereo) for (int i=0; i<n; i++) diff|=x[i][0]!=x[i][1];
+            else if (!p->active[0] || !p->active[1]) {
+                // Hard pan. Wake a newly audible side at its exact first sample.
+                int idle=p->active[0] ? 1 : 0;
+                for (int i=0; i<n; i++) diff|=x[i][idle]!=0;
+            }
+            if (!diff) {
+                int end=n;
+                while (end && !x[end-1][0] && !x[end-1][1]) end--;
+                s->tail=(end ? RATE/5 : s->tail)-(n-end);
+                if (!p->stereo) mono|=1<<t;
+                for (int ch=0; ch<=p->stereo; ch++) {
+                    if (!p->active[ch]) continue;
+                    lane[used++]=(Lane){p,p->side+ch,x,ch};
+                    if (used==4) {
+                        batch(lane,n);
+                        used=0;
+                    }
+                }
+                continue;
+            }
+        }
+#endif
+        amp_block(s,settings,x,n);
+    }
+#if defined(__SSE2__) || defined(__ARM_NEON)
+    if (used>=2) {
+        // Spare lanes duplicate the last channel, including its writeback.
+        for (int k=used; k<4; k++) lane[k]=lane[used-1];
+        batch(lane,n);
+    } else if (used) {
+        Lane v=lane[0];
+        for (int i=0; i<n; i++) v.audio[i][v.ch]=process(v.path,v.ch,v.audio[i][v.ch]);
+    }
+    for (int t=0; t<TRACKS; t++) if (mono&(1<<t))
+        for (int i=0; i<n; i++) stem[t][i][1]=stem[t][i][0];
+#endif
+}

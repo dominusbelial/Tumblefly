@@ -122,7 +122,7 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
 void update_voices(Engine *e) {
     for (int i=0; i<e->live_count; i++) {
         LiveVoice *v=&e->live[i];
-        if (v->voice.stage) coefficients(e,v->track,&v->voice,false);
+        if (v->voice.stage && track_enabled(&e->song,v->track)) coefficients(e,v->track,&v->voice,false);
     }
     for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
@@ -1523,6 +1523,35 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
 // Run the outgoing scene on its old clock until the crossfade ends.
 // Its dry stems join the incoming stems before the single master bus.
 uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned trigger) {
+    if (e->amp_mask) {
+        int left=AMP_RELEASE-e->amp_age;
+        int frames=left<n ? left : n;
+        for (int t=0; t<TRACKS; t++) if (e->amp_mask&(1u<<t)) {
+            memset(stem[t],0,n*sizeof *stem[t]);
+            if (!frames) continue;
+            if (e->generator[t].scene.type==LOOP) mix_loop(e,t,stem[t],frames);
+            for (int k=0; k<VOICES; k++) {
+                Voice *v=&e->voice[t][k];
+                if (v->stage) voice_block(e,t,v,stem[t],frames);
+            }
+            for (int k=0; k<e->live_count; k++) {
+                LiveVoice *v=e->live+k;
+                if (v->track==t && v->voice.stage) voice_block(e,t,&v->voice,stem[t],frames);
+            }
+        }
+        if (frames) amp_tracks(e,stem,frames,e->amp_mask);
+        if (frames && frames==left) for (int t=0; t<TRACKS; t++) if (e->amp_mask&(1u<<t)) {
+            e->amp[t].tail=0;
+            for (int k=0; k<VOICES; k++) e->voice[t][k].stage=IDLE;
+            for (int k=0; k<e->live_count; k++)
+                if (e->live[k].track==t) e->live[k].voice.stage=IDLE;
+        }
+        if (!e->song.enabled) {
+            e->frame+=frames;
+            e->tempo_clock+=frames*e->bpm;
+            return 0;
+        }
+    }
     // The old clock can cross several note boundaries inside one incoming span.
     uint64_t hits=0;
     e->bus.master.attacks=0;
@@ -1549,10 +1578,9 @@ uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned tri
         }
         for (int j=0; j<e->live_count; j++) {
             LiveVoice *v=&e->live[j];
-            if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track]+i,count);
+            if (v->voice.stage && track_enabled(&e->song,v->track))
+                voice_block(e,v->track,&v->voice,stem[v->track]+i,count);
         }
-        for (int t=0; t<TRACKS; t++) if (e->song.amp[t].value[AMP_DRIVE] || e->amp[t].tail)
-            amp_block(e->amp+t,e->song.amp[t],stem[t]+i,count);
         e->frame+=count;
         e->tempo_clock+=count*e->bpm;
         e->clock+=count*e->bpm;
@@ -1680,11 +1708,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
         }
         while (e->live_count && !e->live[e->live_count-1].voice.stage) e->live_count--;
-        for (int t=0; t<TRACKS; t++) {
-            if (e->song.amp[t].value[AMP_DRIVE] || e->amp[t].tail)
-                amp_block(e->amp+t,e->song.amp[t],stem[t],n);
-            else e->amp[t].dry=stem[t][n-1][0] || stem[t][n-1][1];
-        }
+        amp_tracks(e,stem,n,e->song.enabled);
         bus_block(e,stem,out,n);
         if (e->playing) {
             Tape *t=&e->tape;

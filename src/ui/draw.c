@@ -1464,7 +1464,10 @@ static void bus_page(const UI *u, SDL_Renderer *r, bool compact) {
     if (!compact) rect(r,26,86,468,574,PANEL);
     if (row>=AMP_ROW) {
         text(r,compact ? 20 : 52,compact ? 68 : 116,2,MINT,"AMP  /  TRACK %d",u->track+1);
-        text(r,compact ? 370 : 295,compact ? 68 : 116,2,BLUE,"PRE-SEND");
+        int count=amp_count(s);
+        if (count>AMP_BUDGET)
+            text(r,compact ? 370 : 281,compact ? 68 : 116,2,GOLD,"%d AMPS / CPU RISK",count);
+        else text(r,compact ? 370 : 295,compact ? 68 : 116,2,BLUE,"PRE-SEND");
     } else for (int i=0,x=compact ? 20 : 52; i<5; i++) {
         int w=strlen(title[i])*12;
         text(r,x,compact ? 68 : 116,2,i==page ? MINT : MUTED,"%s",title[i]);
@@ -3461,6 +3464,8 @@ static void status_header(const UI *u, SDL_Renderer *r) {
         const char *hint=u->screen==BUS ? u->layer ? "X LIVE FX" : "SELECT+LEFT/RIGHT GROUP" :
             u->screen==EXPORT ? "START RENDER" :
             u->screen==SOUND || u->screen==SOURCE || u->screen==SONG ? "HOLD L/R + UP/DOWN PAGE" : "L/R TAB";
+        if (u->screen==BUS && u->cursor[BUS]>=AMP_ROW && !u->layer && amp_count(&u->song)>AMP_BUDGET)
+            hint="DRIVE 0 BYPASSES AMP";
         if (u->screen==VIEW)
             text(r,w-184,line,2,stick_steer(u,u->track) ? GOLD : BLUE,"T%d STICK %s",u->track+1,stick_steer(u,u->track) ? "STEER" : "FX");
         else if (small && u->screen==BUS && u->capture)
@@ -4546,6 +4551,8 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     const char *tip=tips[u->song.source[u->track].param[SOURCE_TYPE]];
     for (int i=0; i<10; i++) {
         HelpRow row=lines[i];
+        if (lines==amp && i==9 && amp_count(&u->song)>AMP_BUDGET)
+            row=(HelpRow){"CPU RISK","MANY AMPS MAY CAUSE DROPOUTS"};
         if (lines==pages[SOURCE] && i==9 && tip) row=(HelpRow){"X",tip};
         if (lines==pages[ARRANGE] && u->arrange_row==START_ROW && i==0)
             row=(HelpRow){"START ROW","FIRST SEQUENCE ROW / LEFT-RIGHT"};

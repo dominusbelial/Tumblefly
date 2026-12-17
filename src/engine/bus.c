@@ -298,7 +298,7 @@ static void master(Engine *e, float *echo, float *verb, float *out) {
 static bool audio_key(const Engine *e, int t) {
     const Performance *p=&e->bus.active;
     int bit=1<<t;
-    return track_enabled(&e->song,t) && !((p->mute|e->pending)&bit) && (!p->solo || p->solo&bit) &&
+    return (track_enabled(&e->song,t) || (e->amp_mask&bit)) && !((p->mute|e->pending)&bit) && (!p->solo || p->solo&bit) &&
            (e->song.midi[t].mode!=OUT_MIDI || e->song.source[t].param[SOURCE_TYPE]==LOOP);
 }
 
@@ -318,7 +318,8 @@ static void pump_block(Engine *e, float stem[][CONTROL][2], Engine *o, float old
         float hit=(hits>>i)&1;
         if (key || prev) for (int c=0; c<2; c++) {
             float x=key ? key[i][c] : 0;
-            if (o) x=x*fade[i]+(prev ? prev[i][c]*(1-fade[i]) : 0);
+            if (o && (o->amp_mask&(1u<<t))) x+=prev ? prev[i][c] : 0;
+            else if (o) x=x*fade[i]+(prev ? prev[i][c]*(1-fade[i]) : 0);
             if (4*fabsf(x)>hit) hit=bound(4*fabsf(x),0,1);
         }
         if (hit>m->pump) m->pump=hit;
@@ -354,6 +355,19 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     if (o) {
         o->fill=e->fill;
         hits|=outgoing_block(o,old,n,trigger);
+        // Apply short equal-power gains before the audio key and sends.
+        if (o->amp_mask && o->amp_age<AMP_RELEASE) {
+            for (int i=0; i<n && o->amp_age<AMP_RELEASE; i++,o->amp_age++) {
+                float angle=o->amp_age*(1.570796327f/AMP_RELEASE);
+                float in=sinf(angle), tail=cosf(angle);
+                for (int t=0; t<TRACKS; t++) if (o->amp_mask&(1u<<t)) {
+                    for (int c=0; c<2; c++) {
+                        if (track_enabled(&e->song,t)) (stem ? stem[t] : &e->stem[t])[i][c]*=in;
+                        old[t][i][c]*=tail;
+                    }
+                }
+            }
+        }
         double scale=1.0/e->fade_units;
         for (int i=0; i<n; i++) gain[i]=(e->tempo_clock+i*e->bpm)*scale;
     }
@@ -375,7 +389,8 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
         if (j==key) continue;
         int t=j<0 ? key : j;
         bool enabled=track_enabled(&e->song,t);
-        bool previous=o && track_enabled(&o->song,t);
+        bool short_tail=o && (o->amp_mask&(1u<<t));
+        bool previous=short_tail || (o && track_enabled(&o->song,t));
         if (!enabled && !previous && !b->source_fade[t]) {
             if (j<0) duck_block(e,NULL,duck,n);
             continue;
@@ -403,8 +418,8 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
             if (previous) old[t][i][c]*=pump[i];
         }
         if (o) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
-            float x=a[i][c]*gain[i];
-            float y=previous ? old[t][i][c]*(1-o->bus.mute[t])*(1-gain[i]) : 0;
+            float x=short_tail ? a[i][c] : a[i][c]*gain[i];
+            float y=previous ? old[t][i][c]*(1-o->bus.mute[t])*(short_tail ? 1 : 1-gain[i]) : 0;
             echo[i][c]+=x*b->send[t][0]+y*o->bus.send[t][0];
             verb[i][c]+=x*b->send[t][1]+y*o->bus.send[t][1];
             a[i][c]=x+y;

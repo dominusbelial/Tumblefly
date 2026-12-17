@@ -514,6 +514,12 @@ static void set_model(Instrument *a, int id) {
     }
 }
 
+int amp_count(const Song *s) {
+    int count=0;
+    for (int t=0; t<TRACKS; t++) if (track_enabled(s,t) && s->amp[t].value[AMP_DRIVE]) count++;
+    return count;
+}
+
 int amp_choice(const Amp *a) {
     if (!a->value[AMP_DRIVE]) return 0;
     for (int i=0; i<AMP_PRESETS; i++) if (!memcmp(a,amp_preset+i,sizeof *a)) return i+1;
@@ -3415,6 +3421,11 @@ static void captions(UI *u, Uint32 now) {
 
 void ui_update(UI *u) {
     ui_receive(u);
+    static const char warning[]="Many amps - watch CPU for dropouts";
+    bool heavy=amp_count(&u->song)>AMP_BUDGET;
+    if (heavy && !u->amp_warned) ui_message(u,warning);
+    if (!heavy && u->amp_warned && !strcmp(u->message,warning)) u->message_until=0;
+    u->amp_warned=heavy;
     view_sync(u);
     captions(u,SDL_GetTicks());
     if (u->lead || u->deck.prompt) return;

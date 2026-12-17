@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -116,6 +116,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/amp-test build/amp-test-aarch64 build/brick-bench.tar.gz
 	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
 	$(RM) build/bach build/bach*.tfly build/baroque-test.tfly build/baroque
 	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen build/rock-listen
@@ -249,3 +250,28 @@ baroque-listen: baroque-test
 	$(RM) build/m54/bach.wav build/m54/bach-T1.wav build/m54/bach-wtc.wav build/m54/bach-wtc-T1.wav build/m54/bach-wtc-T2.wav
 	build/desktop/tumblefly --render app/songs/bach.tfly build/m54/bach.wav --stems
 	build/desktop/tumblefly --render app/songs/bach-wtc.tfly build/m54/bach-wtc.wav --stems
+
+# Unpack and run both probes from brick-bench/ on a writable volume.
+.PHONY: brick-bench-pack
+brick-bench-pack: budget-aarch64 metal-budget-aarch64
+	mkdir -p build/record-fixture
+	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
+	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build budget-aarch64 metal-budget-aarch64
+
+.PHONY: amp-test
+amp-test:
+	mkdir -p build/m55
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=amp_tracks -o build/amp-test tests/amp.c $(ENGINE) -lm
+	./build/amp-test
+
+# Run with QEMU=/path/to/qemu-aarch64 if user-mode QEMU is outside PATH.
+QEMU ?= qemu-aarch64
+.PHONY: amp-cross
+amp-cross: amp-test
+	./build/amp-test build/m55/desktop.f32
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -static -Wl,--wrap=amp_tracks -o build/amp-test-aarch64 tests/amp.c $(ENGINE) -lm
+	mkdir -p build/m55/arm/build/m55
+	cd build/m55/arm && $(if $(findstring /,$(QEMU)),$(abspath $(QEMU)),$(QEMU)) -cpu cortex-a53 ../../amp-test-aarch64 ../arm.f32
+	python3 tests/amp_cross.py

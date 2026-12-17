@@ -204,7 +204,7 @@ typedef struct { uint8_t value[AMP_FIELDS]; } Amp;
 extern const int amp_min[AMP_FIELDS], amp_max[AMP_FIELDS];
 enum { AMP_PRESETS=9 };
 extern const Amp amp_preset[AMP_PRESETS];
-enum { AMP_FILTERS=11 };
+enum { AMP_FILTERS=11, AMP_RELEASE=RATE*12/1000 };
 typedef struct { float b0,b1,b2,a1,a2; } SectionEQ;
 typedef struct {
     float z[AMP_FILTERS][2], up[6], down[6], even[3], dc[2];
@@ -783,6 +783,7 @@ typedef struct Engine {
     unsigned revision;
     int slot, letter, queued, scene_mute, transpose, from_bpm, ramp_ticks;
     uint64_t fade_units;
+    unsigned amp_mask, amp_age; // outgoing tracks with short tails
     bool arranged, offline, finished, refresh_sends;
     const Song *variation; // Audio-owned queue staging, valid through the requested boundary
     bool vary_scene;
@@ -790,6 +791,7 @@ typedef struct Engine {
 
 } Engine;
 
+void amp_tracks(Engine *e, float stem[][CONTROL][2], int n, unsigned mask);
 void arpeg_sync(Engine *e);
 void arpeg_reset(Engine *e, int t);
 void arpeg_frame(Engine *e);

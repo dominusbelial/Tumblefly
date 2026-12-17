@@ -282,6 +282,7 @@ typedef struct {
     bool help, playing, looping, quit, unmapped, held[ACTIONS];
     Uint32 exit_since, repeat, message_until;
     char message[96];
+    bool amp_warned;
 } UI;
 
 void transfer_toggle(UI *u);
@@ -344,6 +345,8 @@ int sound_rows(const UI *u);
 int piece_field(const Instrument *a, int row);
 int drum_choice(const Instrument *a);
 enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP, REGISTER };
+enum { AMP_BUDGET=4 };
+int amp_count(const Song *s);
 int amp_choice(const Amp *a);
 void simple_new(Song *s);
 int simple_tiles(const Song *s, int tiles[TRACKS]);

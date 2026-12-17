@@ -882,7 +882,7 @@ note numbers. Tools follow the new scale on their next attack.
 | Exit | What happens |
 | --- | --- |
 | Cut | Change at the bar line with a short smoothing ramp. |
-| Fade | Keep the outgoing tracks playing and crossfade into the next block over 1–16 bars in its meter, capped at its length. Both sets of tracks use the shared effects bus. |
+| Fade | Crossfade over 1–16 bars in the next block’s meter, capped at its length. Tracks with outgoing AMP use a 12 ms crossfade. Both sets of tracks use the shared effects bus. |
 | Fill | Apply the performance tape stop over the final quarter note of the last bar. A late manual cue can shorten the brake. |
 
 Choose **Menu → Export → Length → Song** and press **Start**, or use `--whole`.
@@ -2256,7 +2256,20 @@ Dark bow, or lower cymbal Brightness to soften the wash.
 
 AMP works on any track, including LOOP and Keys. All its voices feed one
 stereo insert before sends and ducking. Scenes save it with the mix,
-even when borrowing the previous sounds. **Y** shows the controls.
+even when borrowing the previous sounds. With **Fade**, an outgoing
+track with AMP finishes its sounding notes over 12 ms while the same
+track in the next scene fades in. Other tracks keep the full bar fade.
+**Y** shows the controls.
+
+**How many amps?** Start with **four** on dense eight-track songs.
+This is a provisional Brick guideline. The earlier Brick build stayed
+within the mean and p95 targets with three centred amps in the chord
+test. The optimized desktop build handled all eight. The new Brick
+limit awaits measurement. With five or more enabled tracks using AMP,
+a message and a gold **CPU RISK** count on **FX → AMP** warn of
+possible dropouts. Muted tracks still process audio. The warning
+leaves the sound alone. Lower Drive to 0 to bypass an insert, or
+centre a mono sound to reduce its cost.
 
 **Mix.** Turn up **To Delay** or **To Reverb** on the tracks you want
 to hear through the effects. Delay Out and Reverb Out set the two
@@ -2994,6 +3007,9 @@ with KIT DEMO and test playback. `make metal-listen` writes the comparisons
 and guide under `build/m52a/`. Use `make rock-listen` for the groove,
 stems and dry/amp pairs in `build/m53/`. Run `make metal-budget` for the insert and
 fade tests or `make metal-budget-aarch64` to cross-build them.
+`make amp-test` writes nine stereo A/B pairs to `build/m55/`. A uses
+the scalar insert and B exercises the batch path. `make amp-cross` also
+checks AArch64 output with user-mode QEMU (`QEMU=/path/to/qemu-aarch64`).
 
 [`tools/tutorial.c`](tools/tutorial.c) builds Slip Angle. Run `make tutorial-test`
 to compare its output with the shipped song and check the render.
@@ -3006,10 +3022,16 @@ Fill. It writes `build/tutorial2.wav` and eight 24-bit track files.
 stems, master and scoped Vary edits. It writes `build/tutorial3.wav`
 and eight 24-bit track files.
 
-After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
-`make test`. Run `build/budget-aarch64` from a directory containing
-`tests/fixtures/{prism-drift,owner-4tools}.tfly`, `app/samples/{00,01}.wav`,
-`app/songs/{tutorial,tutorial2,tutorial3}.tfly` and a writable `build/record-fixture/`. The “owner 4 tools” measurement
+After `./build.sh`, run `make brick-bench-pack`. Extract
+`build/brick-bench.tar.gz` in a writable location. From the extracted
+`brick-bench/` directory run `./budget-aarch64` and
+`./metal-budget-aarch64`. The archive includes the songs, samples,
+fixtures and recording directory. The second probe sweeps zero through
+eight amps on centred and stereo chords, counts late blocks per scene
+and compares scalar and batched cost at eight tracks. Allow 5.33 ms
+per block. The chord targets are 1.76 ms mean and 2.55 ms p95.
+
+The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement
 times silent engine blocks after Stop. The instrument tests measure each
 engine, compare filters against the same Saw patch and run the most

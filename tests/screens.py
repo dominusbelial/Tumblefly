@@ -18,6 +18,12 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "square-metal-amp-warning": "45257fa36f64b0c5b16f6ef5299071c703cbfd7aaaa3a4b08e9efdd800773053",
+    "square-metal-amp-warning-help": "bf5d11d6940db09b6369edabd8901623dde8628c8b485835241f408f79ee902c",
+    "small-metal-amp-warning": "862f168422aed0af63474727316031368ab32664e519c6e206aa7db416539565",
+    "small-metal-amp-warning-help": "e0c1014cffb6f8d5989c86189c4387cd91cd6c4803b1ea7483ba104a09448e88",
+    "metal-amp-warning": "d51c9bc46b0f080520b43fa2d885ef06960331ea9ee494e2fd6718e0393dc8d2",
+    "metal-amp-warning-help": "68e591586c08163a2aa93b2347562534785211fa7d4089855d8f75e4c8d00d9f",
     "baroque-tuning": "9053a13956b720c9cda4d72c7531fcb8ce33aaeeba24213260e5f011868326fe",
     "baroque-presets": "ca8cbcab621d52bcd059bafc37ce622dc6b374fbdedc0b465caa62e41aca402f",
     "baroque-register": "9193adda7b40b5e49508a9c6c71534e497f1667221784141c8d7b5d36a5e47c2",
@@ -398,7 +404,7 @@ pages += ('vary-track', 'vary-scene', 'vary-sound', 'vary-tool', 'vary-phrase', 
 pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-seeds", "vary-tracks", "vary-queued")
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
-pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","palm","snare","help","model","plate"))
+pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","amp-warning","amp-warning-help","palm","snare","help","model","plate"))
 pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","baroque-bach","baroque-wtc",
           "baroque-bach-play","baroque-wtc-play","baroque-keys")
 pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
