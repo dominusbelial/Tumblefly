@@ -128,7 +128,8 @@ load a sound or **B** to cancel. Try the following groups.
 Each melodic patch uses four recordings. In SOUND → All Settings you can edit root notes,
 splits, loop points and tone. The slot assignments and zone count stay fixed.
 Choosing another engine detaches the pack sound. Kit hits and textures start
-with pitch tracking off.
+with pitch tracking off. Hold Rainfall and Strong wind for several
+seconds to hear the swell in each recording.
 
 **CC0 PACK MISSING** means a song or scene references a pack sound and the
 installation is absent or incomplete. Triangle tones stand in for the samples,
@@ -1711,6 +1712,19 @@ D-pad and **A**, or open presets with **X**. Left/right steps through values.
 Up/down moves between envelope, cutoff, resonance, filter type and engine
 controls. Hold A with up/down for coarse edits. Hold X here to preview.
 
+**Gain** sets the sound level from 0 to 100%. **Trim** just below it
+adds −12 to +24 dB after Gain and its modulation. Try +3 dB to bring a
+quiet recording forward. Left/right changes 1 dB, **A + up/down** changes
+10 dB and **Select + B** resets Trim to 0 dB. Press **Y** on the row for
+help. Large boosts can push the mix into the limiter or soft clip.
+
+Trim affects playback on all 20 engines and LOOP, including the signal
+sent to Echo and Space. It applies on the next note, or during playback
+for LOOP. Track Volume still mixes the whole track. Input Gain and Auto
+Level still control recording. My Sounds and songs keep the setting,
+including for auto-sampled instruments. Fresh presets have individual
+levels. Existing songs keep their saved levels.
+
 **Filter** applies to all 20 engines and to LOOP. LP keeps frequencies
 below cutoff, HP keeps those above it, BP emphasizes a band around cutoff
 and Notch removes that band. Ladder is a warmer four-pole low-pass with
@@ -2189,8 +2203,10 @@ Generated files are 48 kHz stereo. Keep all the files together.
 Back up the data folder’s `sounds/` alongside `samples/`. Each `.tfs` is a
 text file of at most 4096 bytes. The first line is `TFSOUND 1` for ordinary
 patches or `TFSOUND 2` for instrument folders. The second line is the
-uppercase display name. The `inst` line stores all 77 decimal instrument
-parameters in enum order. Pack slots start at 64. The `slices` line holds the
+uppercase display name. The `inst` line stores the original 77 decimal instrument
+parameters in enum order. Pack slots start at 64. For nonzero Trim, a
+`trim dB` line follows `inst` with an integer from −12 to +24. Earlier
+builds skip saved sounds containing this line. The `slices` line holds the
 count and, for a nonzero count, the frame boundaries. Each active non-pack
 sample zone has a `sample` line with decimal slot, eight-digit hexadecimal
 audio fingerprint and original filename. A folder patch has a single
@@ -2258,6 +2274,12 @@ instrument and any `#tf-sound` tag. Underscores encode spaces in the
 folder name. Scene −1 means the song. Other values identify the current
 zero-based scene. Older readers use the Triangle fallback and lose
 the reference on resave.
+
+The optional v7/v8 comment `#tf-trim scene instrument dB` follows the
+instrument and any slice and `#tf-sound` records. Scene is −1 for the
+song or the current zero-based scene index. The final field is a whole
+number from −12 to +24. Omission means 0 dB. Earlier readers ignore
+the line and discard it on save.
 
 The optional v7/v8 comment `#tf-pack scene instrument first` follows the
 instrument and any `#tf-sound` tag. Scene −1 denotes the song. Other values
@@ -2634,6 +2656,25 @@ expensive new engine with Ladder, full effects and recording. The FX tests compa
 32-voice mix with effects off and on, then time the owner song through
 Cut and Fade with tempo ramps and active sends. The last rows give
 nanoseconds per stereo frame above a dry eight-track mixer.
+
+Run `make levels` then `build/levels --check` from the repository root
+to measure fresh presets. The table gives stereo sample peak in dBFS and
+maximum 400 ms K-weighted loudness in LUFS at 50 ms intervals. HP150
+repeats the measurement after a first-order 150 Hz high-pass to estimate
+small-speaker audibility. It does not model the Brick’s measured response.
+The test uses level 100, track volume 80, no sends, C2 for bass and C4
+for other sounds including kits. Pads use the last 1.5 seconds of a
+three-second hold. The two weather recordings play for seven seconds.
+Other notes last 0.8 seconds with tails included. Each preset must be
+within 1.5 LU of its target. Bass and kicks must also reach −24 LUFS
+on HP150. See the [level report](docs/reports/TF-M48a-REPORT.md) for
+targets and measurements.
+
+The check runs offline in `make test` and includes the 24 pack presets
+when `build/soundpack/` is present. Run `make soundpack` to build and
+check the full bank, or use `build/levels --check --require-pack` to
+require it locally. Add `--kits` to write the Sounds drum pattern with
+each kit to `build/kit-*.wav`.
 
 Running `make test` also writes
 a four-second audition of every built-in preset to `build/presets/`.

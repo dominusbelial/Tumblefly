@@ -18,6 +18,10 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "sound-trim": "355e737dc747389882ec48bd003402ff8d744a2d65b55a70803b4c94096bc358",
+    "sound-trim-help": "60a3a98b8691100f54c1634be0367271ff14676e1edb64230b5ebf126b9a36e2",
+    "small-sound-trim": "727ee1ea1da4f761e4eb894d8c14cdcbba6a2592391014be9a7f6c5ced0f0860",
+    "small-sound-trim-help": "2a37b76dfb1555ee39daad47e2b8dc85c9003df9ddc04f0cc84c9831ef0d05a2",
     "small-transfer-cooldown": "b0964c68c9189eb6392bae61c6c80a66705c3fd4448ed5d9747fd1251eb9a278",
     "small-transfer-help": "c22db9660bebd479cf2c7b41f3ce9b967ebf68abccf59da015f6daedee58d8d7",
     "small-transfer-no-address": "7111fe1b50709160c67b0c2f6a9ac1f6685bba30cbaeb3384f57c0b4f04dd59e",
@@ -186,7 +190,7 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "my-save-row", "my-save", "my-sound", "my-rename", "my-delete", "my-patch",
              "my-picker", "my-pack-ready", "my-limit", "my-pack-warning", "my-sample-warning", "my-full",
              "arpeg-sound", "arpeg-source", "arpeg-editor", "arpeg-mode", "arpeg-rate", "arpeg-help", "arpeg-play",
-             "pack-picker", "pack-missing", "pack-kit", "pack-patch", "sound-help", "preset-picker", "kit-picker", "sound-tone", "tone-editor", "engine-picker",
+             "sound-trim", "sound-trim-help", "pack-picker", "pack-missing", "pack-kit", "pack-patch", "sound-help", "preset-picker", "kit-picker", "sound-tone", "tone-editor", "engine-picker",
              "patch-ensemble", "patch-voice", "patch-pipe", "patch-membrane", "patch-analog", "patch-chip",
              "setup-menu", "setup-choice", "button-confirm", "setup-help", "simple-help",
              "input-remembered", "input-fallback", "simple-midi-row", "simple-midi", "stick-setup", "stick-click", "stick-buttons", "stick-xy", "stick-steer", "stick-help", "stick-editor", "stick-knob",

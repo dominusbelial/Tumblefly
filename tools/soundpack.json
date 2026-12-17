@@ -436,7 +436,9 @@
           "root": 79,
           "file": "VlnEns_susVib_G4_v2.wav"
         }
-      ]
+      ],
+      "gain": 99,
+      "trim": 8
     },
     {
       "name": "Solo violin",
@@ -462,7 +464,9 @@
           "root": 88,
           "file": "LLVln_ArcoVib_E6_f.wav"
         }
-      ]
+      ],
+      "gain": 96,
+      "trim": 2
     },
     {
       "name": "Solo cello",
@@ -488,7 +492,9 @@
           "root": 57,
           "file": "48024_539799-hq.mp3"
         }
-      ]
+      ],
+      "gain": 90,
+      "trim": 4
     },
     {
       "name": "French horn",
@@ -514,7 +520,9 @@
           "root": 60,
           "file": "MOHorn_sus_C3_v3_1.wav"
         }
-      ]
+      ],
+      "gain": 96,
+      "trim": 4
     },
     {
       "name": "Trumpet",
@@ -540,7 +548,9 @@
           "root": 77,
           "file": "Sum_SHTrumpet_sus_F4_v3_rr1.wav"
         }
-      ]
+      ],
+      "gain": 96,
+      "trim": 4
     },
     {
       "name": "Trombone",
@@ -566,7 +576,9 @@
           "root": 61,
           "file": "tenortbn_sus_C#3_v2_1.wav"
         }
-      ]
+      ],
+      "gain": 98,
+      "trim": 5
     },
     {
       "name": "Brass section",
@@ -612,7 +624,9 @@
             "cents": -200
           }
         }
-      ]
+      ],
+      "gain": 89,
+      "trim": 4
     },
     {
       "name": "Air flute",
@@ -638,7 +652,9 @@
           "root": 84,
           "file": "LDFlute_susNV_C5_v2_1.wav"
         }
-      ]
+      ],
+      "gain": 97,
+      "trim": 6
     },
     {
       "name": "Clarinet",
@@ -664,7 +680,9 @@
           "root": 82,
           "file": "DCClar_susLong_A#4_v2_rr1_sum.wav"
         }
-      ]
+      ],
+      "gain": 97,
+      "trim": 6
     },
     {
       "name": "Oboe",
@@ -690,7 +708,9 @@
           "root": 82,
           "file": "Oboe_Sus_A#4_v3_Main.wav"
         }
-      ]
+      ],
+      "gain": 94,
+      "trim": 5
     },
     {
       "name": "KW upright",
@@ -720,7 +740,9 @@
           "file": "UprightPianoKW-small-SFZ-20190703.7z",
           "member": "UprightPianoKW-small-SFZ-20190703/samples/A5vH.wav"
         }
-      ]
+      ],
+      "gain": 91,
+      "trim": 3
     },
     {
       "name": "Concert harp",
@@ -754,7 +776,9 @@
           "member": "ConcertHarp-small-SFZ-20200702/samples/G5_mf1.wav",
           "cents": 10
         }
-      ]
+      ],
+      "gain": 81,
+      "trim": 0
     },
     {
       "name": "Wood marimba",
@@ -780,7 +804,9 @@
           "root": 83,
           "file": "Marimba_hit_Outrigger_B4_loud_01.wav"
         }
-      ]
+      ],
+      "gain": 95,
+      "trim": 0
     },
     {
       "name": "Xylophone",
@@ -806,7 +832,9 @@
           "root": 91,
           "file": "Xylo_Medium_G5_ff_01_far.wav"
         }
-      ]
+      ],
+      "gain": 90,
+      "trim": 7
     },
     {
       "name": "Tubular bells",
@@ -832,7 +860,9 @@
           "root": 77,
           "file": "TB_hit_F5_v3_rr1.wav"
         }
-      ]
+      ],
+      "gain": 90,
+      "trim": 3
     },
     {
       "name": "Clean guitar",
@@ -862,7 +892,9 @@
           "file": "EGuitarFSBS-clean-bridge-small-SFZ+WAV-20260807.7z",
           "member": "EGuitarFSBS-clean bridge small SFZ+WAV-20260807/samples/bridge/small/D5_s6_01.wav"
         }
-      ]
+      ],
+      "gain": 91,
+      "trim": 1
     },
     {
       "name": "Lately bass",
@@ -892,7 +924,9 @@
           "file": "LatelyBass-SFZ+WAV-20240409.7z",
           "member": "LatelyBass SFZ+WAV-20240409/samples/C4.wav"
         }
-      ]
+      ],
+      "gain": 96,
+      "trim": 2
     },
     {
       "name": "Rainfall",
@@ -906,7 +940,10 @@
           "root": 60,
           "file": "747595_16182968-hq.mp3"
         }
-      ]
+      ],
+      "gain": 90,
+      "trim": 8,
+      "highpass": 60
     },
     {
       "name": "Strong wind",
@@ -920,7 +957,10 @@
           "root": 60,
           "file": "459981_6253486-hq.mp3"
         }
-      ]
+      ],
+      "gain": 96,
+      "trim": 6,
+      "highpass": 150
     },
     {
       "name": "Live kick",
@@ -934,7 +974,9 @@
           "root": 60,
           "file": "581461_5790048-hq.mp3"
         }
-      ]
+      ],
+      "gain": 100,
+      "trim": 11
     },
     {
       "name": "Live snare",
@@ -948,7 +990,9 @@
           "root": 60,
           "file": "581468_5790048-hq.mp3"
         }
-      ]
+      ],
+      "gain": 95,
+      "trim": 5
     },
     {
       "name": "Live hat",
@@ -962,7 +1006,9 @@
           "root": 60,
           "file": "581474_5790048-hq.mp3"
         }
-      ]
+      ],
+      "gain": 81,
+      "trim": 0
     },
     {
       "name": "Live tom",
@@ -976,7 +1022,9 @@
           "root": 60,
           "file": "581467_5790048-hq.mp3"
         }
-      ]
+      ],
+      "gain": 95,
+      "trim": 4
     },
     {
       "name": "Live crash",
@@ -990,7 +1038,9 @@
           "root": 60,
           "file": "581472_5790048-hq.mp3"
         }
-      ]
+      ],
+      "gain": 60,
+      "trim": 0
     }
   ]
 }

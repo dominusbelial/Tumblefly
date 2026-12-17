@@ -30,13 +30,14 @@ static const char *const names[]={"ENGINE","GAIN %","PAN","ATTACK MS","DECAY MS"
     "HARMONIC 4","HARMONIC 6","KEY CLICK","ROTARY","MATERIAL","HARDNESS","RING",
     "GRAIN MS","DENSITY","POSITION","SPRAY","SEMITONES",
     "FILTER","SPREAD","CHORUS","BITE","VOWEL","BREATH","SIZE","BREATH","OVERBLOW",
-    "TENSION","DAMPING","STRIKE","SUB","GLIDE MS","DRIVE","PITCH DROP","WAVE","DUTY","CRUSH"};
+    "TENSION","DAMPING","STRIKE","SUB","GLIDE MS","DRIVE","PITCH DROP","WAVE","DUTY","CRUSH","TRIM"};
 _Static_assert(sizeof names/sizeof *names==PARAMS,"Label every patch field");
 
 static void patch_value(char *s, size_t n, int field, int value) {
     static const char *const wave[]={"Pulse","Triangle","Noise"};
     static const char *const duty[]={"12.5%","25%","50%","75%"};
     if (field==FILTER_TYPE) snprintf(s,n,"%s",filter_name[value]);
+    else if (field==TRIM) snprintf(s,n,"%+d DB",value);
     else if (field==CHIP_WAVE) snprintf(s,n,"%s",wave[value]);
     else if (field==CHIP_DUTY) snprintf(s,n,"%s",duty[value]);
     else if (field==VOWEL) {
@@ -2157,7 +2158,9 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         int rows=sound_rows(u)+1, focus=u->sound_row+(u->sound_row>=ENGINE_ROW);
         int top=focus>6 ? focus-6 : 0;
         if (top>rows-SOUND_PAGE_ROWS) top=rows-SOUND_PAGE_ROWS;
-        scrollbar(r,small ? 632 : 1007,small ? 98 : 155,small ? 304 : 489,top,SOUND_PAGE_ROWS,rows);
+        // Scrollbar tracks selectable settings, excluding the divider.
+        int first=top-(top>ENGINE_ROW);
+        scrollbar(r,small ? 632 : 1007,small ? 98 : 155,small ? 304 : 489,first,SOUND_PAGE_ROWS,rows-1);
         for (int line=0; line<SOUND_PAGE_ROWS; line++) {
             int i=top+line, y=155+line*55;
             if (i==ENGINE_ROW) {
@@ -2866,7 +2869,7 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         break;
     case SOUND:
         row=u->sound_row;
-        pad="EDIT";
+        pad=row==ENGINE_ROW+GAIN+1 ? "TRIM DB" : "EDIT";
         edit=false;
         a=row==ENGINE_ROW ? "ENGINE" : row==SAVE_SOUND_ROW ? "SAVE" : row==TONE_ROW ? "FILTER" :
           row==CATEGORY && type==LOOP ? "SAMPLE" : row<=PRESET && type!=LOOP ? "PRESETS" : NULL;
@@ -4188,6 +4191,13 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         {"SELECT+B","RESET FIELD"},{"B","BACK"}};
     static const HelpPage tone={{"UP/DOWN","ROW"},{"LEFT/RIGHT","CHANGE FILTER OR RESONANCE"},
         {"A OR B","KEEP CHANGES AND RETURN"},{"ALL SETTINGS","FULL ENGINE LIST ON SOUND"}};
+    static const HelpPage settings={
+        {"D-PAD","UP/DOWN ROW / LEFT/RIGHT EDIT"}, {"GAIN","SOUND LEVEL IN PERCENT"},
+        {"TRIM","-12 TO +24 DB AFTER GAIN"}, {"QUIET SAMPLE","RAISE TRIM FOR PLAYBACK"},
+        {"SELECT+B","RESET SELECTED SETTING"}, {"A+UP/DOWN","LARGE PARAMETER STEPS"},
+        {"A ON ENGINE","PICK ENGINE"}, {"X","PREVIEW / LOOP SAMPLE"},
+        {"HOLD L/R + UP/DOWN","PAGE OR ALL SETTINGS"}, {"SELECT+A","SAVE SOUND / LOOP TEMPO"}
+    };
     static const HelpPage engine={{"D-PAD","CHOOSE SYNTH TYPE"},{"A","APPLY"},{"B","CANCEL"},
         {"X","PRESETS"},{"DOWN ON SOUND","SCROLL TO ENGINE PARAMETERS"}};
     static const HelpPage tuning={{"UP/DOWN","TUNING"},{"LEFT/RIGHT","A4"},{"A","APPLY"},
@@ -4202,6 +4212,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     int z=small ? 2 : 3, x=small ? 24 : 54;
     const char *title=tabs[u->screen];
     const HelpRow *lines=pages[u->screen];
+    if (u->screen==SOUND && u->sound_row>ENGINE_ROW) lines=settings;
     if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) { title="KEYS"; lines=keys; }
     else if (u->menu) { title="MENU"; lines=menu; }
     else if (u->picker) {

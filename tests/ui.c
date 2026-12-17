@@ -381,7 +381,7 @@ static void history_test(SDL_Surface *surface, SDL_Renderer *r) {
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     CHECK_EDIT(chord(&u,EDIT,CLEAR));
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
-    u.screen=SOUND; u.sound_row=ENGINE_ROW+PAN;
+    u.screen=SOUND; u.sound_row=ENGINE_ROW+PAN+1;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
     u.screen=MATRIX;
     CHECK_EDIT(chord(&u,EDIT,RIGHT));
@@ -3725,6 +3725,32 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT);
     assert(!u.picker && u.song.instrument[selected_instrument(&u)].param[TYPE]==CHIP);
     play_blocks(&u,&e,1);
+    press(&u,DOWN);
+    assert(patch_field(CHIP,u.sound_row-ENGINE_ROW)==GAIN);
+    press(&u,DOWN);
+    assert(patch_field(CHIP,u.sound_row-ENGINE_ROW)==TRIM);
+    int *trim=&u.song.instrument[selected_instrument(&u)].param[TRIM];
+    chord(&u,NAV,CLEAR);
+    assert(!*trim);
+    press(&u,RIGHT);
+    chord(&u,EDIT,UP);
+    assert(*trim==11);
+    u.message_until=0;
+    capture(&u,s,r,"../sound-trim.bmp");
+    press(&u,HELP);
+    capture(&u,s,r,"../sound-trim-help.bmp");
+    press(&u,CLEAR);
+    chord(&u,EDIT,UP); chord(&u,EDIT,UP);
+    assert(*trim==24);
+    for (int j=0; j<4; j++) chord(&u,EDIT,DOWN);
+    assert(*trim==-12);
+    play_blocks(&u,&e,1);
+    assert(e.song.instrument[selected_instrument(&u)].param[TRIM]==-12);
+    chord(&u,NAV,CLEAR);
+    assert(!*trim);
+    press(&u,UP); press(&u,UP);
+    assert(u.sound_row==ENGINE_ROW);
+    play_blocks(&u,&e,1);
     bool covered[PARAMS]={0};
     for (int type=0; type<TYPES; type++) {
         bool seen[PARAMS]={0};
@@ -3733,7 +3759,7 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
             assert((unsigned)f<PARAMS && !seen[f]);
             seen[f]=covered[f]=true;
         }
-        assert(seen[FILTER_TYPE]);
+        assert(seen[FILTER_TYPE] && seen[TRIM]);
         for (int f=TYPE; f<WIDTH; f++) assert(seen[f]);
         if (type==PULSE) assert(seen[WIDTH]);
         if (type==FM) assert(seen[RATIO] && seen[INDEX]);
@@ -5485,7 +5511,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
         u.pick=SWING_ROW;
         u.sound_row=LEVEL_ROW;
         u.song_row=TEMPO_ROW;
-        if (page==6) u.sound_row=ENGINE_ROW+ATTACK;
+        if (page==6) u.sound_row=ENGINE_ROW+ATTACK+1;
         u.cursor[BUS]=FEEDBACK;
         u.cursor[SOURCE]=2;
         if (page==4) assert(source_field(&u,2)==PATCH_ID);

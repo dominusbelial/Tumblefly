@@ -459,19 +459,21 @@ static const int extra[TYPES][16]={
 int patch_rows(int type) {
     int n=0;
     while (n<16 && extra[type][n]) n++;
-    return WIDTH+1+n;
+    return WIDTH+2+n;
 }
 int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     return ENGINE_ROW+patch_rows(u->song.instrument[id].param[TYPE]);
 }
 int patch_field(int type, int row) {
+    if (row==GAIN+1) return TRIM;
+    if (row>GAIN) row--;
     if (row==WIDTH) return FILTER_TYPE;
     return row<WIDTH ? row : extra[type][row-WIDTH-1];
 }
 int tone_rows(const UI *u, int type) {
     if (type<ENSEMBLE || u->song.source[u->track].param[SOURCE_TYPE]==LOOP) return 2;
-    return 2+patch_rows(type)-(WIDTH+1);
+    return 2+patch_rows(type)-(WIDTH+2);
 }
 int tone_field(int type, int row) {
     if (row<2) return row ? RESONANCE : FILTER_TYPE;

@@ -11,8 +11,14 @@ $(OUT): $(APP) $(HEADERS) Makefile
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -o $@ $(APP) -lSDL2 -lm
 
-.PHONY: test sanitize
-test: pack-check transfer-test
+.PHONY: test sanitize levels build/levels
+levels: build/levels
+build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
+
+test: pack-check transfer-test build/levels
+	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
@@ -104,7 +110,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages
@@ -123,9 +129,10 @@ pack-check: build/pack-test
 	python3 tests/soundpack.py
 	./build/pack-test
 
-soundpack: build/pack-test
+soundpack: build/pack-test build/levels
 	python3 tools/soundpack.py
 	./build/pack-test required
+	./build/levels --check --require-pack
 
 soundpack-test: soundpack
 	python3 tests/soundpack.py --rebuild

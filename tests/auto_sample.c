@@ -98,6 +98,7 @@ static void playback(KeyMap *m) {
     song_init(&song);
     song.enabled=1;
     Instrument a=map_patch(m);
+    a.param[TRIM]=-9;
     song.instrument[0]=a;
     assert(!sample_reserved(&song,0) && !map_missing(&bank,&song));
     for (int k=0; k<128; k++) for (int level=0; level<=100; level++) {

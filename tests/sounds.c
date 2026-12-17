@@ -199,7 +199,7 @@ static void modulation(void) {
 static void stability(void) {
     for (int t=SAMPLE; t<TYPES; t++) for (int high=0; high<2; high++) {
         int *p=setup(t);
-        for (int i=ROOT_NOTE; i<PARAMS; i++) p[i]=high ? param_max[i] : param_min[i];
+        for (int i=ROOT_NOTE; i<SOUND_END; i++) p[i]=high ? param_max[i] : param_min[i];
         p[SLOT]=p[SLOT2]=p[SLOT3]=p[SLOT4]=1;
         p[LOOP_ON]=1;
         p[GAIN]=p[RESONANCE]=100;
@@ -233,7 +233,7 @@ static void palette(void) {
         int *p=setup(type);
         float high=0, low=1;
         for (int f=LP; f<FILTERS; f++) for (int extreme=0; extreme<2; extreme++) {
-            for (int j=SECTION_SPREAD; j<PARAMS; j++) p[j]=extreme ? param_max[j] : param_min[j];
+            for (int j=SECTION_SPREAD; j<SOUND_END; j++) p[j]=extreme ? param_max[j] : param_min[j];
             p[FILTER_TYPE]=f;
             p[CUTOFF]=extreme ? 20000 : 30;
             p[RESONANCE]=100;
@@ -349,7 +349,7 @@ static void transitions(void) {
 }
 
 static void controls(void) {
-    static const int first[]={SECTION_SPREAD,VOWEL,BREATH,TENSION,SUB_LEVEL,CHIP_WAVE,PARAMS};
+    static const int first[]={SECTION_SPREAD,VOWEL,BREATH,TENSION,SUB_LEVEL,CHIP_WAVE,SOUND_END};
     for (int t=ENSEMBLE; t<TYPES; t++) {
         for (int f=first[t-ENSEMBLE]; f<first[t-ENSEMBLE+1]; f++) {
             int *p=setup(t);
@@ -378,10 +378,93 @@ static void controls(void) {
     puts("New engine controls and octave glide passed");
 }
 
+// Compare dry stems before the nonlinear master, including cached waves,
+// stereo engines, sample playback and the independent LOOP player.
+static void trim_gain(void) {
+    const int db[]={0,-12,12,24};
+    for (int kind=0; kind<=TYPES; kind++) {
+        Song a=s;
+        a.enabled=1;
+        int *p=a.instrument[0].param;
+        assert(!p[TRIM]);
+        p[TYPE]=kind==TYPES ? SAMPLE : kind;
+        p[SLOT]=1;
+        p[PAN]=-25;
+        if (kind==TYPES) {
+            a.source[0].param[SOURCE_TYPE]=LOOP;
+            a.source[0].param[L_LENGTH]=1;
+        }
+        float baseline[128][2], high=0;
+        for (int j=0; j<4; j++) {
+            p[TRIM]=db[j];
+            engine_init(&e,&a,&bank);
+            if (kind==TYPES) engine_play(&e,0,0,EMPTY);
+            else note_on(&e,0,60,0,100);
+            double scale=pow(10,db[j]/20.);
+            for (int i=0; i<128; i++) {
+                engine_render(&e,audio,CONTROL);
+                for (int c=0; c<2; c++) {
+                    float x=e.stem[0][c];
+                    if (!j) baseline[i][c]=x;
+                    high=fmaxf(high,fabsf(baseline[i][c]));
+                    assert(fabs(x-baseline[i][c]*scale)<2e-6);
+                }
+            }
+        }
+        assert(high>1e-5f);
+        if (kind==TYPES) {
+            e.song.instrument[0].param[TRIM]=0;
+            engine_render(&e,audio,2*CONTROL);
+            assert(fabsf(e.player[0].filter.coeff[LEFT_GAIN]-p[GAIN])<.001f);
+        }
+    }
+    puts("TRIM dry stem ratios at 0, -12, +12 and +24 dB passed for 20 engines and LOOP");
+}
+
+static void trim_safety(void) {
+    static int16_t full[RATE];
+    for (int i=0; i<RATE; i++) full[i]=i%96<48 ? INT16_MIN : INT16_MAX;
+    bank.slot[2]=(Sample){RATE,1,RATE,full};
+    Song a=s;
+    a.enabled=1;
+    int *p=a.instrument[0].param;
+    p[TYPE]=SAMPLE; p[SLOT]=2; p[TRIM]=24;
+    p[GAIN]=p[SUSTAIN]=a.volume[0]=100;
+    p[ATTACK]=p[DECAY]=0;
+    a.send[0][0]=a.send[0][1]=100;
+    a.bus[FEEDBACK]=95;
+    a.bus[DELAY_MIX]=a.bus[ROOM_MIX]=a.bus[ROOM_DECAY]=100;
+    a.fx[DELAY_MODE]=D_MS; a.fx[FREE_MS]=20;
+    for (int hall=0; hall<=1; hall++) for (int limit=0; limit<=1; limit++) {
+        a.fx[REVERB]=hall;
+        a.fx[PING_PONG]=hall;
+        a.fx[LIMITER]=limit;
+        engine_init(&e,&a,&bank);
+        note_on(&e,0,60,0,100);
+        float max=0, dry=0, tail=0;
+        for (int i=0; i<12*RATE/CONTROL; i++) {
+            engine_render(&e,audio,CONTROL);
+            float x=peak(audio,CONTROL);
+            assert(x<=(limit ? LIMIT_CEILING : 1.f));
+            max=fmaxf(max,x);
+            dry=fmaxf(dry,fabsf(e.stem[0][0]));
+            if (i==RATE/CONTROL) assert(e.bus.echo_left && e.bus.room_left);
+            if (i>11*RATE/CONTROL) tail=fmaxf(tail,x);
+        }
+        assert(dry>6 && max>=.94f && tail<.001f);
+        printf("Full scale +24 dB %s %s: stem %.4f master %.4f tail %.7f\n",
+               hall ? "Hall" : "Room",limit ? "limiter" : "soft clip",dry,max,tail);
+    }
+    bank.slot[2]=(Sample){0};
+}
+
 static void storage(void) {
     const char *path="build/pack.tfly";
     char error[100];
     Song a=s;
+    assert(song_load(&loaded,"app/songs/demo.tfly",error,sizeof error));
+    for (int i=0; i<INSTRUMENTS; i++) assert(!loaded.instrument[i].param[TRIM]);
+    a.instrument[0].param[TRIM]=-12;
     for (int t=SAMPLE; t<TYPES; t++) {
         int *p=a.instrument[t].param;
         for (int i=0; i<PARAMS; i++) p[i]=param_max[i];
@@ -390,11 +473,12 @@ static void storage(void) {
     }
     assert(scene_add(&a,0)==0);
     a.arrangement.scene[0].sounds=1;
+    a.arrangement.scene[0].state.instrument[0].param[TRIM]=12;
     a.arrangement.scene[0].state.instrument[CHIP].param[FILTER_TYPE]=BP;
     a.arrangement.scene[0].state.instrument[VOICE].param[VOWEL]=17;
     assert(song_save(&a,path) && song_load(&loaded,path,error,sizeof error));
     assert(!memcmp(&loaded,&a,sizeof a));
-    int bad[]={TYPE,LOOP_END,SPLIT3,ZONES,ROOT4,DRUM_MODEL,UNISON,MATERIAL,GRAIN_MS,POSITION,TRANSPOSE,FILTER_TYPE,GLIDE,VOWEL,CHIP_WAVE};
+    int bad[]={TYPE,LOOP_END,SPLIT3,ZONES,ROOT4,DRUM_MODEL,UNISON,MATERIAL,GRAIN_MS,POSITION,TRANSPOSE,FILTER_TYPE,GLIDE,VOWEL,CHIP_WAVE,TRIM};
     for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) {
         int *p=a.instrument[7].param, k=bad[i], old=p[k];
         p[k]=k==LOOP_END || k==SPLIT3 ? old-1 : param_max[k]+1;
@@ -469,6 +553,9 @@ int main(void) {
     song_init(&s);
     assert(sample_load(&bank.slot[0],"app/samples/00.wav"));
     assert(sample_load(&bank.slot[1],"app/samples/01.wav"));
+    engine_init(&e,&s,&bank);
+    trim_gain();
+    trim_safety();
     engine_init(&e,&s,&bank);
     storage();
     pitch_test();

@@ -38,6 +38,10 @@ for field in ("sha256", "url"):
     m = deepcopy(manifest)
     next(iter(m["files"].values()))[field] = ""
     reject(m)
+for field, value in (("gain", 101), ("gain", 84.5), ("trim", -13), ("trim", 25), ("highpass", 29)):
+    m = deepcopy(manifest)
+    m["presets"][0][field] = value
+    reject(m)
 m = deepcopy(manifest)
 m["presets"][0]["zones"][1]["root"] = 20
 reject(m)

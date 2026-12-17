@@ -94,6 +94,7 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     }
     float pan=clamp((p[PAN]+v->pan)*0.01f+m[MOD_PAN],-1,1);
     float gain=clamp(p[GAIN]+100*m[MOD_GAIN],0,100);
+    if (p[TRIM]) gain*=powf(10.f,p[TRIM]/20.f);
     float target[COEFFS]={a,g*a,g*g*a,gain*(pan>0 ? 1-pan : 1),gain*(pan<0 ? 1+pan : 1),
                           clamp(index,0,100)*0.1f,clamp(p[WIDTH]+100*m[MOD_WIDTH],1,99)*0.01f};
     double inc=v->base*exp2f(m[MOD_PITCH]);
@@ -1092,7 +1093,8 @@ static void mix_loop(Engine *e, int t, float out[][2], int n) {
     Voice *v=&l->filter;
     const Instrument *a=&e->song.instrument[e->song.source[t].param[PATCH_ID]];
     if (!v->stage || !(e->frame%CONTROL)) {
-        if (!v->stage || memcmp(v->patch.param+GAIN,a->param+GAIN,(RESONANCE-GAIN+1)*sizeof(int))) {
+        if (!v->stage || v->patch.param[TRIM]!=a->param[TRIM] ||
+            memcmp(v->patch.param+GAIN,a->param+GAIN,(RESONANCE-GAIN+1)*sizeof(int))) {
             memcpy(v->patch.param,a->param,sizeof a->param);
             v->patch.param[TYPE]=SAMPLE;
             v->steady=false;

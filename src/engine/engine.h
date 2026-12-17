@@ -28,11 +28,11 @@ enum { TYPE, GAIN, PAN, ATTACK, DECAY, SUSTAIN, RELEASE, CUTOFF, RESONANCE,
        MATERIAL, HARDNESS, RING, GRAIN_MS, GRAIN_DENSITY, GRAIN_POS, SPRAY, TRANSPOSE,
        FILTER_TYPE, SECTION_SPREAD, CHORUS, BITE, VOWEL, AIR, CHOIR_SIZE, BREATH, OVERBLOW,
        TENSION, SKIN_DAMP, STRIKE, SUB_LEVEL, GLIDE, SATURATION, DROP,
-       CHIP_WAVE, CHIP_DUTY, CHIP_CRUSH, PARAMS };
+       CHIP_WAVE, CHIP_DUTY, CHIP_CRUSH, TRIM, PARAMS };
 enum { LP, HP, BP, NOTCH, LADDER, FILTERS };
 enum { CHIP_PULSE, CHIP_TRI, CHIP_NOISE };
 extern const char *const filter_name[FILTERS];
-enum { V4_PARAMS=SLOT+1 };
+enum { V4_PARAMS=SLOT+1, SOUND_END=CHIP_CRUSH+1 };
 static inline int zone_slot(int z) { return z ? SLOT2+3*(z-1) : SLOT; }
 static inline bool uses_sample(int type) { return type==SAMPLE || type==GRANULAR; }
 int sample_zone(const int *p, int note);

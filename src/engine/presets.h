@@ -9,7 +9,7 @@ enum { REED, SUB, RUBBER, LEAD, FLUTE, PAD, HAZE, SUN_BELL, ICE_BELL, OAK, KEYS,
        OLD_KICK, OLD_SNARE, HAT, ARPEG_BELLS=120, CHIP_ARPEG, PLUCK_CASCADE, PRESETS, ALL_PRESETS=PRESETS+24 };
 typedef struct {
     const char *name;
-    int category, core[V4_PARAMS], extra[7], filter;
+    int category, core[V4_PARAMS], extra[7], filter, trim;
 } Preset;
 extern const Preset preset[ALL_PRESETS];
 extern const char *const category_name[];

@@ -11,12 +11,12 @@ const char *const type_name[TYPES]={"Sine","Pulse","Saw","Triangle","Noise","FM"
                                     "Ensemble","Voice","Pipe","Membrane","Analog","Chip"};
 const char *const filter_name[FILTERS]={"LP","HP","BP","Notch","Ladder"};
 const int param_min[PARAMS] = {0,0,-100,0,0,0,0,30,0,1,1,0,0,
-    [LOOP_END]=1,[ZONES]=1,[SPLIT2]=1,[SPLIT3]=2,[SPLIT4]=3,[UNISON]=1,[GRAIN_MS]=10,[TRANSPOSE]=-24};
+    [LOOP_END]=1,[ZONES]=1,[SPLIT2]=1,[SPLIT3]=2,[SPLIT4]=3,[UNISON]=1,[GRAIN_MS]=10,[TRANSPOSE]=-24,[TRIM]=-12};
 const int param_max[PARAMS] = {TYPES-1,100,100,5000,5000,100,5000,20000,100,99,16,100,SAMPLES-1,
     127,100,1,999,1000,4, 125,63,127,126,63,127,127,63,127,
     100,100,100,100, DRUMS-1,100,100,100,100,100, 100, 7,100,100,100,
     100,100,100,100,100,100,100, MATERIALS-1,100,100, 250,100,100,100,24,
-    FILTERS-1, 100,100,100, 100,100,100, 100,100, 100,100,100, 100,500,100,100, 2,3,15};
+    FILTERS-1, 100,100,100, 100,100,100, 100,100, 100,100,100, 100,500,100,100, 2,3,15,[TRIM]=24};
 const int field_min[FIELDS] = {EMPTY,0,0,0,0,0};
 const int field_max[FIELDS] = {OFF,INSTRUMENTS-1,100,EFFECTS-1,65535,TICKS-1};
 const Instrument default_instrument = {.param={SINE,70,0,5,140,60,180,12000,10,50,2,25,0,
@@ -317,7 +317,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
     bool fx=false, dynamics=false, scene_mix=false, scene_key=false, order=false;
-    uint64_t patches=0, sounds[SCENES+1]={0};
+    uint64_t patches=0, sounds[SCENES+1]={0}, trims[SCENES+1]={0};
     int line=0, version=0;
     bool have_key=false, mix=false, end=false, enabled=false;
     bool instruments[INSTRUMENTS]={0};
@@ -339,7 +339,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
-            strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-trim") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -408,13 +408,19 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
                 a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
                 part->enabled=v[7];
             }
-        } else if (folder || !strcmp(key,"#tf-wave") || !strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
+        } else if (folder || !strcmp(key,"#tf-trim") || !strcmp(key,"#tf-wave") || !strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
             if ((folder ? n!=2 : n<3) || v[0]<-1 || v[0]>=a->count || (unsigned)v[1]>=INSTRUMENTS) goto bad;
             int scene=v[0], id=v[1];
             uint64_t bit=UINT64_C(1)<<id;
             if (scene<0 ? !instruments[id] : order || scene!=a->count-1 || !(patches&bit)) goto bad;
             Instrument *inst=&(scene<0 ? tmp : part)->instrument[id];
             int *p=inst->param;
+            if (!strcmp(key,"#tf-trim")) {
+                if (n!=3 || v[2]<param_min[TRIM] || v[2]>param_max[TRIM] || (trims[scene+1]&bit)) goto bad;
+                trims[scene+1]|=bit;
+                p[TRIM]=v[2];
+                continue;
+            }
             if (*inst->folder || p[SLOT]>=SAMPLES) goto bad;
             if (folder) {
                 if (p[TYPE]!=TRIANGLE || inst->slices.count || p[ZONES]!=1 || p[SLOT] || p[LOOP_ON]) goto bad;
@@ -437,7 +443,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
                 for (int z=0; z<p[ZONES]; z++) p[zone_slot(z)]=pack.param[zone_slot(z)];
                 continue;
             }
-            if (n!=3+PARAMS-FILTER_TYPE || (unsigned)v[2]>=TYPES ||
+            if (n!=3+SOUND_END-FILTER_TYPE || (unsigned)v[2]>=TYPES ||
                 !valid(v+3,param_min+FILTER_TYPE,param_max+FILTER_TYPE,n-3) || (sounds[scene+1]&bit)) goto bad;
             sounds[scene+1]|=bit;
             if (inst->slices.count && v[2]!=SAMPLE) goto bad;
@@ -706,10 +712,11 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
         }
         if ((!pack && type!=p[TYPE]) || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
-                                    (PARAMS-FILTER_TYPE)*sizeof(int))) {
+                                    (SOUND_END-FILTER_TYPE)*sizeof(int))) {
             fprintf(f,"\n#tf-sound %d %d %d",scene,i,pack ? TRIANGLE : p[TYPE]);
-            for (int j=FILTER_TYPE; j<PARAMS; j++) fprintf(f," %d",p[j]);
+            for (int j=FILTER_TYPE; j<SOUND_END; j++) fprintf(f," %d",p[j]);
         }
+        if (p[TRIM]) fprintf(f,"\n#tf-trim %d %d %d",scene,i,p[TRIM]);
         if (*folder) {
             fprintf(f,"\n#tf-map ");
             for (; *folder; folder++) fputc(*folder==' ' ? '_' : *folder,f);
