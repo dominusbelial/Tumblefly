@@ -212,7 +212,10 @@ typedef struct {
     uint8_t variant:4, choke:4;
     uint8_t amount, detail;
 } Piece;
-enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP };
+enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP, ORCH_KETTLE, ORCH_HAMMER, ORCH_COURSES };
+static inline bool expressive(int model) { return model>=ORCH_BOW && model<=ORCH_LIP; }
+enum { HAMMER=1, HAMMER_UNISON, BOARD, HAMMER_DAMP };
+enum { COURSE=1, COURSE_SPLIT, COURSE_PICK, PALM, COURSE_RING };
 enum { TONGUED, SLURRED };
 enum { WIND_LINK, WIND_COLOR, WIND_EDGE, TONGUE, WIND_REGISTER, WIND_EXTRA, WIND_VIB };
 enum { JET_SIZE=512 };
@@ -631,6 +634,9 @@ typedef struct {
             uint32_t phase[2], pick[2], vibrato;
             int delay, mip[2];
             float ring, decay, edge, loss, board, tap, pressure, bright;
+            float second, second_decay, detune, impact, board_rate, stiffness, onset;
+            uint32_t partial;
+            bool upstroke;
         } keyboard;
         Modes modes;
         SawBank saw;
@@ -802,6 +808,7 @@ typedef struct Engine {
     AmpState amp[TRACKS];
     unsigned steals;
     Voice voice[TRACKS][VOICES];
+    bool upstroke[TRACKS];
     double last_pitch[TRACKS][INSTRUMENTS];
     Generator generator[TRACKS];
     LoopPlayer player[TRACKS];

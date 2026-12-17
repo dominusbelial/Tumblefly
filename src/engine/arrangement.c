@@ -160,7 +160,8 @@ void scene_queue(Engine *e, int slot) {
 // the active union member without pulling unused lines through the cache.
 static void copy_voice(Voice *dst, const Voice *src) {
     size_t n=offsetof(Voice,string);
-    if (src->patch.orch.model>=ORCH_JET)
+    if (src->patch.orch.model>=ORCH_HAMMER) n+=sizeof src->keyboard;
+    else if (src->patch.orch.model>=ORCH_JET && src->patch.orch.model<=ORCH_LIP)
         n=src->patch.orch.model==ORCH_JET ? offsetof(Voice,wind)+sizeof src->wind : offsetof(Voice,wind.jet);
     else switch (src->patch.param[TYPE]) {
     case PLUCK: case PIPE: n=sizeof *src; break;
@@ -227,6 +228,7 @@ static void preserve(Engine *e) {
     // Both render serially and evict_wave detaches borrowed readers too.
     o->borrowed=e->cache;
     o->bank=e->bank;
+    memcpy(o->upstroke,e->upstroke,sizeof o->upstroke);
     memcpy(o->last_pitch,e->last_pitch,sizeof o->last_pitch);
     o->enabled=e->enabled;
     o->pending=e->pending;

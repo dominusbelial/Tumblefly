@@ -89,7 +89,7 @@ static void chord(UI *u, int mod, int action) {
 static void small_capture(UI *u, const char *file);
 static bool legacy_groups, pre_winds;
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    pre_winds=!strstr(file,"/wind-");
+    pre_winds=!strstr(file,"/wind-") && !strstr(file,"/struck-");
     legacy_groups=pre_winds && u->category!=CAT_BAROQUE && !strstr(file,"/bow-");
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
@@ -103,7 +103,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -2346,7 +2346,10 @@ static void arpeg_test(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&bank);
     choose(&u,SOUND); u.sound_row=PRESET; press(&u,EDIT);
     assert(u.picker==PRESET_PICKER && u.category==CAT_MALLET);
-    press(&u,UP); press(&u,EDIT);
+    int bells[ALL_PRESETS];
+    assert(preset_group(&bank,CAT_MALLET,bells)>0);
+    while (bells[u.pick]!=ARPEG_BELLS) press(&u,UP);
+    press(&u,EDIT);
     Arpeggiator *a=u.song.arpeg;
     assert(a->mode==ARPEG_UP_DOWN && a->input==ARPEG_HARMONY);
     choose(&u,SOURCE); for (int i=0; i<3; i++) press(&u,UP);
@@ -3764,6 +3767,31 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     capture(&u,s,r,"../baroque-presets.bmp");
     static UI keys_ui;
     keys_ui=u;
+    for (int i=0; i<6; i++) {
+        int id=(int[]){TIMPANI,GRAND,MANDOLIN,HARP,PLENUM,CELESTA}[i];
+        const char *name=(const char *[]){"kettle","hammer","courses","harp","organ","bars"}[i];
+        char path[64];
+        keys_ui=u;
+        keys_ui.category=preset[id].category;
+        if (i<3) {
+            int list[ALL_PRESETS], count=preset_group(&bank,keys_ui.category,list);
+            for (int j=0; j<count; j++) if (list[j]==id) keys_ui.pick=j;
+            snprintf(path,sizeof path,"../struck-%s-list.bmp",name);
+            capture(&keys_ui,s,r,path);
+        }
+        keys_ui.picker=NO_PICKER;
+        keys_ui.song.instrument[selected_instrument(&keys_ui)]=preset_sound(id);
+        keys_ui.sound_row=sound_rows(&keys_ui)-1;
+        snprintf(path,sizeof path,"../struck-%s.bmp",name);
+        capture(&keys_ui,s,r,path);
+        {
+            if (i==3) keys_ui.sound_row--;
+            keys_ui.help=true;
+            snprintf(path,sizeof path,"../struck-%s-help.bmp",name);
+            capture(&keys_ui,s,r,path);
+        }
+    }
+    keys_ui=u;
     keys_ui.category=CAT_WINDS;
     capture(&keys_ui,s,r,"../wind-presets.bmp");
     keys_ui.category=CAT_BRASS;
@@ -3937,12 +3965,27 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     u.sound_row=ENGINE_ROW;
     chord(&u,EDIT,RIGHT);
     assert(!bow->orch.model && bow->param[TYPE]==VOICE);
-    for (int id=SOPRANINO; id<PRESETS; id++) {
+    for (int id=SOPRANINO; id<HARP; id++) {
         *bow=preset_sound(id);
         history_reset(&u);
         for (int row=ENGINE_ROW+WIDTH+2; row<sound_rows(&u); row++) {
             u.sound_row=row;
             int j=piece_field(bow,row-ENGINE_ROW)-BOW_FIELD;
+            if (bow->orch.model==ORCH_KETTLE) {
+                int f=j+BOW_FIELD;
+                assert(f==SKIN_DAMP || f==STRIKE);
+                int before=bow->param[f];
+                chord(&u,EDIT,RIGHT);
+                assert(bow->param[f]==before+1);
+                chord(&u,MENU,LEFT);
+                assert(bow->param[f]==before);
+                chord(&u,MENU,RIGHT);
+                assert(bow->param[f]==before+1);
+                chord(&u,NAV,CLEAR);
+                assert(bow->param[f]==before);
+                play_blocks(&u,&e,1);
+                continue;
+            }
             assert(j>=0 && j<BOW_FIELDS && (bow->orch.model!=ORCH_JET || j!=WIND_EXTRA));
             int before=bow->orch.value[j];
             chord(&u,EDIT,RIGHT);
@@ -4113,7 +4156,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<12; i++) press(&u,LEFT);
+    for (int i=0; i<13; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4218,7 +4261,7 @@ static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
     int file=rime ? TUTORIAL3_FILE : TUTORIAL2_FILE, slots=rime ? 135 : 96;
-    for (int i=0; i<(rime ? 10 : 11); i++) press(&u,LEFT);
+    for (int i=0; i<(rime ? 11 : 12); i++) press(&u,LEFT);
     assert(u.choice==file);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
@@ -6641,6 +6684,9 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     u.prefs.captions=true;
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==CALLS_FILE);
+    capture(&u,surface,r,"../struck-load.bmp");
+    press(&u,LEFT);
     assert(u.choice==WTC_FILE);
     capture(&u,surface,r,"../baroque-wtc.bmp");
     press(&u,EDIT); press(&u,EDIT);
@@ -6687,6 +6733,17 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     capture(&u,surface,r,"../wind-keys.bmp");
     stick_leave(&u);
     assert(!atomic_load(&q.pressure));
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE && u.choice!=CALLS_FILE; i++) press(&u,RIGHT);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==CALLS_FILE && u.song.arrangement.length==2);
+    play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,450);
+    ui_update(&u);
+    assert(u.cue.index==1);
+    u.message_until=0;
+    capture(&u,surface,r,"../struck-play.bmp");
+    press(&u,START); play_blocks(&u,&e,1);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -6704,7 +6761,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<9; i++) press(&u,LEFT);
+    for (int i=0; i<10; i++) press(&u,LEFT);
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);

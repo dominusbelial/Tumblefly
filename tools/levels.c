@@ -10,7 +10,10 @@ enum { WINDOW=RATE*4/10, HOP=RATE/20, SPEAKER_MIN=-24 };
 static Engine e;
 static Song s;
 static Bank bank;
-enum { MAX_FRAMES=27*RATE };
+#ifndef METER_SECONDS
+#define METER_SECONDS 27
+#endif
+enum { MAX_FRAMES=METER_SECONDS*RATE };
 static float out[2*MAX_FRAMES];
 
 typedef struct { double x1,x2,y1,y2; } State;
@@ -209,10 +212,11 @@ int main(int argc, char **argv) {
                 failed++;
             }
         }
-        if (i==CELLO || i==VIOLONE || i==BASSOON || i==CONTRABASSOON || i==TROMBONE) {
+        if (i==CELLO || i==VIOLONE || i==BASSOON || i==CONTRABASSOON || i==TROMBONE ||
+            i==THEORBO || (i>=TIMPANI && i<=TIMPANI_HARD)) {
             Level low=single(i,false,true);
             printf("C2\t%s\t%s\t%s\t-\t-\t%.2f\t%.2f\t%.2f\t-16\n",
-                   preset[i].name,category_name[preset[i].category],i==TROMBONE ? "Lip" : i>=SOPRANINO ? "Reed" : "Bow",low.peak,low.full,low.small);
+                   preset[i].name,category_name[preset[i].category],i==THEORBO ? "Courses" : i>=TIMPANI ? "Kettle" : i==TROMBONE ? "Lip" : i>=SOPRANINO ? "Reed" : "Bow",low.peak,low.full,low.small);
             if (!isfinite(low.full) || !isfinite(low.small) || low.peak>=0 ||
                 fabs(low.full+16)>1.5 || low.small<SPEAKER_MIN) {
                 if (check) fprintf(stderr,"%s outside C2 bass limits\n",preset[i].name);

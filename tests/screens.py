@@ -18,6 +18,57 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "struck-kettle": "47a75c1f7816c9b597bf13b9eb9891bed78c131549ec37adc7192a45fc552a98",
+    "struck-kettle-help": "6e22279b01411db04835c95fb7cfa4d1b8dcf2f9a67953979593ccc08aff2b5a",
+    "struck-kettle-list": "f35f81103c669014997f945544a33a46593245b1aab4b069e77731117274effc",
+    "struck-hammer": "5e8af36cb91f522917fee085cfba31c0c44b30101a081896c5d1a4a645ff7771",
+    "struck-hammer-help": "93652ad8a2601a98d0596b382ad00855fcaf410950806d3f94a09e6ed4158dca",
+    "struck-hammer-list": "7a689694dd9a5d6d0c5843269f1d74e1b023de39c114219621abc9fff836e850",
+    "struck-courses": "fd04bbbd4738d290d04f162824031577cb806c63ae135c904feed4f82e820eab",
+    "struck-courses-help": "bd21a93f9f9e0a1badbd45117ea29be69d7df99385cfccde76b636eca8fafbcb",
+    "struck-courses-list": "6fb177005dc3cf75738fcfd6e7478d9672faeccbfd1170818c8c937238417137",
+    "struck-organ-help": "2bd67faf37d0e8e2efef1a516fa1bae3c3ae5931a1344b503eb0ca29e1914496",
+    "struck-bars-help": "f992532c49ccf0b5e023555888638da2c00f1746a417e58254b44b9f5f67db77",
+    "struck-harp-help": "d9e76a817a9375fa0eb449bdf36584a538d7ac4081fd64cbc702db8b5556ee74",
+    "struck-organ": "8d8c6f49ceae5805f6d2ea7f32aaf58440e236ea86fb9f49db05df12e4804d07",
+    "struck-bars": "fa9ba1e179a83317935195f7003a3ba948398a0df92144f2be055aef5d5d4475",
+    "struck-harp": "c313aab94c39d25b696ee3089a2b068c975be884a6339da24b87eb89e1b585a2",
+    "struck-load": "48e75509659de149c11575d0f86a3c62f8c5f3ccca5ee28231353dfe517f977d",
+    "struck-play": "4df8fe6bbc40f1bdec5e654d818b28cc2dd080d267c0b3e66c6a20f159e9c4b4",
+    "square-struck-kettle": "a2d48489406ae09cab0c8619cd6f840376c5c7adcd0ae2f9067002bcc65e2159",
+    "square-struck-kettle-help": "e6cae17b11b806b21c240a4c618930ed41b35ffce630eb475e77129e8fdfbaf7",
+    "square-struck-kettle-list": "55c86e4a55a27ef1c4fcd1446aee811709115f43b7faa3993022eb0fa13644c2",
+    "square-struck-hammer": "bc2a62c83ce4f6b56318353ae10149ccb12983ae993f95fa59e60723a7f7af5e",
+    "square-struck-hammer-help": "92b180d47e2bda90ff6371312e2f1941997ed98f79f8b53c6c0c99433c4812de",
+    "square-struck-hammer-list": "6e18db2bf81001995fc97dfe1739c073e439d57c437e0cdec550c7e37d715c6c",
+    "square-struck-courses": "7821d425c4762368c2544140c5e302571b91413aeff22a0618a5e8b0112075d8",
+    "square-struck-courses-help": "ffed5dd0429ebc1f19c780445af7f93dcadee2e3f19d9398f85faac2850e92f5",
+    "square-struck-courses-list": "a1eb4197adb3eb1a646fdde82ce73e7f994537768d7211df2feba45aaef539aa",
+    "square-struck-organ-help": "47ef7eed286b2359dea9876e486b0ebe4ccc470c5dca271d4f131c7570f8a75f",
+    "square-struck-bars-help": "0d776a8b4aa914adb12109aa9f79c2dbb228eb3678742b583905c476524f2a2f",
+    "square-struck-harp-help": "6a17b58596eca35e9290fc2a6c075528eb06cce15a66c6125c86da0f905e97c2",
+    "square-struck-organ": "39d1663874da398e3127b391f4ad1163f6425abeb16479a8e7f6a52e29058956",
+    "square-struck-bars": "5ffb51dcd07d7b422cc981ee22b541bc948dc9b969f732f5b0bbbfc3c610b00a",
+    "square-struck-harp": "1e40f54134607d7493392afbfa58cc8ace67484baf5dc2f3602a38f45d4d25da",
+    "square-struck-load": "d669838e38c89e4d09c7d2eeae332520c1895c03f3f4c1e4e11972e82b5faf29",
+    "square-struck-play": "ec5305e179e2b35dcb07c3b54168671050b2d953b64386ac1a2ea36efdd20e0b",
+    "small-struck-kettle": "fc4dffa80997b341fef4a09b12fffe1665ad76f62e426a12954b1b75554c6dcc",
+    "small-struck-kettle-help": "dd5c7a2570d309fc202ab61aff4a27f7ecb08b5342b94f632b50a8eb91265cdf",
+    "small-struck-kettle-list": "f6fbae1b3a8dc6c2b61c707fe1c12e9790e4ee0a2dfd510216d4e576b41478b8",
+    "small-struck-hammer": "219860b4662ce2dfae76de3a8c47f4a87ac0bf8a5365624ad70a011b1a134ac5",
+    "small-struck-hammer-help": "50bcf28192a9d3defd6f2c0c10d449600dda849c6956f87261585179ae8ed959",
+    "small-struck-hammer-list": "bbb83ffbe606ad68a054a590a0d7eacea3b13e3a45c56eec974a17dd3252260f",
+    "small-struck-courses": "5bbd409ba8e9dea01c7fe0ae8c831a4f5efbf29102decbfea008d3591e50253d",
+    "small-struck-courses-help": "abb2547ff71828ecff46adbb9b0a157af9b5e1741ea910fbac1de833afe60cf3",
+    "small-struck-courses-list": "6069538f359253c6aa3fc2e9974f65edb1ea31c88b487597bc40239b09fa23c8",
+    "small-struck-organ-help": "4967ddb4ccaf2d2253067b97d169cbbeb693197c16e4808f380ad2829b04e538",
+    "small-struck-bars-help": "463d6b9814daa7f3dcce58ab580dafa6e886c5faaa9306e808ab00b676edc70c",
+    "small-struck-harp-help": "8cc09949aea6b62637078bc2da392dca2c353cd14f2c83219e856c2d407e6f54",
+    "small-struck-organ": "e462bf646ee153abd4a8c71200a84e6b2accc62cf038a40ff8452c375c77949d",
+    "small-struck-bars": "968e4698ef8eeb28d50960a8331c9cdec274533361af3ecb5d693d16a00ad7d3",
+    "small-struck-harp": "63f436c3fbf02dcbdc6de6b81ea062c8844f1648eb73cb745f80598c5fa34083",
+    "small-struck-load": "cbfc6a95a8d58c21932ceb1c830fd412db8d7a98ffce42270ff13fe0898d65ed",
+    "small-struck-play": "f6dc77135b6e2f7b0fada450432800ab7a7676161461eff45e1d2b00e6aa052f",
     "small-wind-brass": "58dd28d74b90dc70fddd566cd6baeb7faada4bd1b7c93ae34359f21daf24dc0f",
     "small-wind-help": "681871154c84c3bae209bacf31061ce42c6d3ca3dcab4c7c52c133fadf00322f",
     "small-wind-jet": "78b076b1b97e23ef3c0217a6c945ff248ad01d0bccab94048038189d72efd962",
@@ -451,6 +502,8 @@ view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "o
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","amp-warning","amp-warning-help","palm","snare","help","model","plate"))
 pages += ("capacity-chain","capacity-phrase","capacity-step","capacity-vary")
+pages += tuple("struck-"+name+suffix for name in ("kettle","hammer","courses") for suffix in ("","-help","-list"))
+pages += ("struck-organ-help","struck-bars-help","struck-harp-help","struck-organ","struck-bars","struck-harp","struck-load","struck-play")
 pages += ("wind-presets","wind-brass","wind-keys","wind-jet","wind-reed","wind-lip","wind-help")
 pages += ("bow-presets","bow-settings","bow-help","bow-keys")
 pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","baroque-bach","baroque-wtc",
@@ -458,7 +511,7 @@ pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","
 pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("capacity-", "tab-", "vary-", "metal-", "rock-", "wind-", "bow-", "baroque-")) or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("struck-", "capacity-", "tab-", "vary-", "metal-", "rock-", "wind-", "bow-", "baroque-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

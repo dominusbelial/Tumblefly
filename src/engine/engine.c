@@ -184,6 +184,35 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
         (v->patch.piece.choke || v->patch.piece.variant || v->patch.piece.amount || v->patch.piece.detail);
     if (piece.variant>=QUILL && v->patch.piece.variant>=QUILL && v->stage) restart=true;
     if (v->stage && v->patch.orch.model && e->song.instrument[inst].orch.model) restart=true;
+    // Re-excite only a still sounding kettle on the same lane and pitch.
+    // Retain the complex state, attenuated by the actual release envelope.
+    bool roll=restart && note==v->note && v->patch.orch.model==ORCH_KETTLE &&
+        e->song.instrument[inst].orch.model==ORCH_KETTLE && v->level && level;
+    float x[4], y[4];
+    if (roll) for (int i=0; i<4; i++) {
+        float carry=.54f*v->env;
+        x[i]=carry*v->modes.x[i];
+        y[i]=carry*v->modes.y[i];
+    }
+    // The two hands play one head. Keep the fundamental's direction
+    // across lanes too, otherwise a periodic roll locks to the hit rate.
+    float axis_x=1, axis_y=0, overlap=0;
+    if (e->song.instrument[inst].orch.model==ORCH_KETTLE) {
+        float best=1e-5f;
+        for (int i=0; i<VOICES; i++) {
+            const Voice *hand=e->voice[t]+i;
+            if (!hand->stage || hand->note!=note || hand->patch.orch.model!=ORCH_KETTLE) continue;
+            if (hand!=v) overlap+=hand->env*(hand->level*.01f);
+            float a=hand->modes.x[0], b=hand->modes.y[0], power=a*a+b*b;
+            float strength=power*hand->env*hand->env;
+            if (strength>best) {
+                best=strength;
+                float scale=1/sqrtf(power);
+                axis_x=a*scale;
+                axis_y=b*scale;
+            }
+        }
+    }
     float l=v->last[0], r=v->last[1];
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
@@ -202,9 +231,31 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
             v->noise^=e->song.seed^(uint32_t)v->serial*0x9e3779b9u;
             if (!v->noise) v->noise=1;
         }
-        v->bow.joined=e->frame;
+        if (expressive(v->patch.orch.model)) v->bow.joined=e->frame;
+        if (v->patch.orch.model==ORCH_COURSES) {
+            v->keyboard.upstroke=e->upstroke[t];
+            e->upstroke[t]=!e->upstroke[t];
+        }
     }
     coefficients(e,t,v,true);
+    if (v->patch.orch.model==ORCH_KETTLE) {
+        Modes *m=&v->modes;
+        // Coherent hands add in amplitude. Reduce the new excitation
+        // in proportion to the other hands still ringing on this note.
+        float drive=1/(1+.72f*overlap);
+        float strike=m->x[0]*(roll ? .58f : 1)*drive;
+        m->x[0]=strike*axis_x;
+        m->y[0]=strike*axis_y;
+        // Replenish the fundamental along its orbit. The mallet still
+        // imparts a velocity pulse to the faster-decaying upper modes.
+        for (int i=0; i<4; i++) {
+            if (i) m->x[i]*=drive*(roll ? .78f : 1);
+            if (roll) {
+                m->x[i]+=x[i];
+                m->y[i]+=y[i];
+            }
+        }
+    }
     if (v->patch.param[TYPE]==ANALOG) {
         double *previous=&e->last_pitch[t][inst];
         if (v->patch.param[GLIDE] && *previous>0) v->synth.glide=*previous/v->base-1;
@@ -499,6 +550,7 @@ void engine_stop(Engine *e) {
     e->preview.count=0;
     e->chord=EMPTY;
     notes_finish(e);
+    memset(e->upstroke,0,sizeof e->upstroke);
     memset(e->last_pitch,0,sizeof e->last_pitch);
     memset(e->live,0,sizeof e->live);
     for (int t=0; t<TRACKS; t++) e->delayed[t].count=0;
@@ -855,9 +907,9 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             level=(level*(last+i)+last)/(2*last);
         }
         const Orchestra *o=&e->song.instrument[f->instrument].orch;
-        if (!o->model || o->value[STROKE]!=(o->model==ORCH_BOW ? LEGATO : SLURRED) || r.hits || !link_voice(e,t,k,note,f->instrument,level,f->offset))
+        if (!expressive(o->model) || o->value[STROKE]!=(o->model==ORCH_BOW ? LEGATO : SLURRED) || r.hits || !link_voice(e,t,k,note,f->instrument,level,f->offset))
             trigger(e,t,v,note,f->instrument,level,EMPTY);
-        if (o->model) v->bow.offset=f->offset;
+        if (expressive(o->model)) v->bow.offset=f->offset;
 #ifdef TUTORIAL_TEST
         extern void tutorial_attack(const Engine *, int, int, StepRule, int);
         tutorial_attack(e,t,f->fx,r,hit);
@@ -1348,7 +1400,7 @@ static void piece_block(Engine *e, int t, Voice *v, float out[][2], int n) {
         envelope(v,v->patch.param);
         float src[2]={0};
         float level=v->level;
-        if (v->patch.orch.model && v->bow.cross)
+        if (expressive(v->patch.orch.model) && v->bow.cross)
             level+=(v->bow.prior_level-level)*(v->bow.cross/144.f);
         sound_frame(e,v,src);
         float gain=v->env*level*e->song.volume[t]*0.00000045f;
@@ -1528,6 +1580,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     memcpy(a->passes[t],e->passes[t],sizeof a->passes[t]);
     a->independent=0;
     memcpy(a->mod[t],e->mod[t],sizeof a->mod[t]);
+    a->upstroke[t]=e->upstroke[t];
     memcpy(a->last_pitch[t],e->last_pitch[t],sizeof a->last_pitch[t]);
     generator_reset(a,t);
     e->audition=a;
@@ -1547,6 +1600,7 @@ void engine_choose(Engine *e, int t) {
         source_fade(e,t);
         return;
     }
+    e->upstroke[t]=a->upstroke[t];
     memcpy(e->last_pitch[t],a->last_pitch[t],sizeof e->last_pitch[t]);
     e->generator[t]=a->generator[t];
     if (a->arpeggios&(1<<t)) {
@@ -1806,7 +1860,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 float base=v->voice.patch.piece.variant==BEBUNG ? .55f : 0;
                 v->voice.keyboard.pressure=base+(1-base)*e->pressure/PAD_RANGE;
             }
-            if (v->voice.stage && v->channel==PAD_CHANNEL && v->voice.patch.orch.model)
+            if (v->voice.stage && v->channel==PAD_CHANNEL && expressive(v->voice.patch.orch.model))
                 v->voice.bow.stick=(float)e->pressure/PAD_RANGE;
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
         }

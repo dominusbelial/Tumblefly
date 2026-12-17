@@ -227,20 +227,23 @@ static void registers(void) {
 }
 
 static void score(void) {
-    bright_calls(&s);
+    calls_pair(&s);
     char error[128];
     assert(song_save(&s,"build/bright-calls.tfly") && song_load(&loaded,"build/bright-calls.tfly",error,sizeof error));
     assert(!memcmp(&s,&loaded,sizeof s));
     int bars;
     uint64_t frames=arrangement_frames(&s,&bars,true);
-    assert(bars==9 && frames==996924 && s.root==65 && s.bpm==104 && s.scale==MAJOR);
+    assert(bars==18 && frames==1993847 && s.root==65 && s.bpm==104 && s.scale==MAJOR);
     assert(s.tuning.id==VALLOTTI && s.tuning.hz==415 && s.tuning.reference==0);
     assert(call_count==867 && tromba.pickup==65 && continuo.pickup==41);
-    static CallsEvent *events[9*16*TICKS][TRACKS][VOICES];
+    assert(!memcmp(s.order[0],s.order[1],sizeof s.order[0]));
+    assert(s.arrangement.scene[1].row==1);
+    static CallsEvent *events[18*16*TICKS][TRACKS][VOICES];
     for (int i=0; i<call_count; i++) {
         CallsEvent *a=calls+i;
         assert(!events[a->tick][a->track][a->lane]);
         events[a->tick][a->track][a->lane]=a;
+        events[9*16*TICKS+a->tick][a->track][a->lane]=a;
     }
     play();
     engine_init(&other,&loaded,NULL);
@@ -263,7 +266,9 @@ static void score(void) {
             // A block is shorter than one tick. Its final sample belongs
             // to the same tick as any new dispatch it contains.
             int tick=(i+255)*104/TICK_UNITS;
-            assert(tick<9*16*TICKS);
+            assert(tick<18*16*TICKS);
+            if (t==7) assert(tick<9*16*TICKS ? v->patch.piece.variant==QUILL :
+                             v->patch.orch.model==ORCH_COURSES);
             CallsEvent **slot=&events[tick][t][k], *a=*slot;
             assert(a && a->key==v->note && a->slot==v->instrument && a->gate==v->gate);
             assert(v->level && (a->slot<9 || v->env>.45f));
@@ -272,8 +277,12 @@ static void score(void) {
         }
         if (active>peak) peak=active;
     }
-    assert(e.finished && count==call_count && e.serial==(unsigned)count && peak==14);
-    printf("BWV 1047 scene A, %d events, %d lanes, %llu frames\n",count,peak,(unsigned long long)frames);
+    assert(e.finished && count==2*call_count && e.serial==(unsigned)count && peak==14);
+    engine_play_slot(&e,0,0,EMPTY,1);
+    assert(e.letter==1 && e.row==1 && e.song.instrument[7].orch.model==ORCH_COURSES);
+    for (int i=0; i<5; i++) engine_render(&e,x,RATE/2);
+    assert(e.voice[7][0].note==continuo.bar[0][1] && e.voice[7][0].patch.orch.model==ORCH_COURSES);
+    printf("BWV 1047 scenes A+B, %d events, %d lanes, %llu frames\n",count,peak,(unsigned long long)frames);
 }
 int main(void) {
     format();

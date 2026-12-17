@@ -224,7 +224,7 @@ static void sound(int *p, Roll r, bool hot) {
 
 static bool percussion(const Instrument *a) {
     int type=a->param[TYPE];
-    return type==DRUM || type==MEMBRANE || type==NOISE;
+    return type==DRUM || (type==MEMBRANE && !a->orch.model) || type==NOISE;
 }
 
 typedef struct {
@@ -295,7 +295,13 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
         if ((u->patch[i]&v->locks) || (v->scope!=VS_SOUND && !u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
         Roll r=stream(v,V_SOUNDS,i);
         Orchestra *o=&s->instrument[i].orch;
-        if (o->model>=ORCH_JET) {
+        if (o->model>=ORCH_KETTLE) {
+            int k=o->model==ORCH_KETTLE ? STRIKE : o->model==ORCH_HAMMER ? HAMMER : COURSE_PICK;
+            if (k==STRIKE) p[k]=vary(&r,p[k],5*r.size,0,100);
+            else o->value[k]=vary(&r,o->value[k],5*r.size,0,100);
+            p[CUTOFF]=vary(&r,p[CUTOFF],p[CUTOFF]/6,param_min[CUTOFF],param_max[CUTOFF]);
+            continue;
+        } else if (o->model>=ORCH_JET) {
             o->value[WIND_EDGE]=vary(&r,o->value[WIND_EDGE],4*r.size,0,100);
             o->value[TONGUE]=vary(&r,o->value[TONGUE],5*r.size,0,100);
         } else if (o->model) {

@@ -47,7 +47,7 @@ in place of organ are editorial. Figures are left unrealized. The rain
 study and comparison exercises are original. No recordings, digital
 scores, modern transcriptions or sample libraries were used.
 
-Winds and brass listening study (tools/bright_calls.h only)
+Bright Calls (app/songs/bright-calls.tfly, tools/bright_calls.h)
 ----------------------------------------------------------
 Johann Sebastian Bach, Brandenburg Concerto No. 2 in F, BWV 1047,
 movement I, pickup and bars 1–8 to the tutti cadence. Hand transcription
@@ -61,3 +61,16 @@ The F trumpet sounds a fourth above the written part. Violone doubles
 the cello an octave below. The keyboard follows the printed bass in
 unison. The cut at the third beat of bar 8 omits the lead into the solo.
 Trill realizations, gates, levels, tempo and tuning are editorial.
+Scene B repeats the identical parts with an editorial substitution of
+theorbo for keyboard on T8.
+
+Winter continuo listening studies (tools/struck_listen.c)
+---------------------------------------------------------
+Antonio Vivaldi, L'inverno, Op. 8 no. 4, RV 297, I, bars 1–8.
+Hand reading of the public-domain Organo e Violoncello part, p. 9,
+Amsterdam, Michel-Charles Le Cène, 1725, plate 520. IMSLP #310713
+https://vmirror.imslp.org/files/imglnks/usimg/a/a2/IMSLP310713-PMLP126435-rv_297_continuo.pdf
+SHA-256 54d057b3edbe5f69efd2fca5c776d6bfccad2fc7bb19779b6cd74878b569dcd0
+
+Bass only, no realization of the figures. Harpsichord substitution,
+registration, tempo, articulation, balance and tuning are editorial.

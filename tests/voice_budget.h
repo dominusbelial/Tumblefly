@@ -9,8 +9,8 @@
 static Queue q;
 static Engine e;
 static Song s;
-enum { STATIC, SLUR, PRESSURE, RESTART, SLIDE, RELEASES, TEXTURE, SWEEP_BLOCKS=750 };
-static const char *const label[]={"static","slur","pressure","32nds","slide","release","texture"};
+enum { STATIC, SLUR, PRESSURE, RESTART, SLIDE, RELEASES, LOW_KEYS, KETTLE_ROLL, TREMOLO, TEXTURE, SWEEP_BLOCKS=750 };
+static const char *const label[]={"static","slur","pressure","32nds","slide","release","low","roll","tremolo","texture"};
 static double us(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC,&t);
@@ -24,10 +24,11 @@ static int compare(const void *a, const void *b) {
 static void prepare(int id, int voices, int test) {
     if (test==TEXTURE) { texture_song(&s); return; }
     int root=register_root(id);
+    if (test==LOW_KEYS) root=id==GRAND ? 21 : id==TIMPANI ? 32 : 24;
     song_init(&s);
     s.instrument[0]=preset_sound(id);
     s.instrument[1]=s.instrument[0];
-    s.instrument[1].orch.value[STROKE]=id<SOPRANINO ? LEGATO : SLURRED;
+    if (test==SLUR) s.instrument[1].orch.value[STROKE]=id<SOPRANINO ? LEGATO : SLURRED;
     for (int t=0; t<TRACKS; t++) {
         s.order[0][t]=s.chain[t][0]=t;
         if (test==PRESSURE) {
@@ -37,11 +38,25 @@ static void prepare(int id, int voices, int test) {
         }
     }
     for (int j=0; j<voices; j++) {
-        int t=j%TRACKS, k=j/TRACKS, key=root+t+k*5;
+        int t=j%TRACKS, k=j/TRACKS;
+        if (test==KETTLE_ROLL) {
+            t=j/2%TRACKS;
+            k=j/(2*TRACKS)*2+j%2;
+        }
+        int key=root+t+k*5;
         for (int i=0; i<STEPS; i++) {
             Step *f=&s.phrase[t][i][k];
             if (test==SLUR) *f=make_step(key+i%4,1,80,GATE,7,0);
-            else if (test==RESTART) {
+            else if (test==KETTLE_ROLL || test==TREMOLO) {
+                // Alternate hands on adjacent lanes, ringing through the other
+                // hand's hits. A single lane instead takes every attack.
+                if (test==KETTLE_ROLL && voices>1 && i%2!=k%2) continue;
+                *f=make_step(root+t,0,45+6*(i%8),GATE,2,0);
+                s.rule[t][i][k]=(StepRule){.hits=3,.ramp=i<8 ? RAMP_UP : RAMP_DOWN};
+            } else if (test==LOW_KEYS) {
+                *f=make_step(root,0,80,GATE,3,0);
+                s.rule[t][i][k].hits=2;
+            } else if (test==RESTART) {
                 *f=make_step(key,0,80,GATE,3,0);
                 s.rule[t][i][k].hits=2;
             } else if (test==RELEASES && !(i%4)) *f=make_step(key,0,80,GATE,20,0);

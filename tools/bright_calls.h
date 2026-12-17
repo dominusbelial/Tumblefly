@@ -137,4 +137,20 @@ static void bright_calls(Song *s) {
     strcpy(scene->caption[0].line[1],"T1 call   T2 and T3 answer");
     s->arrangement.loop=0;
 }
+
+// Same eight chains, with an editorial continuo substitution in the bank.
+static inline void calls_pair(Song *s) {
+    bright_calls(s);
+    memcpy(s->order[1],s->order[0],sizeof s->order[0]);
+    assert(scene_add(s,0)==1);
+    SongScene *b=s->arrangement.scene+1;
+    b->bars=9;
+    b->row=1;
+    b->sounds=1;
+    b->transition=SCENE_CUT;
+    b->state.instrument[7]=preset_sound(THEORBO);
+    b->state.instrument[7].param[PAN]=32;
+    b->caption[0]=(Caption){1,{"Same bass on plucked strings","Listen for the longer low notes"}};
+    b->caption[1]=(Caption){3,{"T8 Theorbo replaces the keyboard","Editorial substitution"}};
+}
 #endif

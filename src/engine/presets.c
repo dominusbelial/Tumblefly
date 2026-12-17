@@ -229,6 +229,21 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Trumpet", BRASS,ENSEMBLE,48,0,7,108,86,45,10200,13,LP, 0,0,51),
     PATCH("Horn", BRASS,ENSEMBLE,44,0,15,151,88,85,4800,11,LP, 0,0,21),
     PATCH("Trombone", BRASS,ENSEMBLE,46,0,11,134,86,67,6350,12,LP, 0,0,34),
+    PATCH("Timpani", MALLET,MEMBRANE,81,0,4,320,90,680,2500,8,LP, 50,14,59),
+    PATCH("Timpani Soft", MALLET,MEMBRANE,81,0,7,320,90,740,1900,7,LP, 50,10,31),
+    PATCH("Timpani Hard", MALLET,MEMBRANE,81,0,2,320,90,520,4300,8,LP, 50,19,91),
+    PATCH("Fortepiano", KEYS,PLUCK,88,0,1,310,70,68,9500,8,LP, 36,85,15,14),
+    PATCH("Grand", KEYS,PLUCK,70,0,3,560,82,124,7800,7,LP, 12,59,22,9),
+    PATCH("Mandolin", PLUCK,PLUCK,100,0,1,280,76,185,10800,10,LP, 25,94,12,4),
+    PATCH("Theorbo", PLUCK,PLUCK,66,0,2,610,85,495,5200,8,LP, 10,58,39,3),
+    PATCH("Archlute", PLUCK,PLUCK,91,0,2,340,78,238,6900,8,LP, 24,68,28,4),
+    PATCH("Harp", PLUCK,PLUCK,93,0,3,670,74,780,5700,9,LP, 13,43,83,0),
+    PATCH("Gedackt 8'", KEYS,ORGAN,40,0,14,420,83,80,5200,9,LP, 96,0,14,0,0,0,0),
+    PATCH("Principal 4'", KEYS,ORGAN,40,0,14,420,83,80,5200,9,LP, 0,95,0,0,27,0,0),
+    PATCH("Fifteenth 2'", KEYS,ORGAN,37,0,14,420,83,80,5200,9,LP, 0,0,0,96,0,0,0),
+    PATCH("Chamber Plenum", KEYS,ORGAN,57,0,14,420,83,80,5200,9,LP, 96,58,14,32,0,0,0),
+    PATCH("Celesta", MALLET,MALLET,94,0,3,425,69,125,7400,8,LP, VIBES,31,62),
+    PATCH("Glockenspiel", MALLET,MALLET,75,0,1,520,69,640,15200,10,LP, CRYSTAL,97,56),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -311,7 +326,7 @@ Instrument preset_sound(int id) {
         {DETACHE,44,45,VIOLA_BODY,1,80,85}
     };
     _Static_assert(sizeof bows/sizeof *bows==SOPRANINO-SOLO_VIOLIN,"bow table");
-    static const Orchestra winds[]={
+    static const Orchestra models[]={
         // Breath, overblow, tongue, register, unused, vibrato
         {ORCH_JET,{0,16,48,74,77,0, 6}},
         {ORCH_JET,{0,11,25,58,50,0, 4}},
@@ -328,10 +343,17 @@ Instrument preset_sound(int id) {
         {ORCH_LIP,{0,27,89,42,72,0,32}},
         {ORCH_LIP,{0,98,29,70,32,0,21}},
         {ORCH_LIP,{0,39,71,50,56,0,38}},
-        {ORCH_LIP,{0,52,48,67,49,0,12}}
+        {ORCH_LIP,{0,52,48,67,49,0,12}},
+        {ORCH_KETTLE,{0}}, {ORCH_KETTLE,{0}}, {ORCH_KETTLE,{0}},
+        // Hammer, unison, board, damping
+        {ORCH_HAMMER,{0,87,54,28,64}}, {ORCH_HAMMER,{0,52,31,74,18}},
+        // Course, split, pick, palm, ring
+        {ORCH_COURSES,{0,78,0,12,8,43}},
+        {ORCH_COURSES,{0,39,52,39,11,92}},
+        {ORCH_COURSES,{0,58,43,28,21,61}}
     };
-    _Static_assert(sizeof winds/sizeof *winds==PRESETS-SOPRANINO,"wind table");
-    if (id>=SOPRANINO && id<PRESETS) a.orch=winds[id-SOPRANINO];
+    _Static_assert(sizeof models/sizeof *models==HARP-SOPRANINO,"orchestra table");
+    if (id>=SOPRANINO && id<HARP) a.orch=models[id-SOPRANINO];
     if (id>=SOLO_VIOLIN && id<SOPRANINO) {
         a.orch.model=ORCH_BOW;
         memcpy(a.orch.value,bows[id-SOLO_VIOLIN],BOW_FIELDS);
@@ -374,6 +396,7 @@ int preset_category(const Instrument *inst) {
     if (id!=EMPTY) return preset[id].category;
     if (uses_sample(t) && inst->param[SLOT]>=2) return RECORDINGS;
     if (t==DRUM || t==SAMPLE || t==NOISE) return CAT_DRUMS;
+    if (inst->orch.model==ORCH_HAMMER) return CAT_KEYS;
     if (t==PLUCK) return inst->piece.variant ? CAT_BAROQUE : CAT_PLUCK;
     if (t==MALLET || t==MEMBRANE) return CAT_MALLET;
     if (inst->orch.model==ORCH_LIP) return CAT_BRASS;

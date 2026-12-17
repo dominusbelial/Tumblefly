@@ -187,6 +187,74 @@ static float keyboard(const Engine *e, Voice *v) {
     return x+.22f*k->board;
 }
 
+// Free strings use the two keyboard phases without jack or tangent contact.
+// Split is the first paired MIDI key. A low single course rings longer.
+static void struck_control(Voice *v, const float *mod, double pitch, bool init) {
+    struct Keyboard *k=&v->keyboard;
+    const uint8_t *p=v->patch.orch.value;
+    bool piano=v->patch.orch.model==ORCH_HAMMER;
+    bool pair=piano ? p[HAMMER_UNISON] && v->note>=36 : p[COURSE] && v->note>=p[COURSE_SPLIT];
+    float touch=.01f*v->level, high=unit((v->note-28)/75.f);
+    float palm=piano ? 0 : .01f*p[PALM], hard=piano ? .01f*p[HAMMER] : .86f;
+    float damp=unit((piano ? .01f*p[HAMMER_DAMP] : 1-.01f*p[COURSE_RING])+mod[MOD_DAMP]);
+    float rate=piano ? .42f+2.7f*damp+2.4f*high*high :
+        (.52f+3.7f*damp+1.6f*high)*(pair ? 1 : .64f)+15*palm*palm;
+    k->decay=expf(-rate/RATE);
+    k->second_decay=expf(-1.18f*rate/RATE);
+    k->loss=expf(-(3+7*damp+12*high+30*palm)/RATE);
+    k->bright=unit(hard*(piano ? .12f+.88f*touch*touch : .55f+.45f*touch)+mod[MOD_BRIGHT])*(1-.8f*palm);
+    k->mip[0]=k->mip[1]=mip(1.006*fmax(v->increment,pitch));
+    if (!init) return;
+    k->edge=1;
+    k->ring=piano || pair ? 1 : 1.24f+.55f*unit((52-v->note)/16.f);
+    k->second=pair ? (piano ? .42f : .63f) : 0;
+    k->detune=1+.000056f*p[piano ? HAMMER_UNISON : COURSE];
+    k->onset=piano ? 1 : 0;
+    k->delay=piano ? 0 : k->upstroke ? 78 : 138;
+    float pick=piano ? .105f : (.045f+.00445f*p[COURSE_PICK])*(k->upstroke ? 1.15f : 1);
+    k->pick[0]=(uint32_t)(TURN*pick);
+    k->pick[1]=(uint32_t)(TURN*pick*.84);
+    k->impact=(piano ? .13f : k->upstroke ? .22f : .17f)*touch*hard;
+    k->board_rate=piano ? .55f-.0048f*p[BOARD] : .42f;
+    // Stretch the third partial, preserving the exact fundamental.
+    k->stiffness=3+.006f+.048f*high*high;
+}
+
+static float struck(const Engine *e, Voice *v) {
+    struct Keyboard *k=&v->keyboard;
+    bool piano=v->patch.orch.model==ORCH_HAMMER;
+    double pitch=v->increment>.46 ? .46 : v->increment;
+    const float *sine=e->table[0][0], *saw=e->table[k->mip[0]][3];
+    float x=0, edge=k->bright*(.12f+k->edge);
+    for (int i=0; i<2; i++) {
+        if (i && !k->second) break;
+        uint32_t p=k->phase[i];
+        k->phase[i]+=(uint32_t)(TURN*pitch*(i ? k->detune : 1));
+        if (i && k->onset<1) {
+            if (k->delay) { k->delay--; break; }
+            k->onset+=1.f/64;
+        }
+        float wire=lookup(saw,p)-lookup(saw,p+k->pick[i]);
+        x+=(.54f*lookup(sine,p)+.4f*edge*wire)*(i ? k->onset*k->second : k->ring);
+    }
+    if (piano && k->mip[0]>=2) {
+        x+=.22f*edge*k->ring*lookup(sine,k->partial);
+        k->partial+=(uint32_t)(TURN*pitch*k->stiffness);
+    }
+    if (k->second) {
+        x*=piano ? .87f : .78f;
+        k->second=clean(k->second*k->second_decay);
+    }
+    if (k->impact>1e-6f) {
+        x+=noise(v)*k->impact;
+        k->impact*=piano ? .994f : .987f;
+    }
+    k->ring=clean(k->ring*k->decay);
+    k->edge=clean(k->edge*k->loss);
+    k->board=clean(k->board+k->board_rate*(x-k->board));
+    return .27f*x+.86f*k->board;
+}
+
 // A struck impulse sets the initial velocity of four damped complex
 // resonators. Changing pitch rotates the existing state without resetting it.
 static void modes_control(Voice *v, double pitch, bool init) {
@@ -198,16 +266,24 @@ static void modes_control(Voice *v, double pitch, bool init) {
     // Circular membrane modes (relative zeros of the Bessel functions).
     static const float skin[]={1,1.5933f,2.1355f,2.2954f};
     bool drum=p[TYPE]==MEMBRANE;
-    if (drum) pitch=fmin(.43,pitch*(.38+.0124*p[TENSION]));
+    bool kettle=v->patch.orch.model==ORCH_KETTLE;
+    if (kettle) pitch=fmin(.43,pitch);
+    else if (drum) pitch=fmin(.43,pitch*(.38+.0124*p[TENSION]));
     if (pitch==b->pitch) return;
     b->pitch=pitch;
     for (int i=0; i<4; i++) {
-        double freq=pitch*(drum ? skin[i] : ratio[p[MATERIAL]][i]);
+        double freq=pitch*(kettle ? 1+.5*i : drum ? skin[i] : ratio[p[MATERIAL]][i]);
         if (init) {
             float rate=loss[p[MATERIAL]]*(1+i*.92f)/(.055f+.009f*p[RING]);
             if (drum) rate=(2.5f+.005f*p[SKIN_DAMP]*p[SKIN_DAMP])*(1+.65f*i);
+            if (kettle) rate=(1.28f+.004f*p[SKIN_DAMP]*p[SKIN_DAMP])*(1+i*(.75f+.3f*i));
             b->decay[i]=expf(-rate/RATE);
             b->x[i]=i==0 ? .66f : .42f/i;
+            if (kettle) {
+                // More low-register weight, with the fifth carrying on small speakers.
+                float low=unit((.0054-pitch)*260);
+                b->x[i]=(i ? .57f/i : .66f)*(1+.67f*low);
+            }
         }
         b->c[i]=cos(TAU*freq)*b->decay[i];
         b->s[i]=sin(TAU*freq)*b->decay[i];
@@ -689,7 +765,7 @@ static float chip_frame(Voice *v, uint32_t inc) {
 }
 
 void sound_control(Voice *v, const float *mod, double pitch, bool init) {
-    if (v->patch.orch.model>=ORCH_JET) {
+    if (v->patch.orch.model>=ORCH_JET && v->patch.orch.model<=ORCH_LIP) {
         wind_control(v,mod,pitch,init);
         return;
     }
@@ -728,9 +804,11 @@ void sound_control(Voice *v, const float *mod, double pitch, bool init) {
     case MEMBRANE:
         modes_control(v,pitch,init);
         v->color=.01f*p[STRIKE];
+        if (v->patch.orch.model==ORCH_KETTLE) v->color*=.45f+.0055f*v->level;
         return;
     case PLUCK:
-        if (v->patch.piece.variant) keyboard_control(v,mod,pitch,init);
+        if (v->patch.orch.model) struck_control(v,mod,pitch,init);
+        else if (v->patch.piece.variant) keyboard_control(v,mod,pitch,init);
         else string_control(v,mod,pitch,init);
         return;
     case DRUM:
@@ -828,9 +906,10 @@ static int granular(const Bank *bank, Voice *v, float *out) {
 }
 
 int sound_frame(const Engine *e, Voice *v, float *out) {
-    if (v->patch.orch.model>=ORCH_JET) { out[0]=wind_frame(e,v); return 1; }
+    if (v->patch.orch.model>=ORCH_JET && v->patch.orch.model<=ORCH_LIP) { out[0]=wind_frame(e,v); return 1; }
     const float *sine=e->table[0][0];
     int type=v->patch.param[TYPE];
+    if (type==PLUCK && v->patch.orch.model) { out[0]=struck(e,v); return 1; }
     if (type==PLUCK) { out[0]=v->patch.piece.variant ? keyboard(e,v) : pluck(&v->string); return 1; }
     v->color+=v->color_step;
     if (type==GRANULAR) return granular(e->bank,v,out);

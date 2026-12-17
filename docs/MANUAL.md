@@ -5,7 +5,7 @@
 
 - [Install](#install) · [Sound pack](#sound-pack) · [Build and play](#build-and-play) · [Remap input](#remap-input)
 - [Controls](#tabs-and-controls) · [Undo](#undo-and-redo) · [Metronome](#metronome) · [VIEW](#view) · [Grid](#grid-controls)
-- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
+- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Plucked strings, keys and percussion](#plucked-strings-keys-and-percussion) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
 - [Tools](#play-and-record-a-tool) · [Patterns](#write-a-pattern) · [Rhythm](#set-the-rhythm) · [Ratchets](#ratchets-and-step-conditions) · [Scenes](#arrange-a-song) · [Vary](#vary-a-song)
 - [Scales](#choose-a-scale) · [Tuning](#choose-a-tuning) · [Chords](#make-a-chord-progression) · [Arpeggiator](#arpeggiator)
 - [Sticks](#sticks-and-the-same-with-buttons) · [FX and AMP](#master-effects) · [Resample](#perform-and-resample) · [MIDI out](#play-an-external-instrument)
@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 13 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 14 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -533,6 +533,22 @@ at 415 Hz. They need no sound pack. Save your edits to a numbered slot.
   chain and phrase to see the separate lines and held notes.
 
 See [the score credits](../CREDITS) and [the playing guide](#baroque-keyboards).
+
+### Bright Calls
+
+Open **Menu → Load Song**. Move right seven times from slot 16, one
+past BACH WTC. Load [BRIGHT CALLS](../app/songs/bright-calls.tfly) with
+**A** twice. Turn on captions and press **Start**. Leave two seconds
+for the pickup. Both nine-bar scenes play the opening of Brandenburg
+Concerto No. 2 in F, through the first tutti cadence. The tempo is 104,
+with A4 at 415 Hz in Vallotti, reference C.
+
+T1–3 play natural trumpet, recorder and oboe. T4 is the solo violin,
+T5 has two violin parts, T6 viola and T7 cello with violone below.
+Solo T8 to compare the 8′ keyboard with the longer Theorbo bass.
+The second registration is an editorial substitution. Each scene has
+its own sound bank. The two sequence rows share all eight chains, so
+editing a phrase changes both performances.
 
 ### KIT DEMO
 
@@ -2041,6 +2057,41 @@ each section and leave headroom for releases, chords and scene fades.
 The [listening guide](reports/TF-M56a-LISTEN.md) includes short
 comparisons and the first eight bars of Winter.
 
+### Plucked strings, keys and percussion
+
+On **SOUND**, press **A** on Preset. Move left/right to the group and
+up/down to a sound. Press **A** to apply it. Scroll past **All Settings**
+for that model's controls. Hold **A** and use left/right for fine edits
+or up/down for large changes. **Select + B** resets a control, **X**
+previews and **Y** opens help. Save a patch with **Save As My Sound**.
+
+| Group | Instrument | Playing and editing |
+|---|---|---|
+| Mallet | Timpani, Soft, Hard | Enter the sounding note. Strike sets mallet edge. Damping shortens the tuned ring. Release controls how quickly a gate stops the tail. |
+| Keys | Fortepiano, Grand | Hammer sets hardness. Higher Level also brightens the note. Unison adds beating from C2 up. Board rounds off the attack. Damping shortens the held note. |
+| Pluck | Mandolin, Theorbo, Archlute | Course sets detuning. Zero selects one string. Split is the first paired MIDI key, from 0 to 100. Below it, long single basses ring. Pick moves the contact point. Palm softens and shortens the note. Ring extends the decay. |
+| Pluck | Harp | Try the same sweep as Moon harp with a little more Damping. Use Pick Position and Stretch to change the overtones. |
+| Keys | Gedackt 8′, Principal 4′, Fifteenth 2′, Chamber Plenum | Harmonics 1, 2 and 4 sound at the played pitch, one and two octaves above it. Add 3 or 6 for colour. Click and Rotary start at zero. Keep Level fixed and shorten GAT for a breath. Very high ranks fade out at the playback limit. |
+| Mallet | Celesta, Glockenspiel | Hardness brings out the strike. Ring sets the decay. Vibes with a short release gives Celesta its damper. Crystal gives Glockenspiel a longer, brighter tail. |
+
+**Timpani roll.** In PHRASE enter F2 on alternating lanes for a bar.
+Use X2 on each step, then try X3. Ramp Level up and back down. Try C3
+for the answering fifth. A repeat on the same sounding pitch excites
+the ringing head again. Leave room for the other lane to decay. Use a
+second slot with Release around 18 ms for an abrupt stop. Omit RTR
+when using repeats.
+
+**Mandolin tremolo.** Repeat a note on one lane with X2 or X3. Pick
+direction alternates automatically. A double course still uses one lane.
+Theorbo pairs from MIDI 52, Archlute from 43. Give open basses their
+own lanes and use a shorter GAT on the stopped notes.
+
+**Keyboard overlap.** Play a six-note broken chord on successive lanes.
+Give the notes long gates, or hold them until an OFF on each lane.
+This approximates pedal overlap. There is no sympathetic pedal model.
+Compare the shorter Fortepiano with Grand on repeated keys at Levels
+40, 70 and 100. Try the same rotating lanes on Harp.
+
 ### Winds and brass
 
 On **SOUND**, press **A** on **Preset**. Move left/right to **Winds**
@@ -2311,7 +2362,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH and BACH WTC are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC and BRIGHT CALLS are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2781,6 +2832,24 @@ Those versions ignore the wind comment, play the underlying sound
 and lose the extra controls on resave. Their standalone sound readers
 skip patches with unfamiliar models.
 
+Kettle, Hammer and Courses use the same eight model bytes in
+`#tf-orch-struck target instrument model 0 p1 p2 p3 p4 p5 0`.
+A matching `#tf-sound` must precede the record in the same bank.
+Target −1 selects the base bank. Other targets select the current
+zero-based scene. Parameters run from 0 to 100.
+
+| Model | Fallback | p1 | p2 | p3 | p4 | p5 |
+|---|---|---|---|---|---|---|
+| 5 Kettle | Membrane | 0 | 0 | 0 | 0 | 0 |
+| 6 Hammer | Pluck | Hammer | Unison | Board | Damping | 0 |
+| 7 Courses | Pluck | Course | Split | Pick | Palm | Ring |
+
+Kettle shares Strike and Damping with Membrane. Its fallback uses
+Tension 50. The reader also accepts these IDs on `#tf-orch`. Earlier
+builds ignore the longer tag and lose it on resave. My Sounds uses
+`orch` from model onward. Do not combine these records with a Piece
+or keyboard stop. Harp, organ stops and metal bars use ordinary patches.
+
 The Baroque Pluck stops use `#tf-keyboard target instrument stop palm 0 [sensitivity]`.
 Stops 7–11 select single, double, octave, tangent and Bebung. Both
 percentages run from 0 to 100. Omitted sensitivity means fixed attack.
@@ -3185,13 +3254,18 @@ to check the scores and `make bow-test` for string articulations.
 `make wind-test` checks register sweeps, slurs and the score.
 `make wind-listen` writes the listening pack to `build/m56b/`.
 `make wind-budget` measures desktop costs.
+`make struck-test` checks the struck and plucked models and register sweeps.
+`make struck-listen` builds the editable [listening studies](reports/TF-M56c-LISTEN.md).
+`make struck-budget` times the presets, rolls, tremolo and both Bright Calls scenes.
 
 After `./build.sh`, run `make brick-bench-pack`. Extract
 `build/brick-bench.tar.gz` in a writable location. From the extracted
 `brick-bench/` directory run `./budget-aarch64`,
-`./metal-budget-aarch64`, `./bow-budget-aarch64` and
-`./wind-budget-aarch64`. The third probe measures bowed strings.
-The fourth measures winds, brass and the opening tutti. The archive includes the songs, samples,
+`./metal-budget-aarch64`, `./bow-budget-aarch64`, `./wind-budget-aarch64`,
+`./struck-budget-aarch64` and `./capacity-aarch64`. The third probe measures
+bowed strings. The fourth measures winds, brass and the opening tutti.
+The fifth checks plucked strings, keys, percussion and both scenes.
+The last checks the larger song capacity. The archive includes the songs, samples,
 fixtures and recording directory. The second probe sweeps zero through
 eight amps on centred and stereo chords, counts late blocks per scene
 and compares scalar and batched cost at eight tracks. Allow 5.33 ms

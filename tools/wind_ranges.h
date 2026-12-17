@@ -8,5 +8,5 @@ static const int wind_ranges[][2]={
     {58,91},{34,75},{48,94},{22,58},
     {53,86},{34,77},{54,86},{34,77},{40,72}
 };
-_Static_assert(sizeof wind_ranges/sizeof *wind_ranges==PRESETS-SOPRANINO,"wind ranges");
+_Static_assert(sizeof wind_ranges/sizeof *wind_ranges==TIMPANI-SOPRANINO,"wind ranges");
 #endif

@@ -9,7 +9,7 @@ static int register_root(int id) { return id==CONTRABASSOON ? 22 : id==TROMBONE 
 
 int main(void) {
     puts("id case voices run net_us_per_voice mean_us p95_us max_us entry_us peak steals late drops");
-    for (int id=SOPRANINO; id<PRESETS; id++) {
+    for (int id=SOPRANINO; id<=TROMBONE; id++) {
         bool stress=id==ALTO_RECORDER || id==OBOE || id==CONTRABASSOON ||
                     id==NATURAL_TRUMPET || id==TROMBONE;
         for (int test=STATIC; test<=(stress ? RELEASES : STATIC); test++)

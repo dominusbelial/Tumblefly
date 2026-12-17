@@ -382,6 +382,7 @@ static void song_path(char path[64], int file) {
     else if (file==TUTORIAL2_FILE) strcpy(path,"songs/tutorial2.tfly");
     else if (file==TUTORIAL3_FILE) strcpy(path,"songs/tutorial3.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
+    else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==WTC_FILE) strcpy(path,"songs/bach-wtc.tfly");
     else if (file==KIT_FILE) strcpy(path,"songs/kit-demo.tfly");
     else if (file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
@@ -489,6 +490,8 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    if (a->orch.model>=ORCH_KETTLE) return ENGINE_ROW+WIDTH+2+
+        (a->orch.model==ORCH_KETTLE ? 2 : a->orch.model==ORCH_HAMMER ? HAMMER_DAMP : COURSE_RING);
     if (a->orch.model>=ORCH_JET) return ENGINE_ROW+WIDTH+2+BOW_FIELDS-(a->orch.model==ORCH_JET);
     if (a->orch.model) return ENGINE_ROW+WIDTH+3+BOW_FIELDS;
     int n=type==PLUCK ? (a->piece.variant ? 3 : 1) : 0;
@@ -505,6 +508,8 @@ int piece_field(const Instrument *a, int row) {
     int type=a->param[TYPE], extra=row-patch_rows(type);
     if (a->orch.model>=ORCH_JET && row>=WIDTH+2) {
         int i=row-WIDTH-2;
+        if (a->orch.model==ORCH_KETTLE) return i ? SKIN_DAMP : STRIKE;
+        if (a->orch.model>=ORCH_HAMMER) return BOW_FIELD+1+i;
         return BOW_FIELD+i+(a->orch.model==ORCH_JET && i>=WIND_EXTRA);
     }
     if (a->orch.model && row>=WIDTH+3) return BOW_FIELD+row-WIDTH-3;
@@ -663,7 +668,7 @@ static void before_patch_edit(UI *u, Instrument *a, int field) {
 
 // Reloaded edits have no factory ID. Match the other controls, using
 // attack to distinguish e.g. the two bassoons when resetting the bore.
-static int wind_default(const Instrument *a, int field) {
+static int orch_default(const Instrument *a, int field) {
     int best=BOW_FIELDS+2, id=SOPRANINO;
     for (int j=SOPRANINO; j<PRESETS; j++) {
         Orchestra o=preset_sound(j).orch;
@@ -776,7 +781,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     }
     case SEQUENCE:
         if (y==0) {
-            u->file=reset ? 1 : bound(u->file+d*(coarse ? 4 : 1),0,NEW_FILE);
+            u->file=reset ? 1 : file_at(bound(file_index(u->file)+d*(coarse ? 4 : 1),0,NEW_FILE));
             u->choice=u->file;
             if (u->file>0 && u->file<TUTORIAL_FILE) u->save_slot=u->file;
             return;
@@ -829,19 +834,19 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (y==DRUM_MODEL || y>=PARAMS) {
             if (y>=BOW_FIELD) {
                 int i=y-BOW_FIELD;
-                bool wind=a->orch.model>=ORCH_JET;
-                int max=wind ? (i==WIND_LINK ? SLURRED : 100) : bow_max[i];
+                bool custom=a->orch.model!=ORCH_BOW;
+                int max=custom ? (i==WIND_LINK ? SLURRED : 100) : bow_max[i];
                 int step=coarse && max==100 ? 10 : 1;
                 uint8_t *x=a->orch.value+i;
                 if (reset) {
                     int id=SOLO_VIOLIN;
-                    if (wind) {
+                    if (custom) {
                         id=u->selection[a-u->song.instrument].factory-1;
                         if (id<SOPRANINO || id>=PRESETS || preset_sound(id).orch.model!=a->orch.model)
-                            id=wind_default(a,i);
+                            id=orch_default(a,i);
                     }
                     *x=preset_sound(id).orch.value[i];
-                } else *x=bound(*x+step*d,wind ? 0 : bow_min[i],max);
+                } else *x=bound(*x+step*d,custom ? 0 : bow_min[i],max);
             } else if (y==DRUM_MODEL) set_model(a,reset ? KICK : bound(drum_choice(a)+d,0,DRUMS+PLATES-2));
             else if (y==REGISTER) {
                 int stop=a->piece.variant;
@@ -861,6 +866,8 @@ static void change(UI *u, int d, bool coarse, bool reset) {
             a->slices=(SliceMap){0};
         v=p+y;
         min=param_min[y]; max=param_max[y]; def=default_instrument.param[y];
+        if (a->orch.model==ORCH_KETTLE && (y==STRIKE || y==SKIN_DAMP))
+            def=preset_sound(orch_default(a,EMPTY)).param[y];
         if (y==LOOP_START) max=p[LOOP_END]-1;
         if (y==LOOP_END) min=p[LOOP_START]+1;
         if (y==SPLIT2 || y==SPLIT3) max=p[y+3]-1;
@@ -1181,7 +1188,7 @@ static void menu_action(UI *u, int action) {
                 u->item=bound(start[next]+u->item-start[col],start[next],start[next+1]-1);
             } else u->item=(u->item+MENU_ITEMS+d)%MENU_ITEMS;
         }
-        if (u->menu==LOAD_SLOT) u->choice=(u->choice+NEW_FILE+d)%NEW_FILE;
+        if (u->menu==LOAD_SLOT) u->choice=file_at((file_index(u->choice)+NEW_FILE+d)%NEW_FILE);
         if (u->menu==SAVE_SLOT) u->save_slot=1+(u->save_slot-1+16+d)%16;
     } else if (action==EDIT && ui_room(u)) {
         int menu=u->menu;
