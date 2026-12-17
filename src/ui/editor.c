@@ -370,6 +370,7 @@ static void file_action(UI *u, bool save) {
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
     if (u->file==0) strcpy(path,"songs/demo.tfly");
+    else if (u->file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
     else if (u->file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
     else if (u->file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
     else if (u->file==MODELS_FILE) strcpy(path,"songs/models.tfly");
@@ -378,7 +379,7 @@ static void file_action(UI *u, bool save) {
     else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
     else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
     if (save) {
-        if (u->file==0 || u->file>=DIALOGUE_FILE) ui_message(u,"Choose slot 01-16");
+        if (u->file==0 || u->file>=TUTORIAL_FILE) ui_message(u,"Choose slot 01-16");
         else {
             SceneState state;
             if (u->in_scene) {
@@ -419,7 +420,7 @@ static void file_action(UI *u, bool save) {
         u->screen=HOME;
         select_visible(u);
         u->sound_row=0;
-        if (u->file>0 && u->file<DIALOGUE_FILE) u->save_slot=u->file;
+        if (u->file>0 && u->file<TUTORIAL_FILE) u->save_slot=u->file;
         u->active_file=u->choice=u->file;
         ui_message(u,u->file==NEW_FILE ? "New song" : "Loaded");
         bank_warning(u);
@@ -663,7 +664,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (y==0) {
             u->file=reset ? 1 : bound(u->file+d*(coarse ? 4 : 1),0,NEW_FILE);
             u->choice=u->file;
-            if (u->file>0 && u->file<DIALOGUE_FILE) u->save_slot=u->file;
+            if (u->file>0 && u->file<TUTORIAL_FILE) u->save_slot=u->file;
             return;
         }
         if (y==1) { v=&u->song.bpm; min=40; max=300; def=120; jump=10; }
@@ -1014,6 +1015,9 @@ static void menu_action(UI *u, int action) {
         u->menu=CLOSED;
         u->transfer.open=u->transfer.help=true;
         transition(u);
+    } else if (u->menu==PAGES && u->item==CAPTION_SETTING && action==EDIT) {
+        u->prefs.captions^=1;
+        settings_save(u);
     } else if (u->menu==PAGES && u->item==DISPLAY_SIZE && (action==EDIT || action==AUDITION)) {
         u->prefs.ui_scale=(u->prefs.ui_scale+1)%UI_SCALES;
         settings_save(u);
@@ -1158,6 +1162,9 @@ static void transport(UI *u) {
         return;
     }
     u->playing=true;
+    // Give a welcome cue its full reading time on immediate Start.
+    if (u->prefs.captions && u->song.arrangement.length && !strcmp(u->message,"Loaded"))
+        u->message_until=0;
     if (!loop && u->song.arrangement.length) u->mute=u->solo=0;
     u->looping=loop;
     u->preview_track=EMPTY;
@@ -1605,6 +1612,7 @@ static void arrange_action(UI *u, int action) {
         } else if (row==SOUNDS_ROW) c->sounds^=1;
         else if (row==END_ROW) a->loop^=1;
         else if (action==EDIT) return;
+        else if (row==START_ROW) c->row=bound(c->row+d,0,ROWS-1);
         else if (row==ROOT_ROW) c->state.root=bound(c->state.root+d,0,127);
         else if (row==DURATION_ROW) c->bars=bound(c->bars+d,0,SCENE_BARS);
         else if (row==FADE_ROW) c->fade=bound(c->fade+d,1,TRANSITION_BARS);
@@ -2943,9 +2951,48 @@ static void view_sync(UI *u) {
     }
 }
 
+// Only the UI tracks reading time. A repeated letter is a new visit.
+static void captions(UI *u, Uint32 now) {
+    int preview=u->screen==ARRANGE && !u->arrange_row ? u->block+1 : 0;
+    if (preview!=u->cue.preview) {
+        u->cue.preview=preview;
+        u->cue.since=now;
+    }
+    const Snapshot *s=&u->live;
+    if (!u->prefs.captions || !u->playing || u->looping || u->lead ||
+        s->transport!=u->queue->requested || s->slot==EMPTY ||
+        (unsigned)s->letter>=(unsigned)u->song.arrangement.count) {
+        u->cue.index=u->cue.bar=0;
+        return;
+    }
+    if (u->cue.transport!=s->transport || u->cue.revision!=s->revision) {
+        u->cue.index=u->cue.bar=0;
+        u->cue.transport=s->transport;
+        u->cue.revision=s->revision;
+    }
+    const Caption *list=u->song.arrangement.scene[s->letter].caption;
+    for (int i=0; i<CAPTIONS; i++) if (list[i].bar>u->cue.bar && list[i].bar<=s->bar+1) {
+        u->cue.index=i+1;
+        u->cue.elapsed=0;
+        u->cue.last=now;
+    }
+    u->cue.bar=s->bar+1;
+    bool busy=u->help || (u->screen==VIEW && u->view.fullscreen) ||
+        (u->screen==SAMPLE_PAGE && u->sampler.work.thread) ||
+        (u->tap_until && !SDL_TICKS_PASSED(now,u->tap_until)) ||
+        (u->message_until && !SDL_TICKS_PASSED(now,u->message_until)) ||
+        (u->saved_until && !SDL_TICKS_PASSED(now,u->saved_until));
+    if (!busy && u->cue.index) {
+        u->cue.elapsed+=now-u->cue.last;
+        if (u->cue.elapsed>=7200) u->cue.index=0;
+    }
+    u->cue.last=now;
+}
+
 void ui_update(UI *u) {
     ui_receive(u);
     view_sync(u);
+    captions(u,SDL_GetTicks());
     if (u->lead || u->deck.prompt) return;
     Uint32 now=SDL_GetTicks();
     Sticks *s=&u->sticks;

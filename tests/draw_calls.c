@@ -244,9 +244,9 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue"};
-    for (int j=0; j<7; j++) {
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial"};
+    for (size_t j=0; j<SDL_arraysize(file); j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;
         history_free(&u.history);
@@ -262,7 +262,7 @@ int main(void) {
         for (int i=0; i<TRAIL+256; i++) {
             float audio[512];
             render_block(&q,&e,audio,256);
-            ui_receive(&u);
+            ui_update(&u);
             if (i+1<TRAIL) continue;
             if (j<4) assert(u.count[j ? 1 : 3]==TRAIL);
             calls=0;

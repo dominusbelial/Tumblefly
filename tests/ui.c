@@ -98,7 +98,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5)) {
+    if (!strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -1515,7 +1515,7 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT); assert(u.menu==CONFIRM_CLEAR);
     capture(&u,s,r,"../scene-clear-editor.bmp");
     press(&u,CLEAR); assert(!u.menu && a->length && u.screen==ARRANGE && !u.picker);
-    press(&u,UP); press(&u,EDIT);
+    press(&u,UP); press(&u,UP); press(&u,EDIT);
     assert(!a->loop);
     press(&u,CLEAR);
     play_blocks(&u,&e,1);
@@ -1548,7 +1548,7 @@ static void scene_edit_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,START); play_blocks(&u,&e,1);
     press(&u,AUDITION);
     assert(a->loop && c->bars==4);
-    press(&u,UP); press(&u,UP); press(&u,RIGHT);
+    press(&u,UP); press(&u,UP); press(&u,UP); press(&u,RIGHT);
     press(&u,CLEAR); press(&u,CLEAR);
     u.message_until=0;
     play_blocks(&u,&e,1);
@@ -1630,7 +1630,7 @@ static void scene_cursor_test(SDL_Surface *s, SDL_Renderer *r) {
 
     // A full return ring may skip the final visual frame. A following
     // SYNC can also finish the tail before the UI gets another frame.
-    press(&u,UP); press(&u,UP); press(&u,RIGHT); press(&u,CLEAR);
+    press(&u,UP); press(&u,UP); press(&u,UP); press(&u,RIGHT); press(&u,CLEAR);
     assert(!u.song.arrangement.loop);
     press(&u,START); play_blocks(&u,&e,189);
     assert(e.letter==1);
@@ -3937,6 +3937,109 @@ static void tools_song(SDL_Surface *s, SDL_Renderer *r) {
     puts("Tools menu, cycle, TOOL, full controls, scatter, Life drawing, Mods and Randomise passed");
 }
 
+static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
+    static Queue q;
+    static Engine e;
+    static UI u;
+    static Song song;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    transfer_ticks=10000;
+    assert(sample_load(&bank.slot[1],"../../app/samples/01.wav"));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    assert(u.prefs.captions);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==TUTORIAL_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
+    press(&u,START);
+    assert(play_blocks(&u,&e,24)>.01f);
+    ui_update(&u);
+    capture(&u,surface,r,"../caption-play.bmp");
+    assert(shown("Welcome to Slip Angle! Count the kicks"));
+    ui_message(&u,"Test error");
+    ui_update(&u);
+    ui_draw(&u,r,0);
+    assert(shown("Test error") && !shown("Welcome to Slip Angle! Count the kicks"));
+    transfer_ticks+=3601;
+    ui_update(&u);
+    ui_draw(&u,r,0);
+    assert(shown("On PLAY tap L for VIEW to see each hit"));
+    u.screen=VIEW;
+    ui_update(&u);
+    capture(&u,surface,r,"../caption-view.bmp");
+    assert(shown("Welcome to Slip Angle! Count the kicks"));
+    u.view.fullscreen=true;
+    ui_draw(&u,r,0);
+    assert(!shown("Welcome to Slip Angle! Count the kicks"));
+    u.view.fullscreen=false;
+    choose(&u,CAPTION_SETTING);
+    assert(!u.prefs.captions);
+    capture(&u,surface,r,"../caption-menu.bmp");
+    press(&u,HELP);
+    press(&u,RIGHT);
+    capture(&u,surface,r,"../caption-menu-help.bmp");
+    assert(shown("A TO SHOW OR HIDE SONG TIPS"));
+    press(&u,HELP);
+    press(&u,MENU);
+    ui_draw(&u,r,0);
+    assert(!shown("Welcome to Slip Angle! Count the kicks"));
+    u.screen=HOME;
+    ui_draw(&u,r,0);
+    assert(!shown("On PLAY tap L for VIEW to see each hit"));
+    press(&u,START);
+    u.screen=ARRANGE;
+    ui_update(&u);
+    ui_draw(&u,r,0);
+    assert(!shown("Welcome to Slip Angle! Count the kicks"));
+    u.prefs.captions=1;
+    settings_load(&u);
+    assert(!u.prefs.captions);
+    choose(&u,CAPTION_SETTING);
+    press(&u,MENU);
+    ui_update(&u);
+    capture(&u,surface,r,"../caption-arrange.bmp");
+    assert(shown("Welcome to Slip Angle! Count the kicks"));
+    transfer_ticks+=7201;
+    ui_draw(&u,r,0);
+    assert(shown("T2 hats tick between the kicks"));
+    press(&u,RIGHT);
+    ui_update(&u);
+    assert(u.block==1);
+    press(&u,UP); press(&u,UP);
+    assert(u.arrange_row==START_ROW);
+    press(&u,RIGHT);
+    assert(u.song.arrangement.scene[1].row==2);
+    capture(&u,surface,r,"../caption-row.bmp");
+    press(&u,HELP);
+    capture(&u,surface,r,"../caption-row-help.bmp");
+    assert(shown("FIRST SEQUENCE ROW / LEFT-RIGHT"));
+    press(&u,HELP);
+    ui_history(&u,false);
+    assert(u.song.arrangement.scene[1].row==1);
+    ui_history(&u,true);
+    assert(u.song.arrangement.scene[1].row==2);
+    chord(&u,NAV,AUDITION);
+    press(&u,EDIT);
+    assert(u.song.arrangement.scene[1].row==2 && u.song.arrangement.scene[1].caption[0].bar==1);
+    chord(&u,NAV,EDIT);
+    assert(u.song.arrangement.order[2]==1);
+    u.arrange_row=TIMELINE;
+    Caption *list=u.song.arrangement.scene[1].caption;
+    for (int j=0; j<CAPTIONS; j++)
+        list[j]=(Caption){j+1,{"0123456789012345678901234567890123456789","0123456789012345678901234567890123456789"}};
+    capture(&u,surface,r,"../caption-width.bmp");
+    ui_finish(&u);
+    bank_free(&bank);
+    transfer_ticks=0;
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+}
+
 static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     static Queue q;
     static Engine e;
@@ -5979,6 +6082,7 @@ int main(void) {
     models_song(s,r,false);
     models_song(s,r,true);
     dialogue_song(s,r);
+    tutorial_song(s,r);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

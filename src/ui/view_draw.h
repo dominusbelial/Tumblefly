@@ -275,6 +275,11 @@ static void view_page(const UI *u, SDL_Renderer *r) {
              cue ? " " : "",cue ? chord : "");
     text_fit(r,w-146,top,146-pad,2,GOLD,ALIGN_RIGHT,label);
     int y=top+(small ? 34 : 42);
+    const Caption *tip=playing_caption(u);
+    if (tip && !v->fullscreen) {
+        for (int i=0; i<2; i++) caption_line(r,pad,y+18*i,2,tip->line[i]);
+        y+=40;
+    }
     SDL_Rect b={pad+8,y,w-2*pad-16,bottom-y-24};
     if (!v->active) view_idle(u,r,b);
     else if (mode==VIEW_EQ) equaliser(u,r,b);

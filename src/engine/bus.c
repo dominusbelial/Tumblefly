@@ -28,7 +28,7 @@ void tape_arm(Engine *e, int16_t *pcm, int bars) {
 static Performance step_move(Engine *e) {
     Bus *b=&e->bus;
     e->song_step++;
-    if (e->song_step && !e->row && !e->chain_row && !e->step) {
+    if (e->song_step && order_start(e)) {
         e->song_step=e->move=0;
         b->automated=(Performance){0};
         if (e->writing) {

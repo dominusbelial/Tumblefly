@@ -223,8 +223,11 @@ typedef struct {
     Instrument instrument[INSTRUMENTS];
     int pads[TRACKS][PADS], pad_count[TRACKS];
 } SceneState;
+enum { CAPTIONS=4, CAPTION_WIDTH=40 };
+typedef struct { uint8_t bar; char line[2][CAPTION_WIDTH+1]; } Caption;
 typedef struct {
-    int bars, transition, fade, ramp, transpose, sounds, mute;
+    int bars, transition, fade, ramp, transpose, sounds, mute, row;
+    Caption caption[CAPTIONS];
     SceneState state;
 } SongScene;
 typedef struct {
@@ -680,7 +683,7 @@ typedef struct Engine {
     int bend[16], live_count, first_step;
     bool pedal[16];
     NoteTake *take;
-    int bpm, row, chain_row, step, tick, loop_phrase, track;
+    int bpm, row, chain_row, step, tick, loop_phrase, track, scene_row;
     unsigned clock;
     uint64_t frame, serial, tempo_clock;
     uint64_t next_orbit, next_free, next_track, next_note;
@@ -740,6 +743,10 @@ int loop_bars(const Song *song, const Sample *s, int frames, int bpm);
 void clock_reset(Engine *e, int t);
 void track_edges(Engine *e, bool boundary);
 int accent_step(const Engine *e, int t);
+// Performance and pad lanes restart on scene entry or a grid wrap.
+static inline bool order_start(const Engine *e) {
+    return !e->chain_row && !e->step && (!e->row || (e->arranged && e->tempo_clock<TICK_UNITS));
+}
 static inline int local_tick(const Engine *e, int t) {
     return (e->independent&(1<<t)) ? e->rhythm[t].tick : e->tick;
 }

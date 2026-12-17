@@ -202,6 +202,7 @@ static void pitch_name(char *s, size_t len, const Song *song, int n) {
 
 static const char *file_label(int file, char *buf, size_t size) {
     if (file==0) return "DEMO";
+    if (file==TUTORIAL_FILE) return "TUTORIAL";
     if (file==DIALOGUE_FILE) return "DIALOGUE";
     if (file==FORCES_FILE) return "FORCES";
     if (file==MODELS_FILE) return "MODELS";
@@ -2694,7 +2695,7 @@ static void page_menu(const UI *u, SDL_Renderer *r) {
     const char *items[]={ "LOAD SONG","SAVE SONG","NEW SONG","EXPORT","TRANSFER",
         u->writer ? "STOP REC WAV" : "REC JAM WAV",u->notes ? "END NOTES" : "RECORD NOTES",
         "UNDO NOTE TAKE",u->keys ? "LEAVE KEYS" : "KEYS","LOOPER","MOVES","RANDOMISE",
-        "REMOVE TRACK","UNDO","REDO","BUTTON SETUP","DISPLAY SIZE","QUIT"};
+        "REMOVE TRACK","UNDO","REDO","BUTTON SETUP","DISPLAY SIZE",u->prefs.captions ? "CAPTIONS ON" : "CAPTIONS OFF","QUIT"};
     _Static_assert(SDL_arraysize(items)==MENU_ITEMS-TABS,"Label every menu entry");
     const int first[]={HOME,LOAD_SONG,REC_JAM,LOOPER_PAGE,SETUP,MENU_ITEMS};
     const char *group[]={"PAGES","FILE","RECORD","TOOLS","SYSTEM"};
@@ -2707,8 +2708,13 @@ static void page_menu(const UI *u, SDL_Renderer *r) {
         // approaches the bottom, before it moves past FX.
         bool tail=!g && (u->item==MATRIX || u->item==BUS || u->item==VIEW);
         int begin=first[g]+tail, end=first[g+1]-(!g && !tail);
+        if (g==4) {
+            if (u->item>=CAPTION_SETTING) begin++;
+            else if (u->item==DISPLAY_SIZE) end--;
+        }
         if (tail) scrollbar(r,x+w-4*z,y+dy,11*dy-z,1,11,TABS);
         for (int i=begin; i<end; i++) {
+            if (i==CAPTION_SETTING && u->item<DISPLAY_SIZE) continue;
             y+=dy;
             bool focus=u->item==i;
             rect(r,x,y,w-4*z,dy-z,focus ? MINT : PANEL);
@@ -2777,7 +2783,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         bool save=u->menu==SAVE_SLOT || u->menu==CONFIRM_SAVE;
         int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
         snprintf(title,sizeof title,"%s SONG%s",file==NEW_FILE ? "NEW" : save ? "SAVE" : "LOAD",confirming(u) ? "?" : "");
-        if (file>0 && file<DIALOGUE_FILE) snprintf(detail,sizeof detail,"SLOT %02d",file);
+        if (file>0 && file<TUTORIAL_FILE) snprintf(detail,sizeof detail,"SLOT %02d",file);
         else strcpy(detail,file==NEW_FILE ? "STARTER SONG" : file_label(file,NULL,0));
         if (confirming(u)) strcpy(note,save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
     }
@@ -3137,7 +3143,9 @@ static void hints(const UI *u, SDL_Renderer *r) {
         if (u->menu==PAGES && (u->item==HISTORY_UNDO || u->item==HISTORY_REDO)) {
             const Edit *e=history_next(&u->history,u->item==HISTORY_REDO);
             hint_line(r,small,1,u->item==HISTORY_REDO ? "REDO" : "UNDO",e ? e->label : "EMPTY",NULL);
-        } else if (u->menu==PAGES && u->item==DISPLAY_SIZE)
+        } else if (u->menu==PAGES && u->item==CAPTION_SETTING)
+            hint_line(r,small,1,"A","TOGGLE CAPTIONS","Y","HELP",NULL);
+        else if (u->menu==PAGES && u->item==DISPLAY_SIZE)
             hint_line(r,small,1,"A","DISPLAY SIZE",scale_label[u->prefs.ui_scale],"","Y","HELP",NULL);
         else hint_line(r,small,1,"Y","HELP","MENU","CLOSE",NULL);
     } else if (screen==SAMPLE_PAGE && u->sampler.dialog) {
@@ -3340,6 +3348,24 @@ static void status_header(const UI *u, SDL_Renderer *r) {
     }
 }
 
+static const Caption *playing_caption(const UI *u) {
+    if (!u->prefs.captions || !u->playing || !u->cue.index || u->live.slot==EMPTY ||
+        u->cue.transport!=u->queue->requested || u->cue.revision!=u->live.revision ||
+        (unsigned)u->live.letter>=(unsigned)u->song.arrangement.count) return NULL;
+    return &u->song.arrangement.scene[u->live.letter].caption[u->cue.index-1];
+}
+
+static void caption_line(SDL_Renderer *r, int x, int y, int z, const char *line) {
+    char buf[CAPTION_WIDTH+1];
+    const char *music="^@*~";
+    strcpy(buf,line);
+    for (char *p=buf; *p; p++) {
+        const char *slot=strchr(music,*p);
+        if (slot) *p=2+(slot-music);
+    }
+    text(r,x,y,z,BLUE,"%s",buf);
+}
+
 static void toast(const UI *u, SDL_Renderer *r) {
     Uint32 now=SDL_GetTicks();
     char buf[64];
@@ -3352,7 +3378,14 @@ static void toast(const UI *u, SDL_Renderer *r) {
         else snprintf(buf,sizeof buf,"TAP TEMPO   %d BPM",u->song.bpm);
         message=buf;
     } else if (!u->message_until || SDL_TICKS_PASSED(now,u->message_until)) {
-        if (!u->saved_until || SDL_TICKS_PASSED(now,u->saved_until)) return;
+        if (!u->saved_until || SDL_TICKS_PASSED(now,u->saved_until)) {
+            const Caption *p=playing_caption(u);
+            bool small=small_ui(u);
+            if (p && u->screen!=VIEW)
+                caption_line(r,small ? 10 : 22,small ? 422 : 682,small ? 2 : 3,
+                             p->line[u->cue.elapsed>=3600 && *p->line[1]]);
+            return;
+        }
         snprintf(buf,sizeof buf,"SAVED TO SCENE %c",'A'+u->saved_letter);
         message=buf;
     }
@@ -3511,7 +3544,7 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
         snprintf(value[MODE_ROW],24,"%s",degree_mode(&s->tuning) ? tuning_name[s->tuning.id] : scale_info[s->scale].name);
         snprintf(value[SOUNDS_ROW],24,"%s",c->sounds ? "CAPTURED" : "PREVIOUS");
         snprintf(value[END_ROW],24,"%s",a->loop ? "LOOP" : "STOP");
-        for (int i=1; i<CLEAR_ROW; i++) {
+        for (int i=1; i<START_ROW; i++) {
             int x=small ? 12+(i>5)*311 : 26+(i>5)*493, top=(small ? 158 : 253)+(i-1)%5*(small ? 38 : 61);
             bool active=u->arrange_row==i;
             rect(r,x,top,small ? 305 : 480,small ? 34 : 53,active ? MINT : PANEL);
@@ -3522,15 +3555,28 @@ static void arrange_page(const UI *u, SDL_Renderer *r) {
         bool clear=u->arrange_row==CLEAR_ROW;
         rect(r,small ? 323 : 519,small ? 348 : 558,small ? 305 : 480,small ? 34 : 53,clear ? MINT : PANEL);
         text(r,small ? 333 : 536,small ? 358 : 575,z,clear ? BG : GOLD,"CLEAR ARRANGEMENT      >");
-        text(r,small ? 12 : 28,small ? 358 : 579,z,BLUE,"%c   %d BPM   %s   %d%%",'A'+id,s->bpm,
+        if (u->arrange_row==START_ROW || c->row || c->caption[0].bar || u->arrange_row==END_ROW) {
+            bool focus=u->arrange_row==START_ROW;
+            rect(r,small ? 12 : 26,small ? 348 : 558,small ? 305 : 480,small ? 34 : 53,focus ? MINT : PANEL);
+            text(r,small ? 22 : 41,small ? 358 : 573,z,focus ? BG : TEXT,"START ROW            %02X",c->row);
+        } else text(r,small ? 12 : 28,small ? 358 : 579,z,BLUE,"%c   %d BPM   %s   %d%%",'A'+id,s->bpm,
              meters[s->rhythm.meter].name,s->rhythm.swing);
     }
     const char *tip[]={"EDITING A SCENE CHANGES ALL ITS BLOCKS","A PICKS A SCENE FOR THIS BLOCK",
         "HOLD WAITS FOR A LIVE CUE. EXPORT PLAYS ONE BAR.","A PICKS HOW THIS SCENE ENDS",
         "FADE LENGTH USES THE NEXT SCENE METER","RAMP FROM THE LAST TEMPO TO THIS SCENE",
         "TRANSPOSE IN SEMITONES","SET THE SCENE ROOT BEFORE LIFT","A PICKS THE SCALE",
-        "CAPTURED RESTORES TOOLS, SOUNDS AND SEED","LOOP REPEATS THE ENTIRE ORDER",
+        "CAPTURED RESTORES TOOLS, SOUNDS AND SEED","LOOP REPEATS THE ENTIRE ORDER","FIRST SEQUENCE ROW / LEFT AND RIGHT EDIT",
         "KEEP THIS MIX AND RETURN TO A NORMAL LOOP"};
+    if (!live && u->prefs.captions && !u->arrange_row && c->caption[0].bar) {
+        int n=1;
+        while (n<CAPTIONS && c->caption[n].bar) n++;
+        const Caption *cue=c->caption+(SDL_GetTicks()-u->cue.since)/7200%n;
+        int y=small ? 384 : 618;
+        text(r,small ? 12 : 28,y,2,MINT,"%c BAR %02d",'A'+id,cue->bar);
+        for (int i=0; i<2; i++) caption_line(r,small ? 130 : 162,y+18*i,2,cue->line[i]);
+        return;
+    }
     const char *line=live ? u->playing ? "A QUEUES THIS BLOCK FOR THE NEXT BAR" : "A RECALLS ALL CAPTURED SETTINGS" : tip[u->arrange_row];
     text_fit(r,small ? 12 : 28,small ? 396 : 634,small ? 616 : 968,z,MUTED,ALIGN_LEFT,line);
 }
@@ -4253,6 +4299,10 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     for (int i=0; i<10; i++) {
         HelpRow row=lines[i];
         if (lines==pages[SOURCE] && i==9 && tip) row=(HelpRow){"X",tip};
+        if (lines==pages[ARRANGE] && u->arrange_row==START_ROW && i==0)
+            row=(HelpRow){"START ROW","FIRST SEQUENCE ROW / LEFT-RIGHT"};
+        if (lines==menu && u->item==CAPTION_SETTING && i==7)
+            row=(HelpRow){"CAPTIONS","A TO SHOW OR HIDE SONG TIPS"};
         if (!row.key) break;
         int y=(38+i*17)*z;
         if (!(i%2)) rect(r,x-5*z,y-4*z,(small ? 640 : 1024)-2*x+10*z,15*z,PANEL);

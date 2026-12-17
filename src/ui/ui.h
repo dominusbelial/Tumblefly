@@ -49,14 +49,14 @@ typedef struct {
 enum { MIDI_MODE_ROW, MIDI_DEVICE_ROW, MIDI_CHANNEL_ROW, MIDI_PROGRAM_ROW,
        MIDI_DELAY_ROW, MIDI_CLOCK_ROW, MIDI_THRU_ROW, MIDI_ROWS };
 enum { TIMELINE, PART_ROW, DURATION_ROW, EXIT_ROW, FADE_ROW, RAMP_ROW, LIFT_ROW, ROOT_ROW,
-       MODE_ROW, SOUNDS_ROW, END_ROW, CLEAR_ROW, ARRANGE_ROWS };
+       MODE_ROW, SOUNDS_ROW, END_ROW, START_ROW, CLEAR_ROW, ARRANGE_ROWS };
 enum { METER_ROW, GROUP_ROW, SWING_ROW, GRID_ROW, DOWNBEAT_ROW, BACKBEAT_ROW, OFFBEAT_ROW,
        CLICK_ROW, RATE_ROW, OVERRIDE_ROW, TIMING_ROW, VELOCITY_ROW, RHYTHM_ROWS };
 enum { CLICK_ON, CLICK_LEVEL, CLICK_SOUND, CLICK_COUNT, CLICK_PRACTICE, CLICK_RECORD, CLICK_ROWS };
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
-enum { DIALOGUE_FILE=17, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
+enum { TUTORIAL_FILE=17, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, NEW_FILE };
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, SAVE_SOUND_ROW, ENGINE_ROW };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, PUMP_ROW, COMP_ROW, RHYTHM_ROW, MIDI_OUT_ROW, SONG_ROWS };
 enum { FOLLOW_ROW, HARMONY_ROW, ROLE_ROW, OCTAVE_ROW, HARMONY_ROWS };
@@ -68,7 +68,7 @@ enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_S
 enum { LOAD_SONG=TABS, SAVE_SONG, NEW_SONG, EXPORT_WAV, TRANSFER,
        REC_JAM, NOTE_RECORD, UNDO_TAKE, KEYS_MODE,
        LOOPER_PAGE, MOVES_PAGE, RANDOMISE, REMOVE_TRACK, HISTORY_UNDO, HISTORY_REDO,
-       SETUP, DISPLAY_SIZE, QUIT, MENU_ITEMS };
+       SETUP, DISPLAY_SIZE, CAPTION_SETTING, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
        START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, AUTO_SAMPLE_ROW, INPUT_ROWS };
 enum { REC_PANEL, LIB_PANEL, EDIT_PANEL, USE_PANEL, PANELS };
@@ -117,7 +117,7 @@ typedef struct {
 } SampleJob;
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
-    int mode, db, duck, ui_scale, steer, view_mode;
+    int mode, db, duck, ui_scale, steer, view_mode, captions;
     ClickSettings click;
     int latency, mapping[2];
     char device[256];
@@ -236,6 +236,11 @@ typedef struct {
     bool in_scene, song_end;
     int letter, notified, saved_letter;
     Uint32 saved_until;
+    struct {
+        unsigned transport, revision;
+        int bar, index, preview;
+        Uint32 last, elapsed, since;
+    } cue;
     SceneState base, displayed;
     int sound_row, song_row, choice, save_slot;
     int menu, item, division, filter;

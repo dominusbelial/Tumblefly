@@ -72,7 +72,7 @@ unsigned tracker_pad(const Engine *e, int t, bool boundary) {
         int step=e->song_step;
         if (boundary && !e->tick) {
             step++;
-            if (!e->row && !e->chain_row && !e->step) step=0;
+            if (order_start(e)) step=0;
         }
         v=at_tick(lane,step*TICKS+e->tick);
     }

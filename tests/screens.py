@@ -18,6 +18,30 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "caption-arrange": "8822892c7cb22275ed66f67cd96861eb67d969e4ace675d636c30f97be9048d3",
+    "caption-menu-help": "52e5638b76d52f36983c033cab2e78cb203b6a4a9df4786d89c3245d1f70ba2d",
+    "caption-menu": "e7de82e3cc6dcb8f8a4b2fd45230ea71571e58e5396854dee80aedf0e47630b7",
+    "caption-play": "055e3f213846f9a0e3e51ad30643251f74922b3e00ffba45df870fe1d9f59af4",
+    "caption-row-help": "76634e496f44519a716385aea6943902120fbf77a2c42aa2dfde52618eb86621",
+    "caption-row": "303bbdfbc4e9d4ef0f9082c5991eaec5094dfb3c9eef5b30106efa0b6649b88e",
+    "caption-view": "3ac24270b435e1895ba6fdb2937174403be4d528cf2870bdc2d4b0e12500d802",
+    "caption-width": "e3df5c77e39ff2b190822ab904e00f7ea3fbe3278124fdafc749931037615265",
+    "small-caption-arrange": "9cb670971770595bd75320a3ba50e30a93ccf45b5bc30eda531de3e9e41e587f",
+    "small-caption-menu-help": "dc74fd394922c7d5de1e1a86945f0e6e63d61e23de2aea0af3f043cd85ba07a9",
+    "small-caption-menu": "85e3a06d94e196c5fe226cb494cbfecba9b0319d4bb83019cb3fc19be3a923ad",
+    "small-caption-play": "9900d7a929ad47a6b1eef146c3c2061c52875a91954ff67f2b79be9cd76f3a62",
+    "small-caption-row-help": "b02550d2a81eab22d7fc8b630ee36c30f38083ec754e2b0803a4bb0f5b983e96",
+    "small-caption-row": "e7b96e2a9b7a93a29d56257961371ea0996c48a6e377743908501e41bb341b4c",
+    "small-caption-view": "83619095ff0d3d8c134652a3d92f9cff5a99c6feed393db4ac32a08c77283ae0",
+    "small-caption-width": "1ca9fa5a67e7e91be1a8e4259cfca19f4d484f6882710e9cb5494ed0a3beda7c",
+    "square-caption-arrange": "195eb0ec9d918e3512b280c7610be7a009dcbdde0675c3044a14294be7d27d0c",
+    "square-caption-menu-help": "1e38a7c35b6776adbd336f459bcfdadc75a8cdacd5bcbb41c8f65d728c215dfe",
+    "square-caption-menu": "b8524094f7baf426c55b008bb11667618b103ff434749796aa6f56e22f64ebb6",
+    "square-caption-play": "81d2f6796e2d9df63be2c597eaa8a208d64f5ebe81f6baa63026f9a4a052bdd2",
+    "square-caption-row-help": "1269155a8317b6f7ce76894480fa9cbefd089bbfeab9ca120ad3b8d4bc12415a",
+    "square-caption-row": "568dd4b52a990353bdcefcdec18aa6e4c961f0d7107e1c7d848f6f3c921f8634",
+    "square-caption-view": "06c65c2c934617828722acc26b7357c306c4176f43839dc521a22e0976eefa2a",
+    "square-caption-width": "871d68bec484595fe3409af69008ac542f1bddcf5eedc59b50fe2981e15392ed",
     "sound-trim": "355e737dc747389882ec48bd003402ff8d744a2d65b55a70803b4c94096bc358",
     "sound-trim-help": "60a3a98b8691100f54c1634be0367271ff14676e1edb64230b5ebf126b9a36e2",
     "small-sound-trim": "727ee1ea1da4f761e4eb894d8c14cdcbba6a2592391014be9a7f6c5ced0f0860",
@@ -219,6 +243,7 @@ view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "o
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view
 paths = [Path("build", p + ".bmp") for p in pages]
+paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
 paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith("tab-") or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]

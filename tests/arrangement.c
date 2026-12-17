@@ -289,7 +289,64 @@ static void fade(void) {
     assert(export_plan(&song,0,&p) && p.frames==12*44100);
 }
 
+static bool record(Song *dest, const char *line) {
+    char err[100];
+    FILE *f=tmpfile();
+    assert(f);
+    fprintf(f,"TUMBLEFLY 7\nmix 120 80 80 80 80 80 80 80 80\nkey 60 0 1\n"
+              "#tf-scene 4 0 1 0 0 0 0 1\n#tf-s mix 120 80 80 80 80 80 80 80 80\n"
+              "#tf-s key 60 0 1\n#tf-order 0 0\n%s\nend\n",line);
+    rewind(f);
+    return song_read(dest,f,err,sizeof err);
+}
+
+static void tutorial_records(void) {
+    const char *ok="#tf-row 0 255\n#tf-caption 0 64 later\n#tf-caption 0 1 100%  here|two lines  \r\n"
+                   "#tf-caption 0 3 1234567890123456789012345678901234567890|1234567890123456789012345678901234567890\n"
+                   "#tf-caption 0 2 single\n#future skipped";
+    assert(record(NULL,"#tf-row 0 0"));
+    assert(record(NULL,ok) && record(&song,ok));
+    SongScene *a=song.arrangement.scene;
+    assert(a->row==255 && a->caption[3].bar==64 && !strcmp(a->caption[0].line[1],"two lines  "));
+    assert(song_save(&song,"build/cues.tfly"));
+    char err[100];
+    assert(song_load(&loaded,"build/cues.tfly",err,sizeof err) && !memcmp(&song,&loaded,sizeof song));
+    const char *bad[]={"caption 0 1 bare","#tf-caption 0 0 no","#tf-caption 0 65 no",
+        "#tf-caption 1 1 no","#tf-caption 0 1 a|b|c","#tf-caption 0 1 |b","#tf-caption 0 1 a|",
+        "#tf-caption 0 1 a|   ","#tf-caption 0 1 a\tb","#tf-caption 0 1 \177","#tf-caption 0 1",
+        "#tf-caption 0 1 abc\n#tf-caption 0 1 xyz","#tf-caption a 3 no","#tf-caption 0 2x test",
+        "#tf-caption 0 1 12345678901234567890123456789012345678901",
+        "#tf-caption 0 1 x|12345678901234567890123456789012345678901",
+        "#tf-caption 0 1 a\n#tf-caption 0 2 b\n#tf-caption 0 3 c\n#tf-caption 0 4 d\n#tf-caption 0 5 e",
+        "#tf-row 0 256","#tf-row 0 -1","#tf-row 1 1","#tf-row 0 1\n#tf-row 0 2"};
+    for (unsigned i=0; i<sizeof bad/sizeof *bad; i++) assert(!record(NULL,bad[i]));
+
+    song_init(&song);
+    song.enabled=3;
+    song.feel[1].swing=20;
+    for (int i=0; i<6; i++) {
+        song.order[i][0]=song.order[i][1]=song.chain[i][0]=i;
+        song.phrase[i][0][0]=(Step){{60+i,0,80,GATE,24}};
+    }
+    a=add(2); a->row=1; a->transition=SCENE_FADE;
+    SongScene *b=add(1); b->row=4; b->transition=SCENE_FILL;
+    add(1)->row=5;
+    start(&e,&outgoing);
+    advance(&e,256);
+    assert(e.row==1 && e.voice[0][0].note==61 && e.voice[1][0].note==61 && e.peak[1]>0);
+    advance(&e,96000);
+    assert(e.row==2 && e.voice[1][0].note==62);
+    advance(&e,96000);
+    assert(e.row==4 && e.voice[1][0].note==64 && outgoing.row==3 && outgoing.voice[1][0].note==63);
+    advance(&e,92000);
+    assert(e.bus.active.flags&TAPE_STOP);
+    advance(&e,4000);
+    assert(e.row==5 && e.voice[0][0].note==65 && e.voice[1][0].note==65 && !(e.bus.active.flags&TAPE_STOP));
+    puts("Caption bounds, Start row, independent swing, advance, Fade and Fill passed");
+}
+
 int main(void) {
+    tutorial_records();
     end_mode();
     boundaries();
     ramp();

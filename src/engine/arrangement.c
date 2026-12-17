@@ -119,6 +119,7 @@ static void enter(Engine *e, int slot) {
     e->revision++;
     e->refresh_sends=true;
     SongScene *c=current(e);
+    e->scene_row=c->row;
     e->scene_mute=c->mute;
     e->bus.live.mute=e->bus.live.solo=0;
     e->from_bpm=e->bpm;
@@ -258,7 +259,8 @@ static void switch_scene(Engine *e, int slot) {
     e->audition=NULL;
     e->pending=e->independent=e->edges=0;
     e->enabled=e->song.enabled;
-    e->row=e->chain_row=e->first_step=e->bar_step=0;
+    e->row=e->scene_row;
+    e->chain_row=e->first_step=e->bar_step=0;
     e->step=-1;
     e->tick=TICKS-1;
     e->clock=TICK_UNITS;

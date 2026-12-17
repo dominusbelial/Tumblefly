@@ -305,6 +305,39 @@ bool song_load(Song *s, const char *path, char *error, size_t size) {
     return song_read(s,f,error,size);
 }
 
+// The first space after the bar delimits the text. Keep all subsequent
+// spaces, including trailing ones, and sort cues while loading.
+static bool read_caption(Arrangement *a, char *text) {
+    int value[2];
+    for (int i=0; i<2; i++) {
+        text+=strspn(text," \t");
+        if (*text<'0' || *text>'9') return false;
+        long n=strtol(text,&text,10);
+        if (n>SCENE_BARS || (*text!=' ' && *text!='\t')) return false;
+        value[i]=n;
+        text++;
+    }
+    if (value[0]>=a->count || !value[1]) return false;
+    Caption *list=a->scene[value[0]].caption, cue={.bar=value[1]};
+    int i=0;
+    while (i<CAPTIONS && list[i].bar && list[i].bar<cue.bar) i++;
+    if (list[CAPTIONS-1].bar || list[i].bar==cue.bar) return false;
+    size_t len=strlen(text);
+    if (len && text[len-1]=='\r') text[--len]=0;
+    for (int j=0; text; j++) {
+        if (j==2) return false;
+        char *end=strchr(text,'|');
+        if (end) *end++=0;
+        if (strlen(text)>CAPTION_WIDTH || !text[strspn(text," ")]) return false;
+        for (char *p=text; *p; p++) if (*p<32 || *p>126) return false;
+        strcpy(cue.line[j],text);
+        text=end;
+    }
+    memmove(list+i+1,list+i,(CAPTIONS-i-1)*sizeof cue);
+    list[i]=cue;
+    return true;
+}
+
 // The transfer worker validates a private, already opened file. Consume the
 // stream and allow validation without a second copy of the decoded song.
 bool song_read(Song *s, FILE *f, char *error, size_t size) {
@@ -312,7 +345,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     if (!tmp) { fclose(f); snprintf(error,size,"Out of memory"); return false; }
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
-    unsigned tuned=0, models[3][SCENES+1]={{0}}, model_mod=0;
+    unsigned rows=0, tuned=0, models[3][SCENES+1]={{0}}, model_mod=0;
     int expected[SCENES+1][TRACKS]={{0}};
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
@@ -333,9 +366,14 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *cursor, *key=strtok_r(buf," \t\r",&cursor);
+        if (key && version>=7 && !strcmp(key,"#tf-caption")) {
+            if (!order || end || !read_caption(a,cursor)) goto bad;
+            continue;
+        }
+        bool row=key && version>=7 && !strcmp(key,"#tf-row");
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
-        if (!detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+        if (!row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
@@ -366,7 +404,12 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (detail) {
+        else if (row) {
+            if (!order || n!=2 || (unsigned)v[0]>=(unsigned)a->count || (unsigned)v[1]>=ROWS ||
+                (rows&(1u<<v[0]))) goto bad;
+            rows|=1u<<v[0];
+            a->scene[v[0]].row=v[1];
+        } else if (detail) {
             if (!part || order || !parse_record(part,key,v,n,8,TRACKS)) goto bad;
             if (!strcmp(key,"mix")) {
                 if (scene_mix) goto bad;
@@ -405,7 +448,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
                 song_init(part);
                 scene_mix=scene_key=false;
                 patches=0;
-                a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],{0}};
+                a->scene[a->count++]=(SongScene){v[0],v[1],v[2],v[3],v[4],v[5],v[6],.row=0};
                 part->enabled=v[7];
             }
         } else if (folder || !strcmp(key,"#tf-trim") || !strcmp(key,"#tf-wave") || !strcmp(key,"#tf-sound") || !strcmp(key,"#tf-pack")) {
@@ -776,6 +819,15 @@ bool song_save(const Song *s, const char *path) {
         fprintf(f,"#tf-order %d",a->loop);
         for (int i=0; i<a->length; i++) fprintf(f," %d",a->order[i]);
         fputc('\n',f);
+        for (int i=0; i<a->count; i++) {
+            const SongScene *c=a->scene+i;
+            if (c->row) fprintf(f,"#tf-row %d %d\n",i,c->row);
+            for (int j=0; j<CAPTIONS; j++) {
+                const Caption *p=c->caption+j;
+                if (p->bar) fprintf(f,"#tf-caption %d %d %s%s%s\n",i,p->bar,
+                    p->line[0],*p->line[1] ? "|" : "",p->line[1]);
+            }
+        }
     }
     for (int i=-1; i<a->count; i++) {
         const Arpeggiator *bank=i<0 ? s->arpeg : a->scene[i].state.arpeg;

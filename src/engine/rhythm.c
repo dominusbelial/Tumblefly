@@ -121,7 +121,17 @@ void clock_reset(Engine *e, int t) {
     while ((c->due=edge_time(e,t,c->index*unit))<now) c->index++;
     c->step=c->index ? (c->index-1)/TICKS : 0;
     if (type==PHRASE_SOURCE) {
-        uint64_t slot=(e->first_step/STEPS+c->step/STEPS)%song_bars(s);
+        // Keep harmony, automation and the swing clock scene-relative.
+        // Only the tracker address includes the selected row offset.
+        int row=e->scene_row;
+        uint64_t slot=e->first_step/STEPS+c->step/STEPS;
+        if (row && !slot) {
+            c->row=row;
+            e->next_track=0;
+            return;
+        }
+        for (int i=0; i<row; i++) slot+=row_bars(s,i);
+        slot%=song_bars(s);
         for (;;) {
             int length=row_bars(s,c->row);
             if (slot<(unsigned)length) break;

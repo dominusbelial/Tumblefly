@@ -459,7 +459,7 @@ void engine_stop(Engine *e) {
     }
     e->arranged=e->finished=false;
     e->slot=e->queued=EMPTY;
-    e->scene_mute=e->transpose=0;
+    e->scene_row=e->scene_mute=e->transpose=0;
     e->fade_units=0;
     e->audition=NULL;
     e->preview.count=0;
@@ -572,12 +572,12 @@ void engine_play(Engine *e, int row, int track, int loop_phrase) {
     e->bpm=e->song.bpm;
     if (loop_phrase==EMPTY && e->song.arrangement.length) {
         arrangement_start(e);
-        row=0;
+        row=e->scene_row;
         e->enabled=e->song.enabled;
         for (int t=0; t<TRACKS; t++) e->bus.mute[t]=(e->scene_mute>>t)&1;
     }
     e->song_step=-1;
-    for (int i=0; i<row; i++) e->song_step+=STEPS*row_bars(&e->song,i);
+    if (!e->arranged) for (int i=0; i<row; i++) e->song_step+=STEPS*row_bars(&e->song,i);
     e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
@@ -745,6 +745,10 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             level=(level*(last+i)+last)/(2*last);
         }
         trigger(e,t,v,note,f[INSTRUMENT],level,EMPTY);
+#ifdef TUTORIAL_TEST
+        extern void tutorial_attack(const Engine *, int, int, StepRule, int);
+        tutorial_attack(e,t,f[FX],r,hit);
+#endif
         layer_note(e,t,v);
     }
     // The roll owns retrigger timing. The final hit releases at the
@@ -1336,6 +1340,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->chord=e->chord;
     a->next_free=a->next_orbit=a->next_track=a->next_note=UINT64_MAX;
     a->first_step=e->first_step;
+    a->scene_row=e->scene_row;
     a->next_repeat=UINT64_MAX;
     memcpy(a->passes[t],e->passes[t],sizeof a->passes[t]);
     a->independent=0;

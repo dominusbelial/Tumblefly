@@ -302,6 +302,64 @@ static void arrangement_budget(const Bank *bank) {
     }
 }
 
+static int compare_time(const void *a, const void *b) {
+    double x=*(const double *)a, y=*(const double *)b;
+    return (x>y)-(x<y);
+}
+
+static void tutorial_budget(const Bank *bank) {
+    static Queue q;
+    static Song s;
+    enum { BLOCKS=180*RATE/256 };
+    static double ms[BLOCKS], sorted[BLOCKS];
+    float src[512], out[512];
+    char error[96];
+    assert(song_load(&s,"app/songs/tutorial.tfly",error,sizeof error));
+    for (int j=0; j<512; j++) src[j]=.15f*sinf(.025f*j);
+    atomic_store(&q.jam.enabled,JAM_RUNNING);
+    atomic_store(&q.input.gain,80);
+    for (int on=0; on<2; on++) {
+        atomic_store(&q.view.enabled,on);
+        engine_init(&e,&s,bank);
+        engine_init(&q.outgoing,&s,bank);
+        e.outgoing=&q.outgoing;
+        engine_play(&e,0,0,EMPTY);
+        int n=0, late=0, first[SCENES+1]={0}, peak[SCENES]={0};
+        while (!e.finished && n<BLOCKS) {
+            int prev=e.letter;
+            capture_feed(&q.input,src,256);
+            double at=now();
+            render_block(&q,&e,out,256);
+            ms[n]=(now()-at)*1000;
+            if (prev!=e.letter) first[e.letter]=n;
+            late+=ms[n]*RATE>256000;
+            int voices=0;
+            for (int t=0; t<TRACKS; t++) for (int k=0; k<VOICES; k++)
+                voices+=!!e.voice[t][k].stage+(e.fade_units && q.outgoing.voice[t][k].stage);
+            if (voices>peak[e.letter]) peak[e.letter]=voices;
+            if (on) view_pull(&q.view,NULL,0);
+            atomic_store(&q.jam.tail,atomic_load(&q.jam.head));
+            atomic_store(&q.read,atomic_load(&q.write));
+            n++;
+        }
+        assert(e.finished && !atomic_load(&q.jam.drops));
+        int last=s.arrangement.length;
+        first[last]=n;
+        for (int i=0; i<=last; i++) {
+            int a=i==last ? 0 : first[i], b=i==last ? n : first[i+1];
+            assert(b>a);
+            double total=0;
+            for (int j=a; j<b; j++) total+=ms[j];
+            memcpy(sorted,ms+a,(b-a)*sizeof *ms);
+            qsort(sorted,b-a,sizeof *ms,compare_time);
+            printf("Tutorial VIEW %d %c mean %.3f p95 %.3f max %.3f us",on,i==last ? '*' : 'A'+i,
+                1000*total/(b-a),1000*sorted[(b-a)*95/100],1000*sorted[b-a-1]);
+            if (i==last) printf(", %d blocks, %d late, 0 drops\n",n,late);
+            else printf(", voices %d, before/entry %.3f/%.3f us\n",peak[i],a ? 1000*ms[a-1] : 0,1000*ms[a]);
+        }
+    }
+}
+
 int main(void) {
     Song s;
     Bank bank={0};
@@ -596,5 +654,6 @@ int main(void) {
     assert(!chdir("../.."));
     arrangement_budget(&bank);
     effects_budget();
+    tutorial_budget(&bank);
     bank_free(&bank);
 }

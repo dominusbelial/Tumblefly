@@ -208,7 +208,7 @@ changes, sample assignments, FX and recorded moves, rhythm, key, tuning,
 chords, arpeggiators, MIDI routes, export settings and the entire
 arrangement. Even **Clear Arrangement** can be undone. During playback,
 ordinary edits keep the playhead moving. Restoring the order, scene timing,
-exit, Lift or sound inheritance restarts the running song from the top.
+Start row, exit, Lift or sound inheritance restarts the running song from the top.
 Finish a note, tool or automation take before undoing. Finish a live
 loop take or tape capture before restoring an edit that restarts playback.
 
@@ -332,7 +332,7 @@ choose and **B** to close. **File** holds Load Song, Save Song, New Song,
 [Export](#export-a-song-or-score-a-video) and Transfer. **Record** holds
 Rec Jam WAV, Record Notes, Undo Note Take and Keys. **Tools** holds Looper,
 Moves, Randomise, Remove Track, Undo and Redo. **System** holds Button
-Setup, Display Size and Quit. Hold **Menu** or **Select + Start** for one
+Setup, Display Size, Captions and Quit. Hold **Menu** or **Select + Start** for one
 second to open the same quit prompt. **A** exits and **B** cancels.
 Older interface mode preferences in `settings.cfg` are ignored.
 
@@ -482,7 +482,7 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
-for **Motion**, four times for **Models**, five for **Forces** or six for **Dialogue**,
+for **Motion**, four times for **Models**, five for **Forces**, six for **Dialogue** or seven for **Tutorial**,
 then A twice and Start. Tools plays Orrery, Fireflies and Life
 over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Models puts Bouncing Ball on marimba, Logistic
@@ -504,6 +504,21 @@ Press **A** to review, then **A** to confirm or **B** to cancel.
 **Menu → New Song** asks before creating four bars of bass, bells, drums
 and chords at your tempo, key and scale. Tracks 5–8 start disabled.
 File operations are available through the menu.
+
+### Tutorial song
+
+Open **Menu → Load Song**, choose **TUTORIAL** (just after slot 16),
+press **A** twice and **Start**. [Slip Angle](app/songs/tutorial.tfly)
+builds a techno track from eight parts in just under three minutes.
+Follow the blue tips as you play, tap **L** from PLAY to read both lines
+in windowed VIEW, or select a block on ARRANGE to preview its tips.
+**Menu → System → Captions** toggles all three with **A**. This preference
+starts on and stays in `settings.cfg`.
+
+The [walkthrough](docs/TUTORIAL.md) maps the sounds, rows and scenes
+and shows how to save your own version. To edit the read-only tips,
+save a numbered copy, download it over [Wi-Fi Transfer](#wi-fi-file-transfer),
+edit its [caption records](#songs) as text, upload it and reload that slot.
 
 ### VIEW
 
@@ -663,7 +678,7 @@ This updates the scene in memory. **Save Song** writes the song to disk.
 | Each letter | Enabled tracks, mute mask, track volumes, Echo and Space sends, target BPM, root, scale, tuning including A4 and Scala degrees, chord progression, Follow, Harmony, Role, Octave and all arpeggiator settings. |
 | Rhythm in each letter | Meter, grouping, swing, swing grid, downbeat, backbeat and offbeat accents, click, and each track's speed, swing override, timing and velocity variation. |
 | Sounds in each letter | Seed, every tool and patch choice, all tool parameters including Life cells, Rain stones and Rings, every LOOP setting, the entire instrument bank including preset parameters, filters, zones, sample references and slice maps, and pad counts and assignments. |
-| Arrange settings | Each letter has length, exit, fade, ramp, Lift and Sounds. The order of blocks and End belong to the arrangement. Editing Key on SONG accounts for Lift. If the target key cannot fit before Lift, the editor folds Lift into Key and resets Lift. |
+| Arrange settings | Each letter has length, Start row, exit, fade, ramp, Lift and Sounds. The order of blocks and End belong to the arrangement. Editing Key on SONG accounts for Lift. If the target key cannot fit before Lift, the editor folds Lift into Key and resets Lift. |
 | Shared across the song | Tracker rows, chains, phrases and note takes, modulation routes, LFOs, master FX, MIDI routes and clock, pad CC, performance automation, recorded stick moves and export settings. Sample audio stays in the bank. |
 
 **Sounds → Previous** inherits the last playing sounds, starting with the
@@ -677,8 +692,16 @@ audible solo exclusions into the mute mask. During an automation pass,
 mute and solo gestures remain performance controls.
 
 **Timing.** Length is 1–64 bars or Hold. Hold repeats until you cue a block.
-Each entrance starts the tracker, tool clocks, clips and progression
-from the top. Phrase loop mode still auditions a single phrase. Scene tempo
+On an existing block press **up twice** from the timeline to reach
+**Start row**, then **left/right** to choose a SEQUENCE row in hex
+(00–FF, default 00). Each entrance plays from the first chain position
+there and advances through subsequent rows at their normal lengths.
+The scene length still decides when to leave. Tool clocks, clips,
+recorded moves and the progression restart at the entrance. A fade
+lets the old block continue on its own rows. Recapturing a letter
+keeps its start row and captions.
+
+Phrase loop mode still auditions a single phrase. Scene tempo
 takes priority over Tracker tempo commands. **BPM Ramp** moves from the
 previous tempo to the captured BPM over 1–16 incoming bars, limited to
 the scene length. Zero changes tempo immediately. **Key** and **Scale**
@@ -1958,7 +1981,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES and DIALOGUE are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE and TUTORIAL are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2357,6 +2380,23 @@ readers drops the arrangement. An unarranged song writes none of them.
 | `#tf-scene` | Starts the next letter A–P. Length 0 Hold or 1–64 bars, exit 0 Cut / 1 Fade / 2 Fill, fade 1–16, ramp 0–16, lift −12 to 12, sounds 0 Previous / 1 Captured, mute and enabled masks 0–255. |
 | `#tf-s` | One setting for the current scene, using the normal name and field order. Each scene needs `mix` and `key`. Other settings use song defaults when omitted. Allowed names are `#tf-rhythm`, `#tf-feel`, `#tf-chord`, `#tf-harmony`, `pads`, `send`, `source`, `#tf-loop`, `cells`, `motion`, `rings`, `inst` and `slices`. Scene-local slices work in either version. |
 | `#tf-order` | Ends the final scene. First number 0 Stop / 1 Loop, followed by 1–48 zero-based scene indices. For example `#tf-order 1 0 0 1 0 2` loops A A B A C. |
+| `#tf-row` | Scene index and SEQUENCE start row (0–255). At most one per letter. Zero is the default and is omitted on save. |
+| `#tf-caption` | Scene index, local bar (1–64) and text. Up to four different bars per letter. |
+
+Put these last two extensions after `#tf-order` and before `end` in v7
+or v8. Numbers are decimal, with A = 0, B = 1 and so on. For example,
+E enters at row 04 and a tip appears on its ninth bar as it reaches 05.
+
+```text
+#tf-row 4 4
+#tf-caption 4 9 New row! The snare roll speeds up|SEQUENCE row 05 > T2 > CHAIN 12
+```
+
+Use one or two nonblank lines of 1–40 printable ASCII characters each,
+with one vertical bar between lines. Keep the whole record on one file
+line. Repeated letters share tips. Shortening a scene leaves later tips
+in the file for when it grows again. Earlier readers ignore both records,
+start at row 00 and lose these extensions on resave.
 
 Five further optional comment records extend v7 and v8. Older readers skip them.
 Saving from an older build discards these settings. The example gives
@@ -2644,11 +2684,13 @@ standard library. The original Sounds showcase is generated by
 [`tools/sounds.c`](tools/sounds.c). [`tools/tools.c`](tools/tools.c) builds the Tools showcase.
 [`tools/motion.c`](tools/motion.c) builds Motion and [`tools/models.c`](tools/models.c) builds Models.
 [`tools/forces.c`](tools/forces.c) builds Forces and [`tools/dialogue.c`](tools/dialogue.c) builds Dialogue.
+[`tools/tutorial.c`](tools/tutorial.c) builds Slip Angle. Run `make tutorial-test`
+to compare its output with the shipped song and check the render.
 
 After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
 `make test`. Run `build/budget-aarch64` from a directory containing
-`tests/fixtures/{prism-drift,owner-4tools}.tfly`, `app/samples/{00,01}.wav`
-and a writable `build/record-fixture/`. The “owner 4 tools” measurement
+`tests/fixtures/{prism-drift,owner-4tools}.tfly`, `app/samples/{00,01}.wav`,
+`app/songs/tutorial.tfly` and a writable `build/record-fixture/`. The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement
 times silent engine blocks after Stop. The instrument tests measure each
 engine, compare filters against the same Saw patch and run the most
