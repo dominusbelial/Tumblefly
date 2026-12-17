@@ -314,7 +314,10 @@ static void tutorial_budget(const Bank *bank, int take) {
     static double ms[BLOCKS], sorted[BLOCKS];
     float src[512], out[512];
     char error[96];
-    assert(song_load(&s,take ? "app/songs/tutorial2.tfly" : "app/songs/tutorial.tfly",error,sizeof error));
+    const char *title[]={"Tutorial","LowWater","Held","Rime","RimeFade"};
+    assert(song_load(&s,take>=3 ? "app/songs/tutorial3.tfly" : take ? "app/songs/tutorial2.tfly" : "app/songs/tutorial.tfly",error,sizeof error));
+    // Stress an edited copy from H into I, away from the full band.
+    if (take==4) s.arrangement.scene[7].transition=SCENE_FADE;
     for (int j=0; j<512; j++) src[j]=.15f*sinf(.025f*j);
     atomic_store(&q.jam.enabled,JAM_RUNNING);
     atomic_store(&q.input.gain,80);
@@ -344,6 +347,7 @@ static void tutorial_budget(const Bank *bank, int take) {
             n++;
         }
         assert(e.finished && !atomic_load(&q.jam.drops));
+        if (take>=3) assert(n==(9675643+255)/256);
         int last=s.arrangement.length;
         first[last]=n;
         for (int i=0; i<=last; i++) {
@@ -354,7 +358,7 @@ static void tutorial_budget(const Bank *bank, int take) {
             memcpy(sorted,ms+a,(b-a)*sizeof *ms);
             qsort(sorted,b-a,sizeof *ms,compare_time);
             printf("%s VIEW %d %c mean %.3f p95 %.3f max %.3f us",
-                take==2 ? "Held" : take ? "LowWater" : "Tutorial",on,i==last ? '*' : 'A'+i,
+                title[take],on,i==last ? '*' : 'A'+i,
                 1000*total/(b-a),1000*sorted[(b-a)*95/100],1000*sorted[b-a-1]);
             if (i==last) printf(", %d blocks, %d late, 0 drops\n",n,late);
             else printf(", %d blocks, voices %d, before/entry %.3f/%.3f us\n",b-a,peak[i],a ? 1000*ms[a-1] : 0,1000*ms[a]);
@@ -656,6 +660,6 @@ int main(void) {
     assert(!chdir("../.."));
     arrangement_budget(&bank);
     effects_budget();
-    for (int take=0; take<3; take++) tutorial_budget(&bank,take);
+    for (int take=0; take<5; take++) tutorial_budget(&bank,take);
     bank_free(&bank);
 }

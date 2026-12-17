@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test
+test: metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -95,12 +95,13 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test CFLAGS="$(CFLAGS)"
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/kit-demo.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
 	cmp app/songs/tutorial.tfly build/ui-fixture/songs/tutorial.tfly
 	cmp app/songs/tutorial2.tfly build/ui-fixture/songs/tutorial2.tfly
+	cmp app/songs/tutorial3.tfly build/ui-fixture/songs/tutorial3.tfly
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/audio-test
@@ -113,6 +114,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
 	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen build/rock-listen
 	$(RM) build/vary build/vary-test build/compose-tutorial2 build/tutorial2-test build/low-water.tfly build/tutorial2.tfly build/tutorial2-roundtrip.tfly build/tutorial2-captions.txt build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
@@ -175,6 +177,17 @@ tutorial2-test:
 	echo '34292a5595fb5f29c025fab32b103ada8bdf250be34c00d0f7449e53363f404d  build/tutorial2-captions.txt' | sha256sum -c -
 	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -o build/tutorial2-test tests/tutorial2.c $(ENGINE) -lm
 	./build/tutorial2-test
+
+.PHONY: tutorial3-test
+tutorial3-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/compose-tutorial3 tools/tutorial3.c $(ENGINE) -lm
+	./build/compose-tutorial3 > build/tutorial3.tfly
+	cmp app/songs/tutorial3.tfly build/tutorial3.tfly
+	grep '^#tf-caption ' build/tutorial3.tfly > build/tutorial3-captions.txt
+	echo '92672c6af76126c04e76646d1a81e5401f21f0fcaefcebab3ae741d09b04b315  build/tutorial3-captions.txt' | sha256sum -c -
+	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -o build/tutorial3-test tests/tutorial3.c $(ENGINE) -lm
+	./build/tutorial3-test
 
 .PHONY: scope-gates
 scope-gates: tutorial-test

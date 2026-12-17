@@ -205,6 +205,7 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==0) return "DEMO";
     if (file==TUTORIAL_FILE) return "TUTORIAL";
     if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
+    if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
     if (file==KIT_FILE) return "KIT DEMO";
     if (file==DIALOGUE_FILE) return "DIALOGUE";
     if (file==FORCES_FILE) return "FORCES";
@@ -239,11 +240,12 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (screen==SEQUENCE) {
         text(r,small ? 12 : 38,small ? 69 : 95,2,MUTED,"FILE");
         const char *file=file_label(u->file,s,sizeof s);
-        if (!small && u->file==TUTORIAL2_FILE) {
+        bool wide=u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
+        if (!small && wide) {
             if (!cursor) rect(r,110,88,165,28,MINT);
             text_fit(r,120,95,154,2,cursor ? TEXT : BG,ALIGN_LEFT,file);
         } else grid_cell(r,small,small ? 74 : 120,small ? 69 : 92,
-                         u->file==TUTORIAL2_FILE ? 132 : 165,cursor==0,file);
+                         wide ? 132 : 165,cursor==0,file);
         text(r,small ? 211 : 300,small ? 69 : 95,2,MUTED,"BPM");
         snprintf(s,sizeof s,"%d",u->song.bpm);
         grid_cell(r,small,small ? 264 : 390,small ? 69 : 92,88,cursor==1,s);
@@ -2873,10 +2875,13 @@ static void overlay(const UI *u, SDL_Renderer *r) {
     text_fit(r,x+8*z,y+52*z,w-16*z,z,TEXT,ALIGN_CENTRE,note);
     if (u->menu==LOAD_SLOT || u->menu==SAVE_SLOT) {
         bool save=u->menu==SAVE_SLOT;
-        // The demo, numbered slots and lessons occupy the first three
-        // quarters. Share the last quarter between the listening examples.
-        int last=NEW_FILE-1-TUTORIAL2_FILE;
-        int pos=u->choice<=TUTORIAL2_FILE ? 3*last*u->choice : TUTORIAL2_FILE*(3*last+u->choice-TUTORIAL2_FILE);
+        // Keep slots and the first two lessons at their familiar positions.
+        // The next interval is shared by the third lesson and the kit.
+        int last=NEW_FILE-KIT_FILE, pos=3*last*u->choice;
+        if (u->choice>TUTORIAL2_FILE) {
+            int offset=u->choice==TUTORIAL3_FILE ? 1 : 2*(1+u->choice-KIT_FILE);
+            pos=TUTORIAL2_FILE*(6*last+offset)/2;
+        }
         scrollbar(r,x+w-6*z,y+8*z,56*z,save ? u->save_slot-1 : pos,1,save ? 16 : 4*last*TUTORIAL2_FILE+1);
     }
     rect(r,x+8*z,y+69*z,w-16*z,z,LINE);

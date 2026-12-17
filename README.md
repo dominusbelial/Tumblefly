@@ -483,8 +483,8 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
 for **Motion**, four times for **Models**, five for **Forces**, six for **Dialogue**,
-seven for **Kit Demo**, eight for **Tutorial 2** or nine for **Tutorial**,
-then A twice and Start. Tools plays Orrery, Fireflies and Life
+seven for **Kit Demo**, eight for **Tutorial 3**, nine for **Tutorial 2**
+or ten for **Tutorial**, then A twice and Start. Tools plays Orrery, Fireflies and Life
 over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Models puts Bouncing Ball on marimba, Logistic
 Map on keys and 1D Automaton on a plucked sound for 12 bars in A minor
@@ -508,7 +508,7 @@ File operations are available through the menu.
 
 ### KIT DEMO
 
-From 16 press **Right** three times, then **A** twice and **Start**.
+From 16 press **Right** four times, then **A** twice and **Start**.
 [KIT DEMO](app/songs/kit-demo.tfly) needs no sound pack. Scenes A–G
 play the feet, two snares, toms, hats, rides, crashes and effects.
 H–K pair four Pluck sounds with their amps. L repeats two bars of the
@@ -540,6 +540,13 @@ One more **Right** in the load list selects **TUTORIAL 2**.
 techno track. [Tutorial 2.0](docs/TUTORIAL.md#tutorial-20) walks you
 through mixing, comparing the break and drop on VIEW and adding a
 live snare fill with **Menu + A** in J.
+
+Press **Right** three times from 16 for **TUTORIAL 3**.
+[Rime Meridian](app/songs/tutorial3.tfly) opens with a clean guitar
+in 7/8 and builds to a 228 BPM blast with choir and brass. The
+[Tutorial 3 walkthrough](docs/TUTORIAL.md#tutorial-3) follows the melody
+through the meter changes, compares the guitar amps and shows how to
+vary just the first bar of the riff. All three lessons work without the optional sound pack.
 
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
@@ -2141,7 +2148,7 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2 and KIT DEMO are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3 and KIT DEMO are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2927,10 +2934,15 @@ to compare its output with the shipped song and check the render.
 `make tutorial2-test` to check regeneration, the master, stems and live
 Fill. It writes `build/tutorial2.wav` and eight 24-bit track files.
 
+[`tools/tutorial3.c`](tools/tutorial3.c) builds Rime Meridian.
+`make tutorial3-test` checks regeneration, the grid, caption timing,
+stems, master and scoped Vary edits. It writes `build/tutorial3.wav`
+and eight 24-bit track files.
+
 After `./build.sh`, `make budget-aarch64` cross-builds the same benchmark as
 `make test`. Run `build/budget-aarch64` from a directory containing
 `tests/fixtures/{prism-drift,owner-4tools}.tfly`, `app/samples/{00,01}.wav`,
-`app/songs/{tutorial,tutorial2}.tfly` and a writable `build/record-fixture/`. The “owner 4 tools” measurement
+`app/songs/{tutorial,tutorial2,tutorial3}.tfly` and a writable `build/record-fixture/`. The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement
 times silent engine blocks after Stop. The instrument tests measure each
 engine, compare filters against the same Saw patch and run the most

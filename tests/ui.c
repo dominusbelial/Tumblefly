@@ -3976,7 +3976,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<9; i++) press(&u,LEFT);
+    for (int i=0; i<10; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4064,7 +4064,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     assert(!chdir("../.."));
 }
 
-static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
+static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
     static Queue q;
     static Engine e;
     static UI u;
@@ -4080,41 +4080,45 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
-    for (int i=0; i<8; i++) press(&u,LEFT);
-    assert(u.choice==TUTORIAL2_FILE);
+    int file=rime ? TUTORIAL3_FILE : TUTORIAL2_FILE, slots=rime ? 135 : 96;
+    for (int i=0; i<(rime ? 8 : 9); i++) press(&u,LEFT);
+    assert(u.choice==file);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
     press(&u,CLEAR);
     assert(!u.menu && !u.song.arrangement.length);
     choose(&u,LOAD_SONG);
+    if (rime) press(&u,LEFT);
     press(&u,LEFT); press(&u,LEFT); assert(u.choice==16);
     press(&u,RIGHT); assert(u.choice==TUTORIAL_FILE);
     press(&u,RIGHT); assert(u.choice==TUTORIAL2_FILE);
-    capture(&u,surface,r,"../caption-low-load.bmp");
+    if (rime) { press(&u,RIGHT); assert(u.choice==file); }
+    capture(&u,surface,r,rime ? "../caption-rime-load.bmp" : "../caption-low-load.bmp");
     press(&u,EDIT); press(&u,EDIT);
-    assert(u.file==TUTORIAL2_FILE && song_bars(&u.song)==96);
+    assert(u.file==file && song_bars(&u.song)==slots);
     u.screen=SEQUENCE;
     u.cursor[SEQUENCE]=0;
-    capture(&u,surface,r,"../caption-low-file.bmp");
-    assert(shown("TUTORIAL 2"));
+    capture(&u,surface,r,rime ? "../caption-rime-file.bmp" : "../caption-low-file.bmp");
+    assert(shown(rime ? "TUTORIAL 3" : "TUTORIAL 2"));
     u.screen=VIEW;
     u.prefs.view_mode=VIEW_WATERFALL;
-    capture(&u,surface,r,"../caption-low-waterfall.bmp");
-    assert(shown("WATERFALL/TUTORIAL 2"));
+    capture(&u,surface,r,rime ? "../caption-rime-waterfall.bmp" : "../caption-low-waterfall.bmp");
+    assert(shown(rime ? "WATERFALL/TUTORIAL 3" : "WATERFALL/TUTORIAL 2"));
     u.screen=HOME;
     press(&u,START);
     float audio[512];
-    for (int i=0; i<12; i++) for (int j=0; j<2; j++) {
+    for (int i=0; i<12; i++) for (int j=0; j<CAPTIONS; j++) {
+        const Caption *c=&u.song.arrangement.scene[i].caption[j];
+        if (!c->bar) break;
         // Reach the cue on the real transport, freeze the UI clock between visits.
-        u.screen=i==5 || i==6 ? VIEW : HOME;
+        u.screen=!rime && (i==5 || i==6) ? VIEW : HOME;
         ui_update(&u);
         do {
             render_block(&q,&e,audio,256);
             ui_receive(&u);
             assert(!e.finished);
-        } while (u.live.letter!=i || u.live.bar!=j*4);
+        } while (u.live.letter!=i || u.live.bar!=c->bar-1);
         ui_update(&u);
-        const Caption *c=&u.song.arrangement.scene[i].caption[j];
         assert(u.cue.index==j+1);
         if (u.screen==VIEW) {
             u.prefs.view_mode=i==5+j ? VIEW_EQ : VIEW_SCOPE;
@@ -4135,7 +4139,13 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
             u.screen=HOME;
         }
         if (!i && !j) {
-            capture(&u,surface,r,"../caption-low-play.bmp");
+            capture(&u,surface,r,rime ? "../caption-rime-play.bmp" : "../caption-low-play.bmp");
+            if (rime) {
+                press(&u,HELP);
+                ui_draw(&u,r,0);
+                assert(!shown(c->line[0]));
+                press(&u,HELP);
+            }
             u.recording=true;
             ui_draw(&u,r,0);
             assert(shown("REC TOOL") && shown(c->line[0]));
@@ -4159,19 +4169,32 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
                 u.screen=VIEW;
                 ui_draw(&u,r,0);
                 assert(shown(c->line[0]) && shown(c->line[1]));
+                if (rime && i==9 && j==2) {
+                    for (int k=0; k<12; k++) {
+                        for (int n=0; n<6; n++) render_block(&q,&e,audio,256);
+                        transfer_ticks+=32;
+                        ui_update(&u);
+                        view_frame(&u,transfer_ticks);
+                    }
+                    capture(&u,surface,r,"../caption-rime-pass.bmp");
+                    u.view.fullscreen=true;
+                    ui_draw(&u,r,0);
+                    assert(!shown(c->line[0]) && !shown(c->line[1]));
+                    u.view.fullscreen=false;
+                }
                 u.prefs.ui_scale=UI_SMALL;
                 ui_draw(&u,small_renderer,0);
                 ui_draw(&u,square_renderer,0);
                 u.prefs.ui_scale=scale;
                 u.screen=HOME;
             }
-            if (line && !i && !j) capture(&u,surface,r,"../caption-low-tip.bmp");
-            if (line && i==9 && j) capture(&u,surface,r,"../caption-low-fill.bmp");
+            if (line && !i && !j) capture(&u,surface,r,rime ? "../caption-rime-tip.bmp" : "../caption-low-tip.bmp");
+            if (!rime && line && i==9 && j) capture(&u,surface,r,"../caption-low-fill.bmp");
             transfer_ticks+=3600;
         }
         ui_update(&u);
         assert(!u.cue.index);
-        if (i==9 && j) for (int first=0; first<2; first++) {
+        if (!rime && i==9 && j) for (int first=0; first<2; first++) {
             button(&u,MENU,true); button(&u,EDIT,true);
             play_blocks(&u,&e,1);
             assert(e.fill && atomic_load(&q.fill));
@@ -4190,8 +4213,9 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
     for (int i=0; i<12; i++) {
         u.block=i;
         ui_update(&u);
-        for (int j=0; j<2; j++) {
+        for (int j=0; j<CAPTIONS; j++) {
             const Caption *c=&u.song.arrangement.scene[i].caption[j];
+            if (!c->bar) break;
             ui_draw(&u,r,0);
             assert(shown(c->line[0]) && shown(c->line[1]));
             int scale=u.prefs.ui_scale;
@@ -4204,11 +4228,35 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
     }
     u.block=9;
     ui_update(&u); transfer_ticks+=7200;
-    capture(&u,surface,r,"../caption-low-preview.bmp");
-    assert(shown("Hold Menu + A now until the kick returns"));
+    capture(&u,surface,r,rime ? "../caption-rime-preview.bmp" : "../caption-low-preview.bmp");
+    assert(shown(u.song.arrangement.scene[9].caption[1].line[0]));
     u.prefs.captions=false;
     ui_draw(&u,r,0);
-    assert(!shown("Hold Menu + A now until the kick returns"));
+    assert(!shown(u.song.arrangement.scene[9].caption[1].line[0]));
+    if (rime) {
+        // From D, follow the first link on the left guitar and isolate it.
+        u.block=3;
+        ui_update(&u);
+        choose(&u,SEQUENCE);
+        u.cursor[SEQUENCE]=3+3;
+        u.track=4;
+        chord(&u,NAV,RIGHT);
+        assert(u.screen==CHAIN && selected_chain(&u)==0x43);
+        u.cursor[CHAIN]=0;
+        chord(&u,NAV,RIGHT);
+        assert(u.screen==PHRASE && selected_phrase(&u)==0x47);
+        chord(&u,NAV,HELP);
+        assert(u.vary.prompt && u.vary.edit.copy==V_HERE);
+        press(&u,EDIT); press(&u,EDIT);
+        play_blocks(&u,&e,2);
+        assert(!strcmp(e.song.title,"Rime Meridian v1") && e.song.order[3][4]==0x45);
+        assert(e.song.chain[0x45][0]==0x4f && e.song.order[4][4]==0x43 && e.song.order[11][4]==0x43);
+        press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+        assert(selected_phrase(&u)==0x4f);
+        ui_history(&u,false);
+        play_blocks(&u,&e,1);
+        assert(selected_phrase(&u)==0x47 && !*u.song.title);
+    }
     choose(&u,SAVE_SONG);
     for (int i=1; i<=16; i++) {
         assert(u.save_slot==i);
@@ -4219,7 +4267,7 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
     press(&u,EDIT); press(&u,EDIT);
     char error[128];
     assert(u.file==16 && song_load(&song,"songs/16.tfly",error,sizeof error));
-    assert(song_bars(&song)==96 && song.arrangement.scene[9].caption[1].bar==5);
+    assert(song_bars(&song)==slots && song.arrangement.scene[9].caption[1].bar==(rime ? 9 : 5));
     remove("songs/16.tfly");
     ui_finish(&u);
     bank_free(&bank);
@@ -6610,7 +6658,8 @@ int main(void) {
     models_song(s,r,true);
     dialogue_song(s,r);
     tutorial_song(s,r);
-    low_water(s,r);
+    lesson(s,r,false);
+    lesson(s,r,true);
     Binding map[ACTIONS];
     assert(input_load(map,"app/buttons.cfg"));
     UI u;

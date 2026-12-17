@@ -2,7 +2,7 @@
 # Slip Angle · build a techno track in 92 bars
 
 Save any open work first. Choose **Menu → Load Song → TUTORIAL**. From DEMO
-press Left nine times, or go Right once from 16. Press **A** twice, then
+press Left ten times, or go Right once from 16. Press **A** twice, then
 **Start**. Count four kicks to a bar. The hats divide each beat into four,
 so one bar fills the 16 steps of a phrase.
 
@@ -231,13 +231,13 @@ the two BPM values in PHRASE 14 too.
 ## Tutorial 2.0
 
 **Low Water** is 96 bars of dub techno in G Dorian. Load **Menu → Load
-Song → TUTORIAL 2**. From DEMO go Left eight times, or go Right twice
+Song → TUTORIAL 2**. From DEMO go Left nine times, or go Right twice
 from 16. Press **A** twice and **Start**. Leave the playback volume alone
 through F and G. How much bigger does the kick feel after sixteen seconds
 without it?
 
 To keep changes, use **Menu → Save Song**, choose an unused slot 01–16
-and press **A** twice. Saving replaces that slot. Both tutorials stay in
+and press **A** twice. Saving replaces that slot. All three tutorials stay in
 the load list. On your copy, stop and select a letter on **ARRANGE**
 to work on its mix. During playback you edit the current letter. Changes
 to shared phrases, MODS and the master can affect several letters.
@@ -350,3 +350,159 @@ Use EQ for tone, the compressor to control peaks and the limiter as a
 safety ceiling. Leaving Makeup at zero keeps room for the drum attacks.
 To hear the difference in density at similar average loudness, turn down
 Slip Angle by about 2.8 dB on playback. Keep both originals as references.
+
+## Tutorial 3
+
+**Rime Meridian** is a 140-bar black metal instrumental in E minor. Listen
+for a guitar leaping from E up to B and falling to F. The first time you
+hear it, wait a bar for the answer. In the last sixteen seconds the choir
+sings the answer and holds E.
+
+Save your work, then choose **Menu → Load Song → TUTORIAL 3**. From DEMO,
+press **Left** eight times, or from 16 press **Right** three times.
+Press **A** twice, then **Start**. The song stops after L. No sound pack
+is needed. To keep an experiment, use **Menu → Save Song**, choose an
+unused slot 01–16 and press **A** twice. This replaces that slot. Load
+the numbered copy for the exercises.
+
+On PLAY the blue lines alternate between a sound and where to find it.
+Tap **L** to read both together on VIEW. **X** hides the tips in fullscreen.
+Stop and select a letter on the **ARRANGE** timeline to preview its tips
+and edit its sounds. During playback tap **A** on a block to cue it at
+the next bar. Use **Menu → System → Captions** to switch the tips off.
+
+### Find the parts
+
+T1 alternates two Twin kicks. T2 plays Alloy 14 and the descending toms,
+then takes the kettle drum in H. T3 keeps time and plays the crashes.
+The kit pads follow KIT DEMO. A step can borrow another track's sound,
+so the splash and crashes can play on T3 while T8 sings. T4 is Palm bass.
+T5 and T6 are separate guitar takes, left and right. T7 plays strings or
+organ and flute. T8 carries choir, the bowed line in H and brass in K.
+
+Each number below is a **chain**, in hexadecimal. A dot leaves that track
+empty. Read across to see what plays together.
+
+```text
+Row  Scene          T1 T2 T3 T4 T5 T6 T7 T8    Bars  Meter   BPM
+00   A Frost line    .  . 20  . 40 50  .  .      8   7/8    112
+01   B Fault        00 10 21 30 41 51  .  .      8   5/4    150
+02   C Flint        01 11 22 31 42 52 60 70      8   4/4    150→180
+03   D Teeth        02 12 23 32 43 53 61  .     16   4/4    220
+04   E Arch         03 13 24 33 43 53 61 71     16   4/4    220
+05   F Tilt         00 10 21 30 41 51  .  .      8   5/4    132
+06   G Vault         .  .  .  .  .  . 62 72     12   6/8     90
+07   H Procession    . 14  .  .  .  . 63 73      8   6/8     90→144
+08   I Black ice     .  . 20 34 40 50  .  .      8   7/8    168
+09   J Ascent       04 15 25 35 44 54 64 74     16   4/4    168→208
+0A   J final climb  05 16 26 31 42 52 60 75      8   4/4    208
+0B   K Crown        03 13 27 32 43 53 66 76     16   4/4    228
+0C   L Remnant       .  .  .  .  .  . 65 77      8   6/8     90
+```
+
+A link holds 16 sixteenths. In A, each bar uses 14. The second E starts
+at step **0E** of PHRASE **40**, before the next link. Eight bars fit in
+seven links. In B, four 20-step bars take five links. This is why the
+plain grid has 135 links and the arrangement plays 140 bars. Clearing
+ARRANGE on a spare copy leaves the grid at 120 BPM in 4/4 with the amps
+bypassed. Reload the arranged copy to hear the meter and tone changes.
+
+### Follow three melodies
+
+**A and I · 0:00 and 2:10.530.** Count **one two, one two, one two three**
+under *Frost Signal*. Open **SONG → Rhythm → A** and compare **Meter** and
+**Groups**. The top notes are E4 B4 F4, then E4 B4 F4 E4. In I the same
+phrases play through Tight Rhythm. T4 holds E under Fmaj7. Listen for the
+extra tension on the second chord.
+
+**B and F · 0:15 and 1:17.078.** Sing *Undertow* down from B4 through A,
+G and F to E. On **SONG → Chords → A**, watch **NOW** move through Em7,
+Fmaj7, B diminished and B7. Press **A** on the third chord to see its
+degree and quality. Hear the B–F interval open to B–F♯. T4 uses **TOOL →
+Follow → Chord**. In Rhythm use **L/R** to find T3's 14% Swing. The ride
+leans off the beat. **Groups** moves the second accent from beat four
+in B to beat three in F. The two letters share all six chains.
+
+**C into D · 0:31 to 0:42.169.** On T5 find **SOUND → All Settings →
+Palm Mute**. Short low A punches leave room for the rising strings.
+Listen for the choir joining halfway through C, the roll, then a crash
+and the higher guitar. The first bar of *Crown of Ice* goes **E4 G4 A4
+B4 A4**. The next bar reaches C5. In D the kick takes even steps and
+the snare takes odd ones. On SEQUENCE choose row **03**, T1 and T2.
+Follow the first links to PHRASE **07** and **17**.
+
+**E · 0:59.623.** Keep singing Crown. T8 now holds the melody while T1
+fills the gaps with a second foot. T4 changes the middle chords from
+C and G to Am7 and Em7. On T3 open CHAIN **24**, first link **2B**.
+On lane 1 at step **00** press **Select + X** to inspect **Model**.
+Compare the bell with the quieter bow hits on lanes 2 and 3.
+**Select + Up/Down** changes the lane on PHRASE.
+
+**G and H · 1:35.260 and 1:59.260.** Count two groups of three.
+Follow row **06**, T8, CHAIN **72**. The first four notes of Crown
+now take two bars. Try muting T8 with **A** on PLAY to hear the organ
+and high flute behind it. Restore T8. On **FX → Space** check **Reverb**
+for the Hall tail. H gives the tune to bowed strings as the kettle
+drum speeds up. **ARRANGE → H → BPM Ramp** takes four bars.
+
+**J · 2:20.530.** Listen through bar 4. On row **09**, T2, CHAIN **15**,
+open its fourth link, PHRASE **16**. Step **0E** has **FX RTR** and
+**Value 03**. The snare strikes again three ticks into a six-tick step.
+At bar 9 the choir enters an octave above the strings. Follow the
+twelfth link to PHRASE **18**. At **0E** press **Select + A**. Compare
+**Ratchet X2** and **Velocity Ramp Up** with RTR. Both split a step in
+two here. Up makes the first hit softer.
+
+At **2:39.503** J moves to row **0A**. The mix darkens, then opens.
+Find **FX PASS** on FX. Hold **X** on a compact screen to see the
+performance controls. The count includes the initial neutral move.
+The filter moves from −38 back to zero. **Select + Down** replaces the
+pass, so leave it alone while listening. Count the last beat without
+drums or low guitar. The high D♯ still hangs there.
+
+**K and L · 2:48.734 and 3:05.576.** E lands with the whole band. Follow
+row **0B**, T5, CHAIN **43**. On T8, CHAIN **76** adds the high octave
+and brass answers on beat two. In bars 5 and 9, try following T7's
+E B F E against the climbing guitar. In L the choir fits that leap into
+six pulses. Follow row **0C**, T8, CHAIN **77** to PHRASE **79**. The
+last E starts on step **04**. Let the Hall ring out.
+
+### Compare the two guitars
+
+On the copy, select D and choose T5. Open **FX** and press **Select +
+Left** from Mix to reach **AMP**. Listen to **Voicing** at a low and a
+high value with T6 muted. Restore T6 and compare the two sides. Try
+**Drive** in I and use **Output** to match loudness. Setting Drive to
+zero clears the amp settings. Use **Menu + Left** to undo an edit.
+Both guitar sends stay at zero. The sense of distance comes mostly
+from the keyboards and choir.
+
+### Change one bar of Crown
+
+1. Stop on D. On SEQUENCE select **03**, T5. Press **Select + Right**
+   for CHAIN **43**. Select its first link and **Select + Right** again
+   for PHRASE **47**. Count the repeated picks in groups of 4, 2, 2, 4, 4.
+2. Press **Select + Y**, choose **Only Here** and press **A**. Press
+   **A** again to preview Notes and Groove. **Select** compares the loop.
+   Try **X** for another seed if the pitches stay the same. Medium with
+   seed 11 changes six picks.
+3. **B** discards. To accept, choose **Keep** and press **A**. On a
+   fresh copy, row 03 now uses CHAIN **45**. Only its first link points
+   to **4F**. The next three statements, T6, the choir and E and K's
+   CHAIN **43** keep their original notes. **Menu + Left** undoes the edit.
+
+### Compare the masters
+
+At one playback setting compare E's low bars in **VIEW → EQ** with F,
+G's smoother **SCOPE** trace with K's attacks in **WATERFALL**. Scope
+rescales. Use the export measurements for level.
+
+| Whole export | Integrated | True peak | Range (FFmpeg) |
+|---|---:|---:|---:|
+| Slip Angle | −9.01 LUFS | −1.43 dBTP | 4.7 LU |
+| Low Water | −11.86 LUFS | −1.28 dBTP | 9.0 LU |
+| Rime Meridian | −10.34 LUFS | −1.76 dBTP | 9.1 LU |
+
+Rime Meridian keeps the master fixed. The compressor takes off at most
+2.4 dB, with zero Makeup. The limiter stays idle. The change from choir
+and organ in G to a full blast in K spans 9.5 LU.
