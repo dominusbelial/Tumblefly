@@ -10,7 +10,7 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW };
 enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
@@ -31,7 +31,7 @@ typedef struct {
     unsigned position;
     unsigned revision, transport;
     int slot, letter, queued, bar;
-    bool finished;
+    bool finished, varying;
     uint64_t frame, tempo_clock;
     Scene scene[TRACKS];
     float input[INPUTS], peak[TRACKS], cpu, reduction;
@@ -82,7 +82,7 @@ typedef struct {
     unsigned editor_revision, requested; // UI-owned
     SceneState state[CAPACITY]; // Only written at scene changes
     Command cmd[CAPACITY];
-    Song snapshot[CAPACITY];
+    Song snapshot[CAPACITY], variation;
     ViewTap view;
 } Queue;
 
@@ -133,6 +133,7 @@ static inline void publish(Queue *q, Engine *e) {
     s->slot=e->arranged ? e->slot : EMPTY;
     s->letter=e->letter;
     s->queued=e->queued;
+    s->varying=e->variation!=NULL;
     s->finished=q->pending_end;
     q->pending_end=false;
     s->bar=e->arranged ? e->tempo_clock/bar_units(&e->song) : 0;
@@ -171,8 +172,9 @@ static inline bool enqueue(Queue *q, Command cmd, const Song *s) {
     if (cmd.type==SET_SCALE || cmd.type==PREVIEW_SCALE) cmd.id=q->editor_revision;
     if (cmd.type==PLAY || cmd.type==WRITE_FX) cmd.id=++q->requested;
     if (!s) {
-        if (cmd.type==SYNC || cmd.type==SET_ORDER) return false;
-    } else if (cmd.type==SYNC) {
+        if (cmd.type==SYNC || cmd.type==VARY_PREVIEW || cmd.type==SET_ORDER) return false;
+    } else if (cmd.type==VARY_PREVIEW) q->snapshot[i]=*s;
+    else if (cmd.type==SYNC) {
         cmd.lesson_epoch=q->editor_epoch;
         cmd.id=cmd.restart ? ++q->requested : q->editor_revision;
         // Arranged edits publish live parameters and their saved scene together.
@@ -306,7 +308,20 @@ static inline void process_commands(Queue *q, Engine *e) {
             if (e->arranged && c.scene==e->letter+1)
                 e->scene_mute=e->song.arrangement.scene[e->letter].mute;
             break;
+        case VARY_PREVIEW:
+            // No editor pointers survive consumption. A newer request
+            // replaces an unplayed candidate, even across a ring wrap.
+            e->vary_scene=c.scene && e->arranged;
+            if (c.restore || !e->playing) {
+                e->variation=&q->snapshot[i];
+                apply_variation(e);
+            } else {
+                q->variation=q->snapshot[i];
+                e->variation=&q->variation;
+            }
+            break;
         case SYNC: {
+            e->variation=NULL;
             if (q->lesson_epoch!=c.lesson_epoch) {
                 q->lesson_epoch=c.lesson_epoch;
                 memset(q->last_on,0,sizeof q->last_on);

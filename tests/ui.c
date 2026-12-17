@@ -98,7 +98,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8)) {
+    if (!strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -1761,7 +1761,7 @@ static void midi_ui_test(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     choose(&u,SONG);
-    press(&u,UP);
+    press(&u,UP); press(&u,UP);
     assert(u.song_row==MIDI_OUT_ROW);
     capture(&u,s,r,"../simple-midi-row.bmp");
     press(&u,EDIT);
@@ -2000,7 +2000,7 @@ static void metronome_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.song.bpm==120 && u.song_row==TEMPO_ROW);
     capture(&u,s,r,"../tap-bpm.bmp");
     u.tap_until=0;
-    press(&u,UP); press(&u,UP); press(&u,EDIT);
+    press(&u,UP); press(&u,UP); press(&u,UP); press(&u,EDIT);
     for (int i=0; i<CLICK_ROW; i++) press(&u,DOWN);
     assert(u.pick==CLICK_ROW && u.picker==RHYTHM_EDITOR);
     chord(&u,MENU,UP);
@@ -2128,6 +2128,7 @@ static void rhythm_test(SDL_Surface *s, SDL_Renderer *r) {
     engine_init(&e,&song,&bank);
     ui_init(&u,&q,&bank,&song);
     choose(&u,SONG);
+    press(&u,UP);
     press(&u,UP);
     press(&u,UP);
     assert(u.song_row==RHYTHM_ROW);
@@ -4725,7 +4726,9 @@ static void simple_audit(SDL_Renderer *normal) {
         }
         u.song.source[0].param[SOURCE_TYPE]=PHRASE_SOURCE;
         choose(&u,SONG);
+        u.song_row=TEMPO_ROW;
         audit_rows(&u,r,&u.song_row,SONG_ROWS);
+        press(&u,UP);
         press(&u,UP); press(&u,EDIT);
         assert(u.picker==MIDI_EDITOR);
         audit_rows(&u,r,&u.midi_row,MIDI_ROWS);
@@ -4832,8 +4835,8 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
         assert(u.screen==SOUND && !u.sound_row);
         u.screen=SONG;
         chord(&u,L,DOWN); assert(u.song_row==4 && u.screen==SONG);
-        chord(&u,R,DOWN); assert(u.song_row==MIDI_OUT_ROW);
-        chord(&u,R,UP); assert(u.song_row==3);
+        chord(&u,R,DOWN); assert(u.song_row==VARY_ROW);
+        chord(&u,R,UP); assert(u.song_row==4);
         u.song_row=0;
         u.screen=BUS;
         for (int i=1; i<=FX_GROUPS; i++) {
@@ -6024,6 +6027,121 @@ static void transfer_test(SDL_Surface *surface, SDL_Renderer *r, const Song *son
     puts("Transfer playback, uploads, library, restart, address changes, waiting, sessions and lockout passed");
 }
 
+static void vary_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static UI u;
+    static Queue q;
+    static Engine e;
+    static Song song, saved, kept;
+    Bank bank={0};
+    song_init(&song);
+    song.order[0][0]=song.chain[0][0]=0;
+    song.phrase[0][0][0]=(Step){{60,0,90,GATE,3}};
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,SONG);
+    press(&u,UP);
+    assert(u.song_row==VARY_ROW);
+    capture(&u,surface,r,"build/vary-row.bmp");
+    press(&u,EDIT);
+    assert(u.picker==VARY_PICKER && u.vary.edit.groups==V_DEFAULT);
+    capture(&u,surface,r,"build/vary-panel.bmp");
+    press(&u,HELP);
+    capture(&u,surface,r,"build/vary-help.bmp");
+    press(&u,CLEAR);
+    for (int i=0; i<17; i++) press(&u,RIGHT);
+    press(&u,UP);
+    assert(u.pick==VAR_EXPAND);
+    press(&u,EDIT);
+    for (int i=0; i<=V_SOUNDS; i++) press(&u,DOWN);
+    for (int i=0; i<25; i++) press(&u,RIGHT);
+    assert(u.vary.edit.group[V_SOUNDS]==42);
+    capture(&u,surface,r,"build/vary-seeds.bmp");
+    for (int i=0; i<VAR_ROWS; i++) {
+        ui_draw(&u,r,0); u.prefs.ui_scale=UI_SMALL; ui_draw(&u,small_renderer,0); u.prefs.ui_scale=UI_AUTO;
+        press(&u,DOWN);
+    }
+    while (u.pick!=VAR_TRACK+1) press(&u,UP);
+    press(&u,RIGHT);
+    assert(u.vary.edit.locks==2);
+    capture(&u,surface,r,"build/vary-tracks.bmp");
+    press(&u,EDIT);
+    assert(u.playing && u.vary.candidate->vary.seed==17);
+    assert(play_blocks(&u,&e,1)>0 && e.song.vary.group[V_SOUNDS]==42);
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    assert(!e.playing && !memcmp(&song,&e.song,sizeof song) && !memcmp(&song,&u.song,sizeof song));
+    assert(!u.history.count);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    press(&u,EDIT); press(&u,EDIT); press(&u,AUDITION);
+    play_blocks(&u,&e,374);
+    assert(e.playing && e.frame==96000 && e.variation && !*e.song.title);
+    capture(&u,surface,r,"build/vary-queued.bmp");
+    play_blocks(&u,&e,1);
+    assert(e.song.vary.seed==2 && !e.variation && e.frame==96256);
+    press(&u,NAV);
+    play_blocks(&u,&e,374);
+    assert(e.song.vary.seed==2);
+    play_blocks(&u,&e,1);
+    assert(!memcmp(&song,&e.song,sizeof song));
+    press(&u,NAV);
+    play_blocks(&u,&e,375);
+    assert(e.song.vary.seed==2);
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    assert(e.playing && !memcmp(&song,&e.song,sizeof song));
+    assert(!memcmp(&song,&u.song,sizeof song) && !u.history.count);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    free(u.vary.candidate);
+    history_free(&u.history);
+
+    char error[128];
+    assert(!chdir("build/ui-fixture"));
+    assert(song_load(&song,"songs/tutorial.tfly",error,sizeof error));
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    u.active_file=u.file=TUTORIAL_FILE;
+    choose(&u,SONG);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    press(&u,UP); press(&u,EDIT); press(&u,EDIT);
+    play_blocks(&u,&e,2811);
+    assert(e.letter==0 && e.variation && !*e.song.title);
+    play_blocks(&u,&e,1);
+    assert(e.letter==1 && e.playing && !strcmp(e.song.title,"Slip Angle v1"));
+    press(&u,NAV);
+    play_blocks(&u,&e,352);
+    assert(e.letter==1 && !*e.song.title);
+    press(&u,NAV);
+    play_blocks(&u,&e,352);
+    assert(e.letter==1 && *e.song.title);
+    press(&u,DOWN); press(&u,DOWN); press(&u,EDIT);
+    assert(!u.picker && u.history.count==1 && u.history.cursor==1);
+    saved_mix(&kept,&u);
+    assert(!strcmp(kept.title,"Slip Angle v1"));
+    ui_history(&u,false);
+    play_blocks(&u,&e,1);
+    saved_mix(&saved,&u);
+    assert(!memcmp(&song,&saved,sizeof song));
+    ui_history(&u,true);
+    play_blocks(&u,&e,1);
+    free(u.vary.origin); u.vary.origin=NULL;
+    press(&u,EDIT);
+    for (int i=0; i<VAR_REBUILD; i++) press(&u,DOWN);
+    press(&u,EDIT);
+    assert(u.vary.rebuild && !memcmp(&kept,u.vary.candidate,sizeof kept));
+    press(&u,CLEAR);
+    play_blocks(&u,&e,1);
+    assert(!e.variation && e.playing);
+    press(&u,START);
+    play_blocks(&u,&e,1);
+    free(u.vary.candidate); free(u.vary.origin);
+    history_free(&u.history);
+    assert(!chdir("../.."));
+    puts("Vary panel, overrides, cancel, bar and scene boundaries, Keep, undo and rebuild passed");
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -6049,6 +6167,7 @@ int main(void) {
     controller_test();
     stick_test(s,r,&song);
     simple_test(s,r,&song);
+    vary_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);

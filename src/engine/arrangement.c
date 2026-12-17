@@ -119,6 +119,7 @@ static void enter(Engine *e, int slot) {
     e->revision++;
     e->refresh_sends=true;
     SongScene *c=current(e);
+    if (c->sounds) e->sound_letter=e->letter;
     e->scene_row=c->row;
     e->scene_mute=c->mute;
     e->bus.live.mute=e->bus.live.solo=0;
@@ -132,6 +133,7 @@ static void enter(Engine *e, int slot) {
 }
 
 void arrangement_start(Engine *e) {
+    e->sound_letter=EMPTY;
     e->arranged=true;
     scene_capture(&e->original,&e->song);
     enter(e,0);
@@ -234,6 +236,41 @@ static void preserve(Engine *e) {
     o->playing=true;
 }
 
+// Vary never changes links, meter, type or order. Resolve the same
+// sounding letter (including Previous reached by a manual cue), retaining
+// the clock, active voices and tails. A scene switch resets its own clocks.
+static void replace_music(Engine *e, bool entering) {
+    SceneState old;
+    scene_capture(&old,&e->song);
+    e->song=*e->variation;
+    e->variation=NULL;
+    if (e->arranged) {
+        scene_capture(&e->original,&e->song);
+        SongScene *c=current(e);
+        if (!c->sounds && e->sound_letter!=EMPTY)
+            scene_restore(&e->song,&e->song.arrangement.scene[e->sound_letter].state,true,0);
+        scene_restore(&e->song,&c->state,c->sounds,c->transpose);
+        e->transpose=degree_mode(&e->song.tuning) ? e->song.root-c->state.root : c->transpose;
+        e->from_bpm+=e->song.bpm-old.bpm;
+    }
+    if (!e->tempo_lock) e->bpm+=e->song.bpm-old.bpm;
+    if (entering || !e->playing) return;
+    update_chord(e);
+    for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
+        if (old.feel[t].swing!=e->song.feel[t].swing || old.feel[t].timing!=e->song.feel[t].timing) {
+            uint64_t now=e->tempo_clock;
+            // Seek from the exact tick, before its fractional overshoot.
+            if (e->clock>=TICK_UNITS) e->tempo_clock-=e->clock-TICK_UNITS;
+            clock_reset(e,t);
+            e->tempo_clock=now;
+        }
+        if (e->loop_phrase==EMPTY) generator_edit(e,t,&old.source[t],false);
+    }
+    arpeg_sync(e);
+}
+
+void apply_variation(Engine *e) { replace_music(e,false); }
+
 static void switch_scene(Engine *e, int slot) {
     const SongScene *old=e->arranged ? current(e) : NULL;
     int fade=old && old->transition==SCENE_FADE && e->outgoing ? old->fade : 0;
@@ -250,6 +287,7 @@ static void switch_scene(Engine *e, int slot) {
         scene_capture(&e->original,&e->song);
         e->arranged=true;
     }
+    if (e->variation) replace_music(e,true);
     enter(e,slot);
     int bars=current(e)->bars;
     if (!bars && e->offline) bars=1;
@@ -303,5 +341,6 @@ void arrangement_tick(Engine *e) {
             }
         }
         if (next!=EMPTY) switch_scene(e,next);
+        else if (e->variation && !e->vary_scene) apply_variation(e);
     }
 }

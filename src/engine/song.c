@@ -338,6 +338,30 @@ static bool read_caption(Arrangement *a, char *text) {
     return true;
 }
 
+// Fixed field count and bounded text keep this a skippable v7 comment.
+static bool read_vary(Song *s, char *line) {
+    Variation *v=&s->vary;
+    uint32_t x[7+V_GROUPS];
+    for (unsigned i=0; i<7+V_GROUPS; i++) {
+        char *word=strtok_r(i ? NULL : line," \t\r",&line), *end;
+        if (!word || *word<'0' || *word>'9') return false;
+        errno=0;
+        unsigned long n=strtoul(word,&end,10);
+        if (errno || *end || n>UINT32_MAX) return false;
+        x[i]=n;
+    }
+    if (*s->title || x[1]>V_ALL || x[2]>V_WILD || x[3]>TRACK_MASK ||
+        x[4]>TRACK_MASK || x[5]>V_ALL) return false;
+    line[strcspn(line,"\r")]=0;
+    if (!*line || strlen(line)>=sizeof s->title) return false;
+    for (char *p=line; *p; p++) if (*p<32 || *p>126) return false;
+    *v=(Variation){.seed=x[0],.groups=x[1],.amount=x[2],.locks=x[3],
+                   .drums=x[4],.overrides=x[5],.hash=x[6]};
+    memcpy(v->group,x+7,sizeof v->group);
+    strcpy(s->title,line);
+    return true;
+}
+
 // The transfer worker validates a private, already opened file. Consume the
 // stream and allow validation without a second copy of the decoded song.
 bool song_read(Song *s, FILE *f, char *error, size_t size) {
@@ -366,6 +390,10 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         if (c==EOF && !len) break;
         buf[len]=0;
         char *cursor, *key=strtok_r(buf," \t\r",&cursor);
+        if (key && version>=7 && !strcmp(key,"#tf-vary")) {
+            if (end || !read_vary(tmp,cursor)) goto bad;
+            continue;
+        }
         if (key && version>=7 && !strcmp(key,"#tf-caption")) {
             if (!order || end || !read_caption(a,cursor)) goto bad;
             continue;
@@ -773,11 +801,7 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
     }
 }
 
-bool song_save(const Song *s, const char *path) {
-    char temp[1024];
-    if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
-    FILE *f=fopen(temp,"w");
-    if (!f) return false;
+static bool write_song(const Song *s, FILE *f, bool metadata) {
     int version=7;
     for (int i=0; i<INSTRUMENTS; i++) if (s->instrument[i].slices.count) version=8;
     fprintf(f,"TUMBLEFLY %d\n",version);
@@ -807,7 +831,7 @@ bool song_save(const Song *s, const char *path) {
     const Arrangement *a=&s->arrangement;
     if (a->length) {
         Song *part=malloc(sizeof *part);
-        if (!part) { fclose(f); remove(temp); return false; }
+        if (!part) return false;
         for (int i=0; i<a->count; i++) {
             const SongScene *c=&a->scene[i];
             fprintf(f,"#tf-scene %d %d %d %d %d %d %d %d\n",c->bars,c->transition,c->fade,
@@ -862,8 +886,38 @@ bool song_save(const Song *s, const char *path) {
         if (t->id==SCALA) for (int j=1; j<=t->n; j++) fprintf(f," %d",(int)(t->cents[j]*1000+.5));
         fputc('\n',f);
     }
+    if (metadata && *s->title) {
+        const Variation *v=&s->vary;
+        fprintf(f,"#tf-vary %u %u %d %u %u %u %u",v->seed,v->groups,v->amount,
+                v->locks,v->drums,v->overrides,v->hash);
+        for (int i=0; i<V_GROUPS; i++) fprintf(f," %u",v->group[i]);
+        fprintf(f," %s\n",s->title);
+    }
     fprintf(f,"end\n");
-    bool ok=!ferror(f);
+    return !ferror(f);
+}
+
+// Hash the canonical musical records, independent of padding, unused
+// storage, source comments, endianness and the previous variation title.
+uint32_t song_hash(const Song *s) {
+    char *data=NULL;
+    size_t size=0;
+    FILE *f=open_memstream(&data,&size);
+    if (!f) return 0;
+    bool ok=write_song(s,f,false);
+    uint32_t h=2166136261u;
+    if (fclose(f) || !ok) h=0;
+    else for (size_t i=0; i<size; i++) h=(h^(unsigned char)data[i])*16777619u;
+    free(data);
+    return h;
+}
+
+bool song_save(const Song *s, const char *path) {
+    char temp[1024];
+    if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
+    FILE *f=fopen(temp,"w");
+    if (!f) return false;
+    bool ok=write_song(s,f,true);
     if (fclose(f)==0 && ok && rename(temp,path)==0) return true;
     remove(temp);
     return false;

@@ -2115,7 +2115,7 @@ static void simple_row(SDL_Renderer *r, bool small, int row, int y, bool focus, 
     }
     rect(r,26,y,972,49,focus ? MINT : PANEL);
     text_fit(r,54,y+13,494,4,focus ? BG : TEXT,ALIGN_LEFT,name);
-    if (focus && (!strcmp(name,"MIDI OUT") || !strcmp(name,"ARRANGE") || !strcmp(name,"RHYTHM") ||
+    if (focus && (!strcmp(name,"VARY") || !strcmp(name,"MIDI OUT") || !strcmp(name,"ARRANGE") || !strcmp(name,"RHYTHM") ||
                   !strcmp(name,"CHORDS") || !strcmp(name,"SAMPLE") || !strcmp(name,"SAVE AS MY SOUND"))) text(r,947,y+13,4,BG,">");
     else if (focus) {
         text(r,561,y+13,4,BG,"<");
@@ -2208,16 +2208,22 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             simple_row(r,small,line,y,focus==i,name,buf);
         }
     } else {
-        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","PUMP","COMPRESSOR","RHYTHM","MIDI OUT"};
+        const char *label[]={"TEMPO","KEY","SCALE","CHORDS","PUMP","COMPRESSOR","RHYTHM","MIDI OUT","VARY"};
         if (small) text(r,16,68,3,MINT,"SONG SETTINGS");
         else text(r,36,103,4,MINT,"SONG SETTINGS");
-        for (int i=0; i<SONG_ROWS; i++) {
+        // Keep the eight-row window and reveal Vary on the lower page.
+        int first=u->song_row>=PUMP_ROW;
+        for (int i=first; i<first+8; i++) {
             switch (i) {
             case PUMP_ROW:
                 snprintf(buf,sizeof buf,"%s %s %d%%",s->fx[PUMP_ON] ? "ON" : "OFF",
                          s->fx[PUMP_KEY] ? key_name[s->fx[PUMP_KEY]] : "--",s->fx[PUMP_DEPTH]);
                 break;
             case COMP_ROW: strcpy(buf,comp_name[compressor_preset(s)]); break;
+            case VARY_ROW:
+                if (*s->title) snprintf(buf,sizeof buf,"V%u",s->vary.seed);
+                else strcpy(buf,"OPEN");
+                break;
             case MIDI_OUT_ROW: snprintf(buf,sizeof buf,"TRACK %d",u->track+1); break;
             case TEMPO_ROW: snprintf(buf,sizeof buf,"%d BPM",s->bpm); break;
             case KEY_ROW: note_name(buf,sizeof buf,s->root); break;
@@ -2225,7 +2231,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             case RHYTHM_ROW: snprintf(buf,sizeof buf,"%s   %d%%",meters[s->rhythm.meter].name,s->rhythm.swing); break;
             case CHORDS_ROW: harmony_value(u,HARMONY_ROWS,buf); break;
             }
-            simple_row(r,small,i,155+56*i,u->song_row==i,label[i],buf);
+            simple_row(r,small,i-first,155+56*(i-first),u->song_row==i,label[i],buf);
         }
     }
 }
@@ -3023,6 +3029,13 @@ static void hints(const UI *u, SDL_Renderer *r) {
         else if (u->picker || u->menu || u->sampler.dialog)
             hint_line(r,small,1,"MENU","RELEASE TO GO BACK",NULL);
         else hint_line(r,small,1,"A","HOLD FILL","HOLD MENU","QUIT PROMPT","START","REC WAV",NULL);
+    } else if (u->picker==VARY_PICKER) {
+        const char *a=u->pick==VAR_KEEP ? "KEEP" : u->pick==VAR_REBUILD ? "REBUILD" :
+                      u->pick==VAR_EXPAND ? "TOGGLE" : "VARY";
+        hint_line(r,small,0,"D-PAD","EDIT","L/R","PAGE","A",a,"X","AGAIN",NULL);
+        hint_line(r,small,1,"SELECT","A/B","B","DISCARD","Y","HELP",NULL);
+    } else if (u->picker==VARY_HELP) {
+        hint_line(r,small,0,"Y / B","BACK",NULL);
     } else if (u->picker==STEP_EDITOR) {
         hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","EDIT","L/R","STEP","B","BACK",NULL);
         hint_line(r,small,1,"A",u->pick==STEP_CONDITION ? "LIST" : "CHANGE","A+B / SELECT+B","RESET","Y","HELP","START",start,"MENU+A","FILL",NULL);
@@ -3974,6 +3987,74 @@ static void arpeg_page(const UI *u, SDL_Renderer *r) {
     hint_bar(u,r);
 }
 
+static void vary_page(const UI *u, SDL_Renderer *r) {
+    const VaryPanel *p=&u->vary;
+    const Variation *v=&p->edit;
+    bool small=small_ui(u);
+    int x=small ? 16 : 32, w=small ? 594 : 945, z=small ? 2 : 3;
+    int top=small ? 62 : 98, dy=small ? 34 : 55;
+    ui_canvas(r,small);
+    color(r,BG);
+    SDL_RenderClear(r);
+    text(r,x,small ? 27 : 46,z,MINT,"VARY / %s",u->picker==VARY_HELP ? "HELP" :
+         !p->preview ? "SONG" : u->live.varying ? "QUEUED" : p->compare ? "ORIGINAL" : "PREVIEW");
+    if (u->picker==VARY_HELP) {
+        const char *lines[]={
+            "A  NEW SEED / PREVIEW AN EDITED SEED",
+            "X  NEXT SEED FROM THE SAME BASE",
+            "ARRANGE WAITS FOR THE NEXT SCENE",
+            "SELECT  COMPARE ON THE NEXT BAR",
+            "LEFT/RIGHT  EDIT AMOUNT OR GROUPS",
+            "TRACK  AUTO / LOCK / MARK AS DRUMS",
+            "GROUP SEEDS  RETURN TO MAIN TO LINK",
+            "FROM ORIGINAL  NEEDS MATCHING BASE",
+            "KEEP  ONE UNDO / SAVE SONG TO WRITE",
+            "B  DISCARD THE PREVIEW"
+        };
+        for (int i=0; i<10; i++) text(r,x,top+i*dy,z,i%3 ? TEXT : BLUE,"%s",lines[i]);
+    } else {
+        int n=p->expanded ? VAR_ROWS : VAR_SEEDS;
+        int first=u->pick<9 ? 0 : u->pick-8;
+        if (first>n-10) first=n-10;
+        char status[64];
+        if (p->preview) snprintf(status,sizeof status,"%s",p->candidate->title);
+        else snprintf(status,sizeof status,"%s",*u->song.title ? u->song.title : "KEEP THE STRUCTURE");
+        text_fit(r,x+w/2,small ? 27 : 46,w/2,z,GOLD,ALIGN_RIGHT,status);
+        for (int i=first; i<first+10; i++) {
+            char label[48]="", value[40]="";
+            if (i==VAR_SEED) { strcpy(label,"SEED"); snprintf(value,sizeof value,"%u",v->seed); }
+            else if (i==VAR_AMOUNT) { strcpy(label,"AMOUNT"); strcpy(value,vary_amount[v->amount]); }
+            else if (i==VAR_KEEP) {
+                strcpy(label,"KEEP");
+                if (p->preview) snprintf(value,sizeof value,"V%u",p->candidate->vary.seed);
+                else strcpy(value,"PREVIEW FIRST");
+            } else if (i==VAR_REBUILD) { strcpy(label,"FROM ORIGINAL + SEED"); strcpy(value,"REBUILD"); }
+            else if (i==VAR_EXPAND) { strcpy(label,"GROUP SEEDS"); strcpy(value,p->expanded ? "CLOSE" : "EXPAND"); }
+            else if (i>=VAR_SEEDS) {
+                int g=i-VAR_SEEDS;
+                snprintf(label,sizeof label,"%s SEED",vary_group[g]);
+                if (v->overrides&(1u<<g)) snprintf(value,sizeof value,"%u",v->group[g]);
+                else snprintf(value,sizeof value,"MAIN %u",v->seed);
+            } else if (i>=VAR_TRACK) {
+                unsigned bit=1u<<(i-VAR_TRACK);
+                snprintf(label,sizeof label,"TRACK %d",i-VAR_TRACK+1);
+                strcpy(value,v->locks&bit ? "LOCKED" : v->drums&bit ? "DRUMS" : "AUTO");
+            } else {
+                int g=i-VAR_GROUP;
+                strcpy(label,vary_group[g]);
+                strcpy(value,v->groups&(1u<<g) ? "ON" : "LOCKED");
+            }
+            bool focus=i==u->pick;
+            int y=top+(i-first)*dy;
+            rect(r,x,y,w,dy-z,focus ? MINT : PANEL);
+            text(r,x+5*z,y+4*z,z,focus ? BG : TEXT,"%s",label);
+            text_fit(r,x+w*3/5,y+4*z,w*2/5-6*z,z,focus ? BG : MINT,ALIGN_RIGHT,value);
+        }
+        scrollbar(r,x+w+3*z,top,10*dy-z,first,10,n);
+    }
+    hint_bar(u,r);
+}
+
 static void step_page(const UI *u, SDL_Renderer *r) {
     static const char *const conditions[]={"ALWAYS","PROBABILITY","A:B","FIRST","NOT FIRST","FILL","NOT FILL"};
     static const char *const detail[]={"EVERY PASS","ROLL ONCE PER STEP","PASS A OF EVERY B",
@@ -4338,6 +4419,7 @@ static void content(const UI *u, SDL_Renderer *r, unsigned pos) {
         view_page(u,r);
         return;
     }
+    if (u->picker==VARY_PICKER || u->picker==VARY_HELP) { vary_page(u,r); return; }
     if (u->picker>=STEP_EDITOR) {
         step_page(u,r);
         return;

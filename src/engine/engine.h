@@ -239,7 +239,17 @@ typedef struct {
     int mode, channel, program; // Channel and GM program are one-based. Program 0 leaves the device alone.
     char device[MIDI_ID];
 } MidiRoute;
+enum { V_KEY, V_TEMPO, V_GROOVE, V_NOTES, V_CHORDS, V_SOUNDS, V_TOOLS, V_MODS, V_FX, V_MOVES, V_GROUPS };
+enum { V_SMALL, V_MEDIUM, V_WILD, V_ALL=(1<<V_GROUPS)-1, V_DEFAULT=V_ALL-3 };
 typedef struct {
+    uint32_t seed, group[V_GROUPS], hash;
+    unsigned groups, locks, drums, overrides;
+    int amount;
+} Variation;
+extern const char *const vary_group[V_GROUPS], *const vary_amount[3];
+typedef struct {
+    Variation vary;
+    char title[48];
     int bpm, volume[TRACKS], root, scale, seed, enabled;
     MidiRoute midi[TRACKS];
     int midi_clock, pad_cc;
@@ -308,6 +318,9 @@ extern const Step empty_step;
 static inline bool track_enabled(const Song *s, int t) { return (s->enabled & (1<<t))!=0; }
 bool track_has_notes(const Song *s, int t);
 void song_init(Song *s);
+uint32_t song_hash(const Song *s);
+void song_vary(const Song *in, Song *out, uint32_t seed, unsigned groups, int amount);
+void song_variation(const Song *in, Song *out, Variation settings, const char *name);
 // Both stream readers close f. A NULL output requests validation only.
 bool song_read(Song *s, FILE *f, char *error, size_t size);
 bool song_load(Song *s, const char *path, char *error, size_t size);
@@ -710,6 +723,9 @@ typedef struct Engine {
     int slot, letter, queued, scene_mute, transpose, from_bpm, ramp_ticks;
     uint64_t fade_units;
     bool arranged, offline, finished, refresh_sends;
+    const Song *variation; // Audio-owned queue staging, valid through the requested boundary
+    bool vary_scene;
+    int sound_letter;
 
 } Engine;
 
@@ -770,6 +786,7 @@ void engine_stop(Engine *e);
 void scene_queue(Engine *e, int slot);
 void arrangement_start(Engine *e);
 void arrangement_tick(Engine *e);
+void apply_variation(Engine *e);
 uint64_t arrangement_frames(const Song *s, int *bars, bool whole);
 void restart_tracks(Engine *e);
 uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned trigger);

@@ -18,6 +18,24 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "vary-row": "c4ac3dd24b9b74baab6640e6a378f49a43ebfe49a95d1ef5323a61be858a7a78",
+    "vary-panel": "41444426841238ca3a657c92369494d0c110466428d83908678362e01ec89007",
+    "vary-help": "a26393be7a7be1ad22e27969029de1f4b3820e77dc4276cd652ae0a2c48584fc",
+    "vary-seeds": "d6e3bbdfbd60e510420dc3da89a1cb7a6655045b6037953854a9eb3020131aaf",
+    "vary-tracks": "6e9a344f43dc4e0de8d61607bf949f5e8dd52e91cb378d93b5799f500b18642a",
+    "vary-queued": "981d471518bf8c441cc4740b4356ede5b529153737110695d2f45d572e562293",
+    "square-vary-row": "671d6edcb161ff444adb96dd235e6c0221e379f06b0bef6603c73403662aab34",
+    "square-vary-panel": "930b000aea5483731cfd55cebd89a9374ef83195ab229be933bfd42f42e7a90e",
+    "square-vary-help": "d768a6fce6eb45cc23349e1a3bee25e88eabedccf0f2c4cb0a55126630e6c477",
+    "square-vary-seeds": "20a394f74bb20c6b199eeac85285489956f663a5bb2d5dd4c8cc0e7e9968223d",
+    "square-vary-tracks": "3082fcd070a2be9060ccb3fa87499738359846af205e2b8fc29ffda438e164ae",
+    "square-vary-queued": "fe56802aaeafdc182bb324ae62ffb9cf4ec147024f2f9d437b77a0c82496a1f8",
+    "small-vary-row": "8026ab7b52b7136605b6cb0216d72482be71b952f655b67d72c7a6b68bb55ef7",
+    "small-vary-panel": "ec1f7642e9857c4ee8bf6a819aecb280cc7ee41df9b9b1b373abb9fefaf771d0",
+    "small-vary-help": "150e29ac60ebbf8eeeaafe31ff708c279c9ec5461ff39eb3d922a27de7d5c905",
+    "small-vary-seeds": "55824a39f9f795df22c8978a3473cd1bfd3813b86342057bbb25b7b111a07d34",
+    "small-vary-tracks": "40ef1f0b6077582bd1077d7bb547d6241f36ba88b0b61e20bbefef32d3b788dd",
+    "small-vary-queued": "939c82afcde20e58f8de3f7aa995f164532d9f4b138cf6d7ab968b37ca1b741f",
     "caption-arrange": "8822892c7cb22275ed66f67cd96861eb67d969e4ace675d636c30f97be9048d3",
     "caption-menu-help": "52e5638b76d52f36983c033cab2e78cb203b6a4a9df4786d89c3245d1f70ba2d",
     "caption-menu": "e7de82e3cc6dcb8f8a4b2fd45230ea71571e58e5396854dee80aedf0e47630b7",
@@ -238,13 +256,13 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "patch-organ", "patch-mallet", "patch-granular", "three", "remove", "muted", "off-song", "off-source", "eight", "eight-song", "eight-fx", "rec", "input", "no-input", "keys", "slices", "midi", "play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
              "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-more", "progress")
 pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3")
-pages += confirmations + status
+pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-seeds", "vary-tracks", "vary-queued")
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith("tab-") or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

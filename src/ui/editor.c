@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "../engine/presets.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 
@@ -247,6 +248,10 @@ static void receive_lessons(UI *u) {
     Queue *q=u->queue;
     unsigned i=atomic_load(&q->consumed), end=atomic_load(&q->learned);
     if (atomic_exchange(&q->overflow,0)) ui_message(u,"Markov input full - notes skipped");
+    if (u->picker==VARY_PICKER || u->picker==VARY_HELP) {
+        atomic_store(&q->consumed,end);
+        return;
+    }
     if (i==end || !ui_room(u)) return;
     bool changed=false;
     for (; i!=end; i++) {
@@ -286,7 +291,8 @@ void ui_receive(UI *u) {
             const SongScene *c=&u->song.arrangement.scene[u->letter];
             // A repeat can already be in the return ring when the edit
             // is made. Use the UI's latest snapshot for owned fields.
-            if (!c->sounds) scene_restore(&u->song,&q->state[i],true,0);
+            if (!c->sounds && u->picker!=VARY_PICKER && u->picker!=VARY_HELP)
+                scene_restore(&u->song,&q->state[i],true,0);
             scene_restore(&u->song,&c->state,c->sounds,c->transpose);
             scene_capture(&u->displayed,&u->song);
             scene_cursor(u);
@@ -362,6 +368,18 @@ static void stop(UI *u) {
     atomic_store(&u->queue->controls,(u->mute<<MUTE_SHIFT)|(u->solo<<SOLO_SHIFT));
 }
 
+static void song_path(char path[64], int file) {
+    if (file==0) strcpy(path,"songs/demo.tfly");
+    else if (file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
+    else if (file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
+    else if (file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
+    else if (file==MODELS_FILE) strcpy(path,"songs/models.tfly");
+    else if (file==MOTION_FILE) strcpy(path,"songs/motion.tfly");
+    else if (file==TOOLS_FILE) strcpy(path,"songs/tools.tfly");
+    else if (file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
+    else snprintf(path,64,"songs/%02d.tfly",file);
+}
+
 static void file_action(UI *u, bool save) {
     if (!save && deck_exists(u) && u->deck.prompt!=ASK_LOAD) {
         u->deck.prompt=ASK_LOAD;
@@ -369,15 +387,7 @@ static void file_action(UI *u, bool save) {
     }
     if (u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture) { ui_message(u,"Finish recording first"); return; }
     char path[64], error[96];
-    if (u->file==0) strcpy(path,"songs/demo.tfly");
-    else if (u->file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
-    else if (u->file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
-    else if (u->file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
-    else if (u->file==MODELS_FILE) strcpy(path,"songs/models.tfly");
-    else if (u->file==MOTION_FILE) strcpy(path,"songs/motion.tfly");
-    else if (u->file==TOOLS_FILE) strcpy(path,"songs/tools.tfly");
-    else if (u->file==SOUNDS_FILE) strcpy(path,"songs/sounds.tfly");
-    else snprintf(path,sizeof path,"songs/%02d.tfly",u->file);
+    song_path(path,u->file);
     if (save) {
         if (u->file==0 || u->file>=TUTORIAL_FILE) ui_message(u,"Choose slot 01-16");
         else {
@@ -2361,6 +2371,171 @@ static void draw_action(UI *u, int action) {
     send_command(u,(Command){.type=SYNC});
 }
 
+// The editor and journal stay on the original while audio compares
+// immutable copies. Only Keep changes the canonical song.
+static void vary_open(UI *u) {
+    if (u->notes || u->writing || u->recording || u->capture || u->job.pending ||
+        atomic_load(&u->queue->input.state) || atomic_load(&u->queue->ready)) {
+        ui_message(u,"Finish recording or export first"); return;
+    }
+    VaryPanel *p=&u->vary;
+    if (!p->candidate) p->candidate=malloc(sizeof(Song));
+    if (!p->candidate || !u->history.current) { ui_message(u,"No memory for Vary"); return; }
+    p->edit=*u->song.title ? u->song.vary : (Variation){.groups=V_DEFAULT,.amount=V_MEDIUM};
+    p->preview=p->compare=p->rebuild=p->expanded=p->edited=false;
+    p->started=!u->playing;
+    u->picker=VARY_PICKER;
+    u->pick=0;
+    u->message_until=0;
+    transition(u);
+}
+
+// A saved variation may have been rearranged since Keep. Never put a
+// different order or a different set of generators under a running clock.
+static bool vary_compatible(const Song *x, const Song *y) {
+    if (memcmp(&x->arrangement,&y->arrangement,offsetof(Arrangement,scene)) ||
+        memcmp(x->order,y->order,sizeof x->order) || memcmp(x->chain,y->chain,sizeof x->chain)) return false;
+    SceneState base, original;
+    scene_capture(&base,x);
+    scene_capture(&original,y);
+    for (int i=-1; i<x->arrangement.count; i++) {
+        const SceneState *a=&base, *b=&original;
+        if (i>=0) {
+            const SongScene *c=x->arrangement.scene+i, *d=y->arrangement.scene+i;
+            if (memcmp(c,d,offsetof(SongScene,caption))) return false;
+            a=&c->state; b=&d->state;
+        }
+        if (a->enabled!=b->enabled || a->rhythm.meter!=b->rhythm.meter) return false;
+        for (int t=0; t<TRACKS; t++)
+            if (a->source[t].param[SOURCE_TYPE]!=b->source[t].param[SOURCE_TYPE]) return false;
+    }
+    return true;
+}
+
+static bool vary_original(UI *u) {
+    VaryPanel *p=&u->vary;
+    if (!*u->song.title) return true;
+    uint32_t hash=u->song.vary.hash;
+    bool found=hash && p->origin && song_hash(p->origin)==hash;
+    if (!p->origin) p->origin=malloc(sizeof(Song));
+    if (!p->origin) { ui_message(u,"No memory for original"); return false; }
+    char path[64], error[96];
+    for (int i=0; hash && !found && i<NEW_FILE; i++) {
+        song_path(path,i);
+        found=song_load(p->origin,path,error,sizeof error) && song_hash(p->origin)==hash;
+    }
+    if (!found) ui_message(u,"Original missing - load the base song");
+    else if (!vary_compatible(u->history.current,p->origin)) ui_message(u,"Order or tracks changed - load original");
+    else return true;
+    return false;
+}
+
+static void vary_send(UI *u, const Song *song, bool scene) {
+    enqueue(u->queue,(Command){.type=VARY_PREVIEW,.scene=scene},song);
+    if (!u->playing) {
+        u->playing=true;
+        u->looping=false;
+        enqueue(u->queue,(Command){.type=PLAY,.phrase=EMPTY,.track=u->track},NULL);
+    }
+}
+
+static void vary_close(UI *u, bool keep) {
+    VaryPanel *p=&u->vary;
+    if (keep && !p->preview) { ui_message(u,"Press X to preview first"); return; }
+    if (keep && !p->rebuild) {
+        if (!p->origin) p->origin=malloc(sizeof(Song));
+        if (!p->origin) { ui_message(u,"No memory for original"); return; }
+        *p->origin=*u->history.current;
+    }
+    u->picker=NO_PICKER;
+    transition(u);
+    if (!p->preview) return;
+    if (keep) {
+        bool scene=u->in_scene;
+        u->in_scene=false;
+        u->song=*p->candidate;
+        history_record(u,"VARY");
+        if (p->compare || !u->playing)
+            enqueue(u->queue,(Command){.type=VARY_PREVIEW},&u->song);
+        if (scene) show_scene(u,u->playing && u->live.slot>=0 ? u->live.slot : u->block,false);
+        ui_message(u,u->song.title);
+    } else if (p->started) {
+        if (u->playing) stop(u);
+        enqueue(u->queue,(Command){.type=SYNC,.restore=true},&u->song);
+    } else {
+        enqueue(u->queue,(Command){.type=VARY_PREVIEW,.restore=true},u->history.current);
+    }
+}
+
+static void vary_action(UI *u, int action) {
+    VaryPanel *p=&u->vary;
+    Variation *v=&p->edit;
+    int row=u->pick, n=p->expanded ? VAR_ROWS : VAR_SEEDS;
+    if (u->picker==VARY_HELP) {
+        if (action==CLEAR || action==HELP || action==MENU) u->picker=VARY_PICKER;
+        return;
+    }
+    if (action==UP || action==DOWN || action==L || action==R) {
+        int d=action==UP ? -1 : action==DOWN ? 1 : action==L ? -8 : 8;
+        u->pick=(row+n+d)%n;
+        return;
+    }
+    if (action==HELP) { u->picker=VARY_HELP; return; }
+    if (!ui_room(u)) return;
+    if (action==CLEAR || action==MENU) { vary_close(u,false); return; }
+    if (action==NAV && p->preview) {
+        p->compare=!p->compare;
+        const Song *base=p->rebuild ? p->origin : u->history.current;
+        vary_send(u,p->compare ? base : p->candidate,false);
+        return;
+    }
+    if (action==LEFT || action==RIGHT) {
+        int d=action==LEFT ? -1 : 1;
+        if (row==VAR_SEED) { v->seed=(v->seed%10000+10000+d)%10000; p->edited=true; }
+        else if (row==VAR_AMOUNT) v->amount=(v->amount+3+d)%3;
+        else if (row==VAR_EXPAND) p->expanded=!p->expanded;
+        else if (row>=VAR_SEEDS) {
+            int i=row-VAR_SEEDS;
+            unsigned bit=1u<<i;
+            uint32_t x=v->overrides&bit ? v->group[i] : v->seed;
+            x=(x%10000+10000+d)%10000;
+            if (x==v->seed) { v->overrides&=~bit; v->group[i]=0; }
+            else { v->overrides|=bit; v->group[i]=x; }
+        } else if (row>=VAR_TRACK) {
+            unsigned bit=1u<<(row-VAR_TRACK);
+            int x=v->locks&bit ? 1 : v->drums&bit ? 2 : 0;
+            x=(x+3+d)%3;
+            v->locks=(v->locks&~bit)|(x==1 ? bit : 0);
+            v->drums=(v->drums&~bit)|(x==2 ? bit : 0);
+        } else if (row>=VAR_GROUP) v->groups^=1u<<(row-VAR_GROUP);
+        return;
+    }
+    if (action!=EDIT && action!=AUDITION) return;
+    if (action==EDIT && row==VAR_KEEP) { vary_close(u,true); return; }
+    if (action==EDIT && row==VAR_EXPAND) { p->expanded=!p->expanded; return; }
+    if (action==EDIT && row==VAR_REBUILD) {
+        if (!vary_original(u)) return;
+        p->rebuild=!!*u->song.title;
+    } else if (action==AUDITION || !p->edited) v->seed=(v->seed+1)%10000;
+    const Song *base=p->rebuild ? p->origin : u->history.current;
+    char title[48]="Song";
+    if (*u->song.title) {
+        strcpy(title,u->song.title);
+        char *end=strrchr(title,' ');
+        if (end && end[1]=='v') *end=0;
+    } else if (u->active_file==TUTORIAL_FILE) strcpy(title,"Slip Angle");
+    else if ((unsigned)u->active_file<NEW_FILE) {
+        char path[64];
+        song_path(path,u->active_file);
+        *strrchr(path,'.')=0;
+        snprintf(title,sizeof title,"%.34s",path+6);
+    }
+    song_variation(base,p->candidate,*v,title);
+    p->preview=true;
+    p->compare=p->edited=false;
+    vary_send(u,p->candidate,true);
+}
+
 static void quick_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (action==START) transport(u);
@@ -2400,6 +2575,7 @@ static void quick_action(UI *u, int action) {
         if (f[PUMP_ON] && !f[PUMP_MASK]) f[PUMP_MASK]=TRACK_MASK;
         send_command(u,(Command){.type=SYNC});
     } else if (u->screen==SONG && action==EDIT) {
+        if (u->song_row==VARY_ROW) vary_open(u);
         if (u->song_row==SCALE_ROW) open_scales(u);
         if (u->song_row==MIDI_OUT_ROW) open_midi(u);
         if (u->song_row==RHYTHM_ROW) open_rhythm(u,false);
@@ -2427,7 +2603,8 @@ static void jump_list(UI *u, int d) {
 }
 
 static void move(UI *u, int action) {
-    if (u->menu) menu_action(u,action);
+    if (u->picker==VARY_PICKER || u->picker==VARY_HELP) vary_action(u,action);
+    else if (u->menu) menu_action(u,action);
     else if (u->picker) picker_action(u,action);
     else if (u->deck.open) deck_action(u,action);
     else if (u->screen==SAMPLE_PAGE) ui_input_action(u,action);
@@ -2523,6 +2700,14 @@ void ui_action(UI *u, int action, bool down) {
     if (!down && (action==MENU || action==EDIT)) atomic_store(&u->queue->fill,0);
     Sticks *s=&u->sticks;
     Deck *d=&u->deck;
+    if (u->picker==VARY_PICKER || u->picker==VARY_HELP) {
+        if (down) {
+            u->consumed[action]=action>RIGHT;
+            u->repeat=now+340;
+            vary_action(u,action);
+        }
+        return;
+    }
     if (d->prompt) {
         if (!down) return;
         u->consumed[action]=true;

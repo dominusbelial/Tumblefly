@@ -480,7 +480,7 @@ bool simple_change(UI *u, int d) {
         case TEMPO_ROW: s->bpm=clamp(s->bpm+d,40,300); break;
         case KEY_ROW: s->root=clamp(s->root+d,0,127); break;
         case SCALE_ROW: s->scale=(s->scale+SCALES+d)%SCALES; break;
-        case RHYTHM_ROW: case MIDI_OUT_ROW: case CHORDS_ROW: return false;
+        case VARY_ROW: case RHYTHM_ROW: case MIDI_OUT_ROW: case CHORDS_ROW: return false;
         }
     } else if (y>=SAVE_SOUND_ROW) return false;
     else if (p[SOURCE_TYPE]==LOOP && y<=PRESET) {

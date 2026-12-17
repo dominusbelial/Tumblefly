@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/engine/engine.h"
 #include <assert.h>
+#include <stdlib.h>
+#include <time.h>
 #include <math.h>
 #include <string.h>
 
@@ -13,7 +15,7 @@ static int begin[LETTERS+2], kinds[TYPES], sources[SOURCES], filters[FILTERS];
 static int notes[LETTERS][TRACKS], fx[EFFECTS], rules[CONDITIONS], rolls[3];
 static int latch, gestures, lanes, routes, rows, transitions, roles, arp, chords, loop_frames;
 static double energy[LETTERS][TRACKS], reduction;
-static bool observe;
+static bool observe, varied;
 
 // Called after condition, jitter and ratchet scheduling, on an actual attack.
 void tutorial_attack(const Engine *a, int t, int effect, StepRule r, int hit) {
@@ -137,6 +139,7 @@ static void measure(const char *name, int first, int last) {
     tp=fmax(tp,peak);
     printf("%s %.3fs %.2f LUFS %.2f dBFS %.2f dBTP\n",name,first/(double)RATE,lufs(first,last),
            20*log10(peak),20*log10(tp));
+    if (varied) assert(fabs(lufs(first,last)+9.01)<=2);
     assert(tp<=pow(10,-1./20));
 }
 
@@ -198,7 +201,7 @@ static void bypass(int step, int length, int kind) {
         int i=0;
         while (i<pass->count && pass->move[i].step!=step) i++;
         assert(i<pass->count);
-        if (step==184) pass->move[i].fx.flags=0; // keep the simultaneous sweep
+        if (pass->move[i].fx.flags==THROW) pass->move[i].fx.flags=0; // keep the simultaneous sweep
         else pass->move[i].fx=(Performance){0};
     }
     double diff=0;
@@ -218,7 +221,14 @@ static void comparisons(void) {
     bypass(16,16,1);
     bypass(64,16,2);
     const int moves[][2]={{144,12},{184,9},{196,8},{208,4},{220,4},{232,8},{252,4}};
-    for (int j=0; j<7; j++) bypass(moves[j][0],moves[j][1],3);
+    const int event[]={1,4,6,8,10,12,14};
+    for (int j=0; j<7; j++) {
+        int step=song.automation.move[event[j]].step, length=moves[j][1];
+        if (!varied) assert(step==moves[j][0]);
+        if (j<6 && step+length>song.automation.move[event[j+1]].step)
+            length=song.automation.move[event[j+1]].step-step;
+        bypass(step,length,3);
+    }
     song.arrangement.order[0]=0;
     puts("Audio differences for Pump, delay return, T3 pad and all seven H gestures");
 }
@@ -250,10 +260,16 @@ static void extras(void) {
     puts("Held Fill x4, phrase tempo 128/130, Hall vs Room vs dry passed");
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     char err[128];
     assert(song_load(&song,"app/songs/tutorial.tfly",err,sizeof err));
     assert(!song_needs_pack(&song) && bank_load(&bank,"app/samples",&song));
+    varied=argc==2;
+    if (varied) {
+        static Song original;
+        original=song;
+        song_vary(&original,&song,atoi(argv[1]),V_DEFAULT,V_MEDIUM);
+    }
     Plan plan;
     assert(export_plan(&song,0,&plan) && plan.frames<=MAX && plan.frames>=150*RATE);
     assert(song.arrangement.length==LETTERS && plan.bars==92 && plan.music==8264739);
@@ -270,13 +286,16 @@ int main(void) {
     twin.outgoing=&other;
     engine_play(&twin,0,0,EMPTY);
     observe=true;
+    clock_t timer=clock();
     for (unsigned i=0; i<plan.frames; i++) {
         float check[2];
         if (i==plan.music) { engine_tail(&e); engine_tail(&twin); }
         uint64_t serial=e.serial;
         engine_render(&e,audio+2*i,1);
-        engine_render(&twin,check,1);
-        assert(!memcmp(audio+2*i,check,sizeof check) && !memcmp(e.stem,twin.stem,sizeof e.stem));
+        if (!varied) {
+            engine_render(&twin,check,1);
+            assert(!memcmp(audio+2*i,check,sizeof check) && !memcmp(e.stem,twin.stem,sizeof e.stem));
+        }
         if (i<plan.music) count(i,serial);
         for (int t=0; t<TRACKS; t++) for (int c=0; c<2; c++)
             assert(isfinite(e.stem[t][c]) && fabsf(e.stem[t][c])<1);
@@ -284,7 +303,9 @@ int main(void) {
             audio[2*i+c]*=(plan.frames-i-1)/(float)(RATE/5);
     }
     observe=false;
-    for (int i=0; i<=LETTERS; i++) {
+    if (varied) printf("Seed %s single-frame render with probes %.3f%% core\n",argv[1],
+                       100.*(clock()-timer)/CLOCKS_PER_SEC*RATE/plan.frames);
+    else for (int i=0; i<=LETTERS; i++) {
         char label[]={'A'+i,0};
         measure(i==LETTERS ? "Tail" : label,begin[i],begin[i+1]);
     }

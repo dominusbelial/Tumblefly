@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: pack-check transfer-test build/levels tutorial-test
+test: vary-test pack-check transfer-test build/levels tutorial-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -110,7 +110,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
+	$(RM) build/vary build/vary-test build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
 .PHONY: packages
@@ -145,3 +145,18 @@ tutorial-test:
 	cmp app/songs/tutorial.tfly build/tutorial.tfly
 	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -o build/tutorial-test tests/tutorial.c $(ENGINE) -lm
 	./build/tutorial-test
+
+.PHONY: vary vary-gates
+vary: build/vary
+build/vary: tools/vary.c $(ENGINE) $(HEADERS) Makefile
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o $@ tools/vary.c $(ENGINE) -lm
+
+vary-gates: tutorial-test
+	@set -e; for seed in $$(seq 1 20); do ./build/tutorial-test $$seed; done
+
+.PHONY: vary-test
+vary-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/vary-test tests/vary.c $(ENGINE) -lm
+	./build/vary-test app/songs/*.tfly tests/fixtures/*.tfly

@@ -451,6 +451,7 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
 }
 
 void engine_stop(Engine *e) {
+    if (e->variation) apply_variation(e);
     if (e->looper) looper_transport(e->looper,false);
     if (e->midi) midi_out_stop(e);
     if (e->arranged) {
@@ -1545,7 +1546,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
         int n=CONTROL-e->bus.frames%CONTROL;
         if (frames<(unsigned)n) n=frames;
         bool boundary=false;
-        if (e->playing && e->clock>=PERIOD && (e->arranged || e->queued!=EMPTY))
+        if (e->playing && e->clock>=PERIOD && (e->arranged || e->queued!=EMPTY || e->variation))
             arrangement_tick(e);
         if (e->playing) {
             boundary=e->clock>=PERIOD;

@@ -331,6 +331,8 @@ void ui_finish(UI *u) {
     ui_record_finish(u);
     sample_finish(u);
     if (u->job.pending) finish_export(u);
+    free(u->vary.origin);
+    free(u->vary.candidate);
     history_free(&u->history);
     free(u->deck.audio.pool);
     u->deck.audio.pool=NULL;

@@ -249,7 +249,7 @@ static void view_page(const UI *u, SDL_Renderer *r) {
     const char *names[]={"EQ","WATERFALL","SCOPE","ORBIT"};
     int mode=u->prefs.view_mode;
     char file[20], label[64], key[64];
-    const char *song=u->active_file==EMPTY ? "AUTOSAVE" : file_label(u->active_file,file,sizeof file);
+    const char *song=*u->song.title ? u->song.title : u->active_file==EMPTY ? "AUTOSAVE" : file_label(u->active_file,file,sizeof file);
     snprintf(label,sizeof label,"%s / %s",names[mode],song);
     text_fit(r,pad,top,246,2,MINT,ALIGN_LEFT,label);
     const Song *s=&u->song;

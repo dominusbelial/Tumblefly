@@ -624,6 +624,77 @@ patch stays in place in that case. Restore the files, restart and select
 the sound again to recover the original. Saving a song while using the
 Triangle replacement stores that replacement.
 
+### Vary a song
+
+Open **Menu → SONG**, press **Up** from Tempo to reach **Vary**, then
+press **A** to open it. Try it on [Slip Angle](docs/TUTORIAL.md).
+**A** previews a new seed. Playback starts if stopped. While playing,
+the change waits for the next bar, or the next scene in ARRANGE.
+**X** tries the next seed from the same starting song. A held scene
+needs a scene change. Use Select twice to compare on bars instead.
+
+| Control | Action |
+|---|---|
+| Up/Down, L/R | Choose a row or jump eight rows. |
+| Left/Right | Edit Seed (0–9999), Amount (Small, Medium, Wild), a group or a track. A previews a seed you entered. |
+| Select | Compare the original and preview at the next bar, including in ARRANGE. |
+| B | Discard the preview. If Vary started playback, it stops again. |
+| Y | Show or close help. |
+| A on Keep | Keep the last preview as one undo step, even while comparing the original. Save Song writes it to a slot. |
+| A on From Original + Seed | Preview the displayed recipe from the matching base. |
+| A on Group Seeds | Expand or close the ten individual seed rows. |
+
+Start with **Medium**. Key and Tempo are locked by default. Change a
+group to **Locked** to leave it alone. Groove varies drum accents, soft
+hits, timing and placement. Notes keeps the filled steps, Chords keeps
+the bar lengths, Sounds changes tone, Tools adjusts generators, Mods
+changes modulation, FX changes sends and master effects, and Moves shifts
+gestures within bars. Shared phrases still repeat. Key changes also move
+scale notes and root-relative tools. Tempo moves scene ramps together.
+
+To keep the kick, set **Track 1 → Locked**. Locking protects shared
+phrases and instruments wherever they are used. Global changes such as
+tempo, the chord progression and master effects can still affect what
+you hear. Choose **Drums** for a percussion track made with a pitched
+engine. **Auto** recognizes Drum, Noise and Membrane.
+
+To mix seeds, set Seed to **17**, expand Group Seeds, change Sounds Seed
+to **42** and press **A**. Groove follows 17. Sounds stays at 42 through
+further previews. Dial an override back to the main number to relink it.
+Keep gives the version a title such as **Slip Angle v17**. Previewing
+writes no files. The usual exit autosave still applies after Keep.
+
+For a repeatable version, keep the original in a separate slot. Vary
+remembers the last recipe in the varied song. From Original + Seed
+checks the in-memory base and searches the built-in songs and numbered
+slots by hash. If the original is missing, load the same original song
+and enter its recipe. Sharing one number works with the same starting
+song, samples and default settings. Share any changes to groups, amount,
+tracks or individual seeds too. The captions stay in place and may
+describe details of the original arrangement.
+
+#### Make a listening batch on Linux
+
+Run from the repository root with a C compiler, Make and FFmpeg.
+The first command makes a single song. The script makes ten Medium
+versions starting at 17 with default groups, whole-song WAVs, and a
+listening sheet in `build/variations/variations.md`. Files with the same
+output names are replaced.
+
+```sh
+make vary
+build/vary app/songs/tutorial.tfly --seed 17 --amount medium \
+  --groups groove,notes,sounds --group-seed sounds=42 --lock 1 -o build/mix.tfly
+tools/variations.sh app/songs/tutorial.tfly 10 17
+```
+
+Use `--groups all` to include Key and Tempo. Track lists are one-based,
+for example `--lock 1,3 --drums 2`. Set `TUMBLEFLY_DATA` to a data folder
+with your samples and instruments for custom songs. CPU is the host's
+offline export CPU time divided by audio duration. Listen at matched
+levels before choosing a version. Copy a chosen song into a free numbered
+slot to load it on the handheld.
+
 ### Arrange a song
 
 Try a chorus lift on the demo. Open **ARRANGE**,
@@ -2239,6 +2310,16 @@ The app scans at startup and logs skipped files, including invalid files
 and duplicate names. Song playback never reads these files.
 
 ### Songs
+
+The optional `#tf-vary` comment records the last variation. Its decimal
+fields are main seed, group mask, amount (0–2), track locks, drums,
+override mask, base hash and ten group seeds, followed by the title.
+Group bits and seeds run in order from Key, Tempo, Groove, Notes, Chords,
+Sounds, Tools, Mods and FX to Moves. Track 1 is bit zero. The base hash
+is 32-bit FNV-1a of the canonical song text without Vary metadata. It
+identifies the music and settings, excluding external sample bytes.
+Earlier readers skip the comment. Songs without it keep their existing
+format.
 
 A `.tfly` is a text file with one record per line. All file numbers are **decimal**.
 The grid uses hexadecimal for row, chain, phrase, instrument and sample indices, and effect
