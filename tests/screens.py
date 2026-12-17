@@ -18,6 +18,27 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "small-wind-brass": "58dd28d74b90dc70fddd566cd6baeb7faada4bd1b7c93ae34359f21daf24dc0f",
+    "small-wind-help": "681871154c84c3bae209bacf31061ce42c6d3ca3dcab4c7c52c133fadf00322f",
+    "small-wind-jet": "78b076b1b97e23ef3c0217a6c945ff248ad01d0bccab94048038189d72efd962",
+    "small-wind-keys": "62fc87d815b931bc639df4a4ad7f257a5b41c893435a9f98c98e843692819743",
+    "small-wind-lip": "e49ce0f9a414b6292091d345a0fd6a65665dc0f4792337dc109adb83f7032c75",
+    "small-wind-presets": "d7971199c355e1855f5f2e43c8017852ca20927496a35bf64b3847776cbaad49",
+    "small-wind-reed": "3ee99e502a17790cada76a6f2683baf9915f54ca5095e834eade09c873600b9f",
+    "square-wind-brass": "7ecd3fdde3adea71112749ec8b6ccd730dc7d626d5cb91135a748151a6b5ad39",
+    "square-wind-help": "ddc39e376c03491bd0de7d3f77e96968cc53d9169f3359cb70ebd2bbffa474f5",
+    "square-wind-jet": "d2b00a638ae15801e24f7a0b134c6c7aa2fcdc7248fed1c4e348cb1e907122cc",
+    "square-wind-keys": "d641e0d26e537c4b190644c2b4ae9ce6ea5e580369eda8600f3bad0d134880ef",
+    "square-wind-lip": "d54fff7476126e1b79fbb14f8ee6bf7b70d950c232af32f2c1d5acdc3f0cf5b4",
+    "square-wind-presets": "8a5249ba302d984e27890679911b1f0d65fd524f6a7d8d6a46226354ae45a783",
+    "square-wind-reed": "ade2518e653c67da613c5548b8feb9b80ede2fbbd0646521479d6d4cd28eebe3",
+    "wind-brass": "59afa0475fcacc0821faed3c16fff72ffb4966965938cfa4757647e23746fe06",
+    "wind-help": "478f06de2948feacfa2bb137f2b85fb0610abd2c72243c34a6e2c2ed03d4b39b",
+    "wind-jet": "9544d0358c0e9f4344b4d1dbadd26a76aea707a225d21c8044761d1cbe7f7cad",
+    "wind-keys": "f8f42bab78c43cb889f022ba0dabcde81bea8ea00323dd5ac7f1a795bd182a98",
+    "wind-lip": "7923bca6b1c9a8a8cc20ca084ecf3680a9d54b5ac97d1616b978a5f43f4d998b",
+    "wind-presets": "2c50adcfb9ca9d889a8595dbc3f0b3ae3c5eaedaa22bec9badfc5ba1eb1bdc66",
+    "wind-reed": "521ae275e0daf54c9d726505bf9bcd500a34522507bc081be09a35b791f8aea7",
     "capacity-chain": "1889b674dfc0d088ed2c8df2dc0d68471b8dcbb2bd0a9c83eb7a8ddfb0297bd2",
     "capacity-phrase": "afbb67cfea8149b3a0fb03c423f44135a97b99cf5c6abd4cac5050369a10d1af",
     "capacity-step": "37d6a4dd1cfb160b546f2b41b0f89e87ee0f77c966fcf5d06cfe5b820974e0cf",
@@ -430,13 +451,14 @@ view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "o
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","amp-warning","amp-warning-help","palm","snare","help","model","plate"))
 pages += ("capacity-chain","capacity-phrase","capacity-step","capacity-vary")
+pages += ("wind-presets","wind-brass","wind-keys","wind-jet","wind-reed","wind-lip","wind-help")
 pages += ("bow-presets","bow-settings","bow-help","bow-keys")
 pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","baroque-bach","baroque-wtc",
           "baroque-bach-play","baroque-wtc-play","baroque-keys")
 pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("capacity-", "tab-", "vary-", "metal-", "rock-", "bow-", "baroque-")) or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("capacity-", "tab-", "vary-", "metal-", "rock-", "wind-", "bow-", "baroque-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

@@ -21,6 +21,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 Since **v0.10.0**, in the [source build](#build-and-play):
 
+- [Play 14 winds and brass sounds](#winds-and-brass) with linked slurs, pressure control and a trombone slide.
 - [Bigger songs](#write-a-pattern): 2,048 phrases and 256 chains, up from 128 each. Existing songs load, play and save exactly as before.
 
 New in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10.0)**:
@@ -135,7 +136,7 @@ From 16 go **Right** once, twice or three times for the lessons in order. Follow
 Select a track on PLAY and use **SOUND → Preset**. The catalogue follows picker order. PACK entries appear only with the [sound pack](#sound-pack). LOOP has its own sample picker.
 
 <!-- BEGIN generated presets -->
-**189 built-in presets** in 18 categories. The [optional sound pack](#sound-pack) adds 24 presets.
+**203 built-in presets** in 19 categories. The [optional sound pack](#sound-pack) adds 24 presets.
 
 | SOUND category | Built-in | Presets |
 | --- | ---: | --- |
@@ -149,9 +150,10 @@ Select a track on PLAY and use **SOUND → Preset**. The catalogue follows picke
 | FX | 5 | Bent tine, Beacon, Jet stream, Frost dust, Undertow |
 | Strings | 17 | Violas, Cello dark, High silk, Rosin, Wide swell, Pizzicato, String box, Solo Violin, Violin Spiccato, Violin Sautille, Violin Legato, Violin Bridge, Violin Section, Viola, Cello, Violone 16', Viola d'amore<br>**PACK (3)** Orch strings, Solo violin, Solo cello |
 | Choir | 7 | Open ah, Evening, Silver ee, Round oh, Low oo, Whisper, Vespers |
-| Brass | 6 | Fanfare, Velvet horn, Short stab, Cup mute, Tuba, Parade<br>**PACK (4)** French horn, Trumpet, Trombone, Brass section |
+| Brass | 11 | Fanfare, Velvet horn, Short stab, Cup mute, Tuba, Parade, Natural Trumpet, Natural Horn, Trumpet, Horn, Trombone<br>**PACK (4)** French horn, Trumpet, Trombone, Brass section |
 | Texture | 8 | Cloud bank, Steam, Ice shelf, Dark stars, Old radio, Tin ocean, Dust halo, Soft prism<br>**PACK (2)** Rainfall, Strong wind |
 | Baroque | 8 | Harpsichord 8', Harpsichord 8'+8', Harpsichord 8'+4', Harpsichord Lute, Clavichord, Clavichord Bebung, Spinet, Virginal |
+| Winds | 9 | Sopranino Recorder, Alto Recorder, Traverso, Flute, Concert Piccolo, Oboe, Bassoon, Clarinet, Contrabassoon |
 | Kit 808 | 5 | 808 kick, 808 snare, 808 hat, 808 tom, 808 clap |
 | Kit Room | 5 | Room kick, Room snare, Room hat, Room tom, Room rim |
 | Kit Lo-fi | 5 | Dust kick, Dust snare, Dust hat, Dust tom, Dust bell |
@@ -173,6 +175,10 @@ Scroll past **All Settings** on SOUND to edit the engine, envelope, filter and T
 ### Bowed strings
 
 Load **Strings → Solo Violin**. Try Violin Section for two players or Violin Legato for linked notes. In Keys, hold a pad and raise the left stick for vibrato. [Strokes, pressure and legato timing](docs/MANUAL.md#bowed-strings)
+
+### Winds and brass
+
+On **SOUND → Preset**, choose **Winds** for recorders, flutes and reeds or **Brass** for trumpets, horns and trombone. In Keys, raise the left stick to add pressure. For a slur, set the first note to **GAT 7** and use a second instrument slot with **Attack Type → Slurred** on the next sixteenth. [Controls and examples](docs/MANUAL.md#winds-and-brass)
 
 ### Baroque keyboards
 

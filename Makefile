@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: capacity-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: capacity-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -131,6 +131,7 @@ endif
 .PHONY: clean
 clean:
 	$(RM) build/readme-presets
+	$(RM) build/wind-test build/wind-budget build/wind-budget-aarch64 build/wind-listen
 	$(RM) build/capacity build/capacity-aarch64 build/capacity*.tfly build/capacity*.wav
 	$(RM) build/amp-test build/amp-test-aarch64 build/brick-bench.tar.gz
 	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
@@ -269,11 +270,11 @@ baroque-listen: baroque-test
 
 # Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
+brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -327,3 +328,27 @@ capacity-aarch64:
 	mkdir -p build
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/capacity-aarch64 tests/capacity.c $(ENGINE) -lm
+
+.PHONY: wind-test wind-budget wind-budget-aarch64 wind-listen
+wind-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/wind-test tests/wind.c $(ENGINE) -lm
+	./build/wind-test
+
+wind-budget:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/wind-budget tests/wind_budget.c $(ENGINE) -lm
+	./build/wind-budget
+
+wind-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/wind-budget-aarch64 tests/wind_budget.c $(ENGINE) -lm
+
+wind-listen:
+	mkdir -p build/m56b
+	$(CC) $(CFLAGS) $(WARN) -o build/wind-listen tools/wind_listen.c $(ENGINE) -lm
+	./build/wind-listen >build/m56b/probes.tsv
+	cp docs/reports/TF-M56b-LISTEN.md build/m56b/LISTEN.md
+	cp CREDITS build/m56b/
+	cd build/m56b && sha256sum *.wav *.tfly >takes.sha256 && tar czf listen.tar.gz *.wav *.tfly LISTEN.md CREDITS probes.tsv takes.sha256

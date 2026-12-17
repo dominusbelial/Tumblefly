@@ -489,6 +489,7 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    if (a->orch.model>=ORCH_JET) return ENGINE_ROW+WIDTH+2+BOW_FIELDS-(a->orch.model==ORCH_JET);
     if (a->orch.model) return ENGINE_ROW+WIDTH+3+BOW_FIELDS;
     int n=type==PLUCK ? (a->piece.variant ? 3 : 1) : 0;
     if (type==DRUM) n=1+(a->piece.variant || model==SNARE ? 2 : model==KICK || model==TOM);
@@ -502,6 +503,10 @@ int patch_field(int type, int row) {
 }
 int piece_field(const Instrument *a, int row) {
     int type=a->param[TYPE], extra=row-patch_rows(type);
+    if (a->orch.model>=ORCH_JET && row>=WIDTH+2) {
+        int i=row-WIDTH-2;
+        return BOW_FIELD+i+(a->orch.model==ORCH_JET && i>=WIND_EXTRA);
+    }
     if (a->orch.model && row>=WIDTH+3) return BOW_FIELD+row-WIDTH-3;
     if (extra<0) return patch_field(type,row);
     if (type==PLUCK) return extra==2 ? DETAIL : extra ? REGISTER : CONTACT;
@@ -560,7 +565,8 @@ static void amp_change(UI *u, int row, int d, bool coarse, bool reset) {
 
 int tone_rows(const UI *u, int type) {
     if (type<ENSEMBLE || u->song.source[u->track].param[SOURCE_TYPE]==LOOP) return 2;
-    if (u->song.instrument[selected_instrument(u)].orch.model) return 3;
+    int model=u->song.instrument[selected_instrument(u)].orch.model;
+    if (model) return model==ORCH_BOW ? 3 : 2;
     return 2+patch_rows(type)-(WIDTH+2);
 }
 int tone_field(int type, int row) {
@@ -653,6 +659,21 @@ static void before_patch_edit(UI *u, Instrument *a, int field) {
         int id=preset_id(a);
         if (id!=EMPTY) sel->factory=id+1;
     }
+}
+
+// Reloaded edits have no factory ID. Match the other controls, using
+// attack to distinguish e.g. the two bassoons when resetting the bore.
+static int wind_default(const Instrument *a, int field) {
+    int best=BOW_FIELDS+2, id=SOPRANINO;
+    for (int j=SOPRANINO; j<PRESETS; j++) {
+        Orchestra o=preset_sound(j).orch;
+        if (o.model!=a->orch.model) continue;
+        int diff=preset[j].core[ATTACK]!=a->param[ATTACK];
+        for (int k=1; k<BOW_FIELDS; k++)
+            diff+=k!=field && o.value[k]!=a->orch.value[k];
+        if (diff<best) { best=diff; id=j; }
+    }
+    return id;
 }
 
 static void change(UI *u, int d, bool coarse, bool reset) {
@@ -807,10 +828,20 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; a->orch=(Orchestra){0}; }
         if (y==DRUM_MODEL || y>=PARAMS) {
             if (y>=BOW_FIELD) {
-                int i=y-BOW_FIELD, step=coarse && bow_max[i]==100 ? 10 : 1;
+                int i=y-BOW_FIELD;
+                bool wind=a->orch.model>=ORCH_JET;
+                int max=wind ? (i==WIND_LINK ? SLURRED : 100) : bow_max[i];
+                int step=coarse && max==100 ? 10 : 1;
                 uint8_t *x=a->orch.value+i;
-                *x=reset ? preset_sound(SOLO_VIOLIN).orch.value[i] :
-                    bound(*x+step*d,bow_min[i],bow_max[i]);
+                if (reset) {
+                    int id=SOLO_VIOLIN;
+                    if (wind) {
+                        id=u->selection[a-u->song.instrument].factory-1;
+                        if (id<SOPRANINO || id>=PRESETS || preset_sound(id).orch.model!=a->orch.model)
+                            id=wind_default(a,i);
+                    }
+                    *x=preset_sound(id).orch.value[i];
+                } else *x=bound(*x+step*d,wind ? 0 : bow_min[i],max);
             } else if (y==DRUM_MODEL) set_model(a,reset ? KICK : bound(drum_choice(a)+d,0,DRUMS+PLATES-2));
             else if (y==REGISTER) {
                 int stop=a->piece.variant;

@@ -45,7 +45,7 @@ static bool replace(const char *text) {
 
 static void format(void) {
     setup();
-    assert(SOLO_VIOLIN==179 && PRESETS==189);
+    assert(SOLO_VIOLIN==179 && SOPRANINO==189);
     assert(!scene_add(&s,0));
     s.arrangement.scene[0].sounds=1;
     char err[128];
@@ -263,7 +263,7 @@ static void tones(void) {
         engine_render(&e,x,RATE);
         assert(!e.voice[0][0].stage);
     }
-    for (int id=SOLO_VIOLIN; id<PRESETS; id++) {
+    for (int id=SOLO_VIOLIN; id<SOPRANINO; id++) {
         a=preset_sound(id);
         for (int key=24; key<=120; key+=12) stem(a,key,90,false,NULL);
     }

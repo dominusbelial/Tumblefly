@@ -52,7 +52,7 @@ static void tune(Engine *e, int t, Voice *v) {
         double factor=v->base/old;
         v->increment*=factor;
         v->delta*=factor;
-        if (p[TYPE]>=PLUCK) sound_control(v,e->mod[t],v->increment,false);
+        if (p[TYPE]>=PLUCK || v->patch.orch.model) sound_control(v,e->mod[t],v->increment,false);
     }
 }
 
@@ -105,7 +105,7 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     float target[COEFFS]={a,g*a,g*g*a,gain*(pan>0 ? 1-pan : 1),gain*(pan<0 ? 1+pan : 1),
                           clamp(index,0,100)*0.1f,clamp(p[WIDTH]+100*m[MOD_WIDTH],1,99)*0.01f};
     double inc=v->base*exp2f(m[MOD_PITCH]);
-    if (p[TYPE]>=PLUCK) sound_control(v,m,inc,init);
+    if (p[TYPE]>=PLUCK || v->patch.orch.model) sound_control(v,m,inc,init);
     if (init) {
         memcpy(v->coeff,target,sizeof target);
         v->increment=inc;
@@ -197,7 +197,11 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
     tune(e,t,v);
     if (v->patch.orch.model) {
-        bow_start(e,v);
+        if (v->patch.orch.model==ORCH_BOW) bow_start(e,v);
+        else {
+            v->noise^=e->song.seed^(uint32_t)v->serial*0x9e3779b9u;
+            if (!v->noise) v->noise=1;
+        }
         v->bow.joined=e->frame;
     }
     coefficients(e,t,v,true);
@@ -743,9 +747,9 @@ static void plan_step(Engine *e, int t, int p, int step, int beat, bool roll) {
 }
 
 // Lane pairs 1/2, 3/4, 5/6 carry independent lines. Only an explicit
-// one-tick overlap can donate a bow. The higher lane still awaits its
+// one-tick overlap can donate a voice. The higher lane still awaits its
 // gate decrement in voice_tick. A fresh arrival cannot donate again.
-static bool link_bow(Engine *e, int t, int k, int note, int inst, int level, int offset) {
+static bool link_voice(Engine *e, int t, int k, int note, int inst, int level, int offset) {
     Instrument *a=e->song.instrument+inst;
     const uint8_t *p=a->orch.value;
     Voice *dst=&e->voice[t][k];
@@ -753,15 +757,20 @@ static bool link_bow(Engine *e, int t, int k, int note, int inst, int level, int
         int lane=k^i;
         Voice *v=&e->voice[t][lane];
         if (!v->stage || v->stage==TAIL || v->owner || v->arpeggiated ||
-            v->gate!=1+(lane>k) || !v->patch.orch.model || v->bow.joined==e->frame) continue;
+            v->gate!=1+(lane>k) || v->patch.orch.model!=a->orch.model || v->bow.joined==e->frame) continue;
         if (i && !offset && !v->bow.offset) continue;
         const uint8_t *old=v->patch.orch.value;
-        if (old[BOW_BODY]!=p[BOW_BODY] || old[PLAYERS]!=p[PLAYERS] ||
-            !!old[BOW_RING]!=!!p[BOW_RING]) continue;
+        int model=a->orch.model;
+        if (model==ORCH_BOW) {
+            if (old[BOW_BODY]!=p[BOW_BODY] || old[PLAYERS]!=p[PLAYERS] ||
+                !!old[BOW_RING]!=!!p[BOW_RING]) continue;
+        } else if (old[WIND_COLOR]!=p[WIND_COLOR] || old[WIND_REGISTER]!=p[WIND_REGISTER] ||
+                   v->patch.param[TYPE]!=a->param[TYPE]) continue;
         end_layers(e,t,v,false);
         if (v!=dst) {
             end_layers(e,t,dst,false);
-            memcpy(dst,v,offsetof(Voice,bow)+sizeof(Bow));
+            memcpy(dst,v,model==ORCH_BOW ? offsetof(Voice,bow)+sizeof(Bow) :
+                   model==ORCH_JET ? offsetof(Voice,wind)+sizeof v->wind : offsetof(Voice,wind.jet));
             v->stage=IDLE;
             v->gate=v->effect=0;
         }
@@ -772,8 +781,10 @@ static bool link_bow(Engine *e, int t, int k, int note, int inst, int level, int
         memcpy(b->old,b->phase,sizeof b->old);
         b->cross=144;
         b->prior_level=dst->level;
-        b->mix=.22f+.007f*p[BOW_POSITION];
-        b->spread=.00003466f*a->param[SECTION_SPREAD];
+        if (model==ORCH_BOW) {
+            b->mix=.22f+.007f*p[BOW_POSITION];
+            b->spread=.00003466f*a->param[SECTION_SPREAD];
+        }
         dst->patch=*a;
         dst->instrument=inst;
         dst->note=note;
@@ -783,6 +794,15 @@ static bool link_bow(Engine *e, int t, int k, int note, int inst, int level, int
         dst->base=0;
         tune(e,t,dst);
         dst->increment=dst->base*exp2f(e->mod[t][MOD_PITCH]);
+        if (model==ORCH_LIP) {
+            struct Wind *w=&dst->wind;
+            if (w->remaining) b->previous=fmin(.45,b->previous*(1+w->slide));
+            w->remaining=p[WIND_EXTRA]*144;
+            if (w->remaining) {
+                w->slide=b->previous/dst->increment-1;
+                w->step=-w->slide/w->remaining;
+            }
+        }
         dst->steady=false;
         coefficients(e,t,dst,false);
         return true;
@@ -835,7 +855,7 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             level=(level*(last+i)+last)/(2*last);
         }
         const Orchestra *o=&e->song.instrument[f->instrument].orch;
-        if (!o->model || o->value[STROKE]!=LEGATO || r.hits || !link_bow(e,t,k,note,f->instrument,level,f->offset))
+        if (!o->model || o->value[STROKE]!=(o->model==ORCH_BOW ? LEGATO : SLURRED) || r.hits || !link_voice(e,t,k,note,f->instrument,level,f->offset))
             trigger(e,t,v,note,f->instrument,level,EMPTY);
         if (o->model) v->bow.offset=f->offset;
 #ifdef TUTORIAL_TEST

@@ -212,7 +212,10 @@ typedef struct {
     uint8_t variant:4, choke:4;
     uint8_t amount, detail;
 } Piece;
-enum { ORCH_BOW=1 };
+enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP };
+enum { TONGUED, SLURRED };
+enum { WIND_LINK, WIND_COLOR, WIND_EDGE, TONGUE, WIND_REGISTER, WIND_EXTRA, WIND_VIB };
+enum { JET_SIZE=512 };
 enum { DETACHE, SPICCATO, SAUTILLE, LEGATO, BRIDGE, STROKES };
 enum { VIOLIN_BODY, VIOLA_BODY, CELLO_BODY, BASS_BODY, BODIES };
 // Shared Spread remains in the Ensemble patch. Other fields are bytes
@@ -635,7 +638,14 @@ typedef struct {
         SampleVoice sample;
         Cloud cloud;
         Section section;
-        Bow bow;
+        struct {
+            Bow bow; // Shared phase, link, pressure and body state
+            struct Wind {
+                float tongue, settle, bloom, decay, dynamics, slide, step, fraction, color, weight;
+                int remaining, delay, write;
+                float jet[JET_SIZE];
+            } wind;
+        };
         Choir choir;
         Synth synth;
         struct { uint32_t phase, rotor; float bar[5], click; } organ;

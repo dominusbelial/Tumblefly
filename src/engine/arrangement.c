@@ -160,7 +160,9 @@ void scene_queue(Engine *e, int slot) {
 // the active union member without pulling unused lines through the cache.
 static void copy_voice(Voice *dst, const Voice *src) {
     size_t n=offsetof(Voice,string);
-    switch (src->patch.param[TYPE]) {
+    if (src->patch.orch.model>=ORCH_JET)
+        n=src->patch.orch.model==ORCH_JET ? offsetof(Voice,wind)+sizeof src->wind : offsetof(Voice,wind.jet);
+    else switch (src->patch.param[TYPE]) {
     case PLUCK: case PIPE: n=sizeof *src; break;
     case SAMPLE: n+=sizeof src->sample; break;
     case GRANULAR: n+=sizeof src->cloud; break;

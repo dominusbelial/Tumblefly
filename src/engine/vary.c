@@ -295,7 +295,10 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
         if ((u->patch[i]&v->locks) || (v->scope!=VS_SOUND && !u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
         Roll r=stream(v,V_SOUNDS,i);
         Orchestra *o=&s->instrument[i].orch;
-        if (o->model) {
+        if (o->model>=ORCH_JET) {
+            o->value[WIND_EDGE]=vary(&r,o->value[WIND_EDGE],4*r.size,0,100);
+            o->value[TONGUE]=vary(&r,o->value[TONGUE],5*r.size,0,100);
+        } else if (o->model) {
             // Preserve stroke and desk identity across linked arrivals.
             o->value[BOW_POSITION]=vary(&r,o->value[BOW_POSITION],4*r.size,0,100);
             o->value[ROSIN]=vary(&r,o->value[ROSIN],5*r.size,0,100);

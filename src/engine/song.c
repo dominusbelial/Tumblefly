@@ -417,6 +417,10 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (!order || end || !read_caption(a,cursor)) goto bad;
             continue;
         }
+        // M56a treats unknown #tf-orch models as errors. A distinct comment
+        // lets that reader retain the fallback, with the same payload here.
+        bool wind=key && version>=7 && !strcmp(key,"#tf-orch-wind");
+        if (wind) key="#tf-orch";
         bool row=key && version>=7 && !strcmp(key,"#tf-row");
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
@@ -453,7 +457,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
         else if (!detail && !strcmp(key,"#tf-orch")) {
-            if (order || n!=3+BOW_FIELDS || v[0]!=a->count-1 || (unsigned)v[1]>=INSTRUMENTS) goto bad;
+            if (order || n!=3+BOW_FIELDS || (wind && v[2]==ORCH_BOW) || v[0]!=a->count-1 || (unsigned)v[1]>=INSTRUMENTS) goto bad;
             uint64_t bit=UINT64_C(1)<<v[1];
             if (!(sounds[a->count]&bit) || (orchestras[a->count]&bit) ||
                 !orch_read(&(part ? part : tmp)->instrument[v[1]],v+2)) goto bad;
@@ -847,7 +851,7 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             fprintf(f,"\n%sslices %d",prefix,i);
             for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
         }
-        if ((!pack && type!=p[TYPE]) || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
+        if (s->instrument[i].orch.model || (!pack && type!=p[TYPE]) || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
                                     (SOUND_END-FILTER_TYPE)*sizeof(int))) {
             fprintf(f,"\n#tf-sound %d %d %d",scene,i,pack ? TRIANGLE : p[TYPE]);
             for (int j=FILTER_TYPE; j<SOUND_END; j++) fprintf(f," %d",p[j]);
@@ -1072,14 +1076,23 @@ const uint8_t bow_max[BOW_FIELDS]={STROKES-1,100,100,BODIES-1,3,100,100};
 
 bool orch_read(Instrument *a, const int *v) {
     Piece p=a->piece;
-    if (a->param[TYPE]!=ENSEMBLE || a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
-    if (!v[0]) {
+    int type=a->param[TYPE];
+    if (a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
+    switch (v[0]) {
+    case 0:
         for (int i=1; i<=BOW_FIELDS; i++) if (v[i]) return false;
-        return true;
+        return type==ENSEMBLE || type==PIPE || type==PULSE || type==SAW;
+    case ORCH_JET: if (type!=PIPE) return false; break;
+    case ORCH_REED: if (type!=PULSE && type!=SAW) return false; break;
+    case ORCH_BOW: case ORCH_LIP: if (type!=ENSEMBLE) return false; break;
+    default: return false;
     }
-    if (v[0]!=ORCH_BOW) return false;
-    for (int i=0; i<BOW_FIELDS; i++)
-        if (v[i+1]<bow_min[i] || v[i+1]>bow_max[i]) return false;
+    for (int i=0; i<BOW_FIELDS; i++) {
+        if (v[0]==ORCH_BOW) {
+            if (v[i+1]<bow_min[i] || v[i+1]>bow_max[i]) return false;
+        } else if ((unsigned)v[i+1]>(i==WIND_LINK ? SLURRED : 100) ||
+                   (v[0]==ORCH_JET && i==WIND_EXTRA && v[i+1])) return false;
+    }
     a->orch.model=v[0];
     for (int i=0; i<BOW_FIELDS; i++) a->orch.value[i]=v[i+1];
     return true;
@@ -1088,7 +1101,7 @@ bool orch_read(Instrument *a, const int *v) {
 void orch_write(FILE *f, const Instrument *a, int scene, int id) {
     if (!a->orch.model) return;
     if (id==EMPTY) fprintf(f,"\norch");
-    else fprintf(f,"\n#tf-orch %d %d",scene,id);
+    else fprintf(f,"\n#tf-orch%s %d %d",a->orch.model==ORCH_BOW ? "" : "-wind",scene,id);
     fprintf(f," %d",a->orch.model);
     for (int i=0; i<BOW_FIELDS; i++) fprintf(f," %d",a->orch.value[i]);
 }

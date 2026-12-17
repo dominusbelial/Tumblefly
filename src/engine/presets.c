@@ -3,7 +3,7 @@
 #include <string.h>
 
 const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX",
-    "Strings","Choir","Brass","Texture","Baroque","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Rock","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
+    "Strings","Choir","Brass","Texture","Baroque","Winds","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Rock","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
 
 // The common patch controls are followed by the engine's own controls,
 // in PATCH order. Unused controls keep the defaults when switching types.
@@ -215,6 +215,20 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Cello", STRINGS,ENSEMBLE,59,0,8,155,86,74,4350,12,LP, 0,0,18),
     PATCH("Violone 16'", STRINGS,ENSEMBLE,62,0,8,180,86,88,3450,12,LP, 0,0,18),
     PATCH("Viola d'amore", STRINGS,ENSEMBLE,65,0,7,130,84,650,5100,12,LP, 0,0,17),
+    PATCH("Sopranino Recorder", WINDS,PIPE,57,0,5,94,88,31,9900,8,LP, 16,48),
+    PATCH("Alto Recorder", WINDS,PIPE,50,0,7,112,90,39,7400,8,LP, 11,25),
+    PATCH("Traverso", WINDS,PIPE,48,0,12,140,89,64,5200,9,LP, 48,17),
+    PATCH("Flute", WINDS,PIPE,51,0,9,140,92,55,8600,7,LP, 26,34),
+    PATCH("Concert Piccolo", WINDS,PIPE,60,0,6,110,86,33,12500,6,LP, 25,55),
+    PATCH("Oboe", WINDS,SAW,51,0,8,112,85,42,7600,12,LP, 0),
+    PATCH("Bassoon", WINDS,SAW,42,0,10,124,85,58,4600,10,LP, 0),
+    PATCH("Clarinet", WINDS,PULSE,50,0,9,135,87,55,6450,8,LP, 0),
+    PATCH("Contrabassoon", WINDS,SAW,32,0,13,140,85,65,3750,11,LP, 0),
+    PATCH("Natural Trumpet", BRASS,ENSEMBLE,48,0,6,93,85,48,9400,13,LP, 0,0,47),
+    PATCH("Natural Horn", BRASS,ENSEMBLE,40,0,19,172,90,80,3950,10,LP, 0,0,15),
+    PATCH("Trumpet", BRASS,ENSEMBLE,48,0,7,108,86,45,10200,13,LP, 0,0,51),
+    PATCH("Horn", BRASS,ENSEMBLE,44,0,15,151,88,85,4800,11,LP, 0,0,21),
+    PATCH("Trombone", BRASS,ENSEMBLE,46,0,11,134,86,67,6350,12,LP, 0,0,34),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -296,8 +310,29 @@ Instrument preset_sound(int id) {
         {DETACHE,60,67,BASS_BODY,1,40,0},
         {DETACHE,44,45,VIOLA_BODY,1,80,85}
     };
-    _Static_assert(sizeof bows/sizeof *bows==PRESETS-SOLO_VIOLIN,"bow table");
-    if (id>=SOLO_VIOLIN && id<PRESETS) {
+    _Static_assert(sizeof bows/sizeof *bows==SOPRANINO-SOLO_VIOLIN,"bow table");
+    static const Orchestra winds[]={
+        // Breath, overblow, tongue, register, unused, vibrato
+        {ORCH_JET,{0,16,48,74,77,0, 6}},
+        {ORCH_JET,{0,11,25,58,50,0, 4}},
+        {ORCH_JET,{0,48,17,42,29,0,31}},
+        {ORCH_JET,{0,26,34,37,47,0,43}},
+        {ORCH_JET,{0,25,55,53,90,0,24}},
+        // Bore, reed, tongue, break, air, vibrato
+        {ORCH_REED,{0,85,92,64, 0,28,38}},
+        {ORCH_REED,{0,26,78,74, 0,37,16}},
+        {ORCH_REED,{0,49,65,48,53,15, 0}},
+        {ORCH_REED,{0, 6,78,74, 0,37,16}},
+        // Bell, bloom, tongue, settle, slide, vibrato
+        {ORCH_LIP,{0,86,20,83,23,0,13}},
+        {ORCH_LIP,{0,27,89,42,72,0,32}},
+        {ORCH_LIP,{0,98,29,70,32,0,21}},
+        {ORCH_LIP,{0,39,71,50,56,0,38}},
+        {ORCH_LIP,{0,52,48,67,49,0,12}}
+    };
+    _Static_assert(sizeof winds/sizeof *winds==PRESETS-SOPRANINO,"wind table");
+    if (id>=SOPRANINO && id<PRESETS) a.orch=winds[id-SOPRANINO];
+    if (id>=SOLO_VIOLIN && id<SOPRANINO) {
         a.orch.model=ORCH_BOW;
         memcpy(a.orch.value,bows[id-SOLO_VIOLIN],BOW_FIELDS);
     }
@@ -341,6 +376,8 @@ int preset_category(const Instrument *inst) {
     if (t==DRUM || t==SAMPLE || t==NOISE) return CAT_DRUMS;
     if (t==PLUCK) return inst->piece.variant ? CAT_BAROQUE : CAT_PLUCK;
     if (t==MALLET || t==MEMBRANE) return CAT_MALLET;
+    if (inst->orch.model==ORCH_LIP) return CAT_BRASS;
+    if (inst->orch.model>=ORCH_JET) return CAT_WINDS;
     if (t==VOICE) return CAT_CHOIR;
     if (t==ENSEMBLE) return CAT_STRINGS;
     if (t==ANALOG) return CAT_BASS;

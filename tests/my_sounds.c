@@ -172,6 +172,14 @@ int main(void) {
     assert(!pack_load(&bank,"."));
     round_trip();
     bow_files();
+    for (int i=SOPRANINO; i<=TROMBONE; i++) {
+        Instrument patch=preset_sound(i);
+        assert(!sound_save(&list,"WIND",&patch,&bank));
+        sounds_scan(&list);
+        assert(list.count==1 && !memcmp(&patch,&list.item[0].patch,sizeof patch));
+        assert(!sound_delete(&list,0));
+    }
+    assert(!rmdir("sounds"));
     bad_files();
     assert(!sound_save(&list,"B",&patch[FM],&bank));
     assert(!sound_save(&list,"A",&patch[SAW],&bank));

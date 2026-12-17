@@ -429,6 +429,130 @@ static inline float resonate(BodyMode *m, float x) {
     return m->gain*m->z;
 }
 
+// All three families share the bow's phase handoff, pressure and two modes.
+// Only the jet reads the circular delay. Its loop gain is always below one.
+static void wind_control(Voice *v, const float *mod, double pitch, bool init) {
+    Bow *b=&v->bow;
+    struct Wind *w=&v->wind;
+    const uint8_t *p=v->patch.orch.value;
+    int model=v->patch.orch.model;
+    b->pressure=unit(mod[MOD_BRIGHT]);
+    double top=!init && v->increment>pitch ? v->increment : pitch;
+    if (w->remaining && b->previous>top) top=b->previous;
+    b->mip=mip(1.016*top);
+    float color=.01f*p[WIND_COLOR];
+    if (model==ORCH_JET) {
+        double period=fmax(2.1,fmin(JET_SIZE-2,1/pitch));
+        w->delay=(int)period;
+        w->fraction=period-w->delay;
+        w->color=.01f*p[WIND_EDGE]*unit((.48-top*2)*10);
+    } else if (model==ORCH_REED) {
+        // Break zero selects double reed. A six-semitone transition
+        // introduces even partials above the single reed's lower register.
+        float high=unit((v->note-12-p[WIND_REGISTER])/6.f);
+        w->color=p[WIND_REGISTER] ? high*high*(3-2*high) : 1;
+    }
+    // Compensate small bore and bell projection below the first mode.
+    float weight=1;
+    if (model==ORCH_REED && !p[WIND_REGISTER])
+        weight+=unit((.55f-color)*4)*.94f*unit((190-pitch*RATE)/125);
+    if (model==ORCH_LIP) weight+=.64f*unit((180-pitch*RATE)/115);
+    w->weight=weight;
+    if (!init) return;
+    b->weight=weight;
+    w->dynamics=.01f*v->level;
+    w->tongue=.01f*p[TONGUE];
+    if (model==ORCH_REED) {
+        b->body[0]=mode(210+750*color,210-110*color);
+        b->body[1]=mode(620+2150*color,570-300*color);
+    } else if (model==ORCH_LIP) {
+        b->body[0]=mode(180+510*color,210+120*color);
+        b->body[1]=mode(480+2850*color,410+680*color);
+        w->settle=.00032f*p[WIND_REGISTER];
+        w->decay=expf(-1.f/(90+6*p[WIND_REGISTER]));
+        w->bloom=1;
+        b->opening=expf(-1.f/(130+35*p[WIND_EDGE]));
+    }
+}
+
+static inline float wind_source(const Engine *e, int model, int band, uint32_t phase, float blend) {
+    if (model==ORCH_JET) {
+        const float *sine=e->table[0][0];
+        float x=lookup(sine,phase);
+        return x+blend*(lookup(sine,2*phase)-x);
+    }
+    const float (*wave)[TABLE+1]=e->table[band];
+    float odd=lookup(wave[2],phase);
+    return odd+blend*(1.5f*lookup(wave[3],phase)-odd);
+}
+
+static float wind_frame(const Engine *e, Voice *v) {
+    Bow *b=&v->bow;
+    struct Wind *w=&v->wind;
+    const uint8_t *p=v->patch.orch.value;
+    int model=v->patch.orch.model;
+    float target=b->pressure>b->stick ? b->pressure : b->stick;
+    b->depth=clean(b->depth+.001f*(target-b->depth));
+    w->dynamics+=.003f*(.01f*v->level-w->dynamics);
+    float drive=.70f*w->dynamics+.30f*b->depth;
+    float blend;
+    double pitch=v->increment;
+    if (model==ORCH_JET)
+        blend=w->color*(.10f+.44f*drive+.12f*b->depth+.002f*p[WIND_REGISTER]);
+    else if (model==ORCH_REED)
+        blend=w->color*(.18f+.008f*p[WIND_EDGE])*(.56f+.44f*drive);
+    else {
+        w->bloom=clean(w->bloom*b->opening);
+        w->settle=clean(w->settle*w->decay);
+        if (w->remaining) {
+            pitch*=1+w->slide;
+            w->slide+=w->step;
+            w->remaining--;
+        }
+        pitch*=1-w->settle;
+        drive*=1-.74f*w->bloom;
+        blend=.52f+.46f*drive;
+    }
+    double turn=TURN;
+    if (b->depth && p[WIND_VIB]) {
+        float z=b->depth*(.00011552453f*p[WIND_VIB])*lookup(e->table[0][0],b->vibrato);
+        turn*=1+z*(1+.5f*z);
+    }
+    b->vibrato+=492132;
+    float x=wind_source(e,model,b->mip,b->phase[0],blend);
+    b->phase[0]+=(uint32_t)(turn*(pitch>.45 ? .45 : pitch));
+    if (b->cross) {
+        if (!w->remaining) {
+            float old=wind_source(e,model,b->old_mip,b->old[0],blend);
+            b->old[0]+=(uint32_t)(turn*b->previous);
+            x+=(old-x)*(b->cross/144.f);
+        }
+        b->cross--;
+    }
+    float breath=noise(v);
+    b->scrape+=.38f*(breath-b->scrape);
+    float pulse=w->tongue*(breath-b->scrape+.42f*x);
+    w->tongue=clean(w->tongue*.996f);
+    if (model==ORCH_JET) {
+        int i=w->write-w->delay;
+        float a=w->jet[i&(JET_SIZE-1)];
+        float back=a+w->fraction*(w->jet[(i-1)&(JET_SIZE-1)]-a);
+        float air=.0017f*p[WIND_COLOR]*(.6f+drive);
+        float jet=.58f*back+.40f*x+air*breath+.26f*pulse;
+        w->jet[w->write]=jet;
+        w->write=(w->write+1)&(JET_SIZE-1);
+        return (.47f*x+.49f*jet)*(.78f+.36f*drive);
+    }
+    bool lip=model==ORCH_LIP;
+    float edge=lip ? .042f+(.12f+.0051f*p[WIND_COLOR])*drive*drive :
+                     .14f+.007f*p[WIND_EDGE]*drive;
+    b->low+=edge*(x-b->low);
+    x=b->low+.25f*pulse+(lip ? .008f : .0011f*p[WIND_EXTRA])*b->scrape;
+    float bell=lip ? drive*(.58f+.013f*p[WIND_COLOR]) : .54f+drive;
+    b->weight+=.003f*(w->weight-b->weight);
+    return b->weight*(.78f*x+.46f*resonate(b->body,x)+bell*resonate(b->body+1,x))*(.74f+.38f*drive);
+}
+
 void bow_start(const Engine *e, Voice *v) {
     static const int wood[BODIES][4]={
         {465,125,2750,910}, {360,105,2110,740},
@@ -565,6 +689,10 @@ static float chip_frame(Voice *v, uint32_t inc) {
 }
 
 void sound_control(Voice *v, const float *mod, double pitch, bool init) {
+    if (v->patch.orch.model>=ORCH_JET) {
+        wind_control(v,mod,pitch,init);
+        return;
+    }
     const int *p=v->patch.param;
     float color=0;
     switch (p[TYPE]) {
@@ -700,6 +828,7 @@ static int granular(const Bank *bank, Voice *v, float *out) {
 }
 
 int sound_frame(const Engine *e, Voice *v, float *out) {
+    if (v->patch.orch.model>=ORCH_JET) { out[0]=wind_frame(e,v); return 1; }
     const float *sine=e->table[0][0];
     int type=v->patch.param[TYPE];
     if (type==PLUCK) { out[0]=v->patch.piece.variant ? keyboard(e,v) : pluck(&v->string); return 1; }

@@ -5,7 +5,7 @@
 
 - [Install](#install) · [Sound pack](#sound-pack) · [Build and play](#build-and-play) · [Remap input](#remap-input)
 - [Controls](#tabs-and-controls) · [Undo](#undo-and-redo) · [Metronome](#metronome) · [VIEW](#view) · [Grid](#grid-controls)
-- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
+- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
 - [Tools](#play-and-record-a-tool) · [Patterns](#write-a-pattern) · [Rhythm](#set-the-rhythm) · [Ratchets](#ratchets-and-step-conditions) · [Scenes](#arrange-a-song) · [Vary](#vary-a-song)
 - [Scales](#choose-a-scale) · [Tuning](#choose-a-tuning) · [Chords](#make-a-chord-progression) · [Arpeggiator](#arpeggiator)
 - [Sticks](#sticks-and-the-same-with-buttons) · [FX and AMP](#master-effects) · [Resample](#perform-and-resample) · [MIDI out](#play-an-external-instrument)
@@ -445,7 +445,7 @@ contain takes. [My Sounds](#my-sounds) appears after your first save.
 LOOP keeps its own sample picker.
 
 The groups are Bass, Lead, Pad, Keys, Pluck, Mallet, Drums, FX, Strings,
-Choir, Brass, Texture, Baroque, Kit 808, Kit Room, Kit Lo-fi, Kit Glitch and
+Choir, Brass, Texture, Baroque, Winds, Kit 808, Kit Room, Kit Lo-fi, Kit Glitch and
 **Kit Rock**. The first five sounds in each kit are kick, snare, hat, tom
 and accent. Move left/right between kits to keep one of those five parts
 highlighted. Load one part at a time. To build a multi-instrument pattern,
@@ -2041,6 +2041,51 @@ each section and leave headroom for releases, chords and scene fades.
 The [listening guide](reports/TF-M56a-LISTEN.md) includes short
 comparisons and the first eight bars of Winter.
 
+### Winds and brass
+
+On **SOUND**, press **A** on **Preset**. Move left/right to **Winds**
+or **Brass**, up/down to a sound and press **A**. The picker labels the
+three models JET, REED and LIP. **Concert Piccolo** is in Winds. The
+original Piccolo and Jet flute remain in Lead. The new sounds use
+concert pitch throughout. Natural horns and trumpets accept any note.
+Choose the partials of the desired crook when writing a natural call.
+
+Scroll into **All Settings**. Use **A + left/right** for fine changes,
+**A + up/down** for larger changes, **Select + B** to reset a field,
+**X** to preview and **Y** for help. Changing Engine removes the model.
+Save a variant with **Save As My Sound**.
+
+| Model | Sounds | What the controls do |
+|---|---|---|
+| Air jet | Sopranino Recorder (flautino), Alto Recorder, Traverso, Flute, Concert Piccolo | Breath adds air noise. Overblow mixes in the octave as pressure rises. Register raises its starting share. |
+| Reed | Oboe, Bassoon, Clarinet, Contrabassoon | Bore raises the two resonance frequencies. Reed opens the tone. Air adds noise. Break at 0 gives a double reed. Above 0 it sets the start of the single reed transition at MIDI key 12 + Break. Clarinet starts at F4 and adds even harmonics over six semitones. |
+| Lip | Natural Trumpet (clarino), Natural Horn, Trumpet, Horn, Trombone | Bell raises the resonances and adds bite at high levels. Bloom slows the opening. Settle starts the pitch a little flat and controls how long it takes to centre. Slide sets the duration of a connected glide, 3 ms per unit. |
+
+**Tongue** sets the initial pulse. Higher note levels give a stronger,
+brighter sound. In **Keys**, raise the left stick while holding a note to
+increase pressure. To write a swell, route a slow LFO to **Bright** in
+MODS. The larger of stick and positive Bright controls intensity and a
+5.5 Hz vibrato. **Vibrato** sets its maximum depth up to 20 cents.
+Clarinet starts at zero, so pressure changes colour without a pitch wobble.
+
+**Tongued or slurred.** Load the same sound in two instrument slots.
+In PHRASE press **Select + X** on the arrival slot and set **Attack Type**
+to **Slurred**. Use GAT 7 on the previous sixteenth, or GAT 13 an eighth
+before the join. The extra tick lets the next note inherit the sounding
+air column and envelope. Match Breath and Register on jets, Bore and
+Break on reeds, Bell and Settle on brass. Keep the same underlying engine.
+Use the same lane, or its partner for offset ornaments as in
+[bowed strings](#bowed-strings). A gap, cut, unmatched sound or repeated
+hit starts a fresh attack. Try GAT 2 for short bassoon notes.
+
+**Trombone.** Leave Slide at zero for a direct pitch change. For a
+glissando, set Slide to 100 in the Slurred slot and join two notes a
+fifth apart. The change takes 300 ms. A fresh attack never glides.
+For a written bend use signed PITCH on empty continuation steps.
+
+The [listening studies](reports/TF-M56b-LISTEN.md) include editable
+examples and the opening tutti of Brandenburg Concerto No. 2.
+
 ### Baroque keyboards
 
 On a Tracker track, press **A** on **SOUND → Preset**, choose
@@ -2719,6 +2764,23 @@ drops the bow settings on save. My Sounds stores the same payload from
 model onward on an optional `orch` line before `slices`. Older versions
 skip standalone sounds containing the new line.
 
+Winds extend the same model IDs and field count. The writer uses
+`#tf-orch-wind target instrument model attack p1 p2 tongue p4 p5 vibrato`
+after `#tf-sound`. Attack is 0 for Tongued or 1 for Slurred. The other
+controls run from 0 to 100. My Sounds uses `orch` from model onward.
+
+| Model | Fallback | p1 | p2 | p4 | p5 |
+|---|---|---|---|---|---|
+| 2 | Pipe | Breath | Overblow | Register | 0 |
+| 3 | Saw or Pulse | Bore | Reed | Break | Air |
+| 4 | Ensemble | Bell | Bloom | Settle | Slide |
+
+The reader also accepts these IDs on `#tf-orch`. M56a and v0.10.0
+reject unknown IDs on that tag, so saves use the longer spelling.
+Those versions ignore the wind comment, play the underlying sound
+and lose the extra controls on resave. Their standalone sound readers
+skip patches with unfamiliar models.
+
 The Baroque Pluck stops use `#tf-keyboard target instrument stop palm 0 [sensitivity]`.
 Stops 7–11 select single, double, octave, tangent and Bebung. Both
 percentages run from 0 to 100. Omitted sensitivity means fixed attack.
@@ -3120,10 +3182,16 @@ to check the scores and `make bow-test` for string articulations.
 `make baroque-listen` uses the desktop build to export the keyboard examples.
 `make bow-listen` writes the bow comparisons and studies to `build/m56a/`.
 
+`make wind-test` checks register sweeps, slurs and the score.
+`make wind-listen` writes the listening pack to `build/m56b/`.
+`make wind-budget` measures desktop costs.
+
 After `./build.sh`, run `make brick-bench-pack`. Extract
 `build/brick-bench.tar.gz` in a writable location. From the extracted
 `brick-bench/` directory run `./budget-aarch64`,
-`./metal-budget-aarch64` and `./bow-budget-aarch64`. The third probe measures bowed strings. The archive includes the songs, samples,
+`./metal-budget-aarch64`, `./bow-budget-aarch64` and
+`./wind-budget-aarch64`. The third probe measures bowed strings.
+The fourth measures winds, brass and the opening tutti. The archive includes the songs, samples,
 fixtures and recording directory. The second probe sweeps zero through
 eight amps on centred and stereo chords, counts late blocks per scene
 and compares scalar and batched cost at eight tracks. Allow 5.33 ms
