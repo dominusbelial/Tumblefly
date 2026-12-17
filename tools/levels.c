@@ -64,6 +64,12 @@ static Level measure(int n, int start, int end) {
 // starts with the three original hits, followed by one of each drum model.
 static int target(int id) {
     int cat=preset[id].category;
+    if (id>=COLD_TREMOLO && id<PRESETS) {
+        if (id<=GLASS_CLEAN) return -18;
+        if (id==METAL_KICK) return -16;
+        if (id<=TOM18) return -19;
+        return id==X_HAT || id==DARK_BOW || id==PING_BOW ? -24 : -22;
+    }
     if (cat==CAT_BASS) return -16;
     if (cat==CAT_PAD || cat==CAT_TEXTURE || cat==CAT_FX) return -20;
     if (cat==CAT_DRUMS) {
@@ -89,9 +95,10 @@ static void reset(void) {
     memset(s.send,0,sizeof s.send);
 }
 
-static Level single(int id) {
+static Level single(int id, bool paired) {
     reset();
     s.instrument[0]=preset_sound(id);
+    if (paired) s.amp[0]=amp_preset[id-COLD_TREMOLO];
     int cat=preset[id].category;
     bool pad=cat==CAT_PAD, weather=cat==CAT_TEXTURE && id>=PRESETS;
     int hold=weather ? 7*RATE : pad ? 3*RATE : RATE*8/10;
@@ -118,13 +125,16 @@ static bool kits(bool check, bool save) {
     int n=(int)((int64_t)song_bars(&s)*4*60*RATE/s.bpm);
     if (n<WINDOW || n>MAX_FRAMES) return false;
     int drums[ALL_PRESETS];
-    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS) return false;
+    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+PRESETS-METAL_KICK) return false;
     bool ok=true;
     int count=2+categories(&bank)-CAT_808;
-    for (int k=0; k<count; k++) {
+    for (int k=0; k<=count; k++) {
         int cat=k<2 ? CAT_DRUMS : CAT_808+k-2;
         int part[ALL_PRESETS];
-        if (cat==CAT_DRUMS) {
+        if (k==count) {
+            cat=CAT_DRUMS;
+            memcpy(part,(int[]){METAL_KICK,METAL_SNARE,X_HAT,TOM12,SHORT_STACK},5*sizeof(int));
+        } else if (cat==CAT_DRUMS) {
             for (int j=0; j<3; j++) part[j]=drums[3*k+j];
             part[3]=drums[3+TOM];
             part[4]=drums[3+RIM];
@@ -180,7 +190,13 @@ int main(int argc, char **argv) {
     puts("id\tname\tcategory\tkind\tgain\ttrim\tpeak\tLUFSm\tHP150\ttarget");
     for (int i=0; i<count; i++) {
         Instrument a=preset_sound(i);
-        Level l=single(i);
+        if (i>=COLD_TREMOLO && i<=GLASS_CLEAN) {
+            Level wet=single(i,true);
+            printf("amp\t%s\tPluck\tAmp\t-\t-\t%.2f\t%.2f\t%.2f\t-18\n",
+                   preset[i].name,wet.peak,wet.full,wet.small);
+            if (!isfinite(wet.full) || fabs(wet.full+18)>1.5 || wet.peak>=0) failed++;
+        }
+        Level l=single(i,false);
         int goal=target(i);
         printf("%d\t%s\t%s\t%s\t%d\t%d\t%.2f\t%.2f\t%.2f\t%d\n",i,preset[i].name,
                category_name[preset[i].category],type_name[a.param[TYPE]],a.param[GAIN],a.param[TRIM],

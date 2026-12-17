@@ -46,7 +46,8 @@ static void patch_value(char *s, size_t n, int field, int value) {
         else snprintf(s,n,"%c","AEIOU"[i]);
     } else snprintf(s,n,"%d",value);
 }
-static const char *const drums[]={"Kick","Snare","Hat shut","Hat open","Tom","Clap","Rim","Cowbell"};
+static const char *const drums[]={"Kick","Snare","Hat shut","Hat open","Tom","Clap","Rim","Cowbell",
+    "Crash","Ride bow","Ride bell","China","Splash","Stack"};
 static const char *const material[]={"Marimba","Vibes","Glass","Bell"};
 
 static void color(SDL_Renderer *r, int c) {
@@ -204,6 +205,7 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==0) return "DEMO";
     if (file==TUTORIAL_FILE) return "TUTORIAL";
     if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
+    if (file==KIT_FILE) return "KIT DEMO";
     if (file==DIALOGUE_FILE) return "DIALOGUE";
     if (file==FORCES_FILE) return "FORCES";
     if (file==MODELS_FILE) return "MODELS";
@@ -1439,7 +1441,10 @@ static void bus_page(const UI *u, SDL_Renderer *r, bool compact) {
     int stride=rows>9 ? 320/rows : 35;
     bool live=compact && u->layer;
     if (!compact) rect(r,26,86,468,574,PANEL);
-    for (int i=0,x=compact ? 20 : 52; i<5; i++) {
+    if (row>=AMP_ROW) {
+        text(r,compact ? 20 : 52,compact ? 68 : 116,2,MINT,"AMP  /  TRACK %d",u->track+1);
+        text(r,compact ? 370 : 295,compact ? 68 : 116,2,BLUE,"PRE-SEND");
+    } else for (int i=0,x=compact ? 20 : 52; i<5; i++) {
         int w=strlen(title[i])*12;
         text(r,x,compact ? 68 : 116,2,i==page ? MINT : MUTED,"%s",title[i]);
         if (i==page) rect(r,x,compact ? 86 : 141,w,3,MINT);
@@ -1451,8 +1456,27 @@ static void bus_page(const UI *u, SDL_Renderer *r, bool compact) {
         fx_take(u,r,24,329,32);
         return;
     }
-    scrollbar(r,compact ? 632 : 499,compact ? 94 : 169,compact ? 318 : 436,first[page],rows,BUS_ROWS);
-    for (int i=first[page]; i<first[page+1]; i++) {
+    if (row>=AMP_ROW) {
+        static const char *const control[]={"PRESET","DRIVE","TIGHT","BASS","MID","TREBLE","VOICING","PRESENCE","CAB","OUTPUT"};
+        const Amp *amp=s->amp+u->track;
+        int id=amp_choice(amp);
+        for (int i=0; i<=AMP_FIELDS; i++) {
+            char buf[32];
+            int k=i-1, v=i ? amp->value[k] : 0;
+            bool active=row==AMP_ROW+i;
+            if (!i) strcpy(buf,!id ? "Off" : id==5 ? "Custom" : preset[COLD_TREMOLO+id-1].name);
+            else if (!id) strcpy(buf,"-");
+            else if (k==AMP_CAB) strcpy(buf,v ? "Open Back" : "Closed 4x12");
+            else if (k==AMP_OUTPUT) snprintf(buf,sizeof buf,"%d DB",-v);
+            else snprintf(buf,sizeof buf,k==AMP_TIGHT ? "%d HZ" : "%d",v);
+            if (compact) compact_row(r,94+stride*i,stride-2,3,active,control[i],buf);
+            else {
+                text(r,52,169+42*i,3,TEXT,"%s",control[i]);
+                cell(r,223,169+42*i,248,active,buf);
+            }
+        }
+    } else scrollbar(r,compact ? 632 : 499,compact ? 94 : 169,compact ? 318 : 436,first[page],rows,AMP_ROW);
+    for (int i=first[page]; i<first[page+1] && i<AMP_ROW; i++) {
         int y=169+40*(i-first[page]);
         if (!page && i>=SEND_DELAY) y+=52;
         if (page==2 && i>=FX_BASE+GLUE) y+=20;
@@ -1519,7 +1543,7 @@ static void bus_page(const UI *u, SDL_Renderer *r, bool compact) {
              s->fx[PUMP_MODE] ? "BLUE KEY / FOLLOW AUDIO PEAKS" : "BLUE KEY / FOLLOW NOTE ONS");
     }
     if (compact) return;
-    text(r,52,628,2,BLUE,"UP / DOWN   %d / %d   %d BPM",row+1,BUS_ROWS,
+    text(r,52,628,2,BLUE,"UP / DOWN   %d / %d   %d BPM",row>=AMP_ROW ? row-AMP_ROW+1 : row+1,row>=AMP_ROW ? AMP_FIELDS+1 : AMP_ROW,
          u->playing ? (int)(u->live.position>>16) : s->bpm);
     rect(r,512,86,486,327,PANEL);
     text(r,546,111,3,u->layer ? GOLD : MINT,"%s",u->layer ? "LIVE" : "PERFORMANCE");
@@ -2163,6 +2187,9 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         }
         // The divider takes a visual line but is never a cursor stop.
         int rows=sound_rows(u)+1, focus=u->sound_row+(u->sound_row>=ENGINE_ROW);
+        int standard=ENGINE_ROW+patch_rows(a->param[TYPE]);
+        if (u->sound_row<standard && !a->piece.variant && !a->piece.amount && !a->piece.choke && !a->piece.detail)
+            rows=standard+1;
         int top=focus>6 ? focus-6 : 0;
         if (top>rows-SOUND_PAGE_ROWS) top=rows-SOUND_PAGE_ROWS;
         // Scrollbar tracks selectable settings, excluding the divider.
@@ -2179,13 +2206,22 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             const char *name;
             if (i>ENGINE_ROW) {
                 const int *p=a->param;
-                int f=patch_field(p[TYPE],i-ENGINE_ROW-1), v=p[f];
-                name=names[f];
-                if (*a->folder && f>=SLOT && f<=ROOT4 && f!=TRACKING)
+                int f=piece_field(a,i-ENGINE_ROW-1), v=f<PARAMS ? p[f] : 0;
+                name=f<PARAMS ? names[f] : NULL;
+                if (f==CHOKE_GROUP) {
+                    name="CHOKE";
+                    if (a->piece.choke) snprintf(buf,sizeof buf,"%d",a->piece.choke);
+                    else strcpy(buf,"OFF");
+                } else if (f>=PARAMS) {
+                    name=f==DETAIL ? (a->piece.variant ? "SIZE" : "TRIGGER") : p[TYPE]==PLUCK ? "PALM MUTE" :
+                         a->piece.variant ? "BRIGHTNESS" : p[DRUM_MODEL]==SNARE ? "RIMSHOT" :
+                         p[DRUM_MODEL]==TOM ? "TUNING" : "TRIGGER";
+                    snprintf(buf,sizeof buf,"%d",f==DETAIL ? a->piece.detail : a->piece.amount);
+                } else if (*a->folder && f>=SLOT && f<=ROOT4 && f!=TRACKING)
                     snprintf(buf,sizeof buf,"AUTO");
                 else if (f==TYPE) snprintf(buf,sizeof buf,"%s",type_name[v]);
                 else if (f>=FILTER_TYPE) patch_value(buf,sizeof buf,f,v);
-                else if (f==DRUM_MODEL) snprintf(buf,sizeof buf,"%s",drums[v]);
+                else if (f==DRUM_MODEL) snprintf(buf,sizeof buf,"%s",drums[drum_choice(a)]);
                 else if (f==MATERIAL) snprintf(buf,sizeof buf,"%s",material[v]);
                 else if (f==LOOP_ON) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
                 else if (f==LOOP_START || f==LOOP_END) snprintf(buf,sizeof buf,"%d.%d%%",v/10,v%10);
@@ -2820,7 +2856,11 @@ static void overlay(const UI *u, SDL_Renderer *r) {
     text_fit(r,x+8*z,y+52*z,w-16*z,z,TEXT,ALIGN_CENTRE,note);
     if (u->menu==LOAD_SLOT || u->menu==SAVE_SLOT) {
         bool save=u->menu==SAVE_SLOT;
-        scrollbar(r,x+w-6*z,y+8*z,56*z,save ? u->save_slot-1 : u->choice,1,save ? 16 : NEW_FILE);
+        // The demo, numbered slots and lessons occupy the first three
+        // quarters. Share the last quarter between the listening examples.
+        int last=NEW_FILE-1-TUTORIAL2_FILE;
+        int pos=u->choice<=TUTORIAL2_FILE ? 3*last*u->choice : TUTORIAL2_FILE*(3*last+u->choice-TUTORIAL2_FILE);
+        scrollbar(r,x+w-6*z,y+8*z,56*z,save ? u->save_slot-1 : pos,1,save ? 16 : 4*last*TUTORIAL2_FILE+1);
     }
     rect(r,x+8*z,y+69*z,w-16*z,z,LINE);
     text_fit(r,x,y+80*z,w,z+1,MINT,ALIGN_CENTRE,confirming(u) ? "A YES / B NO" : "A CHOOSE / B BACK");
@@ -2891,6 +2931,7 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         edit=false;
         a=row==ENGINE_ROW ? "ENGINE" : row==SAVE_SOUND_ROW ? "SAVE" : row==TONE_ROW ? "FILTER" :
           row==CATEGORY && type==LOOP ? "SAMPLE" : row<=PRESET && type!=LOOP ? "PRESETS" : NULL;
+        if (row>ENGINE_ROW && piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW)==DRUM_MODEL) a="MODEL";
         x=type==LOOP ? "SAMPLE" : !type && row<ENGINE_ROW ? "STEPS" : "PREVIEW";
         if (type==LOOP) { select="SELECT+A"; what="TEMPO"; }
         else if (row>=ENGINE_ROW) { select="SELECT+B"; what="RESET"; }
@@ -3070,6 +3111,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
         if (u->category==MY_SOUNDS) hint_line(r,small,1,"X","RENAME","SELECT+X","DELETE","START",start,NULL);
         else if (u->bank->pack) hint_line(r,small,1,"START",start,"MENU","CANCEL","PACK","CC0 SAMPLES",NULL);
         else hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
+    } else if (u->picker==MODEL_PICKER) {
+        hint_line(r,small,0,"D-PAD","MODEL","A","PICK","B","CANCEL","Y","HELP",NULL);
     } else if (u->picker==ENGINE_PICKER) {
         hint_line(r,small,0,"D-PAD","ENGINE","A","PICK","X","PRESETS","B","CANCEL",NULL);
         hint_line(r,small,1,"START",start,"MENU","CANCEL",NULL);
@@ -3851,15 +3894,16 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         hint_bar(u,r);
         return;
     }
-    const char *title=u->picker==ENGINE_PICKER ? "ENGINE" : u->picker==TONE_EDITOR ? "TONE" : "PRESETS";
+    const char *title=u->picker==MODEL_PICKER ? "DRUM MODEL" : u->picker==ENGINE_PICKER ? "ENGINE" : u->picker==TONE_EDITOR ? "TONE" : "PRESETS";
     text(r,x,small ? 27 : 46,z,MINT,"%s / T%d",title,u->track+1);
-    if (u->picker==ENGINE_PICKER) {
-        for (int i=0; i<TYPES; i++) {
+    if (u->picker==ENGINE_PICKER || u->picker==MODEL_PICKER) {
+        bool drum=u->picker==MODEL_PICKER;
+        for (int i=0; i<(drum ? DRUMS+PLATES-1 : TYPES); i++) {
             bool active=i==u->pick;
             int left=x+i%4*w/4, y=top+i/4*dy*7/4;
             rect(r,left,y,w/4-3*z,dy*7/4-3*z,active ? MINT : PANEL);
-            text(r,left+6*z,y+7*z,z,active ? BG : TEXT,"%s",type_name[i]);
-            if (p[TYPE]==i) text(r,left+6*z,y+18*z,z,active ? BG : BLUE,"NOW");
+            text(r,left+6*z,y+7*z,z,active ? BG : TEXT,"%s",drum ? drums[i] : type_name[i]);
+            if ((drum ? drum_choice(a) : p[TYPE])==i) text(r,left+6*z,y+18*z,z,active ? BG : BLUE,"NOW");
         }
     } else if (u->picker==TONE_EDITOR) {
         text(r,x+83*z,small ? 27 : 46,z,TEXT,"%s",type_name[p[TYPE]]);
@@ -4393,6 +4437,17 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     const char *title=tabs[u->screen];
     const HelpRow *lines=pages[u->screen];
     if (u->screen==SOUND && u->sound_row>ENGINE_ROW) lines=settings;
+    static const HelpPage articulation={{"PALM MUTE","DAMP THE STRING AFTER THE PICK"},
+        {"A ON MODEL","CHOOSE DRUM OR CYMBAL"},{"CHOKE 1-4","STOP SAME GROUP ON THIS TRACK"},
+        {"TRIGGER","FIXED ATTACK ON KICK OR SNARE"},{"RIMSHOT","ADD METAL SHELL RING"},
+        {"SIZE","LARGER PLATES SOUND LOWER"},{"BRIGHTNESS","ADD HIGH WASH"},{"TUNING","RAISE TOM PITCH"}};
+    static const HelpPage amp={{"LEFT/RIGHT","SELECT TRACK"},{"A + D-PAD","EDIT PRESET OR VALUE"},
+        {"DRIVE 0","BYPASS AND RESET AMP"},{"TIGHT","LOW CUT BEFORE DRIVE"},
+        {"VOICING","SCOOP TO FORWARD MIDS"},{"PRESENCE","HIGH SHELF"},{"CAB","CLOSED 4X12 OR OPEN BACK"},
+        {"OUTPUT","ATTENUATE AFTER CAB"},{"SIGNAL","ALL NOTES BEFORE SENDS"}};
+    if (u->screen==BUS && u->cursor[BUS]>=AMP_ROW) { title="AMP"; lines=amp; }
+    if (u->screen==SOUND && u->sound_row>ENGINE_ROW &&
+        piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)>=PARAMS) lines=articulation;
     if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) { title="KEYS"; lines=keys; }
     else if (u->menu) { title="MENU"; lines=menu; }
     else if (u->picker) {
@@ -4405,6 +4460,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         case RHYTHM_EDITOR: title="RHYTHM"; lines=rhythm; break;
         case PRESET_PICKER: title="PRESETS"; lines=preset; break;
         case LIVE_SCENE: title="SCENE"; lines=live; break;
+        case MODEL_PICKER: title="DRUM MODEL"; lines=articulation; break;
         case ENGINE_PICKER: title="ENGINE"; lines=engine; break;
         case TONE_EDITOR: title="TONE"; lines=tone; break;
         case TUNING_PICKER: title="TUNING"; lines=tuning; break;

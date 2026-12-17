@@ -146,6 +146,36 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Arpeg bells", MALLET,MALLET,88,0,2,330,50,420,8600,9,LP, CRYSTAL,66,78),
     PATCH("Chip arpeg", LEAD,CHIP,97,1,1,145,43,70,6200,12,LP, CHIP_PULSE,1,3),
     PATCH("Pluck cascade", PLUCK,PLUCK,90,1,1,510,60,255,7300,18,LP, 22,64,42,12),
+    SOUND("Cold Tremolo", PLUCK,PLUCK,88,0,0,1,520,88,80,12600,10, 17,98,6,4),
+    SOUND("Tight Rhythm", PLUCK,PLUCK,100,7,0,1,240,80,40,9600,8, 24,80,13,4),
+    SOUND("Low A Chug", PLUCK,PLUCK,100,8,0,1,220,76,35,8800,8, 22,82,10,3),
+    SOUND("Glass Clean", PLUCK,PLUCK,91,1,0,1,440,73,370,7600,11, 26,69,26,10),
+    SOUND("Twin kick", DRUMS,DRUM,91,4,0,0,0,100,145,13500,6, KICK,54,63,58,93,12),
+    SOUND("Alloy 14", DRUMS,DRUM,95,1,0,0,0,100,210,12800,10, SNARE,47,30,33,48,54),
+    SOUND("Dry 13", DRUMS,DRUM,98,4,0,0,0,100,140,11400,10, SNARE,32,29,30,46,31),
+    SOUND("Octoban", DRUMS,DRUM,99,0,0,0,0,100,185,9200,10, TOM,32,31,29,39,22),
+    SOUND("Rack 8", DRUMS,DRUM,99,0,0,0,0,100,190,8800,11, TOM,38,30,27,42,25),
+    SOUND("Rack 10", DRUMS,DRUM,99,0,0,0,0,100,200,8500,11, TOM,40,29,26,45,28),
+    SOUND("Rack 12", DRUMS,DRUM,99,0,0,0,0,100,210,8100,11, TOM,42,28,25,46,31),
+    SOUND("Rack 14", DRUMS,DRUM,99,0,0,0,0,100,220,7800,11, TOM,44,27,24,47,34),
+    SOUND("Floor 16", DRUMS,DRUM,99,0,0,0,0,100,230,7400,11, TOM,46,26,23,49,37),
+    SOUND("Floor 18", DRUMS,DRUM,99,0,0,0,0,100,240,7100,11, TOM,48,25,22,51,40),
+    SOUND("X-hat", DRUMS,DRUM,88,5,0,0,0,100,65,16600,9, CLOSED_HAT,0,25,21,69,48),
+    SOUND("Ice crash", DRUMS,DRUM,94,0,0,0,0,100,820,13700,10, OPEN_HAT,16,66,48,53,33),
+    SOUND("Thin crash", DRUMS,DRUM,90,0,0,0,0,100,900,12400,9, OPEN_HAT,21,57,41,64,39),
+    SOUND("Mist crash", DRUMS,DRUM,80,0,0,0,0,100,980,11300,8, OPEN_HAT,25,49,42,73,47),
+    SOUND("Rain crash", DRUMS,DRUM,80,0,0,0,0,100,1040,11800,8, OPEN_HAT,29,53,40,76,54),
+    SOUND("Dusk crash", DRUMS,DRUM,80,0,0,0,0,100,1120,10200,8, OPEN_HAT,34,44,36,80,61),
+    SOUND("Deep crash", DRUMS,DRUM,80,0,0,0,0,100,1200,9600,7, OPEN_HAT,40,39,36,85,71),
+    SOUND("Dark bow", DRUMS,DRUM,99,1,0,0,0,100,940,9100,9, OPEN_HAT,6,49,24,73,56),
+    SOUND("Dark bell", DRUMS,DRUM,92,0,0,0,0,100,880,9900,10, OPEN_HAT,6,60,21,48,50),
+    SOUND("Ping bow", DRUMS,DRUM,99,1,0,0,0,100,820,12300,9, OPEN_HAT,3,65,27,52,43),
+    SOUND("Ping bell", DRUMS,DRUM,80,0,0,0,0,100,770,13200,10, OPEN_HAT,3,77,25,36,39),
+    SOUND("Dark china", DRUMS,DRUM,92,0,0,0,0,100,720,11400,12, OPEN_HAT,97,42,62,74,54),
+    SOUND("Pin splash", DRUMS,DRUM,100,5,0,0,0,100,290,14900,12, OPEN_HAT,41,58,43,52,32),
+    SOUND("Rain splash", DRUMS,DRUM,100,4,0,0,0,100,350,12600,11, OPEN_HAT,36,53,39,62,48),
+    SOUND("Low splash", DRUMS,DRUM,100,4,0,0,0,100,430,11100,10, OPEN_HAT,33,49,37,70,62),
+    SOUND("Short stack", DRUMS,DRUM,100,4,0,0,0,100,110,14500,9, OPEN_HAT,68,24,58,81,66),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -189,6 +219,16 @@ Instrument preset_sound(int id) {
     if (t>=PLUCK) memcpy(a.param+start[t],r->extra,(end-start[t])*sizeof(int));
     a.param[FILTER_TYPE]=r->filter;
     a.param[TRIM]=r->trim;
+    static const Piece pieces[]={
+        {0,0,5,0},{0,0,68,0},{0,0,82,0},{0},
+        {0,0,72,0},{0,0,76,47},{0,0,18,0},
+        {0,0,100,0},{0,0,79,0},{0,0,59,0},{0,0,43,0},{0,0,30,0},{0,0,17,0},{0,0,6,0},{0},
+        {CRASH,0,68,9},{CRASH,0,53,25},{CRASH,0,39,41},{CRASH,0,49,58},{CRASH,0,32,76},{CRASH,0,24,93},
+        {RIDE_BOW,0,26,76},{RIDE_BELL,0,32,76},{RIDE_BOW,0,50,36},{RIDE_BELL,0,55,36},
+        {CHINA,0,36,64},{SPLASH,0,57,17},{SPLASH,0,41,46},{SPLASH,0,32,68},{STACK,0,62,52}
+    };
+    _Static_assert(sizeof pieces/sizeof *pieces==PRESETS-COLD_TREMOLO,"piece table");
+    if (id>=COLD_TREMOLO && id<PRESETS) a.piece=pieces[id-COLD_TREMOLO];
     return a;
 }
 
@@ -201,7 +241,7 @@ void load_preset(Song *s, int t, Instrument *inst, int id) {
         {ARPEG_DOWN,ARPEG_HARMONY,ARPEG_8T,2,85,0,1,0}
     };
     *inst=preset_sound(id);
-    if (id>=ARPEG_BELLS && id<PRESETS) {
+    if (id>=ARPEG_BELLS && id<=PLUCK_CASCADE) {
         s->arpeg[t]=patterns[id-ARPEG_BELLS];
         s->source[t].param[PATCH_ID]=inst-s->instrument;
     }

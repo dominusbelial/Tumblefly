@@ -11,6 +11,7 @@ void scene_capture(SceneState *a, const Song *s) {
     a->seed=s->seed;
     a->rhythm=s->rhythm;
     a->progression=s->progression;
+    memcpy(a->amp,s->amp,sizeof a->amp);
     memcpy(a->volume,s->volume,sizeof a->volume);
     memcpy(a->send,s->send,sizeof a->send);
     memcpy(a->feel,s->feel,sizeof a->feel);
@@ -32,6 +33,7 @@ void scene_restore(Song *s, const SceneState *a, bool sounds, int transpose) {
     s->enabled=a->enabled;
     s->rhythm=a->rhythm;
     s->progression=a->progression;
+    memcpy(s->amp,a->amp,sizeof s->amp);
     memcpy(s->volume,a->volume,sizeof s->volume);
     memcpy(s->send,a->send,sizeof s->send);
     memcpy(s->feel,a->feel,sizeof s->feel);
@@ -182,6 +184,7 @@ static void preserve(Engine *e) {
     memcpy(&o->song,&e->song,offsetof(Song,automation));
     size_t start=offsetof(Song,source);
     memcpy((char *)&o->song+start,(char *)&e->song+start,offsetof(Song,phrase)-start);
+    memcpy(o->amp,e->amp,sizeof o->amp);
     memcpy(o->song.instrument,e->song.instrument,sizeof o->song.instrument);
     // A fade keeps the outgoing letter's modulation until its tail ends.
     if (e->arranged) for (int i=0; i<MODS; i++)
@@ -289,6 +292,7 @@ static void switch_scene(Engine *e, int slot) {
     int fade=old && old->transition==SCENE_FADE && e->outgoing ? old->fade : 0;
     bool interrupted=e->tempo_clock<e->fade_units;
     if (fade) preserve(e);
+    memset(e->amp,0,sizeof e->amp);
     if (!fade || interrupted) for (int t=0; t<TRACKS; t++) {
         memcpy(e->bus.previous[t],e->stem[t],sizeof e->stem[t]);
         e->bus.source_fade[t]=256;

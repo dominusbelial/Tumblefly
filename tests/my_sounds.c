@@ -29,6 +29,8 @@ static void round_trip(void) {
         Instrument *a=&patch[i];
         *a=default_instrument;
         a->param[TYPE]=i;
+        if (i==PLUCK) a->piece.amount=76;
+        if (i==DRUM) { a->param[DRUM_MODEL]=OPEN_HAT; a->piece=(Piece){CHINA,2,35,60}; }
         a->param[PAN]=-35;
         a->param[FILTER_TYPE]=i%FILTERS;
         for (int j=SECTION_SPREAD; j<PARAMS; j++) a->param[j]=param_max[j]-1;

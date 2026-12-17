@@ -147,11 +147,18 @@ bool sound_read(MySound *sound, const char *file, int fd) {
     if (strncmp(s,"inst",4)) return false;
     s+=4;
     Instrument *a=&sound->patch;
+    *a=(Instrument){0};
     for (int i=0; i<SOUND_END; i++) if (!number(&s,&a->param[i])) return false;
     a->param[TRIM]=0;
     if (!strncmp(s,"\ntrim",5)) {
         s+=5;
         if (!number(&s,&a->param[TRIM])) return false;
+    }
+    if (!strncmp(s,"\npiece",6)) {
+        int v,m,g,d=0;
+        s+=6;
+        if (!number(&s,&v) || !number(&s,&m) || !number(&s,&g) ||
+            (*s==' ' && !number(&s,&d)) || !piece_read(a,v,m,g,d)) return false;
     }
     if (strncmp(s,"\nslices",7)) return false;
     s+=7;
@@ -224,6 +231,7 @@ static bool write_sound(const MySound *sound) {
     fprintf(f,"TFSOUND %d\n%s\ninst",*a->folder ? 2 : 1,sound->name);
     for (int i=0; i<SOUND_END; i++) fprintf(f," %d",a->param[i]);
     if (a->param[TRIM]) fprintf(f,"\ntrim %d",a->param[TRIM]);
+    piece_write(f,a,EMPTY,EMPTY);
     fprintf(f,"\nslices %d",a->slices.count);
     if (a->slices.count)
         for (int i=0; i<=a->slices.count; i++) fprintf(f," %d",a->slices.frame[i]);

@@ -167,6 +167,7 @@ static int save_edits(UI *u) {
     UPDATE(tuning);
     UPDATE(enabled);
     UPDATE(volume);
+    UPDATE(amp);
     UPDATE(send);
     UPDATE(rhythm);
     UPDATE(feel);
@@ -372,6 +373,7 @@ static void song_path(char path[64], int file) {
     if (file==0) strcpy(path,"songs/demo.tfly");
     else if (file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
     else if (file==TUTORIAL2_FILE) strcpy(path,"songs/tutorial2.tfly");
+    else if (file==KIT_FILE) strcpy(path,"songs/kit-demo.tfly");
     else if (file==DIALOGUE_FILE) strcpy(path,"songs/dialogue.tfly");
     else if (file==FORCES_FILE) strcpy(path,"songs/forces.tfly");
     else if (file==MODELS_FILE) strcpy(path,"songs/models.tfly");
@@ -475,7 +477,11 @@ int patch_rows(int type) {
 }
 int sound_rows(const UI *u) {
     int id=selected_instrument(u);
-    return ENGINE_ROW+patch_rows(u->song.instrument[id].param[TYPE]);
+    const Instrument *a=u->song.instrument+id;
+    int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    int n=type==PLUCK;
+    if (type==DRUM) n=1+(a->piece.variant || model==SNARE ? 2 : model==KICK || model==TOM);
+    return ENGINE_ROW+patch_rows(type)+n;
 }
 int patch_field(int type, int row) {
     if (row==GAIN+1) return TRIM;
@@ -483,6 +489,55 @@ int patch_field(int type, int row) {
     if (row==WIDTH) return FILTER_TYPE;
     return row<WIDTH ? row : extra[type][row-WIDTH-1];
 }
+int piece_field(const Instrument *a, int row) {
+    int type=a->param[TYPE], extra=row-patch_rows(type);
+    if (extra<0) return patch_field(type,row);
+    if (type==PLUCK) return CONTACT;
+    return !extra ? CHOKE_GROUP : extra==1 ? CONTACT : DETAIL;
+}
+
+int drum_choice(const Instrument *a) {
+    return a->piece.variant ? DRUMS+a->piece.variant-1 : a->param[DRUM_MODEL];
+}
+
+static void set_model(Instrument *a, int id) {
+    if (drum_choice(a)==id) return;
+    a->piece=(Piece){.choke=a->piece.choke};
+    a->param[DRUM_MODEL]=id<DRUMS ? id : OPEN_HAT;
+    if (id>=DRUMS) {
+        a->piece.variant=id-DRUMS+1;
+        a->piece.amount=35;
+        a->piece.detail=50;
+    }
+}
+
+int amp_choice(const Amp *a) {
+    if (!a->value[AMP_DRIVE]) return 0;
+    for (int i=0; i<4; i++) if (!memcmp(a,amp_preset+i,sizeof *a)) return i+1;
+    return 5;
+}
+
+static void amp_change(UI *u, int row, int d, bool coarse, bool reset) {
+    Amp *a=&u->song.amp[u->track];
+    int i=row-AMP_ROW-1, id=amp_choice(a);
+    if (i<0) {
+        int next=reset ? 0 : (id==5 ? (d>0 ? 1 : 4) : (id+d+5)%5);
+        *a=next ? amp_preset[next-1] : (Amp){0};
+    } else {
+        if (!id) {
+            if (reset || (i==AMP_DRIVE && d<0)) return;
+            int sound=preset_id(u->song.instrument+selected_instrument(u));
+            *a=amp_preset[sound>=COLD_TREMOLO && sound<=GLASS_CLEAN ? sound-COLD_TREMOLO : 0];
+            if (i==AMP_DRIVE) return;
+        }
+        int step=coarse && amp_max[i]>=100 ? 10 : 1;
+        int value=reset ? (i==AMP_DRIVE ? 0 : amp_preset[0].value[i]) :
+            a->value[i]+d*step*(i==AMP_OUTPUT ? -1 : 1);
+        if (i==AMP_DRIVE && value<=0) *a=(Amp){0};
+        else a->value[i]=bound(value,amp_min[i],amp_max[i]);
+    }
+}
+
 int tone_rows(const UI *u, int type) {
     if (type<ENSEMBLE || u->song.source[u->track].param[SOURCE_TYPE]==LOOP) return 2;
     return 2+patch_rows(type)-(WIDTH+2);
@@ -593,6 +648,11 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         jump=y==CENTISECONDS ? 100 : y==BARS ? 8 : 10;
         break;
     case BUS:
+        if (y>=AMP_ROW) {
+            amp_change(u,y,d,coarse,reset);
+            send_command(u,(Command){.type=SYNC});
+            return;
+        }
         jump=10;
         if (y==TAPE_LENGTH) {
             if (!u->capture) u->bars=reset ? 1 : bound(u->bars+d,1,TAPE_BARS);
@@ -707,7 +767,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (u->sound_row<ENGINE_ROW || u->sound_row>=sound_rows(u)) return;
         Instrument *a=&u->song.instrument[selected_instrument(u)];
         int *p=a->param;
-        y=patch_field(p[TYPE],u->sound_row-ENGINE_ROW);
+        y=piece_field(a,u->sound_row-ENGINE_ROW);
         if (*a->folder && y>=SLOT && y<=ROOT4 && y!=TRACKING) {
             ui_message(u,"Fixed by instrument manifest");
             return;
@@ -720,7 +780,17 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (!a) return;
         p=a->param;
         before_patch_edit(u,a,y);
-        if (y==TYPE) detach_bank(a);
+        if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; }
+        if (y==DRUM_MODEL || y>=PARAMS) {
+            if (y==DRUM_MODEL) set_model(a,reset ? KICK : bound(drum_choice(a)+d,0,DRUMS+PLATES-2));
+            else if (y==CHOKE_GROUP) a->piece.choke=reset ? 0 : bound(a->piece.choke+d,0,4);
+            else {
+                uint8_t *x=y==CONTACT ? &a->piece.amount : &a->piece.detail;
+                *x=reset ? 0 : bound(*x+d*(coarse ? 10 : 1),0,100);
+            }
+            send_command(u,(Command){.type=SYNC});
+            return;
+        }
         if (y==TYPE || y==SLOT || y==ZONES || y==LOOP_ON)
             a->slices=(SliceMap){0};
         v=p+y;
@@ -768,7 +838,7 @@ sync:
     send_command(u,(Command){.type=SYNC});
 }
 
-const int fx_first[FX_GROUPS+1]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON,BUS_ROWS};
+const int fx_first[FX_GROUPS+1]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON,AMP_ROW,BUS_ROWS};
 
 int fx_group(int row) {
     int i=0;
@@ -1388,6 +1458,7 @@ static void loop_pick_action(UI *u, int action) {
                 a->param[GAIN]=100;
             }
             detach_bank(a);
+            a->piece=(Piece){0};
             a->param[TYPE]=SAMPLE;
             a->param[SLOT]=slot;
             a->param[ZONES]=1;
@@ -1887,6 +1958,7 @@ static void sound_picker(UI *u, int kind) {
     u->picker=kind;
     u->pick=0;
     if (kind==ENGINE_PICKER) u->pick=a->param[TYPE];
+    if (kind==MODEL_PICKER) u->pick=drum_choice(a);
     int mine=my_sound_index(u,a);
     if (kind==PRESET_PICKER && mine!=EMPTY) {
         u->category=MY_SOUNDS;
@@ -2034,6 +2106,21 @@ static void sound_action(UI *u, int action) {
         }
         return;
     }
+    if (kind==MODEL_PICKER) {
+        int count=DRUMS+PLATES-1;
+        if (action<=RIGHT) u->pick=(u->pick+count+d*(action<=DOWN ? 4 : 1))%count;
+        else if (action==EDIT) {
+            Instrument *a=simple_editable(u,t,false);
+            if (a && a->param[TYPE]==DRUM) {
+                before_patch_edit(u,a,DRUM_MODEL);
+                set_model(a,u->pick);
+                ui_sync_named(u,"DRUM MODEL");
+            }
+            u->picker=NO_PICKER;
+            transition(u);
+        }
+        return;
+    }
     int list[ALL_PRESETS], count=TYPES;
     if (kind==PRESET_PICKER) {
         if (action==LEFT || action==RIGHT) {
@@ -2059,6 +2146,7 @@ static void sound_action(UI *u, int action) {
         if (a && kind==ENGINE_PICKER) {
             if (type!=u->pick) {
                 before_patch_edit(u,a,TYPE);
+                a->piece=(Piece){0};
                 detach_bank(a);
                 a->slices=(SliceMap){0};
             }
@@ -2633,6 +2721,7 @@ static void vary_action(UI *u, int action) {
         char *end=strrchr(title,' ');
         if (end && end[1]=='v') *end=0;
     } else if (u->active_file==TUTORIAL_FILE) strcpy(title,"Slip Angle");
+    else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
         char path[64];
@@ -2663,7 +2752,9 @@ static void quick_action(UI *u, int action) {
     if (action==START) transport(u);
     else if (u->screen==SOUND) {
         if (action==EDIT && (u->sound_row==SAVE_SOUND_ROW || u->held[NAV])) sound_dialog(u,SAVE_SOUND);
-        else if (action==EDIT && u->sound_row==ENGINE_ROW) u->pick_tap=true;
+        else if (action==EDIT && (u->sound_row==ENGINE_ROW || (u->sound_row>ENGINE_ROW &&
+                 piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)==DRUM_MODEL)))
+            u->pick_tap=true;
         else if (action==EDIT && u->sound_row==TONE_ROW) sound_picker(u,TONE_EDITOR);
         else if (action==EDIT && type!=LOOP && u->sound_row<=PRESET) sound_picker(u,PRESET_PICKER);
         else if (type==LOOP && ((action==EDIT && u->sound_row==CATEGORY) || action==AUDITION))
@@ -3130,7 +3221,7 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (!down) {
         if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
-            if (u->screen==SOUND) sound_picker(u,ENGINE_PICKER);
+            if (u->screen==SOUND) sound_picker(u,u->sound_row==ENGINE_ROW ? ENGINE_PICKER : MODEL_PICKER);
             else if (u->screen==BUS) {
                 u->picker=FX_PICKER;
                 u->pick=fx_choice(&u->song,u->cursor[BUS]);

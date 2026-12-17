@@ -420,7 +420,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool detail=key && version>=7 && !strcmp(key,"#tf-s");
         bool header=key && version>=7 && (!strcmp(key,"#tf-scene") || !strcmp(key,"#tf-order"));
         bool offset=key && version>=7 && !strcmp(key,"#tf-offset");
-        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
+        if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
             strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
@@ -451,7 +451,20 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (offset) {
+        else if (!detail && (!strcmp(key,"#tf-piece") || !strcmp(key,"#tf-amp"))) {
+            if (order || n<2 || v[0]!=a->count-1 || !(part ? scene_mix : mix)) goto bad;
+            Song *s=part ? part : tmp;
+            int id=v[1];
+            if (!strcmp(key,"#tf-amp")) {
+                if ((unsigned)id>=tracks || n!=2+AMP_FIELDS || s->amp[id].value[AMP_DRIVE] ||
+                    !valid(v+2,amp_min,amp_max,AMP_FIELDS)) goto bad;
+                for (int j=0; j<AMP_FIELDS; j++) s->amp[id].value[j]=v[j+2];
+            } else {
+                if ((unsigned)id>=INSTRUMENTS || (n!=5 && n!=6) ||
+                    !(part ? (patches>>id)&1 : instruments[id]) ||
+                    !piece_read(&s->instrument[id],v[2],v[3],v[4],n==6 ? v[5] : 0)) goto bad;
+            }
+        } else if (offset) {
             if (!order || n!=2+MODS+TRACKS || (unsigned)v[0]>=(unsigned)a->count ||
                 (offsets&(1u<<v[0]))) goto bad;
             offsets|=1u<<v[0];
@@ -518,6 +531,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (scene<0 ? !instruments[id] : order || scene!=a->count-1 || !(patches&bit)) goto bad;
             Instrument *inst=&(scene<0 ? tmp : part)->instrument[id];
             int *p=inst->param;
+            if (!strcmp(key,"#tf-sound") && (inst->piece.variant || inst->piece.amount ||
+                inst->piece.choke || inst->piece.detail)) goto bad;
             if (!strcmp(key,"#tf-trim")) {
                 if (n!=3 || v[2]<param_min[TRIM] || v[2]>param_max[TRIM] || (trims[scene+1]&bit)) goto bad;
                 trims[scene+1]|=bit;
@@ -715,6 +730,10 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
     fputs(prefix,f);
     fprintf(f,"mix %d",s->bpm);
     for (int i=0; i<TRACKS; i++) fprintf(f," %d",s->volume[i]);
+    for (int t=0; t<TRACKS; t++) if (s->amp[t].value[AMP_DRIVE]) {
+        fprintf(f,"\n#tf-amp %d %d",scene,t);
+        for (int i=0; i<AMP_FIELDS; i++) fprintf(f," %d",s->amp[t].value[i]);
+    }
     fprintf(f,"\n%skey %d %d %d\n",prefix,s->root,s->scale,s->seed);
     const Rhythm *r=&s->rhythm;
     if (r->meter || r->group || r->swing || r->eighth || r->down || r->back || r->off || r->click)
@@ -820,6 +839,7 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             fprintf(f,"\n#tf-sound %d %d %d",scene,i,pack ? TRIANGLE : p[TYPE]);
             for (int j=FILTER_TYPE; j<SOUND_END; j++) fprintf(f," %d",p[j]);
         }
+        piece_write(f,s->instrument+i,scene,i);
         if (p[TRIM]) fprintf(f,"\n#tf-trim %d %d %d",scene,i,p[TRIM]);
         if (*folder) {
             fprintf(f,"\n#tf-map ");
@@ -998,4 +1018,31 @@ int song_insert(Song *s, const Recording *r, int row) {
     for (int i=0; i<r->length; i++)
         memcpy(s->phrase[ids[i/STEPS]][i%STEPS],r->step[i],sizeof r->step[i]);
     return dest;
+}
+
+// Ordinary patches stay readable by v7. Detail is optional on disk.
+bool piece_read(Instrument *a, int variant, int amount, int group, int detail) {
+    Piece p=a->piece;
+    if (p.variant || p.choke || p.amount || p.detail) return false;
+    int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    if ((unsigned)variant>=PLATES || (unsigned)amount>100 || (unsigned)group>4 ||
+        (unsigned)detail>100 || !(variant || amount || group || detail)) return false;
+    if (type==PLUCK) {
+        if (variant || group || detail) return false;
+    } else if (type==DRUM) {
+        if (variant && model!=OPEN_HAT) return false;
+        if (!variant && amount && model!=KICK && model!=SNARE && model!=TOM) return false;
+        if (!variant && detail && model!=SNARE) return false;
+    } else return false;
+    a->piece=(Piece){variant,group,amount,detail};
+    return true;
+}
+
+void piece_write(FILE *f, const Instrument *a, int scene, int id) {
+    Piece p=a->piece;
+    if (!(p.variant || p.amount || p.choke || p.detail)) return;
+    if (id==EMPTY) fprintf(f,"\npiece");
+    else fprintf(f,"\n#tf-piece %d %d",scene,id);
+    fprintf(f," %d %d %d",p.variant,p.amount,p.choke);
+    if (p.detail) fprintf(f," %d",p.detail);
 }

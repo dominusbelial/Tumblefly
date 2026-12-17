@@ -61,6 +61,12 @@ static void string_control(Voice *v, const float *mod, double pitch, bool init) 
     // Reduce the symmetric lowpass loss for short strings.
     s->blur=(.009f+.21f*(1-bright))/(1+120000*pitch*pitch);
     s->gain=expf(-(.65f+12*damp*damp)*s->divider/(RATE*pitch));
+    if (v->patch.piece.amount) {
+        // Symmetric loss has no group delay. Keep the first excitation intact.
+        float palm=.01f*v->patch.piece.amount;
+        s->blur+=palm*(.244f-s->blur);
+        s->gain*=expf(-20*palm*palm*s->divider/(RATE*pitch));
+    }
     if (pitch==s->pitch) return;
     s->pitch=pitch;
     double w=TAU*pitch, t=tan(w*.5);
@@ -154,14 +160,73 @@ static void drum_start(Voice *v) {
     DrumVoice *d=&v->drum;
     const int *p=v->patch.param;
     static const float seconds[]={.55f,.24f,.055f,.46f,.44f,.23f,.09f,.35f};
+    Piece piece=v->patch.piece;
     d->level=d->transient=1;
+    if (piece.variant) {
+        // Inharmonic plate modes. Strike-dependent initial velocities and
+        // tiny detunes avoid phase-locked wash without touching song RNG.
+        static const float hz[]={0,720,610,960,480,1150,850};
+        static const float length[]={0,1.5f,1.15f,1,.8f,.35f,.105f};
+        static const float ratios[]={1,1.417f,1.91f,2.367f,3.05f,4.23f,5.58f,7.31f};
+        int k=piece.variant;
+        v->noise^=(uint32_t)v->serial*0x9e3779b9u;
+        float base=hz[k]*(1.45f-.009f*piece.detail);
+        for (int i=0; i<8; i++) {
+            d->omega[i]=base*ratios[i]*(1+.007f*noise(v))/261.626f;
+            d->velocity[i]=(.8f+.2f*noise(v))*(i&1 ? -1 : 1);
+        }
+        d->loss=expf(-6/(RATE*length[k]*(.25f+.015f*p[LENGTH])));
+        d->high=d->slow=1;
+        d->bend=.001f*p[SWEEP];
+        return;
+    }
     d->bend=p[SWEEP]*.01f;
     d->loss=expf(-6/(RATE*seconds[p[DRUM_MODEL]]*(.18f+.02f*p[LENGTH])));
 }
 
+static float plate(Voice *v, float n) {
+    DrumVoice *d=&v->drum;
+    Piece p=v->patch.piece;
+    const int *a=v->patch.param;
+    bool ride=p.variant==RIDE_BOW || p.variant==RIDE_BELL;
+    float brightness=.01f*p.amount, pitch=v->increment*(1+d->bend);
+    float low=0, high=0;
+    // Coupled-form resonators. Bound the rotation below Nyquist, then
+    // use independent envelopes for the upper cluster and the bloom.
+    for (int i=0; i<8; i++) {
+        float w=pitch*d->omega[i];
+        w=w>.38f ? .38f : w;
+        float z=w*w;
+        float g=w*(6.2831853f+z*(-10.33543f+z*5.10033f));
+        d->plate[i]+=g*d->velocity[i];
+        d->velocity[i]-=g*d->plate[i];
+        if (i<4) low+=d->plate[i]; else high+=d->plate[i];
+    }
+    float stick=d->transient*.01f*a[CLICK];
+    float bloom=1-(p.variant==CRASH ? .82f : .32f)*d->slow;
+    d->prev+=.32f*(n-d->prev);
+    float wash=d->prev+(n-d->prev)*(.24f+brightness)*d->high;
+    float metal=low*.13f+high*(.06f+.14f*brightness)*d->high;
+    float bed=(.35f+.7f*d->body)*bloom;
+    float x=bed*(metal+(ride ? .39f : p.variant==STACK ? 1.65f : 1.1f)*wash);
+    if (ride) x+=d->plate[2]*(p.variant==RIDE_BELL ? .69f : .24f)*(.38f+.62f*d->high);
+    if (p.variant==CHINA || p.variant==STACK) x+=.32f*low*wash;
+    x+=stick*(.74f*n+.26f*high);
+    d->transient=clean(d->transient*.993f);
+    d->bend=clean(d->bend*.998f);
+    d->slow=clean(d->slow*.9993f);
+    d->high*=d->loss*d->loss;
+    d->level*=d->loss;
+    if (d->level<.00015f) v->stage=IDLE;
+    return d->level*x*(1+v->color)/(1+v->color*fabsf(x));
+}
+
 static float drum(const float *sine, Voice *v) {
     DrumVoice *d=&v->drum;
+    d->fixed=0;
     if (!d->level) return 0;
+    Piece piece=v->patch.piece;
+    if (piece.variant) return plate(v,noise(v));
     const int *p=v->patch.param;
     int model=p[DRUM_MODEL];
     float n=noise(v), body=d->body;
@@ -177,6 +242,8 @@ static float drum(const float *sine, Voice *v) {
     case COWBELL: ratio=2.1f; second=1.476f; break;
     default: ratio=4.3f; second=1.38f; break;
     }
+    if (model==TOM && piece.amount) ratio*=.54f+.019f*piece.amount;
+    if (model==SNARE && piece.amount) ratio+=.002f*(100-piece.amount);
     uint32_t step=(uint32_t)(TURN*fminf(.29f,pitch*ratio));
     d->phase+=step;
     d->second+=(uint32_t)(step*(double)second);
@@ -192,6 +259,15 @@ static float drum(const float *sine, Voice *v) {
         break;
     case CLOSED_HAT: case OPEN_HAT: x=.52f*hp+.47f*body*a*b; break;
     default: x=.58f*a+.48f*b*body; break;
+    }
+    if (model==SNARE && piece.amount)
+        x+=.0035f*piece.amount*(lookup(sine,d->phase*5)+.75f*lookup(sine,d->second*5));
+    int trigger=model==KICK ? piece.amount : piece.detail;
+    if (trigger && d->age<288) {
+        // Fixed, velocity-independent beater. Smooth the last millisecond.
+        uint32_t t=d->age;
+        float edge=lookup(sine,t*311385129u)+.56f*lookup(sine,t*192378743u);
+        d->fixed=trigger*.004f*edge*d->transient*(1-t/288.f);
     }
     x+=d->transient*p[CLICK]*.006f*n;
     d->transient=clean(d->transient*.992f);

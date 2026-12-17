@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test
+test: metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -95,9 +95,10 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-desktop make ui-test CFLAGS="$(CFLAGS)"
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/kit-demo.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
+	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
 	cmp app/songs/tutorial.tfly build/ui-fixture/songs/tutorial.tfly
 	cmp app/songs/tutorial2.tfly build/ui-fixture/songs/tutorial2.tfly
 	python3 tests/screens.py
@@ -112,6 +113,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen
 	$(RM) build/vary build/vary-test build/compose-tutorial2 build/tutorial2-test build/low-water.tfly build/tutorial2.tfly build/tutorial2-roundtrip.tfly build/tutorial2-captions.txt build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
@@ -178,3 +180,30 @@ tutorial2-test:
 scope-gates: tutorial-test
 	@set -e; for scope in track scene sound phrase; do \
 	    for seed in $$(seq 1 10); do ./build/tutorial-test $$seed $$scope; done; done
+
+.PHONY: metal-test
+metal-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/kitdemo tools/kitdemo.c $(ENGINE) -lm
+	./build/kitdemo > build/kit-demo.tfly
+	cmp app/songs/kit-demo.tfly build/kit-demo.tfly
+	$(CC) $(CFLAGS) $(WARN) -o build/metal tests/metal.c $(ENGINE) -lm
+	./build/metal
+
+.PHONY: metal-listen metal-budget metal-budget-aarch64
+metal-listen:
+	mkdir -p build/m52a
+	$(CC) $(CFLAGS) $(WARN) -o build/metal-listen tools/metal_listen.c $(ENGINE) -lm
+	./build/metal-listen >build/m52a/probes.tsv 2>build/m52a/stems.log
+	python3 tests/metal_audio.py >build/m52a/check.log
+	cp docs/reports/TF-M52a-LISTEN.md build/m52a/LISTEN.md
+
+metal-budget:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/metal-budget tests/metal_budget.c $(ENGINE) -lm
+	./build/metal-budget
+
+metal-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/metal-budget-aarch64 tests/metal_budget.c $(ENGINE) -lm

@@ -2,7 +2,7 @@
 # Slip Angle · build a techno track in 92 bars
 
 Save any open work first. Choose **Menu → Load Song → TUTORIAL**. From DEMO
-press Left eight times, or go Right once from 16. Press **A** twice, then
+press Left nine times, or go Right once from 16. Press **A** twice, then
 **Start**. Count four kicks to a bar. The hats divide each beat into four,
 so one bar fills the 16 steps of a phrase.
 
@@ -231,7 +231,7 @@ the two BPM values in PHRASE 14 too.
 ## Tutorial 2.0
 
 **Low Water** is 96 bars of dub techno in G Dorian. Load **Menu → Load
-Song → TUTORIAL 2**. From DEMO go Left seven times, or go Right twice
+Song → TUTORIAL 2**. From DEMO go Left eight times, or go Right twice
 from 16. Press **A** twice and **Start**. Leave the playback volume alone
 through F and G. How much bigger does the kick feel after sixteen seconds
 without it?

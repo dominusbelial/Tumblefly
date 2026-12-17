@@ -20,4 +20,4 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" "$image" \
     make -B CC="$cc" CPPFLAGS="$flags" OUT="$dest/tumblefly"
 cp app/config.json app/launch.sh app/buttons.cfg app/icon.png "$dest/"
 cp app/samples/*.wav "$dest/samples/"
-cp app/songs/demo.tfly app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly "$dest/songs/"
+cp app/songs/demo.tfly app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/kit-demo.tfly "$dest/songs/"

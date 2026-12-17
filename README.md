@@ -429,7 +429,7 @@ for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
 Press **A** on Preset or
-Category to browse the **123 built-in sounds** and any installed
+Category to browse the **153 built-in sounds** and any installed
 [pack sounds](#sound-pack). Left/right moves between
 groups, up/down highlights a sound, **A** loads it and **B** cancels.
 Each entry shows its engine and filter. On SOUND itself, left/right on
@@ -483,7 +483,7 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 Choose **Menu → Load Song** to try a showcase.
 From Demo, press left once for **Sounds**, twice for **Tools**, three times
 for **Motion**, four times for **Models**, five for **Forces**, six for **Dialogue**,
-seven for **Tutorial 2** or eight for **Tutorial**,
+seven for **Kit Demo**, eight for **Tutorial 2** or nine for **Tutorial**,
 then A twice and Start. Tools plays Orrery, Fireflies and Life
 over a Butterfly bass. Motion pairs Pendulums and Double with Rain, Swarm
 and a three-ring bass line. Models puts Bouncing Ball on marimba, Logistic
@@ -505,6 +505,21 @@ Press **A** to review, then **A** to confirm or **B** to cancel.
 **Menu → New Song** asks before creating four bars of bass, bells, drums
 and chords at your tempo, key and scale. Tracks 5–8 start disabled.
 File operations are available through the menu.
+
+### KIT DEMO
+
+From 16 press **Right** three times, then **A** twice and **Start**.
+[KIT DEMO](app/songs/kit-demo.tfly) needs no sound pack. Scenes A–G
+play the feet, two snares, toms, hats, rides, crashes and effects.
+H–K pair four Pluck sounds with their amps. L repeats two bars of the
+full kit and band four times at 220 BPM, then stops. Use ARRANGE to
+start at a particular group. Save edits to a numbered slot.
+
+The eight pads on each kit track trigger C4. T1 has both feet, Dry 13,
+Octoban, three splashes and Stack. T2 has Alloy 14, six toms from
+high to low and Dry 13. T3 has shut, open, X-hat, dark and ping rides
+(bow then bell), then china. T8 has the six crashes, china and stack.
+See the [listening guide](docs/reports/TF-M52a-LISTEN.md) for comparisons.
 
 ### Tutorial song
 
@@ -1884,8 +1899,8 @@ controls below Filter.
 
 | Engine | Try this |
 | --- | --- |
-| Pluck | Change Pick Position for a softer center or sharper edge. Increase Stretch for metallic overtones. |
-| Drum | Choose a model, then play different notes to tune it. Try Pitch Sweep, Click and Drive on a kick. |
+| Pluck | Change Pick Position for a softer center or sharper edge. Increase Stretch for metallic overtones. Below Stretch, raise Palm Mute to shorten the note and damp high harmonics. |
+| Drum | Tap A on Model to pick a drum or cymbal. Try Pitch Sweep, Click and Drive on a kick. Continue down past Length for Choke and model controls. |
 | Wavetable | Set Position to 50. On Mods route LFO 1 or a Butterfly axis to WAVE POS on that track with amount 40. |
 | Supersaw | Set Saws from 1 to 7. Mix brings the detuned voices in around the center saw. Stereo Spread separates them. |
 | Organ | Set five harmonic levels, then add Key Click and Rotary motion. |
@@ -1897,6 +1912,19 @@ controls below Filter.
 | Membrane | Tension tunes the skin. Damping shortens the ring and Strike brings out the higher modes. |
 | Analog | Two oscillators plus a lower octave. Turn up Sub and Pitch Drop for a booming bass. Glide slides from the last note on this track and patch. Drive adds harmonics. |
 | Chip | Choose Pulse, Triangle or Noise. Duty selects four pulse widths. Crush holds each quantized sample for longer. Try a short release with the arpeggiator. |
+
+**Drums and cymbals.** Kick and Snare have a Trigger control for a fixed
+attack over a velocity-sensitive body. Snare also has Rimshot for shell
+ring. Tom Tuning raises the pitch from the large floor tom to Octoban.
+Zero restores the original tom. On Crash, Ride Bow, Ride Bell, China,
+Splash and Stack, raise Size to lower the pitch and Brightness to
+bring out the wash. Click sets the stick attack. Body adds weight.
+
+**Choke** defaults to Off. Match group 1–4 on sounds on one track to
+cut the older sound in 3 ms, even across lanes and Keys. Try 1 on both
+main hats and Off on X-hat. Keep crashes on separate lanes with Choke
+off for overlapping tails. A new hit on one lane replaces its old voice.
+My Sounds saves these controls and Palm Mute. The amp stays on the track.
 
 **Play a recording across the keys.** Choose Pitched on SAMPLE → USE and
 assign the track. Open SOUND → All Settings and
@@ -2103,8 +2131,8 @@ the six lanes can hold. Recording retains the last note per lane in each bin.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL
-and TUTORIAL 2 are load-only choices. Writes use a temporary file and rename.
+the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
+TUTORIAL 2 and KIT DEMO are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -2113,7 +2141,7 @@ under a different name to reopen the demo.
 Open **Menu → FX** or press **Select + down** on SEQUENCE.
 Use **Select + left/right** or hold **L or R** and press **up/down**
 to jump to the first row of Mix, Space,
-Dynamics, Comp or Pump. The highlighted group follows the cursor. The
+Dynamics, Comp, Pump or AMP. The highlighted group follows the cursor. The
 groups wrap in both directions. Tap **L / R** to leave FX for an adjacent
 tab. Move **up/down** one row at a time. Up from the first row
 wraps to the last. **Left/right** selects a track. Hold **A** and use
@@ -2121,6 +2149,26 @@ left/right for fine changes or up/down for larger steps. **Select + B** resets
 the selected field. Tap **A** on Delay Time, Reverb or either trigger to
 open a list. Use the D-pad, then **A** to accept or **B / Menu** to
 cancel. **Start** plays or stops. **Y** opens help.
+
+**AMP.** From Mix press **Select + left**. Choose the track with
+left/right. On Preset use **A + left/right** for Off, Cold Tremolo,
+Tight Rhythm, Low A Chug or Glass Clean. Select the matching Pluck
+in SOUND separately. Try short sixteenths at E2, drop D2 or low A1
+(MIDI 40, 38, 33), or a high line up to E6 (88). Six lanes can play
+six simultaneous strings. For a wide sound play separate takes on
+two tracks, pan them apart and keep both sends at zero.
+
+Drive 1–100 sets two asymmetric gain stages at 2×. Drive 0 or resetting
+Preset switches off the insert and clears its settings. Tight removes
+bass before distortion (30–160 Hz). Bass, Mid, Treble and Presence are
+neutral at 50. Voicing moves from a broad mid scoop to a more prominent
+upper midrange. Try Closed 4x12 for drive or Open Back for clean chords.
+Output trims up to 24 dB after the cab. Track volume, pan and sound
+level feed Drive. Use Output for a level change that keeps the tone.
+
+AMP works on any track, including LOOP and Keys. All its voices feed one
+stereo insert before sends and ducking. Scenes save it with the mix,
+even when borrowing the previous sounds. **Y** shows the controls.
 
 **Mix.** Turn up **To Delay** or **To Reverb** on the tracks you want
 to hear through the effects. Delay Out and Reverb Out set the two
@@ -2308,7 +2356,7 @@ the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
 `--stems` writes one dry file per enabled track, keeping its number.
 For example, T1 and T3 produce `-T1.wav` and `-T3.wav`. All files share
 one render pass, clock, sample rate, length and any final fade. Tracks include
-patch processing, level, pan, mute, solo and any per-track ducking including Pump. They
+patch processing, level, pan, AMP, mute, solo and any per-track ducking including Pump. They
 are tapped before sends, master filter, performance processing, EQ, Glue,
 Warmth, Compressor and limiting. For a clean sum leave master effects neutral, sends
 off and levels below the soft clipper knee (0.75). Hot individual tracks can exceed integer PCM headroom.
@@ -2442,6 +2490,22 @@ instrument and any `#tf-sound` tag. Underscores encode spaces in the
 folder name. Scene −1 means the song. Other values identify the current
 zero-based scene. Older readers use the Triangle fallback and lose
 the reference on resave.
+
+Two optional v7/v8 comments extend instruments and track mixes. Both
+use scene −1 for the base or the current zero-based scene. Omit
+neutral settings. Older readers skip these lines and lose them on save.
+
+- `#tf-piece scene instrument variant amount group [detail]` follows
+  the patch and any `#tf-sound`. Variants 1–6 are Crash, Ride Bow, Ride
+  Bell, China, Splash and Stack over an Open Hat fallback. Amount is
+  brightness and detail is size. Variant 0 uses amount for Pluck palm
+  contact, Kick trigger, Snare rimshot or Tom tuning. Only Snare adds
+  a trigger in detail. Both values run 0–100. Group 0–4 is Drum choke.
+  Unused fields are zero. My Sounds may write `piece variant amount
+  group [detail]` before slices. Older apps may skip those sounds.
+- `#tf-amp scene track drive tightHz bass mid treble voicing presence cab attenuation`
+  follows mix, once per active track (0–7). Cab 0 is closed, 1 open.
+  Attenuation is unsigned 0–24. The five tone controls run 0–100.
 
 The optional v7/v8 comment `#tf-trim scene instrument dB` follows the
 instrument and any slice and `#tf-sound` records. Scene is −1 for the
@@ -2829,6 +2893,11 @@ standard library. The original Sounds showcase is generated by
 [`tools/sounds.c`](tools/sounds.c). [`tools/tools.c`](tools/tools.c) builds the Tools showcase.
 [`tools/motion.c`](tools/motion.c) builds Motion and [`tools/models.c`](tools/models.c) builds Models.
 [`tools/forces.c`](tools/forces.c) builds Forces and [`tools/dialogue.c`](tools/dialogue.c) builds Dialogue.
+Run `make metal-test` to compare [the generator](tools/kitdemo.c)
+with KIT DEMO and test playback. `make metal-listen` writes the comparisons
+and guide under `build/m52a/`. Run `make metal-budget` for the insert and
+fade tests or `make metal-budget-aarch64` to cross-build them.
+
 [`tools/tutorial.c`](tools/tutorial.c) builds Slip Angle. Run `make tutorial-test`
 to compare its output with the shipped song and check the render.
 [`tools/tutorial2.c`](tools/tutorial2.c) builds Low Water. Run

@@ -18,6 +18,33 @@ for row, axes in enumerate(Path("build/stick-map.txt").read_text().splitlines())
 
 # Uncompressed RGB scanlines (filter 0), Bullseye software SDL for the unified tabs.
 normal = {
+    "metal-load": "5bac1acadfeef8567cd410eea48f46466788b32007a32ba31b02c805bd2b84d3",
+    "metal-play": "8e12c3cc0b69675e06d9d636cb79dfe3cd0be3dffb8e12bf62d33a18e0b2f7f1",
+    "metal-amp": "21885aa712f5626131a02f7ad9ecf5f108e3b23860df9954ecb0a2b94c990e3a",
+    "metal-amp-help": "0da40a5c591e9457f5340eb2197c3562c17d40cf49d4db6c86808c1a4f10db0f",
+    "metal-palm": "f444204ebfb7159d2347fdb6fc7694ece08cd05d9682e03b4e17bf00cc23e72e",
+    "metal-snare": "f8448a61a7fd4cbd43f43894caa04a82dbb694bf341283c670cb893c5ae1cef4",
+    "metal-help": "c48d27e8f48715294cf28300eb9520a62566e87a77f3b0fc37f56b3ade18b75e",
+    "metal-model": "9707007e2b84675e123e703c543f8028233b8dda854c18200a7c4b3d3c0abbbe",
+    "metal-plate": "1a3258abb85c4fff3d7d7dfcb6674326017eda6697d33642afb542b4583e2b39",
+    "square-metal-load": "63b5065f10fb93493a404f213364ff85e7f6ef0354314a7ae391ecc5ef056cb5",
+    "square-metal-play": "702c2c06f348680a69ca3dff6f18ba92fee8a627b6d5a7fc29558f649be7c894",
+    "square-metal-amp": "9613273e64e3d04b2d6e19156e5eef806a75444f6738547c94da6a8b5b0287e6",
+    "square-metal-amp-help": "258d9132a4272d7448590bfaf0343aad1b32c843504c9a7d46812104eaca03da",
+    "square-metal-palm": "c68e9d200f57e7729ee6e0f014c605e57a5bb1d83c7c5342013a71deaf4fb4aa",
+    "square-metal-snare": "54656773e09ee86ee6687d53c9a14ee8f7d9717484a3f8825dcff030547d8155",
+    "square-metal-help": "d5ea8c31de09d1441504607ef2953ebeaa452e9e20d600dbc9b3c1502e5702fa",
+    "square-metal-model": "07d883705c1dbc03706d2a068550a2255507ceaa5355c6baaa7fe48825c53c72",
+    "square-metal-plate": "09692715dc690dfb8619c2e106cd3a08708c29141be5c6ba22621af8e5fd4200",
+    "small-metal-load": "45766dae3246722099fdcb471517156016f889de206c0eb0ca585ea99fff6ff3",
+    "small-metal-play": "5695a654c6bb8d7c2afa0622da072e869b094e6c5bd55bf98f7353305ef5f055",
+    "small-metal-amp": "12d87da2624c072f46a2246fc564b7dbc4d18d20ace906b62edc04daee21cb1f",
+    "small-metal-amp-help": "0ecebcbafb436b31c55135f4e85637acc0e045494b90e76cd5456a297fa11293",
+    "small-metal-palm": "9e0bce892780a76adb20a5f484db8bfca6b7de564e7c3f3a6dbf984e6c2cf624",
+    "small-metal-snare": "65c3b47677a732da84131b2cf135b0beafe1f3436ac636d7622fd1d9251577c4",
+    "small-metal-help": "ae627fb421a4cf0f90737f68c7599ff1427300f86e9d17d19af4d9d948ccd27f",
+    "small-metal-model": "7326e3da39f8f9b8500257280efd0c53be7a8bf46df0db601562e6c282548b94",
+    "small-metal-plate": "932b19b5f2f56da490d6b70327ed801a29ba99a2d22299c848505c6fb876ef8d",
     "vary-track": "0b753e4a211404c6dfb65c48d6c2b07ec619763b62d7d6ebe80dfa6bab191948",
     "vary-scene": "e54cf65a4a35fdaeab66dcf03a916c4d1af846a458c8cf923f42e795f0feb825",
     "vary-sound": "a95d8e5d2d40b9d39cbea30c095e211fc78faca4561c48823c3defacaf9df1eb",
@@ -320,10 +347,10 @@ pages += ('vary-track', 'vary-scene', 'vary-sound', 'vary-tool', 'vary-phrase', 
 pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-seeds", "vary-tracks", "vary-queued")
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
-pages += view
+pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","palm","snare","help","model","plate"))
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-")) or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-", "metal-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

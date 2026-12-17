@@ -98,7 +98,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"metal-",6) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -1868,7 +1868,7 @@ static void master_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,HELP);
     capture(&u,s,r,"../fx-help.bmp");
     press(&u,CLEAR);
-    for (int i=1; i<BUS_ROWS; i++) {
+    for (int i=1; i<AMP_ROW; i++) {
         press(&u,DOWN);
         assert(u.cursor[BUS]==i);
         if (i<SPACE_ROW) continue;
@@ -3793,7 +3793,7 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         snprintf(path,sizeof path,"../patch-%s.bmp",file[t-SAMPLE]);
         u.message_until=0;
         capture(&u,s,r,path);
-        for (int j=0; j<=ENGINE_ROW; j++) press(&u,DOWN);
+        for (int j=n-1; j<sound_rows(&u); j++) press(&u,DOWN);
         play_blocks(&u,&e,1);
     }
     choose(&u,MATRIX);
@@ -3953,7 +3953,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<8; i++) press(&u,LEFT);
+    for (int i=0; i<9; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4057,7 +4057,7 @@ static void low_water(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
-    for (int i=0; i<7; i++) press(&u,LEFT);
+    for (int i=0; i<8; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL2_FILE);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
@@ -5275,11 +5275,11 @@ static void tabs_test(SDL_Surface *s, SDL_Renderer *r) {
         ui_action(&u,NAV,true);
         for (int i=1; i<=TABS; i++) {
             if (u.screen==BUS) {
-                const int group[]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON};
+                const int group[]={0,SPACE_ROW,DYNAMICS_ROW,FX_BASE+COMP_ON,FX_BASE+PUMP_ON,AMP_ROW};
                 u.cursor[BUS]=SEND_DELAY;
-                for (int j=1; j<=5; j++) {
+                for (int j=1; j<=FX_GROUPS; j++) {
                     tap(&u,d>0 ? RIGHT : LEFT);
-                    assert(u.screen==BUS && u.cursor[BUS]==group[(5+d*j)%5]);
+                    assert(u.screen==BUS && u.cursor[BUS]==group[(FX_GROUPS+d*j)%FX_GROUPS]);
                 }
                 ui_action(&u,NAV,false);
                 tap(&u,d>0 ? R : L);
@@ -6419,6 +6419,84 @@ static void vary_test(SDL_Surface *surface, SDL_Renderer *r) {
     puts("Vary panel, overrides, cancel, bar and scene boundaries, Keep, undo and rebuild passed");
 }
 
+static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static Song song;
+    static UI u;
+    static Queue q;
+    static Engine e;
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==KIT_FILE);
+    capture(&u,surface,r,"../metal-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==KIT_FILE && u.song.arrangement.length==12);
+    play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,20);
+    u.message_until=0;
+    capture(&u,surface,r,"../metal-play.bmp");
+    press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,BUS);
+    u.cursor[BUS]=0;
+    chord(&u,NAV,LEFT);
+    assert(u.cursor[BUS]==AMP_ROW);
+    u.track=4;
+    chord(&u,EDIT,RIGHT);
+    assert(amp_choice(u.song.amp+4)==2);
+    play_blocks(&u,&e,1);
+    assert(amp_choice(e.song.amp+4)==2);
+    capture(&u,surface,r,"../metal-amp.bmp");
+    press(&u,HELP);
+    capture(&u,surface,r,"../metal-amp-help.bmp");
+    press(&u,CLEAR);
+    for (int i=0; i<AMP_FIELDS; i++) {
+        press(&u,DOWN);
+        int old=u.song.amp[4].value[i];
+        chord(&u,EDIT,RIGHT);
+        assert(u.song.amp[4].value[i]!=old);
+        play_blocks(&u,&e,1);
+    }
+    u.cursor[BUS]=AMP_ROW+1;
+    chord(&u,NAV,CLEAR);
+    assert(!amp_choice(u.song.amp+4));
+    choose(&u,SOUND);
+    u.track=4;
+    u.sound_row=sound_rows(&u)-1;
+    press(&u,RIGHT);
+    assert(u.song.instrument[selected_instrument(&u)].piece.amount==6);
+    capture(&u,surface,r,"../metal-palm.bmp");
+    u.track=1;
+    u.sound_row=sound_rows(&u)-1;
+    capture(&u,surface,r,"../metal-snare.bmp");
+    press(&u,HELP);
+    capture(&u,surface,r,"../metal-help.bmp");
+    press(&u,CLEAR);
+    while (piece_field(&u.song.instrument[selected_instrument(&u)],u.sound_row-ENGINE_ROW)!=DRUM_MODEL)
+        press(&u,UP);
+    press(&u,EDIT);
+    assert(u.picker==MODEL_PICKER);
+    for (int i=0; i<8; i++) press(&u,RIGHT);
+    capture(&u,surface,r,"../metal-model.bmp");
+    press(&u,EDIT);
+    Instrument *a=u.song.instrument+selected_instrument(&u);
+    assert(a->piece.variant==RIDE_BOW);
+    u.sound_row=sound_rows(&u)-3;
+    press(&u,RIGHT);
+    assert(a->piece.choke==1);
+    capture(&u,surface,r,"../metal-plate.bmp");
+    u.sound_row=ENGINE_ROW;
+    press(&u,RIGHT);
+    assert(!a->piece.choke && !a->piece.variant);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+}
+
 int main(void) {
     assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,1024,768,32,SDL_PIXELFORMAT_ARGB8888);
@@ -6446,6 +6524,7 @@ int main(void) {
     simple_test(s,r,&song);
     vary_test(s,r);
     scope_test(s,r);
+    metal_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);

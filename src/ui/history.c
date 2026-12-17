@@ -160,6 +160,7 @@ static void describe(const UI *u, const Song *old, char label[EDIT_LABEL]) {
         else if (CHANGED(feel)) { track="RHYTHM"; t=u->rhythm_track; }
         else if (CHANGED(harmony)) track="HARMONY";
         else if (CHANGED(volume)) track="LEVEL";
+        else if (CHANGED(amp)) track="AMP";
         else if (CHANGED(send)) track="SEND";
         else if (u->screen==PHRASE && memcmp(s->phrase,old->phrase,sizeof s->phrase)) track="NOTE";
         else if (CHANGED(enabled)) {

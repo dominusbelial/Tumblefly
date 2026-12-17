@@ -371,7 +371,7 @@ static void sources(void) {
     render(18000); assert(e.arpeggio[0].count==1);
     render(6000); assert(!e.arpeggio[0].count);
     init(ARPEG_UP,ARPEG_HARMONY);
-    for (int i=ARPEG_BELLS; i<PRESETS; i++) {
+    for (int i=ARPEG_BELLS; i<=PLUCK_CASCADE; i++) {
         load_preset(&s,0,s.instrument,i);
         assert(!song_needs_pack(&s) && s.arpeg[0].mode);
         play(); render(RATE/2); assert(e.peak[0]>0 && e.serial>=2);

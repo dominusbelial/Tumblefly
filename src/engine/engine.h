@@ -48,7 +48,7 @@ enum { MAJ, MIN, DIMINISHED, DOM7, MAJ7, MIN7, SUS2, SUS4, QUALITIES };
 enum { FOLLOW_SCALE, FOLLOW_CHORD, FOLLOW_BOTH, FOLLOWS };
 enum { HARM_OFF, THIRD, FIFTH, TRIAD, OCTAVE, POWER, HARMONIES };
 enum { ROLE_OFF, ROLE_ROOT, ROLE_BASS, ROLE_DRONE, ROLES };
-typedef struct { int degree, quality, bars; } Chord; // Chromatic offset from tonic
+typedef struct { uint8_t degree, quality, bars; } Chord; // Chromatic offset from tonic
 typedef struct { int count; Chord chord[CHORDS]; } Progression;
 typedef struct { int follow, harmony, role, octave; } Harmony;
 enum { ARPEG_OFF, ARPEG_UP, ARPEG_DOWN, ARPEG_UP_DOWN, ARPEG_DOWN_UP, ARPEG_RANDOM,
@@ -188,7 +188,33 @@ typedef struct { uint8_t hits, ramp, condition, a, b; } StepRule;
 static inline bool has_rule(StepRule r) { return r.hits || r.condition; }
 typedef struct { int count, frame[SLICES+1]; } SliceMap;
 enum { MAP_NAME=12, MAP_LIMIT=32, MAP_ROOTS=44, MAP_LAYERS=3, MAP_BYTES=128*1024*1024 };
-typedef struct { int param[PARAMS]; SliceMap slices; char folder[16]; } Instrument;
+enum { ORDINARY, CRASH, RIDE_BOW, RIDE_BELL, CHINA, SPLASH, STACK, PLATES };
+typedef struct {
+    uint8_t variant:4, choke:4;
+    uint8_t amount, detail;
+} Piece;
+typedef struct { int param[PARAMS]; SliceMap slices; char folder[MAP_NAME+1]; Piece piece; } Instrument;
+bool piece_read(Instrument *a, int variant, int amount, int group, int detail);
+void piece_write(FILE *f, const Instrument *a, int scene, int id);
+enum { AMP_DRIVE, AMP_TIGHT, AMP_BASS, AMP_MID, AMP_TREBLE, AMP_VOICING,
+       AMP_PRESENCE, AMP_CAB, AMP_OUTPUT, AMP_FIELDS };
+typedef struct { uint8_t value[AMP_FIELDS]; } Amp;
+extern const int amp_min[AMP_FIELDS], amp_max[AMP_FIELDS];
+extern const Amp amp_preset[4];
+enum { AMP_FILTERS=11 };
+typedef struct { float b0,b1,b2,a1,a2; } SectionEQ;
+typedef struct {
+    float z[AMP_FILTERS][2], up[6], down[6], even[3], dc[2];
+} AmpChannel;
+typedef struct {
+    Amp settings;
+    SectionEQ eq[AMP_FILTERS];
+    float pre, post, level;
+    AmpChannel side[2];
+    bool stereo, active[2];
+} AmpPath;
+typedef struct { AmpPath path[2]; int current, fade, tail; bool dry; } AmpState;
+void amp_block(AmpState *state, Amp settings, float audio[][2], int n);
 // Ordered observations are a lossless representation of both transition
 // orders after quantization. Each word holds key offset, gap and dynamics.
 typedef struct { uint16_t count, note[MEMORY_NOTES]; } Memory;
@@ -212,6 +238,7 @@ enum { SCENES=16, ORDER_SLOTS=48, SCENE_BARS=64, TRANSITION_BARS=16, TAIL_SECOND
 enum { SCENE_CUT, SCENE_FADE, SCENE_FILL, TRANSITIONS };
 typedef struct {
     int bpm, volume[TRACKS], root, scale, seed, enabled;
+    Amp amp[TRACKS];
     int send[TRACKS][2];
     Tuning tuning;
     Rhythm rhythm;
@@ -268,6 +295,7 @@ typedef struct {
     int prior_count;
     char title[48];
     int bpm, volume[TRACKS], root, scale, seed, enabled;
+    Amp amp[TRACKS];
     MidiRoute midi[TRACKS];
     int midi_clock, pad_cc;
     int bus[BUS_FIELDS], fx[FX_FIELDS], send[TRACKS][2], output[EXPORT_FIELDS];
@@ -503,6 +531,7 @@ typedef struct {
 typedef struct {
     float level, transient, bend, loss, prev, body;
     unsigned age;
+    float plate[8], velocity[8], omega[8], high, slow, fixed, strike;
     uint32_t phase, second;
 } DrumVoice;
 typedef struct {
@@ -541,7 +570,8 @@ typedef struct {
     float env, release_start, low[2], band[2], coeff[COEFFS], slope[COEFFS];
     uint32_t noise;
     uint64_t serial;
-    float color, color_step;
+    float color, color_step, last[2], residual[2];
+    int choke, restart;
     int cache, cursor; // Negative slots borrow a pre-fade waveform.
     bool steady, layered, arpeggiated;
     uint8_t owner; // One-based lead lane for harmony voices
@@ -706,6 +736,8 @@ typedef struct Engine {
     bool writing, pass_ready, tempo_lock;
     float stem[TRACKS][2], peak[TRACKS];
     const Bank *bank;
+    AmpState amp[TRACKS];
+    unsigned steals;
     Voice voice[TRACKS][VOICES];
     double last_pitch[TRACKS][INSTRUMENTS];
     Generator generator[TRACKS];

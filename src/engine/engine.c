@@ -165,8 +165,23 @@ static int wave_slot(Engine *e, const Voice *v) {
 
 static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
     e->bus.master.attacks|=1u<<t;
+    Piece piece=e->song.instrument[inst].piece;
+    if (piece.choke) for (int k=0; k<VOICES; k++) {
+        Voice *other=&e->voice[t][k];
+        if (other->stage && other->patch.piece.choke==piece.choke && !other->choke) other->choke=144;
+        LiveVoice *key=e->live+k;
+        if (key->track==t && key->voice.stage && key->voice.patch.piece.choke==piece.choke &&
+            !key->voice.choke) key->voice.choke=144;
+    }
+    bool restart=v->stage && e->song.instrument[inst].param[TYPE]==DRUM && v->patch.param[TYPE]==DRUM &&
+        (v->patch.piece.choke || v->patch.piece.variant || v->patch.piece.amount || v->patch.piece.detail);
+    float l=v->last[0], r=v->last[1];
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
+    if (restart) {
+        v->restart=96;
+        v->residual[0]=l; v->residual[1]=r;
+    }
     if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
     if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
     tune(e,t,v);
@@ -208,7 +223,7 @@ static bool reserve_voice(Engine *e, int track, bool extra) {
         newest[t]=v->serial>newest[t] ? v->serial : newest[t];
     }
     if (total<VOICE_BUDGET) return true;
-    if (layer) { layer->stage=IDLE; return true; }
+    if (layer) { e->steals++; layer->stage=IDLE; return true; }
     if (extra) return false;
     // Include the requested lane when balancing shares. A busy generator
     // then steals from itself when all tracks have the same number.
@@ -229,6 +244,7 @@ static bool reserve_voice(Engine *e, int track, bool extra) {
         }
     }
     // With at least three lanes per track the largest always has a donor.
+    e->steals++;
     *pick=(Voice){0};
     return true;
 }
@@ -477,6 +493,8 @@ void engine_stop(Engine *e) {
     e->click_left=e->click_delay=0;
     e->enabled=e->song.enabled;
     e->pending=0;
+    memset(e->amp,0,sizeof e->amp);
+    e->steals=0;
     memset(e->stem,0,sizeof e->stem);
     memset(e->peak,0,sizeof e->peak);
     if (e->writing) {
@@ -545,6 +563,7 @@ void engine_tracks(Engine *e) {
         e->peak[t]=b->mute[t]=0;
         e->delayed[t].count=e->rhythm[t].repeats=0;
         e->independent&=~(1<<t);
+        memset(e->amp+t,0,sizeof e->amp[t]);
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
         if (e->arpeggios&(1<<t)) arpeg_reset(e,t);
@@ -1139,6 +1158,11 @@ static void mix_loop(Engine *e, int t, float out[][2], int n) {
     }
 }
 
+// Keep the steady and FM specializations inlined when the optional drum
+// path raises the compiler's estimate of voice_block's size.
+#ifdef __GNUC__
+__attribute__((always_inline))
+#endif
 static inline void mix(Engine *e, int t, Voice *v, float *out, int type, bool steady) {
     const int *p=v->patch.param;
     envelope(v,p);
@@ -1225,6 +1249,34 @@ static void cached_block(Engine *e, int t, Voice *restrict v, float (*restrict o
     v->env=env;
 }
 
+// Keep the normal mix loop small enough to inline for steady voices.
+// Only opted-in drums need trigger, choke and same-lane residual state.
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+static void piece_block(Engine *e, int t, Voice *v, float out[][2], int n) {
+    for (int i=0; i<n && v->stage; i++) {
+        envelope(v,v->patch.param);
+        float src[2]={0};
+        sound_frame(e,v,src);
+        float gain=v->env*v->level*e->song.volume[t]*0.00000045f;
+        float x=filtered(v,0,src[0])*gain;
+        if (v->level) x+=v->drum.fixed*v->env*e->song.volume[t]*.000045f;
+        float fade=v->choke ? v->choke/144.f : 1;
+        for (int j=0; j<2; j++) {
+            v->last[j]=(x*v->coeff[LEFT_GAIN+j]+v->residual[j]*(v->restart/96.f))*fade;
+            out[i][j]+=v->last[j];
+        }
+        if (v->restart) v->restart--;
+        if (v->choke && !--v->choke) v->stage=IDLE;
+        if (v->filter.mode || v->filter.fade) filter_step(&v->filter,!v->steady);
+        if (!v->steady) {
+            for (int j=0; j<COEFFS; j++) v->coeff[j]+=v->slope[j];
+            v->increment+=v->delta;
+        }
+    }
+}
+
 static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], int n) {
     int mode=e->song.instrument[v->instrument].param[FILTER_TYPE];
     if (mode!=v->filter.mode) switch_filter(v,mode);
@@ -1238,7 +1290,10 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
     int type=v->patch.param[TYPE];
     if (mode==LADDER && !(e->bus.frames%CONTROL)) ladder_clean(&v->filter);
     if (!e->playing && type==ENSEMBLE && !(e->bus.frames%CONTROL)) coefficients(e,t,v,false);
-    if (v->steady) {
+    Piece p=v->patch.piece;
+    if (type==DRUM && (p.variant || p.amount || p.detail || p.choke || v->restart)) {
+        piece_block(e,t,v,out,n);
+    } else if (v->steady) {
         for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],type,true);
     } else if (type==FM) {
         for (int i=0; i<n && v->stage; i++) mix(e,t,v,out[i],FM,false);
@@ -1299,7 +1354,7 @@ static bool quiet(const Engine *e) {
         b->mix[1] || b->mix[2] || b->mix[3] || b->active.flags ||
         b->filter[0] || b->filter[1] || b->high[0] || b->high[1]) return false;
     for (int t=0; t<TRACKS; t++) {
-        if (e->stem[t][0] || e->stem[t][1]) return false;
+        if (e->amp[t].tail || e->stem[t][0] || e->stem[t][1]) return false;
         for (int k=0; k<VOICES; k++) if (e->voice[t][k].stage) return false;
     }
     return true;
@@ -1485,6 +1540,8 @@ uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned tri
             LiveVoice *v=&e->live[j];
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track]+i,count);
         }
+        for (int t=0; t<TRACKS; t++) if (e->song.amp[t].value[AMP_DRIVE] || e->amp[t].tail)
+            amp_block(e->amp+t,e->song.amp[t],stem[t]+i,count);
         e->frame+=count;
         e->tempo_clock+=count*e->bpm;
         e->clock+=count*e->bpm;
@@ -1608,6 +1665,11 @@ void engine_render(Engine *e, float *out, size_t frames) {
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
         }
         while (e->live_count && !e->live[e->live_count-1].voice.stage) e->live_count--;
+        for (int t=0; t<TRACKS; t++) {
+            if (e->song.amp[t].value[AMP_DRIVE] || e->amp[t].tail)
+                amp_block(e->amp+t,e->song.amp[t],stem[t],n);
+            else e->amp[t].dry=stem[t][n-1][0] || stem[t][n-1][1];
+        }
         bus_block(e,stem,out,n);
         if (e->playing) {
             Tape *t=&e->tape;
