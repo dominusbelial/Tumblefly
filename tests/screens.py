@@ -187,6 +187,9 @@ normal = {
     "small-patch-granular": "f329bde4a07b350e5b7772ea43d1232c751fa245ee1f151a9eb8511ca5c218b4",
     "play-loop": "a6739e5889aae872d98ba2ae18eaa3d385c1b7ec7446354b4d9931b2b2a114b7",
     "header-worst": "5735d84960368cfed96675090e9938613e434a61754e47cb4a3558459fd9050c",
+    "categories-20": "0f580fe6890158b40acbaed8449098003cb02313740357fd8995bd58f18e9260",
+    "small-categories-20": "773d02d88df291719079e1b9e009b8a16021ada83c8c382f25b36c89dd1ee0ff",
+    "confirm-sound-rock": "64a3c16d10cdcb51a68144a198684856095362b6f5e1fc5e20ec0a9302a230c5",
     "categories-19": "af43b4e1fd95eb5713f3a3df8066db06d0ee52f0f7e29a5971f284564516e8a4",
     "small-play-loop": "817be3f0c5cba12d10bc0a056179a08b4226493137e625f0ae9cdd9a2511c63b",
     "small-header-worst": "cde3f0568710c5cc87f742ed2a7baa694bbc9d63000d865bd5c0ef6191653a9d",
@@ -348,9 +351,10 @@ pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")
              for suffix in ("", "-full")) + ("view-idle", "view-menu")
 pages += view + tuple("metal-"+name for name in ("load","play","amp","amp-help","palm","snare","help","model","plate"))
+pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
-paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-", "metal-")) or p in view]
+paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("tab-", "vary-", "metal-", "rock-")) or p in view]
 paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]

@@ -7,11 +7,12 @@
 #undef main
 
 static Song demo;
+static const char *folder="build/m52a";
 static int16_t pcm[2*MAX_FRAMES], stem[TRACKS][2*MAX_FRAMES];
 
 static void save(const char *name, int n, int16_t *audio) {
     char file[160];
-    snprintf(file,sizeof file,"build/m52a/%s.wav",name);
+    snprintf(file,sizeof file,"%s/%s.wav",folder,name);
     remove(file);
     assert(sample_save(&(Sample){RATE,2,n,audio},file));
 }
@@ -129,7 +130,7 @@ static void drums(void) {
     }
     part(BAND); s.enabled=135;
     render("six-crash-fill",BAND,4,false,false);
-    for (int id=X_HAT; id<PRESETS; id++) for (int j=0; j<2; j++) {
+    for (int id=X_HAT; id<=SHORT_STACK; id++) for (int j=0; j<2; j++) {
         reset();
         s.instrument[0]=preset_sound(id);
         if (!j) {
@@ -273,9 +274,44 @@ static void cells(void) {
     }
 }
 
-int main(void) {
-    compose(&demo);
+static void rock_takes(void) {
+    char error[128];
+    folder="build/m53";
+    assert(song_load(&demo,"app/songs/kit-demo.tfly",error,sizeof error));
+    s=demo;
+    s.arrangement.length=2;
+    s.arrangement.order[0]=ROCK;
+    s.arrangement.order[1]=SOLOS;
+    Plan plan;
+    assert(export_plan(&s,0,&plan) && plan.music==28*RATE);
+    engine_init(&e,&s,NULL);
+    assert(export_wav(&e,"build/m53/rock.wav",&plan,NULL,NULL));
+    part(ROCK);
+    render("groove",ROCK,4,true,false);
+    s.enabled=0x87;
+    render("kit",ROCK,4,false,false);
+    for (int i=0; i<5; i++) for (int wet=0; wet<=1; wet++) {
+        part(SOLOS);
+        int t=solo_track(i);
+        s.enabled=1<<t;
+        int *chain=s.chain[s.order[SOLOS][t]];
+        chain[0]=chain[2*i];
+        chain[1]=chain[2*i+1];
+        if (!wet) s.amp[t]=(Amp){0};
+        char name[40];
+        snprintf(name,sizeof name,"%d-%s",i+1,wet ? "amp" : "dry");
+        render(name,SOLOS,2,false,true);
+    }
+}
+
+int main(int argc, char **argv) {
     puts("name\tpeak\tfull\tHP150\tstarts\tframes\tlistenGain");
+    if (argc==2 && !strcmp(argv[1],"--rock")) {
+        rock_takes();
+        return 0;
+    }
+    if (argc!=1) return 2;
+    compose(&demo);
     drums();
     strings();
     cells();

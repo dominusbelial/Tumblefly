@@ -98,7 +98,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"metal-",6) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -2840,6 +2840,16 @@ static void status_test(SDL_Thread *writer, SDL_Surface *surface, SDL_Renderer *
     assert(shown("PLAY") && shown("A HOLD  NEXT B") && !shown("CHORD C#MAJ7"));
 }
 
+// Keep the original 19-category and confirmation fixtures, alongside
+// captures with the full catalog. Navigation tests always use the full set.
+static bool old_catalog;
+int __real_next_category(const UI *, int, int, bool);
+int __wrap_next_category(const UI *u, int cat, int d, bool recordings) {
+    int next=__real_next_category(u,cat,d,recordings);
+    if (old_catalog && next==CAT_ROCK) next=__real_next_category(u,next,d,recordings);
+    return next;
+}
+
 static void confirm_test(const UI *base, SDL_Surface *s, SDL_Renderer *r) {
     static UI u;
     static Bank bank;
@@ -2889,7 +2899,10 @@ static void confirm_test(const UI *base, SDL_Surface *s, SDL_Renderer *r) {
     u.sounds.count=1;
     strcpy(u.sounds.item[0].name,"DEEP BELL");
     strcpy(u.sampler.draft,"DEEP BELL");
+    old_catalog=true;
     capture(&u,s,r,"../confirm-sound.bmp");
+    old_catalog=false;
+    capture(&u,s,r,"../confirm-sound-rock.bmp");
     assert(shown("A YES / B NO"));
     u.picker=NO_PICKER;
     u.screen=SAMPLE_PAGE;
@@ -3573,9 +3586,12 @@ static void my_sounds(SDL_Surface *s, SDL_Renderer *r) {
     static KeyMap map={.name="PIANO",.roots=4,.layers=2};
     bank.map[0]=&map;
     bank.maps=1;
-    assert(categories(&bank)+2==19);
+    assert(categories(&bank)+2==20);
+    old_catalog=true;
     capture(&u,s,r,"../categories-19.bmp");
-    assert(shown("MY SOUNDS") && shown("INSTRUMENTS") && shown("Kit Live") && !shown("Bass"));
+    old_catalog=false;
+    capture(&u,s,r,"../categories-20.bmp");
+    assert(shown("MY SOUNDS") && shown("INSTRUMENTS") && shown("Kit Live") && shown("Kit Rock") && !shown("Bass"));
     press(&u,LEFT);
     assert(u.category==CAT_MAPS);
     ui_draw(&u,r,0);
@@ -3674,7 +3690,7 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.picker==PRESET_PICKER);
     for (int i=0; i<CAT_LIVE; i++) {
         int list[ALL_PRESETS], n=preset_group(&bank,u.category,list);
-        assert(n && (u.category<CAT_808 || n==5));
+        assert(n && (u.category<CAT_808 || n==(u.category==CAT_ROCK ? 13 : 5)));
         int first=u.pick;
         for (int j=0; j<n; j++) {
             assert(u.pick==(first+j)%n);
@@ -3690,6 +3706,13 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,DOWN); press(&u,DOWN); press(&u,RIGHT);
     assert(u.pick==2 && u.category==CAT_ROOM);
     capture(&u,s,r,"../kit-picker.bmp");
+    while (u.category!=CAT_ROCK) press(&u,RIGHT);
+    assert(u.pick==2);
+    capture(&u,s,r,"../rock-kit.bmp");
+    for (int i=0; i<10; i++) press(&u,DOWN);
+    capture(&u,s,r,"../rock-plates.bmp");
+    press(&u,LEFT);
+    assert(u.category==CAT_GLITCH && u.pick==0);
     while (u.category!=CAT_CHOIR) press(&u,LEFT);
     press(&u,DOWN);
     capture(&u,s,r,"../preset-picker.bmp");
@@ -6435,7 +6458,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);
-    assert(u.file==KIT_FILE && u.song.arrangement.length==12);
+    assert(u.file==KIT_FILE && u.song.arrangement.length==14);
     play_blocks(&u,&e,1);
     press(&u,START); play_blocks(&u,&e,20);
     u.message_until=0;
@@ -6492,6 +6515,34 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     u.sound_row=ENGINE_ROW;
     press(&u,RIGHT);
     assert(!a->piece.choke && !a->piece.variant);
+    choose(&u,BUS);
+    u.track=4;
+    u.cursor[BUS]=AMP_ROW;
+    press(&u,EDIT);
+    assert(u.picker==FX_PICKER && !u.pick);
+    press(&u,UP);
+    assert(u.pick==AMP_PRESETS);
+    u.message_until=u.saved_until=0;
+    capture(&u,surface,r,"../rock-amps.bmp");
+    press(&u,CLEAR);
+    assert(!amp_choice(u.song.amp+4));
+    for (int k=0; k<AMP_PRESETS; k++) {
+        press(&u,EDIT); press(&u,DOWN); press(&u,EDIT);
+        play_blocks(&u,&e,1);
+        assert(!u.picker && amp_choice(e.song.amp+4)==k+1);
+    }
+    chord(&u,EDIT,RIGHT);
+    assert(!amp_choice(u.song.amp+4));
+    u.cursor[BUS]=AMP_ROW+1;
+    for (int id=CRUNCH; id<=BASS_GRIT; id++) {
+        u.song.instrument[simple_patch(&u.song,u.track)]=preset_sound(id);
+        chord(&u,EDIT,RIGHT);
+        assert(amp_choice(u.song.amp+4)==matching_amp(id)+1);
+        chord(&u,EDIT,RIGHT);
+        assert(amp_choice(u.song.amp+4)==AMP_PRESETS+1);
+        chord(&u,NAV,CLEAR);
+        play_blocks(&u,&e,1);
+    }
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));

@@ -9,6 +9,6 @@ Start quietly. The band, blast and kick takes use engine levels and are **louder
 4. **Speed** — Lower the volume for `blast-before-220`, `blast-after-220`, the 240 pair and `six-crash-fill`. Try the mono150 versions. T1–T3 are individual stems.
 5. **Guitars** — Compare `amp-N-dry/wet` for N = 1 Cold Tremolo, 2 Tight Rhythm, 3 Low A Chug and 4 Glass Clean. Each repeats E2, a D2 fifth, an A1 chug and E6. Try the A1 and D2 pairs at 180, 220 and 240, then `tight-30/80/110` against the kick.
 6. **Colour** — Compare `closed-voice-0/100` to `open-voice-0/100` over strings. Compare `glass-double` to `glass-chorus`, then `E1-bass` to `E1-grit`. The `cell-*` pairs revisit the original probes.
-7. **Band** — Turn down again. Play `band-before` (extension bypass), `band-after`, then both mono150 copies. T1–T8 are pre-send stems. On handheld choose **KIT DEMO**, A twice, Start. The final scene repeats the full band pattern four times.
+7. **Band** — Turn down again. Play `band-before` (extension bypass), `band-after`, then both mono150 copies. T1–T8 are pre-send stems. On handheld choose **KIT DEMO**, A twice, Start. Scene L repeats the full band pattern four times before the [rock section](TF-M53-LISTEN.md).
 
 See probes.tsv for unscaled peak, full and HP150 maximum momentary LUFS, attacks, length and audition gain in dB. Matched copies target −25 LUFS momentary maximum by attenuation only. No gain changes in the song.

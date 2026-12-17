@@ -3,7 +3,7 @@
 #include <string.h>
 
 const char *const category_name[]={"Bass","Lead","Pad","Keys","Pluck","Mallet","Drums","FX",
-    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
+    "Strings","Choir","Brass","Texture","Kit 808","Kit Room","Kit Lo-fi","Kit Glitch","Kit Rock","Kit Live","Recordings","INSTRUMENTS","MY SOUNDS"};
 
 // The common patch controls are followed by the engine's own controls,
 // in PATCH order. Unused controls keep the defaults when switching types.
@@ -176,11 +176,42 @@ const Preset preset[ALL_PRESETS]={
     SOUND("Rain splash", DRUMS,DRUM,100,4,0,0,0,100,350,12600,11, OPEN_HAT,36,53,39,62,48),
     SOUND("Low splash", DRUMS,DRUM,100,4,0,0,0,100,430,11100,10, OPEN_HAT,33,49,37,70,62),
     SOUND("Short stack", DRUMS,DRUM,100,4,0,0,0,100,110,14500,9, OPEN_HAT,68,24,58,81,66),
+
+    SOUND("Crunch", PLUCK,PLUCK,94,1,0,1,390,76,145,8800,10, 25,78,19,6),
+    SOUND("Classic Lead", PLUCK,PLUCK,81,0,0,1,820,97,320,9800,9, 8,86,14,5),
+    SOUND("Clean Chime", PLUCK,PLUCK,89,0,0,1,560,78,440,13400,9, 21,96,8,8),
+    SOUND("Power Chord", PLUCK,PLUCK,100,4,0,1,285,82,70,8100,9, 27,77,16,4),
+    SOUND("Bass Grit", BASS,PLUCK,100,5,0,1,430,78,155,4800,11, 36,68,20,5),
+
+    // Keep the first five positions aligned with the other kits.
+    SOUND("Natural Kick", ROCK,DRUM,86,1,0,0,0,100,340,7600,6, KICK,67,12,43,96,49),
+    SOUND("Rock Snare", ROCK,DRUM,95,0,0,0,0,100,340,11800,9, SNARE,30,26,28,63,78),
+    SOUND("Rock Pedal", ROCK,DRUM,93,5,0,0,0,100,85,17900,8, CLOSED_HAT,0,21,16,62,59),
+    SOUND("Rock 12", ROCK,DRUM,95,0,0,0,0,100,300,6800,9, TOM,37,20,22,58,43),
+    SOUND("Bright Crash 1", ROCK,DRUM,54,0,0,0,0,100,1450,15800,8, OPEN_HAT,14,58,35,70,78),
+    SOUND("Rock Open", ROCK,DRUM,68,0,0,0,0,100,460,18100,9, OPEN_HAT,0,22,15,79,60),
+    SOUND("Rock 8", ROCK,DRUM,95,0,0,0,0,100,270,7400,9, TOM,33,22,24,54,37),
+    SOUND("Rock 10", ROCK,DRUM,95,0,0,0,0,100,285,7100,9, TOM,35,21,23,56,40),
+    SOUND("Rock 14", ROCK,DRUM,95,0,0,0,0,100,315,6500,9, TOM,39,19,21,60,46),
+    SOUND("Rock 16", ROCK,DRUM,95,0,0,0,0,100,330,6200,9, TOM,41,18,20,62,49),
+    SOUND("Rock 18", ROCK,DRUM,95,0,0,0,0,100,345,5900,9, TOM,43,17,19,64,52),
+    SOUND("Bright Crash 2", ROCK,DRUM,52,0,0,0,0,100,1600,14900,8, OPEN_HAT,19,54,32,77,90),
+    SOUND("Bright Ride", ROCK,DRUM,78,0,0,0,0,100,1380,15200,9, OPEN_HAT,4,64,24,65,82),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
 #undef PACK
 };
+
+const int amp_sound[AMP_PRESETS]={
+    COLD_TREMOLO,TIGHT_RHYTHM,LOW_A_CHUG,GLASS_CLEAN,
+    CRUNCH,CLASSIC_LEAD,CLEAN_CHIME,POWER_CHORD,BASS_GRIT
+};
+
+int matching_amp(int sound) {
+    for (int i=0; i<AMP_PRESETS; i++) if (amp_sound[i]==sound) return i;
+    return EMPTY;
+}
 
 int pack_preset(int slot) {
     for (int i=PRESETS; i<ALL_PRESETS; i++) if (preset[i].core[SLOT]==slot) return i;
@@ -225,7 +256,11 @@ Instrument preset_sound(int id) {
         {0,0,100,0},{0,0,79,0},{0,0,59,0},{0,0,43,0},{0,0,30,0},{0,0,17,0},{0,0,6,0},{0},
         {CRASH,0,68,9},{CRASH,0,53,25},{CRASH,0,39,41},{CRASH,0,49,58},{CRASH,0,32,76},{CRASH,0,24,93},
         {RIDE_BOW,0,26,76},{RIDE_BELL,0,32,76},{RIDE_BOW,0,50,36},{RIDE_BELL,0,55,36},
-        {CHINA,0,36,64},{SPLASH,0,57,17},{SPLASH,0,41,46},{SPLASH,0,32,68},{STACK,0,62,52}
+        {CHINA,0,36,64},{SPLASH,0,57,17},{SPLASH,0,41,46},{SPLASH,0,32,68},{STACK,0,62,52},
+        {0,0,14,0},{0},{0},{0,0,42,0},{0,0,12,0},
+        {0},{0,0,83,0},{0,1,0,0},{0,0,43,0},{CRASH,0,85,32},{0,1,0,0},
+        {0,0,79,0},{0,0,59,0},{0,0,30,0},{0,0,17,0},{0,0,6,0},
+        {CRASH,0,74,63},{RIDE_BOW,0,71,53}
     };
     _Static_assert(sizeof pieces/sizeof *pieces==PRESETS-COLD_TREMOLO,"piece table");
     if (id>=COLD_TREMOLO && id<PRESETS) a.piece=pieces[id-COLD_TREMOLO];

@@ -96,7 +96,7 @@ ifeq ($(wildcard /usr/include/SDL2/SDL.h),)
 else
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/kit-demo.tfly build/ui-fixture/songs/
-	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
 	cmp app/songs/tutorial.tfly build/ui-fixture/songs/tutorial.tfly
@@ -113,7 +113,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen
+	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen build/rock-listen
 	$(RM) build/vary build/vary-test build/compose-tutorial2 build/tutorial2-test build/low-water.tfly build/tutorial2.tfly build/tutorial2-roundtrip.tfly build/tutorial2-captions.txt build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
 
 # Run after ./build.sh and make ui-test (provides the PortMaster screenshot).
@@ -197,6 +197,14 @@ metal-listen:
 	./build/metal-listen >build/m52a/probes.tsv 2>build/m52a/stems.log
 	python3 tests/metal_audio.py >build/m52a/check.log
 	cp docs/reports/TF-M52a-LISTEN.md build/m52a/LISTEN.md
+
+.PHONY: rock-listen
+rock-listen:
+	mkdir -p build/m53
+	$(CC) $(CFLAGS) $(WARN) -o build/rock-listen tools/metal_listen.c $(ENGINE) -lm
+	./build/rock-listen --rock >build/m53/probes.tsv 2>build/m53/stems.log
+	cp docs/reports/TF-M53-LISTEN.md build/m53/LISTEN.md
+	cd build/m53 && sha256sum *.wav >waves.sha256
 
 metal-budget:
 	mkdir -p build

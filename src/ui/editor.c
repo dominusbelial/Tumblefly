@@ -513,21 +513,23 @@ static void set_model(Instrument *a, int id) {
 
 int amp_choice(const Amp *a) {
     if (!a->value[AMP_DRIVE]) return 0;
-    for (int i=0; i<4; i++) if (!memcmp(a,amp_preset+i,sizeof *a)) return i+1;
-    return 5;
+    for (int i=0; i<AMP_PRESETS; i++) if (!memcmp(a,amp_preset+i,sizeof *a)) return i+1;
+    return AMP_PRESETS+1;
 }
 
 static void amp_change(UI *u, int row, int d, bool coarse, bool reset) {
     Amp *a=&u->song.amp[u->track];
     int i=row-AMP_ROW-1, id=amp_choice(a);
     if (i<0) {
-        int next=reset ? 0 : (id==5 ? (d>0 ? 1 : 4) : (id+d+5)%5);
+        int n=AMP_PRESETS+1;
+        int next=reset ? 0 : id==n ? (d>0 ? 1 : AMP_PRESETS) : (id+d+n)%n;
         *a=next ? amp_preset[next-1] : (Amp){0};
     } else {
         if (!id) {
             if (reset || (i==AMP_DRIVE && d<0)) return;
-            int sound=preset_id(u->song.instrument+selected_instrument(u));
-            *a=amp_preset[sound>=COLD_TREMOLO && sound<=GLASS_CLEAN ? sound-COLD_TREMOLO : 0];
+            int sound=preset_id(u->song.instrument+simple_patch(&u->song,u->track));
+            int match=matching_amp(sound);
+            *a=amp_preset[match==EMPTY ? 0 : match];
             if (i==AMP_DRIVE) return;
         }
         int step=coarse && amp_max[i]>=100 ? 10 : 1;
@@ -2125,7 +2127,8 @@ static void sound_action(UI *u, int action) {
     if (kind==PRESET_PICKER) {
         if (action==LEFT || action==RIGHT) {
             int cat=next_category(u,u->category,d,false);
-            if (cat<CAT_808 || u->category<CAT_808 || cat>=CAT_MAPS || u->category>=CAT_MAPS) u->pick=0;
+            if (cat<CAT_808 || u->category<CAT_808 || cat>=CAT_MAPS || u->category>=CAT_MAPS ||
+                u->pick>=5) u->pick=0;
             u->category=cat;
             return;
         }
@@ -2290,14 +2293,15 @@ static void picker_action(UI *u, int action) {
     if (u->picker>=MIDI_EDITOR && u->picker<=MIDI_HELP) { midi_action(u,action); return; }
     if (u->picker==FX_PICKER) {
         int row=fx_picker_row(u);
-        int count=row==DELAY_TIME ? 3+D_MS : row==FX_BASE+COMP_ON ? COMP_PRESETS : fx_max[row-FX_BASE]+1;
+        int count=row==AMP_ROW ? AMP_PRESETS+1 : row==DELAY_TIME ? 3+D_MS : row==FX_BASE+COMP_ON ? COMP_PRESETS : fx_max[row-FX_BASE]+1;
         if (action<=RIGHT) {
             int d=action==LEFT || action==UP ? -1 : 1;
             u->pick=(u->pick+count+d)%count;
         } else if (action==START) transport(u);
         else if (action==EDIT || action==CLEAR || action==MENU) {
             if (action==EDIT) {
-                if (row==DELAY_TIME) delay_choice(&u->song,u->pick);
+                if (row==AMP_ROW) u->song.amp[u->track]=u->pick ? amp_preset[u->pick-1] : (Amp){0};
+                else if (row==DELAY_TIME) delay_choice(&u->song,u->pick);
                 else if (row==FX_BASE+COMP_ON) set_compressor(&u->song,u->pick);
                 else {
                     u->song.fx[row-FX_BASE]=u->pick;
@@ -3224,7 +3228,8 @@ void ui_action(UI *u, int action, bool down) {
             if (u->screen==SOUND) sound_picker(u,u->sound_row==ENGINE_ROW ? ENGINE_PICKER : MODEL_PICKER);
             else if (u->screen==BUS) {
                 u->picker=FX_PICKER;
-                u->pick=fx_choice(&u->song,u->cursor[BUS]);
+                int row=u->cursor[BUS];
+                u->pick=row==AMP_ROW ? amp_choice(u->song.amp+u->track)%(AMP_PRESETS+1) : fx_choice(&u->song,row);
                 transition(u);
             } else if (u->cursor[SOURCE]==LOOP_LENGTH_ROW) loop_picker(u,LENGTH_PICKER);
             else if (u->cursor[SOURCE]==LOOP_LENGTH_ROW+L_START-L_LENGTH) loop_picker(u,SLICE_PICKER);
@@ -3275,7 +3280,7 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (u->screen==BUS && action==EDIT && fx_list(u->cursor[BUS])) u->pick_tap=true;
+    } else if (u->screen==BUS && action==EDIT && (fx_list(u->cursor[BUS]) || u->cursor[BUS]==AMP_ROW)) u->pick_tap=true;
     else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
              (action==AUDITION || (action==EDIT && u->cursor[SOURCE]==LOOP_SAMPLE_ROW)))
         loop_picker(u,SAMPLE_PICKER);

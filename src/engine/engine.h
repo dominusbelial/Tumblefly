@@ -200,7 +200,8 @@ enum { AMP_DRIVE, AMP_TIGHT, AMP_BASS, AMP_MID, AMP_TREBLE, AMP_VOICING,
        AMP_PRESENCE, AMP_CAB, AMP_OUTPUT, AMP_FIELDS };
 typedef struct { uint8_t value[AMP_FIELDS]; } Amp;
 extern const int amp_min[AMP_FIELDS], amp_max[AMP_FIELDS];
-extern const Amp amp_preset[4];
+enum { AMP_PRESETS=9 };
+extern const Amp amp_preset[AMP_PRESETS];
 enum { AMP_FILTERS=11 };
 typedef struct { float b0,b1,b2,a1,a2; } SectionEQ;
 typedef struct {

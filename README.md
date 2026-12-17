@@ -429,7 +429,7 @@ for repeat to capture a slice. Release to return to the running song.
 
 **SOUND** uses up/down to select a control and left/right to change it.
 Press **A** on Preset or
-Category to browse the **153 built-in sounds** and any installed
+Category to browse the **171 built-in sounds** and any installed
 [pack sounds](#sound-pack). Left/right moves between
 groups, up/down highlights a sound, **A** loads it and **B** cancels.
 Each entry shows its engine and filter. On SOUND itself, left/right on
@@ -439,11 +439,11 @@ contain takes. [My Sounds](#my-sounds) appears after your first save.
 LOOP keeps its own sample picker.
 
 The groups are Bass, Lead, Pad, Keys, Pluck, Mallet, Drums, FX, Strings,
-Choir, Brass, Texture, Kit 808, Kit Room, Kit Lo-fi and Kit Glitch. Each
-kit has a kick, snare, hat, tom and accent in that order. In the browser,
-move left/right between kits to keep the same part highlighted. Load one
-part at a time. To build a multi-instrument pattern, choose the patch for
-each drum step on PHRASE. Try C4 as the starting pitch.
+Choir, Brass, Texture, Kit 808, Kit Room, Kit Lo-fi, Kit Glitch and
+**Kit Rock**. The first five sounds in each kit are kick, snare, hat, tom
+and accent. Move left/right between kits to keep one of those five parts
+highlighted. Load one part at a time. To build a multi-instrument pattern,
+choose the patch for each drum step on PHRASE. Try C4 as the starting pitch.
 
 Left/right on **Tone** sets cutoff. Press **A** there to change filter
 type, resonance and the current engine's sound controls on the six new
@@ -512,14 +512,23 @@ From 16 press **Right** three times, then **A** twice and **Start**.
 [KIT DEMO](app/songs/kit-demo.tfly) needs no sound pack. Scenes A–G
 play the feet, two snares, toms, hats, rides, crashes and effects.
 H–K pair four Pluck sounds with their amps. L repeats two bars of the
-full kit and band four times at 220 BPM, then stops. Use ARRANGE to
+full kit and band four times at 220 BPM. **M** plays four bars of rock
+in 4/4 at 120 BPM. **N** gives Crunch, Classic Lead, Clean Chime,
+Power Chord and Bass Grit two bars each, then stops. Use ARRANGE to
 start at a particular group. Save edits to a numbered slot.
 
 The eight pads on each kit track trigger C4. T1 has both feet, Dry 13,
 Octoban, three splashes and Stack. T2 has Alloy 14, six toms from
 high to low and Dry 13. T3 has shut, open, X-hat, dark and ping rides
 (bow then bell), then china. T8 has the six crashes, china and stack.
-See the [listening guide](docs/reports/TF-M52a-LISTEN.md) for comparisons.
+See the [metal listening guide](docs/reports/TF-M52a-LISTEN.md) for comparisons.
+
+**Kit Rock** in M keeps the same pad positions. T1 uses Natural Kick on
+both feet. T2 starts with Rock Snare and six warmer, longer toms (Rock
+8, 10, 12, 14, 16 and 18). T3 has Rock Pedal and Rock Open on pads 1–2
+in choke group 1, with Bright Ride on pad 4. T8 starts with Bright Crash
+1 and 2. T4 plays Bass Grit, T5 Crunch and T6 Classic Lead. See the
+[rock listening guide](docs/reports/TF-M53-LISTEN.md) for the solo cues.
 
 ### Tutorial song
 
@@ -2151,9 +2160,13 @@ open a list. Use the D-pad, then **A** to accept or **B / Menu** to
 cancel. **Start** plays or stops. **Y** opens help.
 
 **AMP.** From Mix press **Select + left**. Choose the track with
-left/right. On Preset use **A + left/right** for Off, Cold Tremolo,
-Tight Rhythm, Low A Chug or Glass Clean. Select the matching Pluck
-in SOUND separately. Try short sixteenths at E2, drop D2 or low A1
+left/right. Tap **A** on Preset to browse, or use **A + left/right**
+to cycle through Off, Cold Tremolo, Tight Rhythm, Low A Chug, Glass
+Clean, Crunch, Classic Lead, Clean Chime, Power Chord and Bass Grit.
+Choose the matching sound separately in **SOUND → Pluck** or, for
+Bass Grit, **SOUND → Bass**. With AMP off, press **A + right** on
+Drive to start with the matching settings. Try short sixteenths at E2,
+drop D2 or low A1
 (MIDI 40, 38, 33), or a high line up to E6 (88). Six lanes can play
 six simultaneous strings. For a wide sound play separate takes on
 two tracks, pan them apart and keep both sends at zero.
@@ -2165,6 +2178,15 @@ neutral at 50. Voicing moves from a broad mid scoop to a more prominent
 upper midrange. Try Closed 4x12 for drive or Open Back for clean chords.
 Output trims up to 24 dB after the cab. Track volume, pan and sound
 level feed Drive. Use Output for a level change that keeps the tone.
+
+**Rock and black metal.** For rock chords, start with Crunch. Its low
+Drive, forward mids (Voicing 68) and Open Back cab leave space between
+the strings. Pick harder for breakup. Try Classic Lead for a sustained
+bend, Clean Chime for a bright arpeggio or Power Chord for tight fifths
+with neutral Voicing and a Closed 4×12. Bass Grit keeps Tight at 30 Hz.
+For black metal, Cold Tremolo pairs higher Drive with scooped Voicing
+and a Closed 4×12. Switch from the bright rock plates to Dusk crash and
+Dark bow, or lower cymbal Brightness to soften the wash.
 
 AMP works on any track, including LOOP and Keys. All its voices feed one
 stereo insert before sends and ducking. Scenes save it with the mix,
@@ -2895,7 +2917,8 @@ standard library. The original Sounds showcase is generated by
 [`tools/forces.c`](tools/forces.c) builds Forces and [`tools/dialogue.c`](tools/dialogue.c) builds Dialogue.
 Run `make metal-test` to compare [the generator](tools/kitdemo.c)
 with KIT DEMO and test playback. `make metal-listen` writes the comparisons
-and guide under `build/m52a/`. Run `make metal-budget` for the insert and
+and guide under `build/m52a/`. Use `make rock-listen` for the groove,
+stems and dry/amp pairs in `build/m53/`. Run `make metal-budget` for the insert and
 fade tests or `make metal-budget-aarch64` to cross-build them.
 
 [`tools/tutorial.c`](tools/tutorial.c) builds Slip Angle. Run `make tutorial-test`

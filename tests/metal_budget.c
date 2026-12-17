@@ -62,7 +62,13 @@ static void run(const char *name, int amps, int blocks, bool move, bool keys) {
     for (int i=0; i<SCENES; i++) if (count[i]) {
         int n=count[i];
         qsort(dt[i],n,sizeof(double),compare);
-        printf("%s %d %d %c %.2f %.2f %.2f %.2f %d %u %d %d\n",name,amps<0 ? (i<7 ? 0 : i==11 ? 2 : 1) : amps,amps<0 ? s.arrangement.scene[i].state.bpm : s.bpm,'A'+i,
+        int inserts=amps;
+        if (amps<0) {
+            const SceneState *scene=&s.arrangement.scene[i].state;
+            inserts=0;
+            for (int t=0; t<TRACKS; t++) if ((scene->enabled&(1<<t)) && scene->amp[t].value[AMP_DRIVE]) inserts++;
+        }
+        printf("%s %d %d %c %.2f %.2f %.2f %.2f %d %u %d %d\n",name,inserts,amps<0 ? s.arrangement.scene[i].state.bpm : s.bpm,'A'+i,
             sum[i]/n,dt[i][n*95/100],dt[i][n-1],entry[i],max[i],e.steals,late,atomic_load(&q.jam.drops));
     }
 }
@@ -71,7 +77,7 @@ int main(void) {
     char error[128];
     puts("case amps bpm scene mean p95 max entry voices steals late drops");
     assert(song_load(&s,"app/songs/kit-demo.tfly",error,sizeof error));
-    run("kit",-1,15000,false,false);
+    run("kit",-1,BLOCK_COUNT,false,false);
     for (int speed=220; speed<=240; speed+=20) {
         song_init(&s);
         s.bpm=speed;

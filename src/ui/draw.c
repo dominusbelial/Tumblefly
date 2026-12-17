@@ -1380,25 +1380,42 @@ static void midi_page(const UI *u, SDL_Renderer *r) {
     text(r,small ? 15 : 46,small ? 390 : 624,small ? 2 : 3,MUTED,"%s",loop && row<=MIDI_PROGRAM_ROW ? "LOOP TRACKS HAVE NO MIDI NOTES" : hint[row]);
 }
 
+static const char *amp_name(int id) {
+    return !id ? "Off" : id>AMP_PRESETS ? "Custom" : preset[amp_sound[id-1]].name;
+}
+
+static void amp_info(char *line, size_t size, int id) {
+    if (!id) snprintf(line,size,"BYPASS");
+    else {
+        const uint8_t *v=amp_preset[id-1].value;
+        snprintf(line,size,"DRIVE %d / %s",v[AMP_DRIVE],v[AMP_CAB] ? "OPEN" : "4X12");
+    }
+}
+
 static void fx_picker(const UI *u, SDL_Renderer *r) {
     int row=fx_picker_row(u);
     bool comp=row==FX_BASE+COMP_ON, pump=row==FX_BASE+PUMP_KEY;
-    int current=comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
+    bool amp=row==AMP_ROW;
+    int current=amp ? amp_choice(u->song.amp+u->track) : comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
     bool time=row==DELAY_TIME, verb=row==FX_BASE+REVERB;
-    int n=time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
+    int n=amp ? AMP_PRESETS+1 : time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
     const char *const *name=time ? division_name : verb ? verb_name : comp ? comp_name : key_name;
     int bpm=u->playing && (u->live.position>>16) ? (int)(u->live.position>>16) : u->song.bpm;
     color(r,BG);
     SDL_RenderClear(r);
-    text(r,32,46,3,TEXT,"%s",time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
-    text(r,48,97,3,MUTED,"%s",time ? "T = TRIPLET    DOT = DOTTED" :
+    text(r,32,46,3,TEXT,"%s",amp ? "AMP PRESETS" : time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
+    text(r,48,97,3,MUTED,"%s",amp ? "PAIR WITH THE SAME NAME ON SOUND" : time ? "T = TRIPLET    DOT = DOTTED" :
          comp ? "STEREO MIX / AUTO MAKEUP" : pump ? "THE TRIGGER KEEPS ITS LEVEL" :
          verb ? "USE REVERB SEND AND DECAY ON MIX" : "SET AMOUNT AND TURN ON DUCK FOR EACH TARGET");
     for (int i=0; i<n; i++) {
         int y=150+51*i, ink=u->pick==i ? BG : TEXT;
         rect(r,42,y,940,45,u->pick==i ? MINT : PANEL);
-        text(r,67,y+12,3,ink,"%s",name[i]);
-        if (time) {
+        text(r,67,y+12,3,ink,"%s",amp ? amp_name(i) : name[i]);
+        if (amp) {
+            char info[32];
+            amp_info(info,sizeof info,i);
+            text(r,350,y+12,3,ink,"%s",info);
+        } else if (time) {
             static const int units[]={6,9,12,3,2,4,8,0};
             double ms=units[i] ? 5000.*units[i]/bpm : u->song.fx[FREE_MS];
             text(r,307,y+12,3,ink,"%6.1F MS   %s",ms,i==7 ? "FIXED" : "SYNC");
@@ -1464,7 +1481,7 @@ static void bus_page(const UI *u, SDL_Renderer *r, bool compact) {
             char buf[32];
             int k=i-1, v=i ? amp->value[k] : 0;
             bool active=row==AMP_ROW+i;
-            if (!i) strcpy(buf,!id ? "Off" : id==5 ? "Custom" : preset[COLD_TREMOLO+id-1].name);
+            if (!i) strcpy(buf,amp_name(id));
             else if (!id) strcpy(buf,"-");
             else if (k==AMP_CAB) strcpy(buf,v ? "Open Back" : "Closed 4x12");
             else if (k==AMP_OUTPUT) snprintf(buf,sizeof buf,"%d DB",-v);
@@ -3931,13 +3948,19 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         if (maps) current=map_find(u->bank,a->folder);
         else if (!mine) current=current==EMPTY ? preset_id(a) : EMPTY;
         int first=u->pick<4 || n<=8 ? 0 : u->pick>n-5 ? n-8 : u->pick-3;
-        int col=x+w/4, groups=categories(u->bank);
-        int rows=groups+(u->bank->maps>0)+(u->sounds.count>0);
-        int selected=mine ? rows-1 : maps ? groups : u->category;
+        // Scroll through the same categories as left/right in the picker.
+        int col=x+w/4, group[MY_SOUNDS+1], rows=0, selected=0;
+        int cat=CAT_BASS;
+        do {
+            if (cat==u->category) selected=rows;
+            group[rows++]=cat;
+            cat=next_category(u,cat,1,false);
+        } while (cat!=CAT_BASS);
         int start=selected<7 ? 0 : selected-7;
         if (start>rows-14) start=rows-14;
         int line=small ? 20 : 33, heading=small ? 56 : 91;
-        int engine=col+83*z, filter=col+159*z;
+        bool rock=u->category==CAT_ROCK;
+        int engine=col+(rock ? 93 : 83)*z, filter=col+159*z;
         top=heading+12*z;
         dy=small ? 36 : 58;
         text_fit(r,x+83*z,small ? 27 : 46,90*z,z,TEXT,ALIGN_LEFT,category_name[u->category]);
@@ -3949,7 +3972,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         if (start) text(r,col-21*z,heading,z,BLUE,"<");
         if (start+14<rows) text(r,col-12*z,heading,z,BLUE,">");
         for (int i=start; i<start+14; i++) {
-            int y=top+(i-start)*line, cat=i<groups ? i : i==groups && u->bank->maps ? CAT_MAPS : MY_SOUNDS;
+            int y=top+(i-start)*line, cat=group[i];
             if (cat==u->category) rect(r,x,y,w/4-6*z,line-1,MINT);
             text_fit(r,x+2*z,y+(line-7*z)/2,w/4-9*z,z,cat==u->category ? BG : MUTED,ALIGN_LEFT,category_name[cat]);
         }
@@ -3964,7 +3987,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
             int y=top+dy*(i-first);
             rect(r,col,y,3*w/4,dy-2*z,active ? MINT : PANEL);
             y+=5*z;
-            text_fit(r,col+3*z,y,76*z,z,active ? BG : TEXT,ALIGN_LEFT,maps ? map->name : mine ? sound->name : preset[index].name);
+            text_fit(r,col+3*z,y,(rock ? 86 : 76)*z,z,active ? BG : TEXT,ALIGN_LEFT,maps ? map->name : mine ? sound->name : preset[index].name);
             if (maps) text(r,engine,y,z,active ? BG : MUTED,"%d X %d",map->roots,map->layers);
             else {
                 const char *kind=mine && *sound->patch.folder ? "AUTO" : v[SLOT]>=SAMPLES ? "PACK" : type_name[v[TYPE]];
@@ -3974,7 +3997,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
             if (index==current) text(r,x+w-22*z,y,z,active ? BG : MINT,"NOW");
         }
         text(r,x,top+8*dy+2*z,z,BLUE,"%02d / %02d",u->pick+1,n);
-        const char *info=!maps && !mine && u->category>=CAT_808 ? "KICK / SNARE / HAT / TOM / ACCENT" : "";
+        const char *info=rock ? "HATS CHOKE ON GROUP 1" : !maps && !mine && u->category>=CAT_808 ? "KICK / SNARE / HAT / TOM / ACCENT" : "";
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)

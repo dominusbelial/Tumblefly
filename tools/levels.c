@@ -64,11 +64,17 @@ static Level measure(int n, int start, int end) {
 // starts with the three original hits, followed by one of each drum model.
 static int target(int id) {
     int cat=preset[id].category;
-    if (id>=COLD_TREMOLO && id<PRESETS) {
+    if (id>=COLD_TREMOLO && id<=SHORT_STACK) {
         if (id<=GLASS_CLEAN) return -18;
         if (id==METAL_KICK) return -16;
         if (id<=TOM18) return -19;
         return id==X_HAT || id==DARK_BOW || id==PING_BOW ? -24 : -22;
+    }
+    if (cat==CAT_ROCK) {
+        if (id==NATURAL_KICK) return -16;
+        if (id==ROCK_PEDAL || id==BRIGHT_RIDE) return -24;
+        if (id==ROCK_OPEN || id==BRIGHT_CRASH1 || id==BRIGHT_CRASH2) return -22;
+        return -19;
     }
     if (cat==CAT_BASS) return -16;
     if (cat==CAT_PAD || cat==CAT_TEXTURE || cat==CAT_FX) return -20;
@@ -98,7 +104,7 @@ static void reset(void) {
 static Level single(int id, bool paired) {
     reset();
     s.instrument[0]=preset_sound(id);
-    if (paired) s.amp[0]=amp_preset[id-COLD_TREMOLO];
+    if (paired) s.amp[0]=amp_preset[matching_amp(id)];
     int cat=preset[id].category;
     bool pad=cat==CAT_PAD, weather=cat==CAT_TEXTURE && id>=PRESETS;
     int hold=weather ? 7*RATE : pad ? 3*RATE : RATE*8/10;
@@ -125,7 +131,7 @@ static bool kits(bool check, bool save) {
     int n=(int)((int64_t)song_bars(&s)*4*60*RATE/s.bpm);
     if (n<WINDOW || n>MAX_FRAMES) return false;
     int drums[ALL_PRESETS];
-    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+PRESETS-METAL_KICK) return false;
+    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+SHORT_STACK+1-METAL_KICK) return false;
     bool ok=true;
     int count=2+categories(&bank)-CAT_808;
     for (int k=0; k<=count; k++) {
@@ -138,10 +144,11 @@ static bool kits(bool check, bool save) {
             for (int j=0; j<3; j++) part[j]=drums[3*k+j];
             part[3]=drums[3+TOM];
             part[4]=drums[3+RIM];
-        } else if (preset_group(&bank,cat,part)!=5) return false;
+        } else if (preset_group(&bank,cat,part)!=(cat==CAT_ROCK ? 13 : 5)) return false;
         const int patch[]={2,8,9,12,11};
         for (int j=0; j<5; j++) s.instrument[patch[j]]=preset_sound(part[j]);
-        s.instrument[10]=cat==CAT_DRUMS ? preset_sound(drums[3+OPEN_HAT]) : s.instrument[9];
+        s.instrument[10]=cat==CAT_ROCK ? preset_sound(ROCK_OPEN) :
+                         cat==CAT_DRUMS ? preset_sound(drums[3+OPEN_HAT]) : s.instrument[9];
         engine_init(&e,&s,&bank);
         engine_play(&e,0,0,EMPTY);
         engine_render(&e,out,n);
@@ -190,14 +197,19 @@ int main(int argc, char **argv) {
     puts("id\tname\tcategory\tkind\tgain\ttrim\tpeak\tLUFSm\tHP150\ttarget");
     for (int i=0; i<count; i++) {
         Instrument a=preset_sound(i);
-        if (i>=COLD_TREMOLO && i<=GLASS_CLEAN) {
+        int goal=target(i);
+        if (matching_amp(i)!=EMPTY) {
             Level wet=single(i,true);
-            printf("amp\t%s\tPluck\tAmp\t-\t-\t%.2f\t%.2f\t%.2f\t-18\n",
-                   preset[i].name,wet.peak,wet.full,wet.small);
-            if (!isfinite(wet.full) || fabs(wet.full+18)>1.5 || wet.peak>=0) failed++;
+            printf("amp\t%s\t%s\tAmp\t-\t-\t%.2f\t%.2f\t%.2f\t%d\n",
+                   preset[i].name,category_name[preset[i].category],wet.peak,wet.full,wet.small,goal);
+            if (!isfinite(wet.full) || !isfinite(wet.small) || fabs(wet.full-goal)>1.5 ||
+                wet.peak>=0 || (goal==-16 && wet.small<SPEAKER_MIN)) {
+                if (check) fprintf(stderr,"%s AMP outside limits (%.2f vs %d, HP150 %.2f)\n",
+                                   preset[i].name,wet.full,goal,wet.small);
+                failed++;
+            }
         }
         Level l=single(i,false);
-        int goal=target(i);
         printf("%d\t%s\t%s\t%s\t%d\t%d\t%.2f\t%.2f\t%.2f\t%d\n",i,preset[i].name,
                category_name[preset[i].category],type_name[a.param[TYPE]],a.param[GAIN],a.param[TRIM],
                l.peak,l.full,l.small,goal);

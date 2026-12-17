@@ -374,7 +374,7 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     const int *p=u->song.source[u->track].param;
     const Instrument *a=&u->song.instrument[p[PATCH_ID]];
     int kind=u->picker, row=fx_picker_row(u), n=0, current=EMPTY;
-    bool comp=row==FX_BASE+COMP_ON, pump=row==FX_BASE+PUMP_KEY;
+    bool amp=row==AMP_ROW, comp=row==FX_BASE+COMP_ON, pump=row==FX_BASE+PUMP_KEY;
     bool time=row==DELAY_TIME, verb=row==FX_BASE+REVERB;
     int bpm=u->playing && u->live.position>>16 ? (int)(u->live.position>>16) : u->song.bpm;
     switch (kind) {
@@ -393,9 +393,9 @@ static void small_list(const UI *u, SDL_Renderer *r) {
     case LENGTH_PICKER: n=8; current=(p[L_LENGTH]+1)%8; break;
     case SLICE_PICKER: n=1+a->slices.count; current=-p[L_START]; break;
     case FX_PICKER:
-        n=time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
-        current=comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
-        text(r,15,52,3,BLUE,"%s",time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
+        n=amp ? AMP_PRESETS+1 : time ? SDL_arraysize(division_name) : verb ? 2 : comp ? COMP_PRESETS : pump ? TRACKS+1 : PULSE_KEY+1;
+        current=amp ? amp_choice(u->song.amp+u->track) : comp ? compressor_preset(&u->song) : fx_choice(&u->song,row);
+        text(r,15,52,3,BLUE,"%s",amp ? "AMP PRESETS" : time ? "DELAY TIME" : verb ? "REVERB" : comp ? "COMPRESSOR" : pump ? "PUMP TRIGGER" : "DUCK TRIGGER");
         break;
     }
     int first=u->pick>4 ? u->pick-4 : 0;
@@ -421,8 +421,9 @@ static void small_list(const UI *u, SDL_Renderer *r) {
             strcpy(label,i<f ? tuning_name[i] : "SCALA");
             snprintf(value,sizeof value,"%s",i<f ? tuning_info[i] : list->file[i-f]);
         } else if (kind==FX_PICKER) {
-            strcpy(label,time ? division_name[i] : verb ? verb_name[i] : comp ? comp_name[i] : key_name[i]);
-            if (time) {
+            strcpy(label,amp ? amp_name(i) : time ? division_name[i] : verb ? verb_name[i] : comp ? comp_name[i] : key_name[i]);
+            if (amp) amp_info(value,sizeof value,i);
+            else if (time) {
                 static const int units[]={6,9,12,3,2,4,8,0};
                 double ms=units[i] ? 5000.*units[i]/bpm : u->song.fx[FREE_MS];
                 snprintf(value,sizeof value,"%.1F MS %s",ms,i==7 ? "FIXED" : "SYNC");
