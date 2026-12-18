@@ -208,6 +208,7 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
+    if (file==COURANTE_FILE) return "COURANTE";
     if (file==WINTER_FILE) return "WINTER";
     if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";
@@ -2923,9 +2924,9 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             int offset=u->choice==TUTORIAL3_FILE ? 1 : 2*(1+u->choice-KIT_FILE);
             if (u->choice>=DIALOGUE_FILE) offset-=4;
             pos=TUTORIAL2_FILE*(6*last+offset)/2;
-            // Share the interval before FORCES among the three entries.
-            if (u->choice==CALLS_FILE || u->choice==WINTER_FILE || u->choice==DIALOGUE_FILE)
-                pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/3;
+            // Share the interval before FORCES among the four entries.
+            if (u->choice>=CALLS_FILE || u->choice==DIALOGUE_FILE)
+                pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/4;
             if (u->choice==BACH_FILE || u->choice==WTC_FILE)
                 pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }
@@ -4032,6 +4033,9 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         bool strings=u->category==CAT_STRINGS;
         bool winds=u->category==CAT_WINDS || u->category==CAT_BRASS;
         int name_width=u->category==CAT_WINDS ? 112 : strings || winds ? 99 : baroque ? 106 : rock ? 86 : 76;
+        if (u->category==CAT_PLUCK)
+            for (int j=first; j<first+8 && j<n; j++)
+                if (list[j]==ALTO_GUITAR || list[j]==CLASSICAL_GUITAR) name_width=99;
         int engine=col+(name_width+(strings || winds || baroque ? 5 : 7))*z, filter=col+159*z;
         top=heading+12*z;
         dy=small ? 36 : 58;
@@ -4081,6 +4085,8 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
                  id==HARP ? "LONG GAT / ROTATE LANES" : id<=PLENUM ? "ALL SETTINGS / HARMONICS" :
                  "ALL SETTINGS / HARDNESS + RING";
         }
+        if (!maps && !mine && (list[u->pick]==ALTO_GUITAR || list[u->pick]==CLASSICAL_GUITAR))
+            info="SINGLE STRINGS / PICK + RING";
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)

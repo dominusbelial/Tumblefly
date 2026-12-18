@@ -87,9 +87,22 @@ static void chord(UI *u, int mod, int action) {
     ui_action(u,mod,false);
 }
 static void small_capture(UI *u, const char *file);
-static bool legacy_groups, pre_winds;
+static bool legacy_groups, pre_winds, legacy_plucks;
+
+// Recreate the original M56c picker fixture for its pixel comparison.
+// The guitar capture and the full picker walk use the current catalogue.
+int __real_preset_group(const Bank *, int, int *);
+int __wrap_preset_group(const Bank *bank, int category, int *list) {
+    int count=__real_preset_group(bank,category,list);
+    if (legacy_plucks && category==CAT_PLUCK) {
+        assert(count>=2 && list[count-2]==ALTO_GUITAR && list[count-1]==CLASSICAL_GUITAR);
+        return count-2;
+    }
+    return count;
+}
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    pre_winds=!strstr(file,"/winter-") && !strstr(file,"/wind-") && !strstr(file,"/struck-");
+    legacy_plucks=strstr(file,"/struck-courses-list.")!=NULL;
+    pre_winds=!strstr(file,"/courante-") && !strstr(file,"/winter-") && !strstr(file,"/wind-") && !strstr(file,"/struck-");
     legacy_groups=pre_winds && u->category!=CAT_BAROQUE && !strstr(file,"/bow-");
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
@@ -103,14 +116,14 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"winter-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"courante-",9) || !strncmp(name+1,"winter-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
     u->prefs.ui_scale=old;
     u->compact_output=compact;
     u->letterbox=bars;
-    legacy_groups=pre_winds=false;
+    legacy_plucks=legacy_groups=pre_winds=false;
 }
 // Drive the real blocking wizard with an SDL virtual pad. Only advance
 // virtual time during setup so the full timeout paths run deterministically.
@@ -3792,6 +3805,12 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         }
     }
     keys_ui=u;
+    keys_ui.category=CAT_PLUCK;
+    int guitars[ALL_PRESETS], plucks=preset_group(&bank,CAT_PLUCK,guitars);
+    keys_ui.pick=plucks-2;
+    assert(guitars[keys_ui.pick]==ALTO_GUITAR && guitars[keys_ui.pick+1]==CLASSICAL_GUITAR);
+    capture(&keys_ui,s,r,"../courante-guitars.bmp");
+    keys_ui=u;
     keys_ui.category=CAT_WINDS;
     capture(&keys_ui,s,r,"../wind-presets.bmp");
     keys_ui.category=CAT_BRASS;
@@ -4156,7 +4175,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<14; i++) press(&u,LEFT);
+    for (int i=0; i<15; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4261,7 +4280,7 @@ static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
     int file=rime ? TUTORIAL3_FILE : TUTORIAL2_FILE, slots=rime ? 135 : 96;
-    for (int i=0; i<(rime ? 12 : 13); i++) press(&u,LEFT);
+    for (int i=0; i<(rime ? 13 : 14); i++) press(&u,LEFT);
     assert(u.choice==file);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
@@ -6685,6 +6704,9 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     for (int i=0; i<NEW_FILE; i++) assert(file_at(file_index(i))==i);
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==COURANTE_FILE);
+    capture(&u,surface,r,"../courante-load.bmp");
+    press(&u,LEFT);
     assert(u.choice==WINTER_FILE);
     capture(&u,surface,r,"../winter-load.bmp");
     press(&u,LEFT);
@@ -6765,6 +6787,24 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(shown("Shivers rise from the bass"));
     u.screen=HOME;
     press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,LOAD_SONG);
+    press(&u,RIGHT);
+    assert(u.choice==COURANTE_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==COURANTE_FILE && u.song.arrangement.length==4);
+    assert(preset_id(&u.song.instrument[0])==ALTO_GUITAR);
+    play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,450);
+    ui_update(&u);
+    assert(u.cue.index==1);
+    u.message_until=0;
+    capture(&u,surface,r,"../courante-play.bmp");
+    u.screen=VIEW;
+    ui_update(&u);
+    capture(&u,surface,r,"../courante-view.bmp");
+    assert(shown("One running line in D minor"));
+    u.screen=HOME;
+    press(&u,START); play_blocks(&u,&e,1);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -6782,7 +6822,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<11; i++) press(&u,LEFT);
+    for (int i=0; i<12; i++) press(&u,LEFT);
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);

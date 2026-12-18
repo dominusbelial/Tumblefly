@@ -589,6 +589,24 @@ Open a phrase to see how the instrument column changes the stroke.
 
 See the [edition and editorial notes](../CREDITS).
 
+### Courante
+
+From slot 16 go **Right** nine times to **COURANTE**. Press **A** twice,
+then **Start**. Tap **L** from PLAY with captions on to follow the voices.
+ARRANGE A and B play bars 1–16, C and D play bars 17–32. Each scene starts
+with the pickup, one sixteenth before the first downbeat. The short ending
+keeps the next pickup in time. The tempo is 108 quarter notes per minute.
+
+T1 plays the cello part an octave higher in D minor. Mute T2 to take out
+the editorial basses. Both tracks use **SOUND → Pluck → 11-String Guitar**.
+The five open basses are B♭1, C2, D2, E2 and F2 below G2, C3, F3, A3, D4
+and G4. **Classical Guitar** uses the six-string range from E2 and has a
+shorter release. These ranges are playing suggestions. Both presets accept
+the whole keyboard. Course at zero makes every note a single string. Split
+only changes pairing when you raise Course. To let an open note ring under
+the next one, use a separate lane and extend GAT. Adjust Pick, Palm and
+Ring under All Settings. [Sources and variants](../CREDITS)
+
 ### KIT DEMO
 
 From 16 press **Right** four times, then **A** twice and **Start**.
@@ -2401,7 +2419,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and COURANTE are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 

@@ -213,10 +213,10 @@ int main(int argc, char **argv) {
             }
         }
         if (i==CELLO || i==VIOLONE || i==BASSOON || i==CONTRABASSOON || i==TROMBONE ||
-            i==THEORBO || (i>=TIMPANI && i<=TIMPANI_HARD)) {
+            i==THEORBO || i==ALTO_GUITAR || (i>=TIMPANI && i<=TIMPANI_HARD)) {
             Level low=single(i,false,true);
             printf("C2\t%s\t%s\t%s\t-\t-\t%.2f\t%.2f\t%.2f\t-16\n",
-                   preset[i].name,category_name[preset[i].category],i==THEORBO ? "Courses" : i>=TIMPANI ? "Kettle" : i==TROMBONE ? "Lip" : i>=SOPRANINO ? "Reed" : "Bow",low.peak,low.full,low.small);
+                   preset[i].name,category_name[preset[i].category],a.orch.model==ORCH_COURSES ? "Courses" : i>=TIMPANI ? "Kettle" : i==TROMBONE ? "Lip" : i>=SOPRANINO ? "Reed" : "Bow",low.peak,low.full,low.small);
             if (!isfinite(low.full) || !isfinite(low.small) || low.peak>=0 ||
                 fabs(low.full+16)>1.5 || low.small<SPEAKER_MIN) {
                 if (check) fprintf(stderr,"%s outside C2 bass limits\n",preset[i].name);

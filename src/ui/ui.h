@@ -56,15 +56,15 @@ enum { CLICK_ON, CLICK_LEVEL, CLICK_SOUND, CLICK_COUNT, CLICK_PRACTICE, CLICK_RE
 enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
-enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, CALLS_FILE, WINTER_FILE, NEW_FILE };
+enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, CALLS_FILE, WINTER_FILE, COURANTE_FILE, NEW_FILE };
 // Keep saved file IDs stable while grouping the Baroque entries.
 static inline int file_index(int id) {
-    if (id==CALLS_FILE || id==WINTER_FILE) return WTC_FILE+1+(id-CALLS_FILE);
-    return id>=DIALOGUE_FILE && id<CALLS_FILE ? id+2 : id;
+    if (id>=CALLS_FILE && id<NEW_FILE) return WTC_FILE+1+(id-CALLS_FILE);
+    return id>=DIALOGUE_FILE && id<CALLS_FILE ? id+3 : id;
 }
 static inline int file_at(int i) {
-    if (i==WTC_FILE+1 || i==WTC_FILE+2) return CALLS_FILE+(i-WTC_FILE-1);
-    return i>WTC_FILE+2 && i<NEW_FILE ? i-2 : i;
+    if (i>WTC_FILE && i<=WTC_FILE+3) return CALLS_FILE+(i-WTC_FILE-1);
+    return i>WTC_FILE+3 && i<NEW_FILE ? i-3 : i;
 }
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, SAVE_SOUND_ROW, ENGINE_ROW };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, PUMP_ROW, COMP_ROW, RHYTHM_ROW, MIDI_OUT_ROW, VARY_ROW, SONG_ROWS };

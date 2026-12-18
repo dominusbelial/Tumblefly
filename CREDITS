@@ -100,3 +100,42 @@ bowing, vibrato, dynamics, tuning, tempi and captions are editorial.
 The finale maps each 3/8 bar to 3/4 at double the quarter tempo.
 Transcription and arrangement licensed under GPL-3.0-or-later.
 No recording, digital score encoding or modern edition supplied notes.
+
+Courante (app/songs/courante.tfly, tools/courante.c)
+----------------------------------------------------
+Johann Sebastian Bach, Suite No. 2 in D minor for solo cello, BWV 1008,
+III. Courante. Public-domain composition and sources. PDF page numbers
+count from one. SHA-256 values cover the complete downloaded files.
+
+Main reading, Anna Magdalena Bach's copy, ca. 1727–31. Staatsbibliothek
+zu Berlin, D-B Mus.ms. Bach P 269, PPN864018665, RISM 467026900.
+IMSLP #512542, PDF pp. 12–13, from Courante through the second repeat.
+https://vmirror.imslp.org/files/imglnks/usimg/2/2d/IMSLP512542-PMLP04291-Partitur_D-B_Mus.ms._Bach_P_269.pdf
+efe08a005340b131e8c082fe0db45734b101b05a248ff40ea7ba32b3ba23f92d
+
+Independent reading for comparison, Bach-Gesellschaft Ausgabe XXVII/1,
+ed. Alfred Dörffel, Leipzig, Breitkopf und Härtel, 1879, plate B.W.
+XXVII (1). IMSLP #12165, PDF p. 10, printed p. 66, first eight systems.
+https://vmirror.imslp.org/files/imglnks/usimg/2/26/IMSLP12165-Bach_-_Sechs_Suiten_F%C3%BCr_Violoncello.pdf
+c21502145271ce62934a219e96b3ed9b0e0f66dd52c41f839be0fc913400c1f7
+
+Variant check, Johann Peter Kellner's copy, ca. 1726. Staatsbibliothek
+zu Berlin, D-B Mus.ms. Bach P 804, RISM 467300254. IMSLP #325883,
+PDF pp. 7–8 (manuscript pp. 255–256).
+https://vmirror.imslp.org/files/imglnks/usimg/0/09/IMSLP325883-PMLP04291-bach_suites_para_cello_467300254.pdf
+7a84db5134c92f28900e6cf6f64e96c3d42069b24ccf20e4686a10d817032c8b
+
+Bars count from the first full downbeat. In 16 I read both small boxes
+as C sharps. In 19 I take the sign after the key flat as a natural,
+like the later B, confirmed by the print.
+In 21 I keep P 269's opening A alone. The print has F with a small A.
+The curves in 13–15 and 29–31 have varying spans in the copies. The
+guitar uses lighter attacks and overlapping releases, with a fresh pluck
+on each moving pitch. Hold the common tone at 2, 6, 18 and 22. Follow
+the print for the crowded high notes in 18 and the C sharps in 29–31.
+
+Both sections repeat. T1 is the cello part one octave up. T2 is our
+addition, open basses in 1, 5, 9, 13, 16, 18, 20, 24, 26, 29, 30 and 32.
+Registration, dynamics, tempo, tuning, articulation and captions are
+editorial. Original transcription and arrangement GPL-3.0-or-later.
+No modern edition, arrangement, digital encoding or recording supplied notes.

@@ -244,6 +244,8 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Chamber Plenum", KEYS,ORGAN,57,0,14,420,83,80,5200,9,LP, 96,58,14,32,0,0,0),
     PATCH("Celesta", MALLET,MALLET,94,0,3,425,69,125,7400,8,LP, VIBES,31,62),
     PATCH("Glockenspiel", MALLET,MALLET,75,0,1,520,69,640,15200,10,LP, CRYSTAL,97,56),
+    PATCH("11-String Guitar", PLUCK,PLUCK,57,0,4,540,82,405,4200,15,LP, 15,39,55,2),
+    PATCH("Classical Guitar", PLUCK,PLUCK,61,0,4,465,79,280,4200,15,LP, 19,39,55,2),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -354,6 +356,9 @@ Instrument preset_sound(int id) {
     };
     _Static_assert(sizeof models/sizeof *models==HARP-SOPRANINO,"orchestra table");
     if (id>=SOPRANINO && id<HARP) a.orch=models[id-SOPRANINO];
+    // Single nylon courses. Split marks the lowest fingered string.
+    if (id==ALTO_GUITAR) a.orch=(Orchestra){ORCH_COURSES,{0,0,43,53,10,89}};
+    if (id==CLASSICAL_GUITAR) a.orch=(Orchestra){ORCH_COURSES,{0,0,40,53,10,78}};
     if (id>=SOLO_VIOLIN && id<SOPRANINO) {
         a.orch.model=ORCH_BOW;
         memcpy(a.orch.value,bows[id-SOLO_VIOLIN],BOW_FIELDS);
