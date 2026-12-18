@@ -589,6 +589,26 @@ Open a phrase to see how the instrument column changes the stroke.
 
 See the [edition and editorial notes](../CREDITS).
 
+### Horn Rondo
+
+Choose **Menu → Load Song** and press **Right** once from WINTER. Press **A**
+twice and **Start**. Switch on Captions and tap **L** from PLAY for both lines.
+The first five eighths leave room for the pickup. Each bar has two groups
+of three eighths. At 168 BPM the dotted quarter moves at 112.
+
+* T1 plays Natural Horn at sounding pitch. Written C5 sounds as E♭4.
+  Compare open attacks in slot 00, covered notes in 07 and slurred
+  continuations in 09. In All Settings, compare Bell and Bloom on 00 and 07.
+* T2 carries the two tongued oboes and T3 the two answering horns.
+  Listen to lanes 1 and 2 separately in the first tutti.
+* T4 and T5 are the two violin sections, T6 the violas. T7 doubles
+  the cello with Violone 16′ one octave below on lane 2. T8 is free.
+
+Cue A, E, H or L in ARRANGE for the hunting call. Try I for E♭ minor,
+J for the low horn calls and N for the coda. Each scene recalls its
+sounds and uses Cut. End is Stop. The whole movement uses Young 1799
+at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
+
 ### KIT DEMO
 
 From 16 press **Right** four times, then **A** twice and **Start**.
@@ -2401,7 +2421,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and HORN RONDO are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 

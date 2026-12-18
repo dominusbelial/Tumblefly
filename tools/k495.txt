@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Mozart K.495 III. IMSLP 01494. Page, first bar, part, one token per bar.
+# O P oboes, H J horns, S solo (all horns written in Es), 1 2 violins,
+# V viola, B bass. C = middle C (V B one octave lower), c octave above.
+# Key signature implicit per note. ! natural, ^ sharp, _ flat, ' up, , down.
+# Eighth unless followed by count, : sixteenth, / thirty-second, + dotted eighth. [] chord.
+# . rest, ~ tie, R[n] full rests, = repeat bar, @bar/count copy same part.
+13 0 O R9 e6 d3f3 g3!a3 c'c'c'c'.2 e6 d3f3 e2g:g:fef eeee.2 R
+13 0 P R9 G3B3 A6 G3e3 dddd.2 G3B3 A6 G2e:e:dcd .GGG.2 R
+13 0 H R9 c6 dddddd c3c3 dddd.2 c6 dddddd e2e:e:dcd cccc.2 R
+13 0 J R9 E6 G6 G3C3 GGGG.2 E6 GGGGGG c2c:c:GGG ECCC.2 R
+13 0 S .5G cccccc Bdggfd ccccBc dGGG2G @1/2 egc:e:dcd cCCC2. c6 dddddd c3c3 dddd.2 @9/2 e2e:e:dcd cccc.G c3e3
+13 0 1 R E2.E2. D2.F2. @1/1 D2.4 @1/2 E2.DCD EEEE.B eeeeee dfbbaf eeeede fBBB2B eeeeee @10/1 gbe:g:fef e[EG,][EG,][EG,].2 .EEEEE
+13 0 2 R G,2.B,2. A,2.A,2. G,2.!A,2. B,2.4 @1/2 G,2.A,2. G,G,G,G,.B, EEEEEE DFBBAF EEEEDE FB,B,B,2B, @9/2 GBe:e:dcd e[EG,][EG,][EG,].2 .G,G,G,G,G,
+13 0 V R B2.E2. B2.B2. @1/1 F2.4 @1/2 B2.B2. BBBB.2 g2.b2. a2.f2. g2.[e!a]2. [db]2.b:c':b:_a:g:f: @9/2 e2g:b:aga gBBB.2 .BBBBB
+13 0 B R E2.G2. F2.D2. E2.C2. B,2.B:c:B:A:G:F: @1/2 E2.B,B,B, EEEE.2 @1/4 @1/2 E2.B,2. EEEE.2 E2.4
+
+14 18 O R18 fgfefe dedcdc B2.4
+14 18 P R18 fgfefe dedcdc B2.4
+14 18 H R18 d6 d3d3 G2.4
+14 18 J R18 d6 d3d3 G2.4
+14 18 S g3~2e fdcBAB c2eG2G c3e3 g3~ec fdBGAB c.5 .2eefe e.5 .2dded d2dde^f g2eB2^c d2.4 R d3~^cd e2ee^fe d2dd^cd @33/1 d2d.3 R .2dB2g
+14 18 1 .EEEEE .CC.B,B, .B,B,B,B,B, @18/1 @18/1 .DDDEF E2gf2e d2ef2g e2fe2d c2de2f d2.4 B6 !A2ffg!a b2gd2!e f2CC2C C2CC2C = = FGFEFE DEDCDC B,3F3
+14 18 2 .G,G,G,G,G, .A,A,.A,A, @18/1 = = .A,A,A,A,A, G,2ed2c !B2cd2!B c2dc2_B !A2Bc2!A B2.4 D3D2!E F2.4 B6 !A2!A,!A,B,!A, B,2B,B,2B, !A,2!A,!A,B,!A, @33/1 [F!A,]GFEFE DEDCDC B,3D3
+14 18 V .BBBBB .FF.FF .EEEEE @18/1 = = B2[eg][df]2[ce] [!Bd]2[ce][df]2[!Bg] [ce]2[df][ce]2[_Bd] [!Ac]2[Bd][ce]2[!Af] [Bd]2.4 B6 c2.4 d3B3 c2FFGF !E2!E!E2!E F2FFGF @33/1 Fgfefe dedcdc B3B3
+14 18 B E2.4 A,3B,3 E,2.4 @18/1 = B,6 E2.4 G6 C2.4 F6 B,2.4 G6 F2.4 G6 F2.4 C2.4 F2.4 C2.4 FGFEFE DEDCDC B,6
+14 39 O R7 .2.d.2 e.2f.2 g2.4 R
+14 39 P R7 .2.B.2 B.2c.2 e2.4 R
+14 39 H R7 .GGGGG GGGGGG G2.4 R
+14 39 J R7 .GGGGG GGGGGG G2.4 R
+14 39 S e2cG2g d2BG2g g^fede^f g.5 G3c2e G3B2d c2Ad2c B.5 R .CEGce g3~^fe
+14 39 1 G6 F6 ~6 F2df2b g2eB2b f2dB2b b!agfg!a b.2[dFB,].2 [eGB,].2[fBD].2 [EBg]2.4 .GGG!AB
+14 39 2 E6 D6 E6 D2Bd2d e2BG2g d2BD2d c2e!ABc d.2[dFB,].2 [eGB,].2[fBD].2 [EBg]2.4 .B,B,B,B,B,
+14 39 V B6 ~6 c6 B6 ~6 ~6 F6 .bb_ab_a gfedcB e2.4 E6
+14 39 B ~6 ~6 F6 B,6 ~6 ~6 F6 .BB_AB_A GFEDCB, E2.4 E6
+
+15 50 O R2 @46/3 R21 @9/1
+15 50 P R2 @46/3 R21 @9/1
+15 50 H R2 @46/3 R21 @9/1
+15 50 J R2 @46/3 R21 @9/1
+15 50 S dg^fedc B3A3 G2.4 R @48/1 g3~^fe d3~e^c = de^cde^c
+15 50 1 B3B2e .dd.cc B.2[dFB,].2 [eGB,].2[fBD].2 [EBg]2.4 .GGG!AB BDDD.2 DDDD.2 de^cde^c
+15 50 2 B,2FE2c .BB.!A!A B.2[dFB,].2 [eGB,].2[fBD].2 [EBg]2.4 .B,B,B,B,B, DB,B,B,.2 B,B,B,B,.2 B6
+15 50 V F3G2g .ff.ff @46/3 .BBBBB BFFF.2 FFFF.2 fg!efg!e
+15 50 B D3E3 F.2F,.2 @46/3 E3!E3 F2.4 = R
+15 59 S d6 G2.4 R g6 ^f6 !f6 e2dcde f2.def g2.GAB
+15 59 1 ddd!ccc BBBBBB !Acdfec dddddd cefgfe ffffff egabag abagfe dcBAGF
+15 59 2 BBB!A!A!A B2.4 R BBBBBB !Acdedc dddddd eefgfe fgfedc B!AGFED
+15 59 V fff_eee d2.4 e3c2!A f6 e3c2f f3d2B b2_ag_ab B6 ~6
+15 59 B F2.F,2. B,6 ~6 ~6 ~6 ~6 ~6 ~2.4 R
+15 68 S @1/9
+15 68 1 @1/9
+15 68 2 @1/9
+15 68 V @1/9
+15 68 B @1/9
+
+16 77 O @10/7 R19
+16 77 P @10/7 R19
+16 77 H dddddd @11/6 R19
+16 77 J GGGGGG @11/6 R19
+16 77 S @10/7 e3e3
+16 77 1 @10/7 E2.4
+16 77 2 @10/7 C2.4
+16 77 V @10/7 R
+16 77 B @10/7 R
+16 85 S e3~cA f2ff2f f6 e2g_B3 A2c_e3 d2gf2!e f.5 .2ccdc c.5
+16 85 1 .EEEEE .FFFFF F3FED .EE._DD .CC._GG .F_D.B,A, A,2e_d2c B2c_d2e c2ffe_d
+16 85 2 .G,G,G,G,G, .A,A,A,A,A, A,6 .G,G,.B,B, .A,A,.EE ._DB,.A,G, A,2cB2A G2AB2G A2e_dcB
+16 85 V .ccccc .ddddd .dedcB .BB.EE .EE.AA .AF.E_D C2[ce][B_d]2[Ac] [GB]2[Ac][B_d]2[Ge] [Ac]2[ef][_df][ce][B_d]
+16 85 B C6 _C6 .B,!CDEF E3G,3 A,3C3 _D3E3 A,2.4 .3E3 A,!A,B,.3
+16 94 S .2dd_ed d.5 .2eefe e2ee^de ^f3~2e ^d.2e.2 ^f.2^d.2 e.5 R
+16 94 1 c2_de2f !d2ggfe d2ef2g e2.4 .2CCB,C DCDEDE CB,CDCD G,2.4 ^f6
+16 94 2 !A2Bc2!A B2fedc !B2cd2!B c2.4 .2CCB,C DCDEDE CB,CDCD F,GGGGG !ABcdc!A
+16 94 V [!Ac]2[B_d][ce]2[!Af] [!Bd]2[fg][eg][df][ce] [!Bd]2[ce][df]2[!Bg] [ce]2.4 .2ccBc dcdede cBcdcd G2.4 e3d2c
+16 94 B .3F3 B,!B,C.3 .3G3 C2.4 .2CCB,C DCDEDE CB,CDCD G,2.4 D6
+
+17 103 O R18 @9/7
+17 103 P R18 @9/7
+17 103 H R18 @9/1 dddddd @11/5
+17 103 J R18 @9/1 GGGGGG @11/5
+17 103 S R ^d6 e2.4 R2 ^c6 d2.4 R2 B6 @1/15
+17 103 1 gggggg !abc'd'c'!a g2.4 !e6 ffffff gabc'bg f2.4 d6 eeeeee fgabag @1/15
+17 103 2 B2dB2G E3D2C B,GGGGG G_ABcBG A2cA2F _D3C2B, A,FFFFF FGABAF G2BG2E _C3B,2A, @1/15
+17 103 V B2.4 R2 _d3c2B _A2.4 R2 _c3B2A G2.4 R @1/15
+17 103 B G2.4 D6 G,2.4 C6 F2.4 C6 F,2.4 B,6 E2.4 B,6 @1/15
+
+18 128 O @16/1 R14 bc'baba gagfgf e2.4 R7 .2.f.2
+18 128 P @16/1 R14 bc'baba gagfgf e2.4 R7 .2.B.2
+18 128 H @16/1 R14 GGGGGG = C2.4 R7 .GGGGG
+18 128 J @16/1 R14 GGGGGG = C2.4 R7 .GGGGG
+18 128 S @16/5 c3_e3 g6 c3_e3 _a6 c3_e3 ^f6 g2.3d d2dd2d dgdddd dddddd G2.4 R .2ce2g
+18 128 1 @16/5 .EEEEE E6 ~EEEEE E6 ~EEEEE E_GFGFE B3B!AB c2ccdc @139/2 BcB_ABA GAGFGF E3B,3
+18 128 2 @16/5 .B,B,B,B,B, B,6 _C_C_C_C_C_C _C6 !A,!A,!A,!A,!A,!A, !A,6 A,DDDED EEEEFE DDDDED @140/1 [DB]cBABA GAGFGF E3G,3
+18 128 V @16/5 ._G_G_G_G_G _G6 ~_G_G_G_G_G _G6 ~_G_G_G_G_G _G3E3 FBBBcB !A!A!A!A_G!A BBBBcB !A!A!A!AG!A BcB_ABA GAGFGF E3E3
+18 128 B @16/5 E6 ~EEEEE _C6 ~_C_C_C_C_C _C6 ~6 B,2.4 F2.4 @139/2 BcBABA GAGFGF E3~3
+18 146 S A2cf2a g2ec2e fdcBAB c3..+C/C/ C3~2~:C/C/ = C2C:C:C2C:C: C2.4
+18 146 1 C6 B,6 ~6 ~2BG2e c2AE2e B2GE2e edcBcd e.2[fBD].2
+18 146 2 A,6 G,6 A,6 G,2GE2G A2GC2c G2EG,2G G6 G.2[fBD].2
+18 146 V E6 ~6 F6 E6 ~6 ~2GB2e f2edef .eedBd
+18 146 B ~6 ~6 B,6 E6 ~6 ~6 ~6 .EEDB,D
+
+19 154 O g.2d.2 e.5 R5 @153/3 R6 a4.2 R6 .5B eeeeee dfbbaf
+19 154 P B.2A.2 B.5 R5 @153/3 R6 d4.2 R6 .5B eeeeee dfbbaf
+19 154 H GGGGGG G.5 R5 @153/3 R6 G4.2 R6 .5G cccccc G2.4
+19 154 J GGGGGG G.5 R5 @153/3 R6 G,4.2 R6 .5G CCCCCC G,2.4
+19 154 S R .CEGce g6 ^f6 !f6 edefga c3e:d+c c2.4 R
+19 154 1 [EBg].2[DBa].2 [EBb]2.4 .!E!E!E!E!E ._EEEEE .DDDDD ~6 ~3D3 E.2[fBD].2 @154/1
+19 154 2 [EBg].2[DBa].2 [EBb]2.4 .CCCCC = .B,B,B,B,B, G,3C3 G,3A,3 G,.2[fBD].2 [EBg].2[DBa].2
+19 154 V eBefBf g2.4 .GGGGG .FFFFF = E3F3 B6 .eedBd @154/1
+19 154 B EB,EFB,F G2.4 C6 F6 B,6 C3A,3 B,6 .EEDB,D @154/1
+19 163 S @155/3 !f6 _e2.4 _d2.4 c2.4 B4.G @1/6 egcdcd c2.4 R
+19 163 1 @155/4 E2.4 _B,2.4 _G2.4 [A,F]4.2 @1/6 E2.3B @9/2
+19 163 2 [EBb]2.4 @156/3 E2.4 A,2.4 E2.4 [A,D]4.2 @1/6 G,2B,DB,D @9/2
+19 163 V @155/4 E2.4 A2.4 B2.4 B4.2 @1/6 B2GAGA Geeeee dfbbaf
+19 163 B @155/4 _C2.4 A,2.4 B,2.4 B,4.2 @1/6 E2.B,.B, EEEEEE DFBBAF
+
+20 180 O !egc'c'bg ac'!efac df!ABfa g6 f6 @183/4 c'6 R8 e6 ~2.4 @198/2 a6 geeeee e2.g2. e2.4
+20 180 P !egc'c'bg ac'!efac df!ABff e6 ~3d3 @183/4 e6 R8 A6 G2.4 @198/2 d6 eGGGGG G2.B2. G2.4
+20 180 H R2 .5d e6 d6 @183/4 d6 R7 c6 ~6 ~6 ~6 ~6 ~6 ~ccccc c2.G2. G2.4
+20 180 J R2 .5G c6 ~3G3 @183/4 c6 R7 C6 ~6 ~6 ~6 ~6 ~6 ~CCCCC C2.C2. C2.4
+20 180 S R2 .5d e6 d6 @183/4 .5c @1/2 egcdcd c3~2C @1/2 egcdcd c2.4 .5G gecGEC G,2.3G @199/2 cgecGE C2.C2. C2.4
+20 180 1 !egc'c'bg
+20 181 1 ac'!efac df!ABfA GGGeee eeeddd g6 f6 e'6 e'3d'3 e'6
+20 190 1 F6 _A6 G3B3 ~3A3 G3_G3 F.2A.2 !G.2F.2 E2.3e dfbbaf e.4e @198/3 e[EG,][EG,][EG,][EG,][EG,] [EG,]2.[EBg]2. [EG,]2.4
+20 180 2 !EGccBG Ac!EFAC DF!ABfF EEEGGG FFFFFF e6 eeeddd g6 f6 f6
+20 190 2 E6 D6 E3D3 E6 ~6 D.2F.2 E.2D.2 EGBEGB FABFAB @197/4 G[EG,][EG,][EG,][EG,][EG,] [EG,]2.[EBg]2. [EG,]2.4
+20 180 V !egc'c'bg ac'!efac df!ABdB edecBc AGABAB edec'bc' agabab e'd'e'c'bc' agab!ab d'6
+20 190 V !A6 f6 B6 E3_A3 B3!c3 _c.2B.2 B.2B.2 EGBEGB FABFAB @197/4 BBBBBB B2.e2. E2.4
+20 180 B !EGccBG Ac!EFAC DF!A,B,DB, EDECB,C A,G,A,B,A,B, EDEcBc AGABAB fefcBd AGABcB !A6
+20 190 B c6 B6 B,6 _C6 B,3!A,3 _A,.2D.2 E.2B,.2 E6 ~6 ~6 ~6 ~6 ~6 EEEEEE E2.E2. E2.4

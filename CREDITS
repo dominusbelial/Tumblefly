@@ -100,3 +100,18 @@ bowing, vibrato, dynamics, tuning, tempi and captions are editorial.
 The finale maps each 3/8 bar to 3/4 at double the quarter tempo.
 Transcription and arrangement licensed under GPL-3.0-or-later.
 No recording, digital score encoding or modern edition supplied notes.
+
+Horn Rondo (app/songs/horn-rondo.tfly, tools/k495.txt, tools/horn_rondo.c)
+-------------------------------------------------------------------------
+Wolfgang Amadeus Mozart, Horn Concerto No. 4 in E-flat major, K. 495,
+III. Rondo. Allegro vivace. Hand transcription from the public-domain
+Alte Mozart-Ausgabe, Mozarts Werke, Serie XII, Bd. 2, No. 19, ed.
+Ernst Rudorff, Leipzig, Breitkopf & Härtel, 1881, plate W.A.M. 495.
+IMSLP #01494, printed and PDF pages 13 (second system) through 20.
+https://s9.imslp.org/files/imglnks/usimg/a/a5/IMSLP01494-Mozart_-_Horn_Concerto_No.4.pdf
+SHA-256 760dc829eea1fa75aa55857e66c8c05785bb5dda0de76ab55fdc3b8e3bb3e361
+
+All three horns in Es sound a major sixth below the treble notation.
+Cello and violone share the bass at the octave. Tempo, tuning, balance,
+covered horn colour, ornaments, ties and articulation are editorial.
+Transcription and arrangement licensed under GPL-3.0-or-later.
