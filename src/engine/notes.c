@@ -13,6 +13,7 @@ void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars) {
     take->row=e->row;
     take->start=take->end=e->tempo_clock;
     take->count=0;
+    memset(take->stroke,0,sizeof take->stroke);
     take->full=false;
     take->done=!e->playing || e->loop_phrase!=EMPTY || !track_enabled(&e->song,track);
     take->origin=(uint64_t)e->first_step*TICKS*TICK_UNITS;
@@ -82,6 +83,7 @@ static int writable(Song *s, Layout *l, int t, int bar) {
         if (*p!=EMPTY) {
             l->phrases[*p]--;
             memcpy(s->rule[i],s->rule[*p],sizeof s->rule[i]);
+            memcpy(s->strum[i],s->strum[*p],sizeof s->strum[i]);
             memcpy(s->phrase[i],s->phrase[*p],sizeof s->phrase[i]);
         }
         l->phrases[i]=1;
@@ -107,7 +109,7 @@ static int layout(Layout *l, const Song *s, int t) {
     }
     for (int p=0; p<PHRASES; p++) if (!l->phrases[p])
         for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
-            if (has_rule(s->rule[p][j][k]) || memcmp(&s->phrase[p][j][k],&empty_step,sizeof(Step))) l->phrases[p]=1;
+            if (s->strum[p][j] || has_rule(s->rule[p][j][k]) || memcmp(&s->phrase[p][j][k],&empty_step,sizeof(Step))) l->phrases[p]=1;
 
     // Include held notes and the tail crossing the order wrap.
     int left[VOICES]={0};
@@ -136,7 +138,7 @@ bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped) {
     int t=take->track;
     *skipped=0;
     if (!take->count) return false;
-    Layout *l=calloc(1,sizeof *l);
+    Layout *l=calloc(2,sizeof *l);
     Song *work=malloc(sizeof *work), *before=malloc(sizeof *before);
     if (!l || !work || !before) goto fail;
     *work=*s;
@@ -162,22 +164,51 @@ bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped) {
         uint64_t on=quant(origin+a->start*rate/4-base,take->grid);
         uint64_t off=quant(origin+a->end*rate/4-base,take->grid);
         uint64_t duration=off>on ? off-on : take->grid ? (unsigned)take->grid*TICKS : 1u;
+        const struct StrokeTake *group=take->stroke+i;
+        int width=group->gesture ? group->count : 1;
+        if (width<1 || width>VOICES) goto fail;
         int gate=duration>65535 ? 65535 : (int)duration;
+        if (group->gesture&STRUM_STOP) gate=2;
         int step=on/TICKS%length, delay=on%TICKS;
         int span=(gate+delay+TICKS-1)/TICKS;
         if (span>length) span=length;
         unsigned busy=0;
         for (int j=0; j<span; j++) busy|=l->busy[(step+j)%length];
-        int k=0;
-        while (k<VOICES && (busy&(1<<k))) k++;
-        if (k==VOICES) { (*skipped)++; continue; }
+        unsigned lanes=(1u<<width)-1;
+        int k=0, bar=step/STEPS;
+        int p=phrase_index(work,t,l->row[bar],l->pos[bar]);
+        if (p!=EMPTY) {
+            if (work->strum[p][step%STEPS]) busy=~0u;
+            if (group->gesture) for (int h=0; h<VOICES; h++)
+                if (memcmp(&work->phrase[p][step%STEPS][h],&empty_step,sizeof(Step)) ||
+                    has_rule(work->rule[p][step%STEPS][h])) busy=~0u;
+        }
+        while (k+width<=VOICES && (busy&(lanes<<k))) k++;
+        if (k+width>VOICES) { (*skipped)++; continue; }
+        // Reserve all order occurrences before writing a chord, including
+        // the links its common gate crosses. Roll back only this group.
+        if (group->gesture) {
+            *before=*work;
+            l[1]=*l;
+        }
         for (int j=0; j<span; j++) {
             int x=(step+j)%length;
-            l->busy[x]|=1<<k;
+            l->busy[x]|=lanes<<k;
             if (j && x%STEPS) continue;
             int p=writable(work,l,t,x/STEPS);
-            if (p==EMPTY) goto fail;
-            if (!j) work->phrase[p][x%STEPS][k]=make_step(a->note,a->instrument,a->level,GATE,gate,delay);
+            if (p==EMPTY) {
+                if (!group->gesture) goto fail;
+                *work=*before;
+                *l=l[1];
+                (*skipped)++;
+                break;
+            }
+            if (!j) {
+                work->strum[p][x%STEPS]=group->gesture;
+                for (int h=0; h<width; h++)
+                    work->phrase[p][x%STEPS][k+h]=make_step(group->gesture ? group->note[h] : a->note,
+                                                            a->instrument,a->level,GATE,gate,delay);
+            }
         }
     }
     if (*skipped==take->count) goto fail;

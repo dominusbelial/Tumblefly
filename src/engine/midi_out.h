@@ -14,6 +14,7 @@ typedef struct {
     MidiRoute route;
     int source, volume, pan, patch, pedal, filter[2];
     uint64_t serial[VOICES];
+    unsigned char unison[128]; // Deferred releases for strummed unisons
     unsigned char key[VOICES]; // Key + 1, zero means no outstanding attack.
 } MidiTrack;
 typedef struct {

@@ -60,7 +60,7 @@ static bool isolate(Song *s, int t, int id, int copy, const unsigned *chains, co
         for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++) {
             Step *a=&s->phrase[p][i][k];
             if (trigger(a) && a->instrument==id) uses[p]=true;
-            if (has_rule(s->rule[p][i][k]) || memcmp(a,&empty_step,sizeof *a)) busy=true;
+            if (s->strum[p][i] || has_rule(s->rule[p][i][k]) || memcmp(a,&empty_step,sizeof *a)) busy=true;
         }
         if (!busy) free_p[np++]=p;
     }
@@ -88,6 +88,7 @@ static bool isolate(Song *s, int t, int id, int copy, const unsigned *chains, co
         if (p!=phrase[p]) {
             memcpy(s->phrase[phrase[p]],s->phrase[p],sizeof s->phrase[p]);
             memcpy(s->rule[phrase[p]],s->rule[p],sizeof s->rule[p]);
+            memcpy(s->strum[phrase[p]],s->strum[p],sizeof s->strum[p]);
         }
         for (int i=0; i<STEPS; i++) for (int k=0; k<VOICES; k++) {
             Step *a=&s->phrase[phrase[p]][i][k];

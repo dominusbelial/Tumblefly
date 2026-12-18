@@ -166,6 +166,17 @@ bool sound_read(MySound *sound, const char *file, int fd) {
         for (int i=0; i<=BOW_FIELDS; i++) if (!number(&s,v+i)) return false;
         if (!orch_read(a,v)) return false;
     }
+    if (!strncmp(s,"\nshaker",7)) {
+        int v[4];
+        s+=7;
+        for (int i=0; i<4; i++) if (!number(&s,v+i)) return false;
+        if (!shaker_read(a,v)) return false;
+    }
+    if (!strncmp(s,"\nstrings",8)) {
+        int snap,fret;
+        s+=8;
+        if (!number(&s,&snap) || !number(&s,&fret) || !strings_read(a,snap,fret)) return false;
+    }
     if (strncmp(s,"\nslices",7)) return false;
     s+=7;
     SliceMap *m=&a->slices;

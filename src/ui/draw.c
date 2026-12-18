@@ -2228,6 +2228,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         }
         // The divider takes a visual line but is never a cursor stop.
         int rows=sound_rows(u)+1, focus=u->sound_row+(u->sound_row>=ENGINE_ROW);
+        if (plucked(a) && u->sound_row<rows-3) rows-=2;
         int standard=ENGINE_ROW+patch_rows(a->param[TYPE]);
         if (u->sound_row<standard && !a->orch.model && !a->piece.variant && !a->piece.amount && !a->piece.choke && !a->piece.detail)
             rows=standard+1;
@@ -2249,7 +2250,13 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                 const int *p=a->param;
                 int f=piece_field(a,i-ENGINE_ROW-1), v=f<PARAMS ? p[f] : 0;
                 name=f<PARAMS ? names[f] : NULL;
-                if (f>=BOW_FIELD) {
+                if (f==SNAP_FIELD) {
+                    name="SNAP";
+                    snprintf(buf,sizeof buf,"%d",a->snap);
+                } else if (f==KEYS_FIELD) {
+                    name="TRACK KEYS";
+                    strcpy(buf,u->strum_keys[u->track] ? "STRUM" : "NOTES");
+                } else if (f>=BOW_FIELD) {
                     static const char *const labels[]={"STROKE","POSITION","ROSIN","BODY","PLAYERS","VIBRATO","RING"};
                     static const char *const stroke[]={"DETACHE","SPICCATO","SAUTILLE","LEGATO","BRIDGE"};
                     static const char *const body[]={"VIOLIN","VIOLA","CELLO","16 FT BASS"};
@@ -2260,11 +2267,12 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                         {"ATTACK TYPE","BELL","BLOOM","TONGUE","SETTLE","SLIDE","VIBRATO"},
                         {NULL},
                         {NULL,"HAMMER","UNISON","BOARD","DAMPING"},
-                        {NULL,"COURSE","SPLIT","PICK","PALM","RING"}
+                        {NULL,"COURSE","SPLIT","PICK","PALM","RING"},
+                        {"SEEDS","SHELL","DRAG","CONTRAST"}
                     };
                     bool wind=a->orch.model>=ORCH_JET;
                     name=wind ? fields[a->orch.model-ORCH_JET][j] : labels[j];
-                    if (wind && j==WIND_LINK) strcpy(buf,value ? "SLURRED" : "TONGUED");
+                    if (wind && a->orch.model!=ORCH_SHAKER && j==WIND_LINK) strcpy(buf,value ? "SLURRED" : "TONGUED");
                     else if (wind) snprintf(buf,sizeof buf,"%d",value);
                     else if (j==STROKE) strcpy(buf,stroke[value]);
                     else if (j==BOW_BODY) strcpy(buf,body[value]);
@@ -3012,7 +3020,7 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         int model=u->song.instrument[selected_instrument(u)].orch.model;
         if (row>ENGINE_ROW && model) pad=model==ORCH_BOW ? "BOW EDIT" :
             model==ORCH_KETTLE ? "KETTLE" : model==ORCH_HAMMER ? "HAMMER" :
-            model==ORCH_COURSES ? "COURSES" : "WIND EDIT";
+            model==ORCH_COURSES ? "COURSES" : model==ORCH_SHAKER ? "SHAKER" : "WIND EDIT";
         if (row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].piece.variant>=QUILL) {
             int field=piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW);
             if (field==REGISTER) pad="REGISTER";
@@ -3175,6 +3183,11 @@ static void hints(const UI *u, SDL_Renderer *r) {
         hint_line(r,small,1,"SELECT","A/B","B","DISCARD","Y","HELP",NULL);
     } else if (u->picker==VARY_HELP) {
         hint_line(r,small,0,"Y / B","BACK",NULL);
+    } else if (u->picker==STRUM_EDITOR) {
+        hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","CHANGE","X","HOLD TO HEAR",NULL);
+        hint_line(r,small,1,"A","APPLY","B","CANCEL","Y","HELP",NULL);
+    } else if (u->picker==STRUM_HELP) {
+        hint_line(r,small,0,"B / Y","BACK",NULL);
     } else if (u->picker==STEP_EDITOR) {
         hint_line(r,small,0,"UP/DOWN","ROW","LEFT/RIGHT","EDIT","L/R","STEP","B","BACK",NULL);
         hint_line(r,small,1,"A",u->pick==STEP_CONDITION ? "LIST" : "CHANGE","A+B / SELECT+B","RESET","Y","HELP","START",start,"MENU+A","FILL",NULL);
@@ -3327,6 +3340,17 @@ static void hints(const UI *u, SDL_Renderer *r) {
             else pitch_name(n[i],sizeof n[i],&u->song,pad_note(&u->song,i,u->octave));
         }
         const Instrument *held=&u->song.instrument[simple_patch(&u->song,u->track)];
+        if (u->strum_keys[u->track] && plucked(held)) {
+            int i=u->live_shape&4;
+            hint_line(r,small,0,"UP",shape_name[i],"DOWN",shape_name[i+1],"LEFT",shape_name[i+2],"RIGHT",shape_name[i+3],"L/R","BANK",NULL);
+            hint_line(r,small,1,"A/B","DOWN/UP","X/Y","STOP","SELECT",u->notes ? "END" : "REC",NULL);
+            return;
+        }
+        if (held->orch.model==ORCH_SHAKER) {
+            hint_line(r,small,0,"UP","R DN","DOWN","R UP","LEFT","L DN","RIGHT","L UP",NULL);
+            hint_line(r,small,1,"A/B","R/L ACCENT","X/Y","R/L SWEEP","SELECT",u->notes ? "END" : "REC",NULL);
+            return;
+        }
         if (expressive(held->orch.model) || held->piece.variant>=TANGENT) {
             hint_line(r,small,0,"LEFT STICK UP",held->orch.model>=ORCH_JET ? "PRESSURE" : held->orch.model ? "VIBRATO" : "BEBUNG","L/R","OCTAVE",NULL);
             hint_line(r,small,1,"SELECT",u->notes ? "END" : "REC","MENU","EXIT KEYS",NULL);
@@ -3573,6 +3597,8 @@ static void tab_header(const UI *u, SDL_Renderer *r) {
 
     if (u->keys && !u->menu) {
         text(r,8*z,3*z,z,MINT,"KEYS  /  T%d",u->track+1);
+        if (u->strum_keys[u->track] && plucked(&u->song.instrument[simple_patch(&u->song,u->track)]))
+            text(r,106*z,3*z,z,GOLD,"STRUM  %s",shape_name[u->live_shape]);
         text(r,w-80*z,3*z,z,BLUE,"MENU+Y HELP");
     } else if (u->screen==EXPORT) text(r,8*z,3*z,z,MINT,"EXPORT");
     else {
@@ -4077,7 +4103,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
                 const char *kind=mine && *sound->patch.folder ? "AUTO" : v[SLOT]>=SAMPLES ? "PACK" : type_name[v[TYPE]];
                 int model=mine ? sound->patch.orch.model :
                     index>=SOLO_VIOLIN && index<PRESETS ? preset_sound(index).orch.model : 0;
-                if (model) kind=(const char *[]){"","BOW","JET","REED","LIP","KETTLE","HAMMER","COURSES"}[model];
+                if (model) kind=(const char *[]){"","BOW","JET","REED","LIP","KETTLE","HAMMER","COURSES","SHAKER"}[model];
                 text_fit(r,engine,y,72*z,z,active ? BG : MUTED,ALIGN_LEFT,kind);
                 text_fit(r,filter,y,42*z,z,active ? BG : BLUE,ALIGN_LEFT,filter_name[f]);
             }
@@ -4095,6 +4121,9 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         }
         if (!maps && !mine && (list[u->pick]==ALTO_GUITAR || list[u->pick]==CLASSICAL_GUITAR))
             info="SINGLE STRINGS / PICK + RING";
+        if (!maps && !mine && list[u->pick]>=ARPA && list[u->pick]<=BAJO)
+            info=(const char *[]){"LOW COPY / TRIM +4 AND SNAP","A D F# B / PHRASE STRUM","12 STRINGS / D G B E",
+                "JALAO / SHORT GAT AND SNAP","60-63 R/L  64-65 HIT  66-67 SWEEP","E1 TO G3 / SHORT GAT"}[list[u->pick]-ARPA];
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)
@@ -4285,6 +4314,47 @@ static void step_page(const UI *u, SDL_Renderer *r) {
     ui_canvas(r,small);
     color(r,BG);
     SDL_RenderClear(r);
+    if (u->picker==STRUM_EDITOR || u->picker==STRUM_HELP) {
+        text(r,x,small ? 27 : 46,z,MINT,"STRUM  /  T%d   P%02X   STEP %02X",u->track+1,p,step);
+        if (u->picker==STRUM_HELP) {
+            const char *lines[]={"DOWN   FIRST LANE TO LAST","UP     LAST LANE TO FIRST",
+                "SPREAD   FIRST TO LAST IN MS","STOP   PALM 96 / SHORT GAT",
+                "CUSTOM   KEEP UP TO SIX LANES","USE ONE SLOT AND OFFSET / GAT ONLY",
+                "CONDITIONS CAN SKIP STRINGS","NO RATCHET, ARPEGGIATOR OR HARMONY",
+                "SELECT+B ON STRUM KEEPS THE NOTES"};
+            for (int i=0; i<9; i++) text(r,x,top+i*dy,z,i%3 ? TEXT : BLUE,"%s",lines[i]);
+        } else {
+            int notes[VOICES], frets[VOICES], n=strum_notes(u,notes,frets);
+            char ms[16];
+            snprintf(ms,sizeof ms,"%02d MS",u->gesture&STRUM_MS);
+            const char *label[]={"SHAPE","DIRECTION","SPREAD","STOP"};
+            const char *value[]={u->strum_shape==STRUM_SHAPES ? "CUSTOM" : shape_name[u->strum_shape],
+                u->gesture&STRUM_UP ? "UP" : "DOWN",ms,u->gesture&STRUM_STOP ? "ON" : "OFF"};
+            for (int i=0; i<4; i++) {
+                int y=top+i*dy, ink=i==u->strum_field ? BG : TEXT;
+                rect(r,x,y,w,dy-2*z,i==u->strum_field ? MINT : PANEL);
+                text(r,x+5*z,y+5*z,z,ink,"%s",label[i]);
+                text(r,x+w/2,y+5*z,z,ink,"%s",value[i]);
+            }
+            text(r,x,top+4*dy+4*z,z,BLUE,"NOTE");
+            if (u->strum_shape!=STRUM_SHAPES) text(r,x,top+5*dy+4*z,z,BLUE,"FRET");
+            for (int i=0; i<n; i++) {
+                char name[16];
+                pitch_name(name,sizeof name,&u->song,notes[i]);
+                int left=x+(i+1)*w/7;
+                text(r,left,top+4*dy+4*z,z,TEXT,"%s",name);
+                if (u->strum_shape!=STRUM_SHAPES) text(r,left,top+5*dy+4*z,z,TEXT,"%d",frets[i]);
+            }
+            for (int i=0; i<=STRUM_SHAPES; i++) {
+                int left=x+(i%5)*w/5, y=top+(6+i/5)*dy;
+                if (i==u->strum_shape) rect(r,left,y,w/5-2*z,dy-2*z,BLUE);
+                text(r,left+3*z,y+5*z,z,i==u->strum_shape ? BG : MUTED,"%s",i==STRUM_SHAPES ? "CUSTOM" : shape_name[i]);
+            }
+            if (u->strum_confirm) text(r,x,top+8*dy+3*z,z,GOLD,"REPLACE LANES 1-4?  A YES / B CANCEL");
+        }
+        hint_bar(u,r);
+        return;
+    }
     text(r,x,small ? 27 : 46,z,MINT,"%s / T%d",u->picker==STEP_EDITOR ? "STEP" :
          u->picker==STEP_HELP ? "STEP HELP" : "CONDITION",u->track+1);
     if (u->picker==STEP_HELP) {
@@ -4333,12 +4403,19 @@ static void step_page(const UI *u, SDL_Renderer *r) {
         snprintf(cycle,sizeof cycle,"%d",a.b);
         snprintf(lane,sizeof lane,"%d / 6",k+1);
         snprintf(phrase,sizeof phrase,"%02X",p);
+        int g=u->song.strum[p][step], inst=simple_patch(&u->song,u->track);
+        const char *why=strum_conflict(&u->song,u->track,p,step,&inst);
+        bool show=u->screen==PHRASE && (g || u->pick==STEP_STRUM || plucked(&u->song.instrument[inst]));
+        char stroke[24]="OFF";
+        if (g) snprintf(stroke,sizeof stroke,"%c %02d%s",g&STRUM_UP ? 'U' : 'D',g&STRUM_MS,
+                        why ? " BYPASS" : g&STRUM_STOP ? " CUT" : "");
         const char *names[]={"RATCHET","VELOCITY RAMP","CONDITION",a.condition==CHANCE ? "PROBABILITY" : "PASS A",
-                             "EVERY B","LANE","LINKED PHRASE"};
+                             "EVERY B","LANE","LINKED PHRASE","STRUM"};
         const char *values[]={a.hits ? hits : "OFF",a.hits ? ramp[a.ramp] : "-",
-                              conditions[a.condition],pass,cycle,lane,phrase};
+                              conditions[a.condition],pass,cycle,lane,phrase,stroke};
         int y=top+dy+11*z;
-        for (int i=0; i<(u->screen!=PHRASE ? STEP_ROWS : STEP_PATTERN); i++) {
+        for (int i=0; i<STEP_ROWS; i++) {
+            if ((i==STEP_PATTERN && u->screen==PHRASE) || (i==STEP_STRUM && !show)) continue;
             if ((i==STEP_A && a.condition!=EVERY && a.condition!=CHANCE) ||
                 (i==STEP_B && a.condition!=EVERY)) continue;
             bool focus=u->pick==i;
@@ -4349,6 +4426,9 @@ static void step_page(const UI *u, SDL_Renderer *r) {
         }
         const char *tip=arpeg_enabled(&u->song,u->track) ? "ARPEGGIATOR ON / RATCHETS BYPASSED" :
                         (unsigned)f->note>=OFF ? "NO ATTACK HERE / L OR R TO MOVE" : detail[a.condition];
+        if (u->pick==STEP_STRUM) tip=why ? why : "A SHAPES / SELECT+B REMOVE STRUM";
+        else if (u->song.instrument[f->instrument].orch.model==ORCH_SHAKER && (unsigned)(f->note-60)<8)
+            tip=shaker_name[f->note-60];
         text(r,x,small ? 395 : 630,z,MUTED,"%s",tip);
     }
     hint_bar(u,r);
@@ -4615,11 +4695,27 @@ static void page_help(const UI *u, SDL_Renderer *r) {
             {"COURSE","DETUNE / ZERO FOR SINGLE"},{"SPLIT","FIRST PAIRED MIDI NOTE"},
             {"PICK","POSITION ON THE STRING"},{"PALM","MUTE THE ATTACK AND TAIL"},
             {"RING","EXTEND THE DECAY"},{"TREMOLO","X2 OR X3 / ALTERNATE PICKS"}};
-        title=(const char *[]){"","BOW","AIR JET","REED","LIP","KETTLE","HAMMER","COURSES"}[model];
+        title=(const char *[]){"","BOW","AIR JET","REED","LIP","KETTLE","HAMMER","COURSES","SHAKER"}[model];
         lines=model==ORCH_BOW ? bows : model==ORCH_KETTLE ? kettle : model==ORCH_HAMMER ? hammer :
             model==ORCH_COURSES ? courses : winds;
     }
-    if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) { title="KEYS"; lines=keys; }
+    static const HelpPage shaker={{"UP / DOWN","60 / 61 RIGHT DOWN / UP"},{"LEFT / RIGHT","62 / 63 LEFT DOWN / UP"},
+        {"A / B","64 / 65 RIGHT / LEFT ACCENT"},{"X / Y","66 / 67 HOLD FOR SWEEP"},
+        {"SEEDS","IMPACT DENSITY"},{"SHELL","BRIGHTNESS"},{"DRAG","DECAY AND SWEEP"},{"CONTRAST","HAND DIFFERENCE"}};
+    static const HelpPage strum={{"TRACK KEYS","NOTES OR STRUM"},{"MENU / KEYS","OPEN THE PADS"},
+        {"D-PAD","PICK SHAPE / L OR R BANK"},{"A / B","DOWN / UP"},{"X / Y","STOP DOWN / UP"},
+        {"SELECT","RECORD ONE GROUP"},{"PHRASE SELECT+A","STRUM ON ONE STEP"},{"SNAP","HARD PULL ABOVE LEVEL 45"}};
+    if (u->screen==SOUND && u->sound_row>ENGINE_ROW) {
+        const Instrument *a=&u->song.instrument[selected_instrument(u)];
+        int f=piece_field(a,u->sound_row-ENGINE_ROW);
+        if (f==SNAP_FIELD || f==KEYS_FIELD) { title="STRINGS"; lines=strum; }
+        if (a->orch.model==ORCH_SHAKER) { title="MARACAS"; lines=shaker; }
+    }
+    if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) {
+        const Instrument *a=&u->song.instrument[simple_patch(&u->song,u->track)];
+        title="KEYS";
+        lines=a->orch.model==ORCH_SHAKER ? shaker : u->strum_keys[u->track] && plucked(a) ? strum : keys;
+    }
     else if (u->menu) { title="MENU"; lines=menu; }
     else if (u->picker) {
         title="EDITOR";

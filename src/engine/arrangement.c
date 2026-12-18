@@ -160,7 +160,8 @@ void scene_queue(Engine *e, int slot) {
 // the active union member without pulling unused lines through the cache.
 static void copy_voice(Voice *dst, const Voice *src) {
     size_t n=offsetof(Voice,string);
-    if (src->patch.orch.model>=ORCH_HAMMER) n+=sizeof src->keyboard;
+    if (src->patch.orch.model==ORCH_SHAKER) n+=sizeof src->shaker;
+    else if (src->patch.orch.model>=ORCH_HAMMER) n+=sizeof src->keyboard;
     else if (src->patch.orch.model>=ORCH_JET && src->patch.orch.model<=ORCH_LIP)
         n=src->patch.orch.model==ORCH_JET ? offsetof(Voice,wind)+sizeof src->wind : offsetof(Voice,wind.jet);
     else switch (src->patch.param[TYPE]) {
@@ -222,6 +223,7 @@ static void preserve(Engine *e) {
     for (int i=0; i<PHRASES; i++) if (phrases[i]) {
         memcpy(o->song.phrase[i],e->song.phrase[i],sizeof e->song.phrase[i]);
         memcpy(o->song.rule[i],e->song.rule[i],sizeof e->song.rule[i]);
+        memcpy(o->song.strum[i],e->song.strum[i],sizeof e->song.strum[i]);
     }
     // Only inherited voices borrow the original wave slots. New attacks
     // use the outgoing engine's private cache to avoid thrashing both keys.
@@ -237,6 +239,7 @@ static void preserve(Engine *e) {
     o->tempo_lock=true;
     o->transpose=e->transpose;
     o->bus.active=e->bus.active;
+    o->stroke_due=e->stroke_due;
     o->live_count=e->live_count;
     for (int i=0; i<o->live_count; i++) {
         copy_voice(&o->live[i].voice,&e->live[i].voice);
@@ -349,6 +352,8 @@ static void switch_scene(Engine *e, int slot) {
     e->next_free=e->next_orbit=e->next_track=e->next_note=UINT64_MAX;
     memset(e->mod,0,sizeof e->mod);
     memset(e->input,0,sizeof e->input);
+    strum_release(e);
+    e->stroke_due=0;
     if (e->live_count) memset(e->live,0,sizeof e->live);
     e->live_count=0;
     for (int t=0; t<TRACKS; t++) {

@@ -93,7 +93,7 @@ static int isolate(const Song *s, Variation *v, Song *out) {
             if (phrases[np]) continue;
             bool clean=true;
             for (int j=0; j<STEPS; j++) for (int k=0; k<VOICES; k++)
-                if (has_rule(s->rule[np][j][k]) || memcmp(&s->phrase[np][j][k],&empty_step,sizeof empty_step)) clean=false;
+                if (s->strum[np][j] || has_rule(s->rule[np][j][k]) || memcmp(&s->phrase[np][j][k],&empty_step,sizeof empty_step)) clean=false;
             if (clean) break;
         }
         if (np==PHRASES) return V_FULL;
@@ -105,6 +105,7 @@ static int isolate(const Song *s, Variation *v, Song *out) {
     for (int p=0; p<PHRASES; p++) if (p!=copy[p]) {
         memcpy(out->phrase[copy[p]],s->phrase[p],sizeof s->phrase[p]);
         memcpy(out->rule[copy[p]],s->rule[p],sizeof s->rule[p]);
+        memcpy(out->strum[copy[p]],s->strum[p],sizeof s->strum[p]);
     }
     for (int i=0; i<CHAINS; i++) if (chains[i]&HERE) for (int j=0; j<STEPS; j++) {
         int p=s->chain[i][j];
@@ -295,6 +296,7 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
         if ((u->patch[i]&v->locks) || (v->scope!=VS_SOUND && !u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
         Roll r=stream(v,V_SOUNDS,i);
         Orchestra *o=&s->instrument[i].orch;
+        if (o->model==ORCH_SHAKER) continue;
         if (o->model>=ORCH_KETTLE) {
             int k=o->model==ORCH_KETTLE ? STRIKE : o->model==ORCH_HAMMER ? HAMMER : COURSE_PICK;
             if (k==STRIKE) p[k]=vary(&r,p[k],5*r.size,0,100);

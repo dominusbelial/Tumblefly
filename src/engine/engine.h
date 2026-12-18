@@ -212,7 +212,14 @@ typedef struct {
     uint8_t variant:4, choke:4;
     uint8_t amount, detail;
 } Piece;
-enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP, ORCH_KETTLE, ORCH_HAMMER, ORCH_COURSES };
+enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP, ORCH_KETTLE, ORCH_HAMMER, ORCH_COURSES, ORCH_SHAKER };
+enum { STRUM_MS=31, STRUM_UP=32, STRUM_STOP=64 };
+enum { FRET_GUITAR, FRET_CUATRO, FRET_TIPLE };
+enum { SHAKER_SEEDS, SHELL, DRAG, CONTRAST };
+extern const char *const shaker_name[8];
+static inline bool left_hand(int note) {
+    return note==62 || note==63 || note==65 || note==67;
+}
 static inline bool expressive(int model) { return model>=ORCH_BOW && model<=ORCH_LIP; }
 enum { HAMMER=1, HAMMER_UNISON, BOARD, HAMMER_DAMP };
 enum { COURSE=1, COURSE_SPLIT, COURSE_PICK, PALM, COURSE_RING };
@@ -231,7 +238,13 @@ typedef struct {
     char folder[MAP_NAME+1];
     Piece piece;
     Orchestra orch;
+    uint8_t snap, fret, reserved[2];
 } Instrument;
+static inline bool plucked(const Instrument *a) {
+    return a->param[TYPE]==PLUCK && !a->piece.variant && (!a->orch.model || a->orch.model==ORCH_COURSES);
+}
+bool strings_read(Instrument *a, int snap, int fret);
+bool shaker_read(Instrument *a, const int *v);
 extern const uint8_t bow_min[BOW_FIELDS], bow_max[BOW_FIELDS];
 bool orch_read(Instrument *a, const int *v);
 void orch_write(FILE *f, const Instrument *a, int scene, int id);
@@ -354,9 +367,14 @@ typedef struct {
     int order[ROWS][TRACKS], chain[CHAINS][STEPS];
     Step phrase[PHRASES][STEPS][VOICES];
     StepRule rule[PHRASES][STEPS][VOICES];
+    uint8_t strum[PHRASES][STEPS];
     Instrument instrument[INSTRUMENTS];
     Arrangement arrangement;
 } Song;
+enum { STRUM_SHAPES=8 };
+extern const char *const shape_name[STRUM_SHAPES];
+int shape_notes(int fret, int shape, int *notes, int *frets);
+const char *strum_conflict(const Song *s, int t, int p, int j, int *inst);
 static inline bool arpeg_enabled(const Song *s, int t) {
     return s->arpeg[t].mode && s->source[t].param[SOURCE_TYPE]!=LOOP;
 }
@@ -545,6 +563,7 @@ typedef struct {
     uint64_t origin, limit, start, end;
     bool done, full;
     Played note[MAX_NOTES];
+    struct StrokeTake { uint8_t gesture, count, note[VOICES]; } stroke[MAX_NOTES];
 } NoteTake;
 typedef struct { Song *before, *after; } Undo;
 bool notes_apply(Song *s, const NoteTake *take, Undo *undo, int *skipped);
@@ -627,11 +646,22 @@ typedef struct {
     int choke, restart;
     int cache, cursor; // Negative slots borrow a pre-fade waveform.
     bool steady, layered, arpeggiated;
+    uint8_t string_index, gesture;
+    float pull, buzz, previous;
+    struct Attack {
+        int remaining, note, inst, level, gate;
+        uint8_t gesture, index;
+    } pending;
     uint8_t owner; // One-based lead lane for harmony voices
     union {
+        struct Shaker {
+            float y[2], z[2], a[2], decay, energy, density, high;
+            uint32_t phase;
+            bool sweep;
+        } shaker;
         StringVoice string;
         struct Keyboard {
-            uint32_t phase[2], pick[2], vibrato;
+            uint32_t phase[3], pick[3], vibrato;
             int delay, mip[2];
             float ring, decay, edge, loss, board, tap, pressure, bright;
             float second, second_decay, detune, impact, board_rate, stiffness, onset;
@@ -709,6 +739,7 @@ typedef struct {
     Voice voice;
     int track, channel, key, held;
     Played *played;
+    bool stroke;
 } LiveVoice;
 // Repeated, unmodulated notes can share their filtered mono waveform.
 // Keep short checkpoints so a bend or a live edit can resume ordinary DSP.
@@ -749,6 +780,7 @@ typedef struct {
     uint64_t index, due, step, delay, last_due;
     Repeat repeat[3*VOICES];
     int repeats, phrase, position, beat, skip;
+    uint64_t strum_end;
     bool rolling;
     unsigned steer;
     Step fill;
@@ -824,6 +856,7 @@ typedef struct Engine {
     uint64_t frame, serial, tempo_clock;
     uint64_t next_orbit, next_free, next_track, next_note;
     uint64_t next_repeat;
+    int stroke_due;
     bool fill;
     uint32_t passes[TRACKS][PHRASES];
     TrackClock rhythm[TRACKS];
@@ -864,6 +897,8 @@ void arpeg_on(Engine *e, int t, int note, int inst, int level);
 void arpeg_off(Engine *e, int t);
 int arpeg_rate(const Arpeggiator *a, unsigned pad);
 int arpeg_gate(const Arpeggiator *a, unsigned pad);
+bool live_strum(Engine *e, int track, int inst, const int *note, int count, int gesture, int level, bool preview);
+void strum_release(Engine *e);
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note);
 void notes_arm(Engine *e, NoteTake *take, int track, int grid, int bars);
 void notes_finish(Engine *e);

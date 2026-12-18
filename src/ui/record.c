@@ -156,7 +156,22 @@ void ui_pad(UI *u, int action, bool down) {
     if (down && !track_enabled(&u->song,track)) return;
     Command c={.type=down ? PAD_ON : PAD_OFF,.track=track,.row=action,
                .instrument=simple_patch(&u->song,track),.note=pad_note(&u->song,action,u->octave)};
-    if (u->song.instrument[c.instrument].slices.count>1)
+    const Instrument *a=&u->song.instrument[c.instrument];
+    if (u->strum_keys[track] && plucked(a)) {
+        if (action<=RIGHT) {
+            if (down) u->live_shape=(u->live_shape&4)+action;
+            return;
+        }
+        if (!down && action!=u->strum_button) return;
+        if (down && (arpeg_enabled(&u->song,track) || u->song.harmony[track].harmony || u->song.harmony[track].role)) {
+            ui_message(u,"Turn Arp, Harmony and Role off"); return;
+        }
+        u->strum_button=down ? action : EMPTY;
+        c.type=down ? STRUM_ON : STRUM_OFF;
+        c.note=9|((action==CLEAR || action==HELP) ? STRUM_UP : 0)|(action>=AUDITION ? STRUM_STOP : 0);
+        c.length=shape_notes(a->fret,u->live_shape,c.strings,NULL);
+        c.level=80;
+    } else if (a->slices.count>1)
         c.note=SLICE_C3+action+(u->octave>0 ? PADS : 0);
     if (!enqueue(u->queue,c,NULL)) {
         atomic_store(&u->queue->panic,1);

@@ -36,10 +36,28 @@ static void filter_cc(MidiOut *m, int t, unsigned word) {
     }
 }
 
+// Some receivers stop all copies of a key on the first note-off.
+// Balance every wire attack, but release the copies together.
+static void key_off(MidiOut *m, int t, int lane, const Engine *e) {
+    MidiTrack *a=m->track+t;
+    int key=a->key[lane]-1;
+    a->key[lane]=0;
+    if (e) for (int j=0; j<VOICES; j++) {
+        const Voice *v=e->voice[t]+j;
+        if (a->key[j]==key+1 && v->gesture && v->stage && v->stage!=TAIL &&
+            v->serial==a->serial[j] && a->unison[key]<VOICES) {
+            a->unison[key]++;
+            return;
+        }
+    }
+    for (int i=0; i<=a->unison[key]; i++) channel(m,t,0x80,key,0);
+    a->unison[key]=0;
+}
+
 static void silence(MidiOut *m, int t) {
     MidiTrack *a=m->track+t;
     for (int i=0; i<VOICES; i++) {
-        if (a->key[i]) channel(m,t,0x80,a->key[i]-1,0);
+        if (a->key[i]) key_off(m,t,i,NULL);
         if (m->live[i].track==t) end_live(m,m->live+i);
     }
     filter_cc(m,t,0);
@@ -165,8 +183,7 @@ void midi_out_span(Engine *e, bool tick) {
         for (int i=0; i<VOICES; i++) {
             const Voice *v=e->voice[t]+i;
             if (a->key[i] && (a->serial[i]!=v->serial || !v->stage || v->stage==TAIL)) {
-                channel(m,t,0x80,a->key[i]-1,0);
-                a->key[i]=0;
+                key_off(m,t,i,e);
             }
         }
         for (int i=0; i<VOICES; i++) {
@@ -177,7 +194,7 @@ void midi_out_span(Engine *e, bool tick) {
             bool held=v->stage && v->stage!=TAIL && v->serial>m->released[t];
             int sent=held && v->level && (unsigned)key<128 ? key+1 : 0;
             if (a->serial[i]==v->serial && a->key[i]==sent) continue;
-            if (a->key[i]) channel(m,t,0x80,a->key[i]-1,0);
+            if (a->key[i]) key_off(m,t,i,NULL);
             if (sent) {
                 pan(e,t,v->instrument);
                 channel(m,t,0x90,key,(v->level*127+50)/100);

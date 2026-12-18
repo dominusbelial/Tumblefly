@@ -23,8 +23,8 @@ enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_ED
        SETUP_PICKER, BUTTON_CONFIRM, PRESET_PICKER, ENGINE_PICKER, MODEL_PICKER, TONE_EDITOR,
        SAVE_SOUND, RENAME_SOUND, DELETE_SOUND,
        ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP,
-       STEP_EDITOR, CONDITION_PICKER, STEP_HELP, VARY_PICKER, VARY_HELP };
-enum { STEP_HITS, STEP_RAMP, STEP_CONDITION, STEP_A, STEP_B, STEP_LANE, STEP_PATTERN, STEP_ROWS };
+       STEP_EDITOR, CONDITION_PICKER, STEP_HELP, STRUM_EDITOR, STRUM_HELP, VARY_PICKER, VARY_HELP };
+enum { STEP_HITS, STEP_RAMP, STEP_CONDITION, STEP_A, STEP_B, STEP_LANE, STEP_PATTERN, STEP_STRUM, STEP_ROWS };
 enum { A_MODE, A_INPUT, A_RATE, A_OCTAVES, A_GATE, A_LATCH, A_RETRIGGER, A_ACCENT, A_ROWS };
 enum { SETUP_BUTTONS, SETUP_STICKS, SETUP_BACK };
 enum { ST_MODE, ST_CC, ST_POINT, ST_X, ST_Y, ST_ECHO, ST_ROOM, ST_DEST, ST_LATCH, ST_ROWS };
@@ -256,7 +256,8 @@ typedef struct {
     int pending_slot;
     char midi_name[48];
     Undo undo;
-    bool keys, notes;
+    bool keys, notes, strum_keys[TRACKS], strum_confirm, strum_preview;
+    int strum_shape, strum_field, gesture, strum_button, strum_inst, live_shape;
     int octave, armed_track;
     bool compact_output, letterbox, setup, effect[2], add_tile;
     bool pick_tap, click_pending, quick_click;
@@ -355,11 +356,12 @@ void view_frame(UI *u, Uint32 now);
 int sound_rows(const UI *u);
 int piece_field(const Instrument *a, int row);
 int drum_choice(const Instrument *a);
-enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP, REGISTER, BOW_FIELD };
+enum { CONTACT=PARAMS, DETAIL, CHOKE_GROUP, REGISTER, SNAP_FIELD, KEYS_FIELD, BOW_FIELD };
 enum { AMP_BUDGET=4 };
 int amp_count(const Song *s);
 int amp_choice(const Amp *a);
 void simple_new(Song *s);
+int strum_notes(const UI *u, int *notes, int *frets);
 int simple_tiles(const Song *s, int tiles[TRACKS]);
 void simple_add(UI *u);
 void simple_randomise(UI *u);

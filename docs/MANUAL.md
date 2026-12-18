@@ -5,7 +5,7 @@
 
 - [Install](#install) · [Sound pack](#sound-pack) · [Build and play](#build-and-play) · [Remap input](#remap-input)
 - [Controls](#tabs-and-controls) · [Undo](#undo-and-redo) · [Metronome](#metronome) · [VIEW](#view) · [Grid](#grid-controls)
-- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Plucked strings, keys and percussion](#plucked-strings-keys-and-percussion) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
+- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Plucked strings, keys and percussion](#plucked-strings-keys-and-percussion) · [Llanos instruments](#llanos-instruments) · [Strum](#strum) · [Maracas](#maracas-map) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
 - [Tools](#play-and-record-a-tool) · [Patterns](#write-a-pattern) · [Rhythm](#set-the-rhythm) · [Ratchets](#ratchets-and-step-conditions) · [Scenes](#arrange-a-song) · [Vary](#vary-a-song)
 - [Scales](#choose-a-scale) · [Tuning](#choose-a-tuning) · [Chords](#make-a-chord-progression) · [Arpeggiator](#arpeggiator)
 - [Sticks](#sticks-and-the-same-with-buttons) · [FX and AMP](#master-effects) · [Resample](#perform-and-resample) · [MIDI out](#play-an-external-instrument)
@@ -1834,7 +1834,7 @@ choose Markov Learner and set Mode to Learn or Learn+Play instead.
 Menu → Keys opens the pad
 layout. Up, Down, Left, Right, A, B, X and Y play the first eight scale degrees
 on an ordinary melodic patch. Kits can assign a different instrument
-to each pad. Slice patches play the mapped hits.
+to each pad. Slice patches play the mapped hits. For chords see [Strum](#strum). For the two hands see the [Maracas map](#maracas-map).
 Hold to sustain. The **Keys** header shows the track and **Menu + Y**
 opens Keys help. **L/R** shifts octave or changes slice bank. **Select**
 starts or ends the note take. **Menu → Leave Keys** returns to editing.
@@ -2322,6 +2322,105 @@ Give the notes long gates, or hold them until an OFF on each lane.
 This approximates pedal overlap. There is no sympathetic pedal model.
 Compare the shorter Fortepiano with Grand on repeated keys at Levels
 40, 70 and 100. Try the same rotating lanes on Harp.
+
+### Llanos instruments
+
+Choose **SOUND → Preset**. All six sounds run without a sample pack.
+The tuning examples use A440 and twelve equal steps per octave. Loading
+a preset keeps the song tuning and the track effects.
+
+| Group | Sound | Try this |
+|---|---|---|
+| Pluck | Arpa Llanera | Play the lead across three lanes so the high strings overlap. For bordoneo save a second patch with **Trim +4 dB** for the low part alone. Compare C2, E2 and A1 with and without the bass. Keep the lead at the original trim. |
+| Pluck | Cuatro | Use **Strum**. Open strings in lane order are A3 D4 F♯4 B3. The fourth returns below the second. |
+| Pluck | Tiple | Four courses of three metal strings. Try Down on D, Up on G, then a stopped A7. **Course** controls detuning. Zero leaves the centre string. |
+| Pluck | Bandola Llanera | Start with A2 D3 A3 E4. Alternate picks on one lane with Course at zero. For jalao put a shorter, louder answer on a second lane with its own Snap setting. |
+| Drums | Maracas | Use one patch for both hands. No kit setup is needed. |
+| Bass | Bajo Llanero | Play short notes from E1 to G3. Shorten GAT before the low harp answers. |
+
+#### Snap
+
+Under **SOUND → All Settings**, find **Snap** below Palm Mute on
+ordinary Pluck or below Ring on Courses. Start at 50 and try 90 on the
+low harp copy. Play the same string at Level 40, 70, then 100. Up to
+45 the attack stays clean. Above that the pitch starts high and settles
+as the contact buzz dies away. Snap ranges from 0 to 100 and defaults
+to 0. **Select + B** resets it. Save the patch to keep the setting.
+
+#### Strum
+
+In Advanced **PHRASE**, choose an empty step on a plucked track.
+Press **Select + A**, then **Up** from the first row to **Strum**.
+Press **A** to open the shapes. Move **Up/Down** between Shape,
+Direction, Spread and Stop. Change a value with **Left/Right**.
+Hold **X** to listen. **Y** opens help. Press **A** to apply in one
+edit or **B** to cancel. Check the pitches before confirming a replacement.
+**Select + B** on Strum removes the gesture and keeps the cells.
+
+Down plays lanes 1 through 4. Up reverses them. Spread measures the
+whole stroke from first string to last, 1–24 ms. At the default 9 ms the
+four attacks fall at 0, 3, 6 and 9 ms. A short gate or the next step
+can squeeze them together. Open strokes start with GAT 8. Stop damps
+the previous strings and uses GAT 2 and a short palm mute. The patch
+stays unchanged. In Steps, **U 09 CUT** means Up, 9 ms, Stop on.
+
+| Shape | Cuatro frets | Tiple or top four guitar strings |
+|---|---|---|
+| D | 0 0 0 3 | 0 2 3 2 |
+| G | 2 0 1 0 | 0 0 0 3 |
+| A7 | 0 2 1 2 | 2 2 2 3 |
+| Dm | 0 3 3 3 | 0 2 3 1 |
+| Gm | 1 0 1 3 | 0 3 3 3 |
+| Em | 2 2 1 0 | 2 0 0 0 |
+| Am | 0 2 3 1 | 2 2 1 0 |
+| Open | 0 0 0 0 | 0 0 0 0 |
+
+Tiple uses the [modern four-course tuning](https://en.wikipedia.org/wiki/Tiple#Colombian_tiple).
+The three wires in each course sound D4 D3 D4, G4 G3 G4, B4 B3 B4
+and E4 E4 E4. Enter the middle pitches D3 G3 B3 E4. A strum assigns
+the octave wires by physical position. A single note outside a strum
+uses the unison course from E4 up.
+
+**Custom** reads up to six occupied lanes in order, including doubled
+pitches. Use one instrument and one offset. Give each note a positive
+GAT and edit Level and gate length independently. Changing Stop resets
+the gates. Leave unrelated parts on another step. The gesture follows
+the phrase wherever it is linked. Try the same Fill condition on every
+lane for a single fill, or separate chances to leave out strings.
+Repeats, RTR, mixed offsets, an active arpeggiator, added Harmony or
+a Role can bypass the stroke. Steps shows **BYPASS** and playback
+uses the cells. Open Strum for the reason. Quill and tangent stops
+use their own playing controls.
+
+**Play live.** On the track, set **SOUND → All Settings → Track Keys**
+to **Strum**, then open **Menu → Keys**. Choose D, G, A7 or Dm with
+**Up**, **Down**, **Left** or **Right**. **L/R** switches to Gm, Em,
+Am and Open. The selected shape appears above the pads. **A/B**
+play Down/Up at 9 ms. **X/Y** play stopped Down/Up. Release to lift
+the group. A new stroke replaces it. **Menu + Y** opens help.
+**Menu → Leave Keys** returns to editing. Set Track Keys to **Notes**
+for the ordinary pads. This choice lasts for the session on that track.
+
+**Select** starts or ends a note take. Each stroke uses four of six live
+voices. If held or sustained notes leave too few free, the stroke is
+skipped. Each recorded chord snaps to the grid once. It needs an empty
+step and four consecutive lanes free for its gates. A conflict or lack
+of space for a linked copy skips the entire chord. Undo removes the take.
+
+#### Maracas map
+
+| Keys | Up | Down | Left | Right | A | B | X | Y |
+|---|---|---|---|---|---|---|---|---|
+| MIDI | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 67 |
+| Hand | R down | R up | L down | L up | R accent | L accent | R sweep | L sweep |
+
+These are fixed hand gestures, including through octave changes and
+scene transposition. Other pitches give a dry right hit. Use lane 1 for
+right and lane 2 for left. A fresh stroke interrupts its own hand.
+Hold X and play B over the sweep, or shorten the sweep gate for a
+lateral swish. Try X2 or X3 for floreo. Under **All Settings**, Seeds
+changes impact density, Shell shifts the resonances, Drag lengthens
+the hit and slows the sweep, and Contrast separates the hands in tone.
 
 ### Winds and brass
 
@@ -2986,6 +3085,22 @@ and Not Fill. Probability uses A for 1–99 and B for zero. A:B uses
 1 ≤ A ≤ B and 2 ≤ B ≤ 8. All other conditions use two zeros.
 Omit the record for Off with Always. Missing tags restore those defaults.
 Older readers skip the comments and discard them on save.
+
+Three optional v7/v8 comments store [Llanos instruments](#llanos-instruments)
+and strokes. Omit neutral records. Earlier readers play simultaneous
+gated notes, standard Courses or short Noise hits and lose the comments
+on resave.
+
+- `#tf-strum phrase position direction ms stop` follows the ordinary
+  cells in the shared grid. Phrase is 0–2047, position 0–15, direction
+  0 Down or 1 Up, spread 1–24 and stop 0 or 1.
+- `#tf-strings scene instrument snap fret` follows the sound and any
+  Courses record. Snap is 0–100. Fret 0 is standard, 1 Cuatro and
+  2 Tiple. Only Courses supports 1 and 2.
+- `#tf-shaker scene instrument seeds shell drag contrast` follows a
+  Noise sound. All four controls are 0–100. For both patch records
+  scene −1 selects the base bank, otherwise use the current zero-based
+  scene. My Sounds uses `strings` and `shaker` without scene or slot.
 
 The optional v7/v8 comment `#tf-map NAME scene instrument` follows the
 instrument and any `#tf-sound` tag. Underscores encode spaces in the

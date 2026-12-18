@@ -185,17 +185,17 @@ From slot 16 press **Right** fifteen times. Bach’s Courante from Cello Suite N
 Select a track on PLAY and use **SOUND → Preset**. The catalogue follows picker order. PACK entries appear only with the [sound pack](#sound-pack). LOOP has its own sample picker.
 
 <!-- BEGIN generated presets -->
-**220 built-in presets** in 19 categories. The [optional sound pack](#sound-pack) adds 24 presets.
+**226 built-in presets** in 19 categories. The [optional sound pack](#sound-pack) adds 24 presets.
 
 | SOUND category | Built-in | Presets |
 | --- | ---: | --- |
-| Bass | 14 | Reed bass, Deep bass, Rubber bass, Palm bass, Tide bass, Wire bass, 808 bloom, Port bass, Dub step, Hot wire, Byte bass, Coin slot, Reef, Bass Grit<br>**PACK (1)** Lately bass |
+| Bass | 15 | Reed bass, Deep bass, Rubber bass, Palm bass, Tide bass, Wire bass, 808 bloom, Port bass, Dub step, Hot wire, Byte bass, Coin slot, Reef, Bass Grit, Bajo Llanero<br>**PACK (1)** Lately bass |
 | Lead | 16 | Arc lead, Air lead, Ember, Brass wing, Sea reed, Sunbeam, Jet flute, Bamboo, Piccolo, Clay pipe, Gliss, Orbit lead, Star jump, Bit sprint, Save point, Chip arpeg<br>**PACK (3)** Air flute, Clarinet, Oboe |
 | Pad | 6 | Dusk pad, Haze pad, Rain silk, Warm mist, Slow air, North star |
 | Keys | 11 | Soft keys, Porch keys, Chapel, Tin pipes, Rose keys, Fortepiano, Grand, Gedackt 8', Principal 4', Fifteenth 2', Chamber Plenum<br>**PACK (1)** KW upright |
-| Pluck | 20 | Oak pluck, Fir guitar, Moon harp, Koto, Mute wire, Pluck cascade, Cold Tremolo, Tight Rhythm, Low A Chug, Glass Clean, Crunch, Classic Lead, Clean Chime, Power Chord, Mandolin, Theorbo, Archlute, Harp, 11-String Guitar, Classical Guitar<br>**PACK (2)** Concert harp, Clean guitar |
+| Pluck | 24 | Oak pluck, Fir guitar, Moon harp, Koto, Mute wire, Pluck cascade, Cold Tremolo, Tight Rhythm, Low A Chug, Glass Clean, Crunch, Classic Lead, Clean Chime, Power Chord, Mandolin, Theorbo, Archlute, Harp, 11-String Guitar, Classical Guitar, Arpa Llanera, Cuatro, Tiple, Bandola Llanera<br>**PACK (2)** Concert harp, Clean guitar |
 | Mallet | 18 | Sun bell, Ice bell, Marimba, Wood rain, Still pool, Glass drop, Hill bell, Warm bars, Palm drum, Tabla, Frame drum, Log tap, Arpeg bells, Timpani, Timpani Soft, Timpani Hard, Celesta, Glockenspiel<br>**PACK (3)** Wood marimba, Xylophone, Tubular bells |
-| Drums | 37 | Kick, Snare, Hat, Clay kick, Ash snare, Shut hat, Open hat, Ember tom, Hand clap, Stick rim, Yard bell, Twin kick, Alloy 14, Dry 13, Octoban, Rack 8, Rack 10, Rack 12, Rack 14, Floor 16, Floor 18, X-hat, Ice crash, Thin crash, Mist crash, Rain crash, Dusk crash, Deep crash, Dark bow, Dark bell, Ping bow, Ping bell, Dark china, Pin splash, Rain splash, Low splash, Short stack |
+| Drums | 38 | Kick, Snare, Hat, Clay kick, Ash snare, Shut hat, Open hat, Ember tom, Hand clap, Stick rim, Yard bell, Twin kick, Alloy 14, Dry 13, Octoban, Rack 8, Rack 10, Rack 12, Rack 14, Floor 16, Floor 18, X-hat, Ice crash, Thin crash, Mist crash, Rain crash, Dusk crash, Deep crash, Dark bow, Dark bell, Ping bow, Ping bell, Dark china, Pin splash, Rain splash, Low splash, Short stack, Maracas |
 | FX | 5 | Bent tine, Beacon, Jet stream, Frost dust, Undertow |
 | Strings | 17 | Violas, Cello dark, High silk, Rosin, Wide swell, Pizzicato, String box, Solo Violin, Violin Spiccato, Violin Sautille, Violin Legato, Violin Bridge, Violin Section, Viola, Cello, Violone 16', Viola d'amore<br>**PACK (3)** Orch strings, Solo violin, Solo cello |
 | Choir | 7 | Open ah, Evening, Silver ee, Round oh, Low oo, Whisper, Vespers |
@@ -224,6 +224,12 @@ Scroll past **All Settings** on SOUND to edit the engine, envelope, filter and T
 ### Bowed strings
 
 Load **Strings → Solo Violin**. Try Violin Section for two players or Violin Legato for linked notes. In Keys, hold a pad and raise the left stick for vibrato. [Strokes, pressure and legato timing](docs/MANUAL.md#bowed-strings)
+
+### Llanos instruments
+
+In **SOUND → Pluck**, try Arpa Llanera for the lead. Give a second low copy Trim +4 dB and raise **Snap** for a harder pull. Try a short, loud Bandola Llanera answer against **Bass → Bajo Llanero**. **Drums → Maracas** puts both hands on [eight Keys pads](docs/MANUAL.md#maracas-map).
+
+On Cuatro, Tiple or guitar, open Advanced **PHRASE → Select + A → Strum**. Press **A** to choose a shape, **X** to hear it and **A** to write one stroke. For live chords set **SOUND → All Settings → Track Keys** to **Strum** and open **Menu → Keys**. [Tunings, Snap and controls](docs/MANUAL.md#llanos-instruments) · [Listening exercises](docs/reports/TF-M67a-LISTEN.md)
 
 ### Plucked strings, keys and percussion
 

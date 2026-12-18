@@ -10,11 +10,12 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW, STRUM_ON, STRUM_OFF };
 enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
     unsigned id, lesson_epoch;
+    int strings[VOICES];
     uint64_t grid; // SYNC pages changed since the preceding snapshot
     int lead;
     ClickSettings click;
@@ -22,7 +23,7 @@ typedef struct {
     Tempo tempo;
     KeyMap *map;
     Looper *looper;
-    bool restore, restart; // History cancels picker previews. Rebuild changed orders from their base.
+    bool preview, restore, restart; // History cancels picker previews. Rebuild changed orders from their base.
     int view; // Stopped audition scene + 1
     int scene; // Edited letter + 1, zero for ordinary commands
 } Command;
@@ -61,7 +62,7 @@ typedef struct {
     atomic_uint loop_map, loop_buttons;
     unsigned loop_down[2], mapping;
     // A second SPSC lane keeps the device reader independent of UI traffic.
-    atomic_uint midi_head, midi_tail, destination, last_note, panic;
+    atomic_uint midi_head, midi_tail, destination, last_note, panic, strum_busy;
     MidiEvent midi[MIDI_RING];
     MidiOut output;
     NoteTake take;
@@ -176,6 +177,7 @@ static inline uint64_t grid_changes(const Song *a, const Song *b) {
     uint64_t mask=0;
     for (int i=0; i<PHRASES; i+=PAGE_PHRASES)
         if (memcmp(a->phrase+i,b->phrase+i,PAGE_PHRASES*sizeof a->phrase[0]) ||
+            memcmp(a->strum+i,b->strum+i,PAGE_PHRASES*sizeof a->strum[0]) ||
             memcmp(a->rule+i,b->rule+i,PAGE_PHRASES*sizeof a->rule[0]))
             mask|=UINT64_C(1)<<(i/PAGE_PHRASES);
     return mask;
@@ -189,6 +191,7 @@ static inline void sync_song(Song *dst, const Song *src, uint64_t mask) {
         for (int i=0; mask; i+=PAGE_PHRASES,mask>>=1) if (mask&1) {
             memcpy(dst->phrase+i,src->phrase+i,PAGE_PHRASES*sizeof dst->phrase[0]);
             memcpy(dst->rule+i,src->rule+i,PAGE_PHRASES*sizeof dst->rule[0]);
+            memcpy(dst->strum+i,src->strum+i,PAGE_PHRASES*sizeof dst->strum[0]);
         }
     }
     if (src->arrangement.length) dst->arrangement=src->arrangement;
@@ -261,7 +264,9 @@ static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, in
         } else atomic_store(&q->overflow,1);
     }
     int pad=m.channel==PAD_CHANNEL ? m.key : m.key-60;
-    if (pad>=0 && pad<e->song.pad_count[track]) {
+    if ((unsigned)inst<INSTRUMENTS && e->song.instrument[inst].orch.model==ORCH_SHAKER) {
+        if (m.channel==PAD_CHANNEL) note=60+pad;
+    } else if (pad>=0 && pad<e->song.pad_count[track]) {
         inst=e->song.pads[track][pad];
         note=60;
     }
@@ -316,7 +321,13 @@ static inline void process_commands(Queue *q, Engine *e) {
         case CLICK_CONFIG: e->click=c.click; break;
         case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
         case NOTES_END: notes_finish(e); break;
+        case STRUM_ON:
+            if (!q->count.remaining && !live_strum(e,c.track,c.instrument,c.strings,c.length,c.note,c.level,c.preview))
+                atomic_store(&q->strum_busy,1);
+            break;
+        case STRUM_OFF: strum_release(e); break;
         case PAD_LEAVE:
+            strum_release(e);
             // Leaving Keys lifts the pads but preserves a latched chord.
             for (int key=0; key<PADS; key++)
                 live_event(e,(MidiEvent){MIDI_OFF,PAD_CHANNEL,key,0},0,0,0);

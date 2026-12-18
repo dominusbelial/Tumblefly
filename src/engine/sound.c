@@ -204,6 +204,8 @@ static void struck_control(Voice *v, const float *mod, double pitch, bool init) 
     k->loss=expf(-(3+7*damp+12*high+30*palm)/RATE);
     k->bright=unit(hard*(piano ? .12f+.88f*touch*touch : .55f+.45f*touch)+mod[MOD_BRIGHT])*(1-.8f*palm);
     k->mip[0]=k->mip[1]=mip(1.006*fmax(v->increment,pitch));
+    if (v->patch.fret==FRET_TIPLE && v->string_index<3)
+        k->mip[1]=mip(2.09*fmax(v->increment,pitch));
     if (!init) return;
     k->edge=1;
     k->ring=piano || pair ? 1 : 1.24f+.55f*unit((52-v->note)/16.f);
@@ -214,6 +216,10 @@ static void struck_control(Voice *v, const float *mod, double pitch, bool init) 
     float pick=piano ? .105f : (.045f+.00445f*p[COURSE_PICK])*(k->upstroke ? 1.15f : 1);
     k->pick[0]=(uint32_t)(TURN*pick);
     k->pick[1]=(uint32_t)(TURN*pick*.84);
+    if (v->patch.fret==FRET_TIPLE) {
+        k->delay/=3;
+        k->pick[2]=(uint32_t)(TURN*pick*1.09);
+    }
     k->impact=(piano ? .13f : k->upstroke ? .22f : .17f)*touch*hard;
     k->board_rate=piano ? .55f-.0048f*p[BOARD] : .42f;
     // Stretch the third partial, preserving the exact fundamental.
@@ -226,11 +232,19 @@ static float struck(const Engine *e, Voice *v) {
     double pitch=v->increment>.46 ? .46 : v->increment;
     const float *sine=e->table[0][0], *saw=e->table[k->mip[0]][3];
     float x=0, edge=k->bright*(.12f+k->edge);
-    for (int i=0; i<2; i++) {
+    bool triple=v->patch.fret==FRET_TIPLE;
+    pitch*=1+.036*v->pull*v->pull;
+    for (int i=0; i<(triple ? 3 : 2); i++) {
         if (i && !k->second) break;
         uint32_t p=k->phase[i];
-        k->phase[i]+=(uint32_t)(TURN*pitch*(i ? k->detune : 1));
-        if (i && k->onset<1) {
+        double factor=i ? k->detune : 1;
+        if (triple && i) {
+            saw=e->table[k->mip[1]][3];
+            if (i==2) factor=2-k->detune;
+            if (v->string_index<3 && pitch<.225) factor*=2;
+        }
+        k->phase[i]+=(uint32_t)(TURN*pitch*factor);
+        if (i==1 && k->onset<1) {
             if (k->delay) { k->delay--; break; }
             k->onset+=1.f/64;
         }
@@ -242,7 +256,7 @@ static float struck(const Engine *e, Voice *v) {
         k->partial+=(uint32_t)(TURN*pitch*k->stiffness);
     }
     if (k->second) {
-        x*=piano ? .87f : .78f;
+        x*=piano ? .87f : triple ? .69f : .78f;
         k->second=clean(k->second*k->second_decay);
     }
     if (k->impact>1e-6f) {
@@ -764,7 +778,79 @@ static float chip_frame(Voice *v, uint32_t inc) {
     return s->held;
 }
 
+// Two short resonances excited by sparse, signed seed impacts. One
+// random word per frame supplies both the arrival and its strength.
+static void shaker_start(Voice *v) {
+    struct Shaker *s=&v->shaker;
+    const uint8_t *p=v->patch.orch.value;
+    int key=(unsigned)(v->note-60)<8 ? v->note-60 : 0;
+    bool left=key<4 ? key>=2 : key&1, accent=key==4 || key==5;
+    s->sweep=key>=6;
+    float hand=(left ? -1 : 1)*.002f*p[CONTRAST];
+    float scale=(.77f+.0048f*p[SHELL])*(1+hand);
+    for (int i=0; i<2; i++) s->a[i]=1.76f*cosf(TAU*(i ? 6100 : 3100)*scale/RATE);
+    s->density=(.12f+.0028f*p[SHAKER_SEEDS])*(accent ? 1.24f : 1);
+    s->decay=expf(-1.f/(RATE*(.021f+.00034f*p[DRAG])));
+    s->high=(accent ? 1.12f : .91f)+hand;
+    s->energy=key<4 && (key&1) ? .945f : 1;
+    // The saved ADSR is the short Noise fallback.
+    v->patch.param[SUSTAIN]=100;
+    if (s->sweep) v->patch.param[ATTACK]=26;
+}
+
+static float shake(const Engine *e, Voice *v) {
+    struct Shaker *s=&v->shaker;
+    float density=s->density, high=s->high, gain=s->energy;
+    if (s->sweep) {
+        float wave=lookup(e->table[0][0],s->phase);
+        s->phase+=480000-2400*v->patch.orch.value[DRAG];
+        density*=.86f+.4f*wave;
+        high-=.32f*wave;
+        gain*=.30f;
+    } else s->energy=clean(gain*s->decay);
+    float impulse=noise(v);
+    if ((v->noise>>16)>density*65536) impulse=0;
+    float out=0;
+    for (int i=0; i<2; i++) {
+        float y=impulse+s->a[i]*s->y[i]-.7744f*s->z[i];
+        out+=(y-s->z[i])*(i ? high : .68f);
+        s->z[i]=s->y[i];
+        s->y[i]=y;
+    }
+    return .42f*gain*out;
+}
+
+// Positive deflection crosses a moving contact threshold. A brief
+// differentiated scrape follows each crossing as tension settles.
+static float slap(Voice *v, float x) {
+    float force=v->pull;
+    // A retreating read tap shortens the apparent period on attack.
+    // Keep the delay loop tuned, including on stopped Keys previews.
+    if (!v->patch.orch.model) {
+        StringVoice *s=&v->string;
+        float lag=(32*force+s->sub)/s->divider;
+        int i=s->write-1-(int)lag;
+        float a=s->line[i&(STRING_SIZE-1)], b=s->line[(i-1)&(STRING_SIZE-1)];
+        x=a+(b-a)*(lag-(int)lag);
+    }
+    float hit=unit((x-.47f+.34f*force)*5);
+    v->buzz=clean(v->buzz+.42f*(hit-v->buzz));
+    float contact=v->buzz*(.32f+.23f*noise(v));
+    float edge=contact-v->previous;
+    v->previous=contact;
+    v->pull=force>.001f ? force*.99948f : 0;
+    // Pluck already has a bright noise excitation. Give the contact
+    // more edge there so it survives the fractional tap's smoothing.
+    if (!v->patch.orch.model) edge*=2.3f;
+    return x+force*(edge-.28f*v->buzz);
+}
+
 void sound_control(Voice *v, const float *mod, double pitch, bool init) {
+    if (v->patch.orch.model==ORCH_SHAKER) {
+        if (init) shaker_start(v);
+        return;
+    }
+    if (init && v->patch.snap) v->pull=.01f*v->patch.snap*unit((v->level-45)/55.f);
     if (v->patch.orch.model>=ORCH_JET && v->patch.orch.model<=ORCH_LIP) {
         wind_control(v,mod,pitch,init);
         return;
@@ -909,8 +995,12 @@ int sound_frame(const Engine *e, Voice *v, float *out) {
     if (v->patch.orch.model>=ORCH_JET && v->patch.orch.model<=ORCH_LIP) { out[0]=wind_frame(e,v); return 1; }
     const float *sine=e->table[0][0];
     int type=v->patch.param[TYPE];
-    if (type==PLUCK && v->patch.orch.model) { out[0]=struck(e,v); return 1; }
-    if (type==PLUCK) { out[0]=v->patch.piece.variant ? keyboard(e,v) : pluck(&v->string); return 1; }
+    if (v->patch.orch.model==ORCH_SHAKER) { out[0]=shake(e,v); return 1; }
+    if (type==PLUCK) {
+        float x=v->patch.orch.model ? struck(e,v) : v->patch.piece.variant ? keyboard(e,v) : pluck(&v->string);
+        out[0]=v->pull ? slap(v,x) : x;
+        return 1;
+    }
     v->color+=v->color_step;
     if (type==GRANULAR) return granular(e->bank,v,out);
     if (type==MALLET || type==MEMBRANE) { out[0]=mallet(v); return 1; }

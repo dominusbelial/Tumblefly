@@ -81,6 +81,7 @@ static int target(int id) {
     }
     if (cat==CAT_BASS) return -16;
     if (cat==CAT_PAD || cat==CAT_TEXTURE || cat==CAT_FX) return -20;
+    if (id==MARACAS) return -24;
     if (cat==CAT_DRUMS) {
         const int goals[DRUMS]={-16,-19,-24,-22,-19,-19,-22,-22};
         int model=id==OLD_KICK ? KICK : id==OLD_SNARE ? SNARE : id==HAT ? CLOSED_HAT : preset[id].extra[0];
@@ -107,6 +108,7 @@ static void reset(void) {
 static Level single(int id, bool paired, bool bass) {
     reset();
     s.instrument[0]=preset_sound(id);
+    if (id==ARPA && bass) s.instrument[0].param[TRIM]=4;
     if (paired) s.amp[0]=amp_preset[matching_amp(id)];
     int cat=preset[id].category;
     bool pad=cat==CAT_PAD, weather=cat==CAT_TEXTURE && id>=PRESETS;
@@ -134,7 +136,7 @@ static bool kits(bool check, bool save) {
     int n=(int)((int64_t)song_bars(&s)*4*60*RATE/s.bpm);
     if (n<WINDOW || n>MAX_FRAMES) return false;
     int drums[ALL_PRESETS];
-    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+SHORT_STACK+1-METAL_KICK) return false;
+    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+SHORT_STACK+2-METAL_KICK) return false;
     bool ok=true;
     int count=2+categories(&bank)-CAT_808;
     for (int k=0; k<=count; k++) {
@@ -213,10 +215,10 @@ int main(int argc, char **argv) {
             }
         }
         if (i==CELLO || i==VIOLONE || i==BASSOON || i==CONTRABASSOON || i==TROMBONE ||
-            i==THEORBO || i==ALTO_GUITAR || (i>=TIMPANI && i<=TIMPANI_HARD)) {
+            i==ARPA || i==THEORBO || i==ALTO_GUITAR || (i>=TIMPANI && i<=TIMPANI_HARD)) {
             Level low=single(i,false,true);
             printf("C2\t%s\t%s\t%s\t-\t-\t%.2f\t%.2f\t%.2f\t-16\n",
-                   preset[i].name,category_name[preset[i].category],a.orch.model==ORCH_COURSES ? "Courses" : i>=TIMPANI ? "Kettle" : i==TROMBONE ? "Lip" : i>=SOPRANINO ? "Reed" : "Bow",low.peak,low.full,low.small);
+                   preset[i].name,category_name[preset[i].category],i==ARPA ? "Pluck +4" : a.orch.model==ORCH_COURSES ? "Courses" : i>=TIMPANI ? "Kettle" : i==TROMBONE ? "Lip" : i>=SOPRANINO ? "Reed" : "Bow",low.peak,low.full,low.small);
             if (!isfinite(low.full) || !isfinite(low.small) || low.peak>=0 ||
                 fabs(low.full+16)>1.5 || low.small<SPEAKER_MIN) {
                 if (check) fprintf(stderr,"%s outside C2 bass limits\n",preset[i].name);
@@ -230,6 +232,26 @@ int main(int argc, char **argv) {
         if (!isfinite(l.full) || !isfinite(l.small) || l.peak>=0 || fabs(l.full-goal)>1.5 ||
             (goal==-16 && l.small<SPEAKER_MIN)) {
             if (check) fprintf(stderr,"%s outside level limits (%.2f vs %d, HP150 %.2f)\n",preset[i].name,l.full,goal,l.small);
+            failed++;
+        }
+    }
+    for (int key=61; key<=68; key++) {
+        reset();
+        s.instrument[0]=preset_sound(MARACAS);
+        engine_init(&e,&s,&bank);
+        note_on(&e,0,key==68 ? 66 : key,0,100);
+        if (key==68) note_on(&e,0,65,0,100);
+        // The last probe sums two independent -22 hands (+3 dB).
+        int hold=RATE*8/10, goal=key<64 ? -24 : key==68 ? -19 : -22;
+        engine_render(&e,out,hold);
+        note_off(&e,0);
+        engine_render(&e,out+2*hold,2*RATE-hold);
+        Level l=measure(2*RATE,0,2*RATE);
+        if (key==68) printf("both");
+        else printf("hit%d",key);
+        printf("\tMaracas\tDrums\tShaker\t-\t-\t%.2f\t%.2f\t%.2f\t%d\n",l.peak,l.full,l.small,goal);
+        if (!isfinite(l.full) || !isfinite(l.small) || l.peak>=0 || fabs(l.full-goal)>1.5) {
+            if (check) fprintf(stderr,"Maracas probe %d outside level limits\n",key);
             failed++;
         }
     }

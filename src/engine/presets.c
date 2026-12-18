@@ -246,6 +246,12 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Glockenspiel", MALLET,MALLET,75,0,1,520,69,640,15200,10,LP, CRYSTAL,97,56),
     PATCH("11-String Guitar", PLUCK,PLUCK,57,0,4,540,82,405,4200,15,LP, 15,39,55,2),
     PATCH("Classical Guitar", PLUCK,PLUCK,61,0,4,465,79,280,4200,15,LP, 19,39,55,2),
+    PATCH("Arpa Llanera", PLUCK,PLUCK,93,0,1,670,74,360,8500,9,LP, 24,82,27,0),
+    PATCH("Cuatro", PLUCK,PLUCK,61,2,1,465,79,80,6900,15,LP, 19,39,55,2),
+    PATCH("Tiple", PLUCK,PLUCK,85,2,1,365,76,145,11500,12,LP, 22,95,14,3),
+    PATCH("Bandola Llanera", PLUCK,PLUCK,100,-2,1,280,76,185,10800,10,LP, 25,94,12,4),
+    PATCH("Maracas", DRUMS,NOISE,88,3,3,60,0,28,5700,38,BP, 0),
+    PATCH("Bajo Llanero", BASS,PLUCK,100,7,1,320,62,100,3400,18,LP, 47,64,35,8),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -359,6 +365,11 @@ Instrument preset_sound(int id) {
     // Single nylon courses. Split marks the lowest fingered string.
     if (id==ALTO_GUITAR) a.orch=(Orchestra){ORCH_COURSES,{0,0,43,53,10,89}};
     if (id==CLASSICAL_GUITAR) a.orch=(Orchestra){ORCH_COURSES,{0,0,40,53,10,78}};
+    if (id==CUATRO || id==TIPLE) a.fret=id==CUATRO ? FRET_CUATRO : FRET_TIPLE;
+    if (id==CUATRO) a.orch=(Orchestra){ORCH_COURSES,{0,0,40,29,14,48}};
+    if (id==TIPLE) a.orch=(Orchestra){ORCH_COURSES,{0,54,0,14,5,67}};
+    if (id==BANDOLA) a.orch=(Orchestra){ORCH_COURSES,{0,0,0,12,8,57}};
+    if (id==MARACAS) a.orch=(Orchestra){ORCH_SHAKER,{60,48,55,20}};
     if (id>=SOLO_VIOLIN && id<SOPRANINO) {
         a.orch.model=ORCH_BOW;
         memcpy(a.orch.value,bows[id-SOLO_VIOLIN],BOW_FIELDS);
@@ -386,6 +397,7 @@ int preset_id(const Instrument *inst) {
     if (inst->param[TYPE]==SAMPLE && inst->param[SLOT]>=SAMPLES) return pack_preset(inst->param[SLOT]);
     for (int i=0; i<PRESETS; i++) if (preset[i].core[TYPE]==inst->param[TYPE]) {
         Instrument a=preset_sound(i);
+        a.snap=inst->snap;
         a.param[GAIN]=inst->param[GAIN];
         a.param[TRIM]=inst->param[TRIM];
         a.param[CUTOFF]=inst->param[CUTOFF];

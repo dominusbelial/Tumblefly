@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -139,6 +139,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/llanos.tfly
 	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
 	$(RM) build/vertige build/vertige-test build/vertige-budget-aarch64 build/vertige.events build/vertige*.tfly
 	$(RM) build/rameau build/rameau-test build/rameau-budget-aarch64 build/rameau.events build/rameau*.tfly
@@ -288,11 +289,11 @@ baroque-listen: baroque-test
 
 # Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
+brick-bench-pack: llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
-	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
+	    build/record-fixture build/m67a/corrido.tfly tests/fixtures/*.tfly app/samples/0[01].wav \
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly -C build llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -539,3 +540,26 @@ courante-budget-aarch64:
 	mkdir -p build
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DCOURANTE_BENCH -mcpu=cortex-a53 -o build/courante-budget-aarch64 tests/courante.c $(ENGINE) -lm
+
+.PHONY: llanos-test
+llanos-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/llanos-test tests/llanos.c $(ENGINE) -lm
+	./build/llanos-test
+
+.PHONY: llanos-listen
+llanos-listen:
+	mkdir -p build/m67a
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=sound_frame -o build/llanos-listen tools/llanos_listen.c $(ENGINE) -lm
+	./build/llanos-listen >build/m67a/probes.tsv
+	sed 's|](../../build/m67a/|](|g' docs/reports/TF-M67a-LISTEN.md >build/m67a/LISTEN.md
+	cd build/m67a && sha256sum *.wav *.tfly >takes.sha256 && tar czf listen.tar.gz *.wav *.tfly LISTEN.md probes.tsv takes.sha256
+
+.PHONY: llanos-budget llanos-budget-aarch64
+llanos-budget: llanos-listen
+	$(CC) $(CFLAGS) $(WARN) -o build/llanos-budget tests/llanos_budget.c $(ENGINE) -lm
+	./build/llanos-budget
+
+llanos-budget-aarch64: llanos-listen
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/llanos-budget-aarch64 tests/llanos_budget.c $(ENGINE) -lm

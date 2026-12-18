@@ -255,6 +255,7 @@ void ui_restore_base(UI *u) {
 static void receive_lessons(UI *u) {
     Queue *q=u->queue;
     unsigned i=atomic_load(&q->consumed), end=atomic_load(&q->learned);
+    if (atomic_exchange(&q->strum_busy,0)) ui_message(u,"Strum skipped - live voices busy");
     if (atomic_exchange(&q->overflow,0)) ui_message(u,"Markov input full - notes skipped");
     if (u->picker==VARY_PICKER || u->picker==VARY_HELP) {
         atomic_store(&q->consumed,end);
@@ -498,11 +499,12 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    if (a->orch.model==ORCH_SHAKER) return ENGINE_ROW+WIDTH+2+4;
     if (a->orch.model>=ORCH_KETTLE) return ENGINE_ROW+WIDTH+2+
-        (a->orch.model==ORCH_KETTLE ? 2 : a->orch.model==ORCH_HAMMER ? HAMMER_DAMP : COURSE_RING);
+        (a->orch.model==ORCH_KETTLE ? 2 : a->orch.model==ORCH_HAMMER ? HAMMER_DAMP : COURSE_RING+2);
     if (a->orch.model>=ORCH_JET) return ENGINE_ROW+WIDTH+2+BOW_FIELDS-(a->orch.model==ORCH_JET);
     if (a->orch.model) return ENGINE_ROW+WIDTH+3+BOW_FIELDS;
-    int n=type==PLUCK ? (a->piece.variant ? 3 : 1) : 0;
+    int n=type==PLUCK ? 3 : 0;
     if (type==DRUM) n=1+(a->piece.variant || model==SNARE ? 2 : model==KICK || model==TOM);
     return ENGINE_ROW+patch_rows(type)+n;
 }
@@ -516,12 +518,15 @@ int piece_field(const Instrument *a, int row) {
     int type=a->param[TYPE], extra=row-patch_rows(type);
     if (a->orch.model>=ORCH_JET && row>=WIDTH+2) {
         int i=row-WIDTH-2;
+        if (a->orch.model==ORCH_SHAKER) return BOW_FIELD+i;
+        if (a->orch.model==ORCH_COURSES && i>=COURSE_RING) return i==COURSE_RING ? SNAP_FIELD : KEYS_FIELD;
         if (a->orch.model==ORCH_KETTLE) return i ? SKIN_DAMP : STRIKE;
         if (a->orch.model>=ORCH_HAMMER) return BOW_FIELD+1+i;
         return BOW_FIELD+i+(a->orch.model==ORCH_JET && i>=WIND_EXTRA);
     }
     if (a->orch.model && row>=WIDTH+3) return BOW_FIELD+row-WIDTH-3;
     if (extra<0) return patch_field(type,row);
+    if (type==PLUCK && !a->piece.variant && extra) return extra==1 ? SNAP_FIELD : KEYS_FIELD;
     if (type==PLUCK) return extra==2 ? DETAIL : extra ? REGISTER : CONTACT;
     return !extra ? CHOKE_GROUP : extra==1 ? CONTACT : DETAIL;
 }
@@ -826,6 +831,10 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         Instrument *a=&u->song.instrument[selected_instrument(u)];
         int *p=a->param;
         y=piece_field(a,u->sound_row-ENGINE_ROW);
+        if (y==KEYS_FIELD) {
+            u->strum_keys[u->track]=!reset && d>0;
+            return;
+        }
         if (*a->folder && y>=SLOT && y<=ROOT4 && y!=TRACKING) {
             ui_message(u,"Fixed by instrument manifest");
             return;
@@ -838,12 +847,13 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         if (!a) return;
         p=a->param;
         before_patch_edit(u,a,y);
-        if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; a->orch=(Orchestra){0}; }
+        if (y==TYPE) { detach_bank(a); a->piece=(Piece){0}; a->orch=(Orchestra){0}; a->snap=a->fret=0; }
         if (y==DRUM_MODEL || y>=PARAMS) {
-            if (y>=BOW_FIELD) {
+            if (y==SNAP_FIELD) a->snap=reset ? 0 : bound(a->snap+d*(coarse ? 10 : 1),0,100);
+            else if (y>=BOW_FIELD) {
                 int i=y-BOW_FIELD;
                 bool custom=a->orch.model!=ORCH_BOW;
-                int max=custom ? (i==WIND_LINK ? SLURRED : 100) : bow_max[i];
+                int max=custom ? (i==WIND_LINK && a->orch.model!=ORCH_SHAKER ? SLURRED : 100) : bow_max[i];
                 int step=coarse && max==100 ? 10 : 1;
                 uint8_t *x=a->orch.value+i;
                 if (reset) {
@@ -915,7 +925,13 @@ sync:
         if (fields[FX]==TEMPO && fields[VALUE]>300) fields[VALUE]=300;
         if (fields[FX]!=GATE && fields[FX]!=TEMPO && fields[VALUE]>255) fields[VALUE]=255;
     }
-    if (u->screen==PHRASE) u->song.phrase[selected_phrase(u)][y][u->lane]=step_from_fields(fields);
+    if (u->screen==PHRASE) {
+        int p=selected_phrase(u);
+        u->song.phrase[p][y][u->lane]=step_from_fields(fields);
+        bool used=false;
+        for (int k=0; k<VOICES; k++) used|=(unsigned)u->song.phrase[p][y][k].note<OFF;
+        if (!used) u->song.strum[p][y]=0;
+    }
     send_command(u,(Command){.type=SYNC});
 }
 
@@ -1007,6 +1023,10 @@ void ui_sweep(UI *u, int value) {
 }
 
 static void release_preview(UI *u) {
+    if (u->strum_preview) {
+        if (!enqueue(u->queue,(Command){.type=STRUM_OFF},NULL)) atomic_store(&u->queue->panic,1);
+        u->strum_preview=false;
+    }
     if (u->preview_track>=0) {
         send_command(u,(Command){.type=RELEASE_KEY,.track=u->preview_track});
         u->preview_track=-1;
@@ -1539,7 +1559,7 @@ static void loop_pick_action(UI *u, int action) {
                 a->param[GAIN]=100;
             }
             detach_bank(a);
-            a->piece=(Piece){0}; a->orch=(Orchestra){0};
+            a->piece=(Piece){0}; a->orch=(Orchestra){0}; a->snap=a->fret=0;
             a->param[TYPE]=SAMPLE;
             a->param[SLOT]=slot;
             a->param[ZONES]=1;
@@ -2233,7 +2253,7 @@ static void sound_action(UI *u, int action) {
         if (a && kind==ENGINE_PICKER) {
             if (type!=u->pick) {
                 before_patch_edit(u,a,TYPE);
-                a->piece=(Piece){0}; a->orch=(Orchestra){0};
+                a->piece=(Piece){0}; a->orch=(Orchestra){0}; a->snap=a->fret=0;
                 detach_bank(a);
                 a->slices=(SliceMap){0};
             }
@@ -2278,7 +2298,68 @@ static void open_steps(UI *u) {
     transition(u);
 }
 
+int strum_notes(const UI *u, int *notes, int *frets) {
+    int n=shape_notes(u->song.instrument[u->strum_inst].fret,u->strum_shape,notes,frets);
+    if (n) return n;
+    const Step *row=u->song.phrase[u->step_phrase][u->cursor[PHRASE]];
+    for (int k=0; k<VOICES; k++) if ((unsigned)row[k].note<OFF) notes[n++]=row[k].note;
+    return n;
+}
+
+static void strum_action(UI *u, int action) {
+    int p=u->step_phrase, j=u->cursor[PHRASE];
+    Step *row=u->song.phrase[p][j];
+    if (u->picker==STRUM_HELP) {
+        if (action==CLEAR || action==HELP || action==MENU) u->picker=STRUM_EDITOR;
+        return;
+    }
+    if (action==HELP) { u->picker=STRUM_HELP; return; }
+    if (action==CLEAR || action==MENU) { u->picker=STEP_EDITOR; return; }
+    if (action<=RIGHT) {
+        u->strum_confirm=false;
+        int d=action==LEFT || action==UP ? -1 : 1;
+        if (action<=DOWN) u->strum_field=(u->strum_field+d+4)%4;
+        else if (!u->strum_field) u->strum_shape=(u->strum_shape+d+STRUM_SHAPES+1)%(STRUM_SHAPES+1);
+        else if (u->strum_field==2)
+            u->gesture=(u->gesture&~STRUM_MS)|bound((u->gesture&STRUM_MS)+d,1,24);
+        else u->gesture^=u->strum_field==1 ? STRUM_UP : STRUM_STOP;
+        return;
+    }
+    Command c={.type=STRUM_ON,.track=u->track,.instrument=u->strum_inst,.note=u->gesture,.level=80};
+    c.length=strum_notes(u,c.strings,NULL);
+    if (!c.length) { ui_message(u,"Custom needs notes with GAT"); return; }
+    if (action==AUDITION) {
+        c.preview=true;
+        u->strum_preview=enqueue(u->queue,c,NULL);
+        return;
+    }
+    if (action!=EDIT) return;
+    int gate=u->gesture&STRUM_STOP ? 2 : 8;
+    if (u->strum_shape<STRUM_SHAPES) {
+        bool conflict=false;
+        int offset=0;
+        for (int k=0; k<VOICES; k++) {
+            if (k>=4 && (row[k].note!=EMPTY || has_rule(u->song.rule[p][j][k]))) {
+                ui_message(u,"Extra lanes - use Custom"); return;
+            }
+            if (row[k].note!=EMPTY) {
+                offset=row[k].offset;
+                conflict|=row[k].note!=c.strings[k];
+            }
+        }
+        if (conflict && !u->strum_confirm) { u->strum_confirm=true; return; }
+        for (int k=0; k<4; k++)
+            row[k]=make_step(c.strings[k],c.instrument,row[k].note==EMPTY ? 80 : row[k].level,GATE,gate,offset);
+    } else if ((u->gesture^u->song.strum[p][j])&STRUM_STOP) {
+        for (int k=0; k<VOICES; k++) if (row[k].note!=EMPTY) row[k].value=gate;
+    }
+    u->song.strum[p][j]=u->gesture;
+    u->picker=STEP_EDITOR;
+    ui_sync_named(u,"STRUM");
+}
+
 static void step_action(UI *u, int action) {
+    if (u->picker==STRUM_EDITOR || u->picker==STRUM_HELP) { strum_action(u,action); return; }
     int *pos=&u->cursor[PHRASE];
     StepRule *r=&u->song.rule[u->step_phrase][*pos][u->lane];
     int d=action==UP || action==LEFT || action==L ? -1 : 1;
@@ -2306,14 +2387,30 @@ static void step_action(UI *u, int action) {
         if (u->pick==STEP_A || u->pick==STEP_B) u->pick=STEP_CONDITION;
         return;
     } else if (action<=DOWN) {
-        int n=u->screen!=PHRASE ? STEP_ROWS : STEP_PATTERN;
+        int n=u->screen!=PHRASE ? STEP_STRUM : STEP_ROWS;
         do u->pick=(u->pick+n+d)%n;
-        while ((u->pick==STEP_A && r->condition!=CHANCE && r->condition!=EVERY) ||
+        while ((u->screen==PHRASE && u->pick==STEP_PATTERN) || (u->pick==STEP_A && r->condition!=CHANCE && r->condition!=EVERY) ||
                (u->pick==STEP_B && r->condition!=EVERY));
         return;
     } else if (action==EDIT || action==LEFT || action==RIGHT || action==RESET_FIELD) {
         bool reset=action==RESET_FIELD;
         switch (u->pick) {
+        case STEP_STRUM: {
+            int p=u->step_phrase;
+            uint8_t *g=&u->song.strum[p][*pos];
+            if (reset) { *g=0; ui_sync_named(u,"REMOVE STRUM"); return; }
+            u->strum_inst=simple_patch(&u->song,u->track);
+            const char *why=strum_conflict(&u->song,u->track,p,*pos,&u->strum_inst);
+            if (why) { ui_message(u,why); return; }
+            u->gesture=*g ? *g : 9;
+            u->strum_shape=0;
+            for (int k=0; k<VOICES; k++) if (u->song.phrase[p][*pos][k].note!=EMPTY) u->strum_shape=STRUM_SHAPES;
+            u->strum_field=0;
+            u->strum_confirm=false;
+            u->picker=STRUM_EDITOR;
+            transition(u);
+            return;
+        }
         case STEP_PATTERN:
             u->step_phrase=linked_phrase(u,reset ? EMPTY : u->step_phrase,reset ? 0 : d);
             if (u->step_phrase==EMPTY) { u->picker=NO_PICKER; transition(u); }
@@ -2989,6 +3086,7 @@ static void transfer_x(UI *u, Uint32 now) {
 
 void ui_action(UI *u, int action, bool down) {
     if (down==u->held[action]) return;
+    if (!down && action==AUDITION && u->strum_preview) release_preview(u);
     if (down) receive_lessons(u);
     u->history.join=false;
     u->history.gesture=down && action<=RIGHT ? action+1 : 0;
@@ -3155,7 +3253,7 @@ void ui_action(UI *u, int action, bool down) {
     if (down && action==HELP && !u->layer && !u->job.pending && !d->open &&
         (!u->keys || u->menu || u->held[MENU] || u->picker) && !(u->menu==PAGES && u->item==TRANSFER) &&
         u->picker!=MIDI_EDITOR && u->picker!=MIDI_HELP && u->picker!=STICK_EDITOR &&
-        u->picker!=STICK_HELP && u->picker!=STEP_EDITOR && u->picker!=STEP_HELP &&
+        u->picker!=STICK_HELP && u->picker!=STEP_EDITOR && u->picker!=STEP_HELP && u->picker!=STRUM_EDITOR && u->picker!=STRUM_HELP &&
         u->picker!=ARPEG_EDITOR && u->picker!=ARPEG_HELP &&
         !(u->screen==SAMPLE_PAGE && (u->sampler.dialog==AUTO_SETUP || u->sampler.dialog==AUTO_HELP))) {
         bool drawing=u->drawing;
@@ -3231,7 +3329,10 @@ void ui_action(UI *u, int action, bool down) {
         if (!down && consumed) return;
         if (action<=HELP) ui_pad(u,action,down);
         else if (down && (action==L || action==R)) {
-            if (u->song.instrument[simple_patch(&u->song,u->track)].slices.count>1) u->octave=action==R;
+            const Instrument *a=&u->song.instrument[simple_patch(&u->song,u->track)];
+            if (u->strum_keys[u->track] && plucked(a)) u->live_shape^=4;
+            else if (a->orch.model==ORCH_SHAKER) return;
+            else if (a->slices.count>1) u->octave=action==R;
             else u->octave=bound(u->octave+(action==L ? -1 : 1),-5,5);
         }
         else if (down && ui_room(u)) {

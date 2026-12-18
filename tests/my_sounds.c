@@ -30,7 +30,8 @@ static void round_trip(void) {
         *a=default_instrument;
         a->param[TYPE]=i;
         if (i==ENSEMBLE) a->orch=preset_sound(VIOLA_AMORE).orch;
-        if (i==PLUCK) a->piece.amount=76;
+        if (i==PLUCK) { a->piece.amount=76; a->snap=90; }
+        if (i==NOISE) a->orch=preset_sound(MARACAS).orch;
         if (i==DRUM) { a->param[DRUM_MODEL]=OPEN_HAT; a->piece=(Piece){CHINA,2,35,60}; }
         a->param[PAN]=-35;
         a->param[FILTER_TYPE]=i%FILTERS;

@@ -87,13 +87,18 @@ static void chord(UI *u, int mod, int action) {
     ui_action(u,mod,false);
 }
 static void small_capture(UI *u, const char *file);
-static bool legacy_groups, pre_winds, legacy_plucks;
+static bool legacy_groups, pre_winds, legacy_plucks, pre_llanos;
 
 // Recreate the original M56c picker fixture for its pixel comparison.
 // The guitar capture and the full picker walk use the current catalogue.
 int __real_preset_group(const Bank *, int, int *);
 int __wrap_preset_group(const Bank *bank, int category, int *list) {
     int count=__real_preset_group(bank,category,list);
+    if (pre_llanos) {
+        int n=0;
+        for (int i=0; i<count; i++) if (list[i]<ARPA || list[i]>BAJO) list[n++]=list[i];
+        count=n;
+    }
     if (legacy_plucks && category==CAT_PLUCK) {
         assert(count>=2 && list[count-2]==ALTO_GUITAR && list[count-1]==CLASSICAL_GUITAR);
         return count-2;
@@ -101,6 +106,7 @@ int __wrap_preset_group(const Bank *bank, int category, int *list) {
     return count;
 }
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
+    pre_llanos=!strstr(file,"/llanos-");
     legacy_plucks=strstr(file,"/struck-courses-list.")!=NULL;
     bool concert=strstr(file,"/winter-") || strstr(file,"/kellner-") || strstr(file,"/vertige-") ||
                  strstr(file,"/rameau-") || strstr(file,"/fugue-") || strstr(file,"/rondo-") ||
@@ -119,14 +125,14 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (concert || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (concert || !strncmp(name+1,"llanos-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
     u->prefs.ui_scale=old;
     u->compact_output=compact;
     u->letterbox=bars;
-    legacy_plucks=legacy_groups=pre_winds=false;
+    pre_llanos=legacy_plucks=legacy_groups=pre_winds=false;
 }
 // Drive the real blocking wizard with an SDL virtual pad. Only advance
 // virtual time during setup so the full timeout paths run deterministically.
@@ -2341,6 +2347,80 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
     ui_cancel_input(&u);
     play_blocks(&u,&e,1); assert(!e.fill);
     tap(&u,START);
+    play_blocks(&u,&e,1);
+    u.song.instrument[0]=preset_sound(CUATRO);
+    u.cursor[PHRASE]=2;
+    u.song.phrase[0][2][0]=empty_step;
+    u.song.rule[0][2][0]=(StepRule){0};
+    ui_sync(&u); play_blocks(&u,&e,1);
+    chord(&u,NAV,EDIT); tap(&u,UP); assert(u.pick==STEP_STRUM);
+    tap(&u,EDIT); assert(u.picker==STRUM_EDITOR && u.gesture==9);
+    tap(&u,DOWN); tap(&u,RIGHT); tap(&u,DOWN); tap(&u,DOWN); tap(&u,RIGHT);
+    capture(&u,s,r,"../llanos-strum.bmp");
+    tap(&u,HELP); capture(&u,s,r,"../llanos-strum-help.bmp"); tap(&u,CLEAR);
+    button(&u,AUDITION,true); play_blocks(&u,&e,3); button(&u,AUDITION,false);
+    assert(e.live[0].voice.gesture==105 && e.live[3].voice.note==62);
+    before=u.song; cursor=u.history.cursor;
+    tap(&u,EDIT); assert(u.song.strum[0][2]==105 && u.song.phrase[0][2][3].value==2);
+    capture(&u,s,r,"../llanos-step.bmp");
+    check_history(&u,&e,&before,cursor,__LINE__);
+    chord(&u,NAV,EDIT); tap(&u,UP);
+    tap(&u,EDIT); assert(u.strum_shape==STRUM_SHAPES);
+    capture(&u,s,r,"../llanos-custom.bmp");
+    tap(&u,RIGHT); tap(&u,RIGHT); tap(&u,EDIT);
+    assert(u.picker==STRUM_EDITOR && u.strum_confirm && u.song.phrase[0][2][0].note==57);
+    capture(&u,s,r,"../llanos-replace.bmp");
+    tap(&u,CLEAR); assert(u.picker==STEP_EDITOR && u.song.phrase[0][2][0].note==57);
+    u.song.phrase[0][2][1].offset=1;
+    capture(&u,s,r,"../llanos-bypass.bmp");
+    tap(&u,EDIT); assert(u.picker==STEP_EDITOR && strstr(u.message,"one slot"));
+    u.song.phrase[0][2][1].offset=0;
+    chord(&u,NAV,CLEAR);
+    assert(!u.song.strum[0][2] && u.song.phrase[0][2][3].note==62);
+    tap(&u,CLEAR);
+    choose(&u,SOUND);
+    u.sound_row=sound_rows(&u)-2;
+    chord(&u,EDIT,RIGHT); assert(u.song.instrument[selected_instrument(&u)].snap==1);
+    capture(&u,s,r,"../llanos-snap.bmp");
+    tap(&u,DOWN); chord(&u,EDIT,RIGHT); assert(u.strum_keys[0]);
+    capture(&u,s,r,"../llanos-track.bmp");
+    choose(&u,KEYS_MODE); tap(&u,R); tap(&u,DOWN);
+    assert(u.live_shape==5);
+    button(&u,CLEAR,true); play_blocks(&u,&e,3);
+    capture(&u,s,r,"../llanos-keys.bmp");
+    tap(&u,LEFT);
+    assert(e.live[0].voice.note==59 && e.live[0].voice.gesture==41);
+    button(&u,CLEAR,false); play_blocks(&u,&e,1); assert(!e.live[0].stroke);
+    chord(&u,MENU,HELP); capture(&u,s,r,"../llanos-keys-help.bmp"); tap(&u,CLEAR);
+    button(&u,EDIT,true); play_blocks(&u,&e,1); assert(e.stroke_due);
+    press(&u,MENU); button(&u,EDIT,false);
+    assert(u.menu==PAGES && u.item==KEYS_MODE);
+    press(&u,EDIT); play_blocks(&u,&e,2);
+    assert(!u.keys && !e.stroke_due && !e.live[0].stroke);
+    choose(&u,SOUND);
+    u.song.instrument[selected_instrument(&u)]=preset_sound(MARACAS);
+    ui_sync(&u); play_blocks(&u,&e,1);
+    u.sound_row=sound_rows(&u)-1;
+    capture(&u,s,r,"../llanos-shaker.bmp");
+    tap(&u,HELP); capture(&u,s,r,"../llanos-shaker-help.bmp"); tap(&u,CLEAR);
+    choose(&u,KEYS_MODE);
+    capture(&u,s,r,"../llanos-hands.bmp");
+    for (int pad=0; pad<PADS; pad++) {
+        button(&u,pad,true); play_blocks(&u,&e,1);
+        bool heard=false;
+        for (int k=0; k<VOICES; k++) heard|=e.live[k].held && e.live[k].voice.note==60+pad;
+        assert(heard);
+        button(&u,pad,false); play_blocks(&u,&e,1);
+    }
+    choose(&u,KEYS_MODE); choose(&u,PHRASE);
+    u.cursor[PHRASE]=3;
+    int hands=simple_patch(&u.song,u.track);
+    assert(u.song.instrument[hands].orch.model==ORCH_SHAKER);
+    u.song.phrase[0][3][u.lane]=make_step(67,hands,90,GATE,12,0);
+    chord(&u,NAV,EDIT); assert(u.picker==STEP_EDITOR);
+    assert(selected_instrument(&u)==hands);
+    capture(&u,s,r,"../llanos-hand-step.bmp");
+    tap(&u,CLEAR);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -3797,7 +3877,7 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         }
         keys_ui.picker=NO_PICKER;
         keys_ui.song.instrument[selected_instrument(&keys_ui)]=preset_sound(id);
-        keys_ui.sound_row=sound_rows(&keys_ui)-1;
+        keys_ui.sound_row=sound_rows(&keys_ui)-1-2*plucked(keys_ui.song.instrument+selected_instrument(&keys_ui));
         snprintf(path,sizeof path,"../struck-%s.bmp",name);
         capture(&keys_ui,s,r,path);
         {
@@ -3810,9 +3890,11 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     keys_ui=u;
     keys_ui.category=CAT_PLUCK;
     int guitars[ALL_PRESETS], plucks=preset_group(&bank,CAT_PLUCK,guitars);
-    keys_ui.pick=plucks-2;
+    keys_ui.pick=plucks-6;
     assert(guitars[keys_ui.pick]==ALTO_GUITAR && guitars[keys_ui.pick+1]==CLASSICAL_GUITAR);
     capture(&keys_ui,s,r,"../courante-guitars.bmp");
+    keys_ui.pick=plucks-2;
+    capture(&keys_ui,s,r,"../llanos-presets.bmp");
     keys_ui=u;
     keys_ui.category=CAT_WINDS;
     capture(&keys_ui,s,r,"../wind-presets.bmp");
@@ -4005,6 +4087,14 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
                 assert(bow->param[f]==before+1);
                 chord(&u,NAV,CLEAR);
                 assert(bow->param[f]==before);
+                play_blocks(&u,&e,1);
+                continue;
+            }
+            if (j+BOW_FIELD==SNAP_FIELD || j+BOW_FIELD==KEYS_FIELD) {
+                chord(&u,EDIT,RIGHT);
+                assert(j+BOW_FIELD==SNAP_FIELD ? bow->snap==1 : u.strum_keys[u.track]);
+                chord(&u,NAV,CLEAR);
+                assert(!bow->snap && !u.strum_keys[u.track]);
                 play_blocks(&u,&e,1);
                 continue;
             }
@@ -6893,7 +6983,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(!amp_choice(u.song.amp+4));
     choose(&u,SOUND);
     u.track=4;
-    u.sound_row=sound_rows(&u)-1;
+    u.sound_row=sound_rows(&u)-3;
     press(&u,RIGHT);
     assert(u.song.instrument[selected_instrument(&u)].piece.amount==6);
     capture(&u,surface,r,"../metal-palm.bmp");

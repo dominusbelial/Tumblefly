@@ -428,7 +428,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool offset=key && version>=7 && !strcmp(key,"#tf-offset");
         if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-orch") && strcmp(key,"#tf-keyboard") && strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-well") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
+            strcmp(key,"#tf-strum") && strcmp(key,"#tf-strings") && strcmp(key,"#tf-shaker") && strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
             strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
             strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-trim") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
@@ -457,7 +457,20 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             version=v[0];
             if (version>=5) tracks=TRACKS;
         } else if (end) goto bad;
-        else if (!detail && !strcmp(key,"#tf-orch")) {
+        else if (!strcmp(key,"#tf-strum")) {
+            if (detail || order || a->count || n!=5 || (unsigned)v[0]>=PHRASES || (unsigned)v[1]>=STEPS ||
+                (unsigned)v[2]>1 || v[3]<1 || v[3]>24 || (unsigned)v[4]>1 || tmp->strum[v[0]][v[1]]) goto bad;
+            bool found=false;
+            for (int k=0; k<VOICES; k++) found|=(unsigned)tmp->phrase[v[0]][v[1]][k].note<OFF;
+            if (!found) goto bad;
+            tmp->strum[v[0]][v[1]]=v[3]|v[2]*STRUM_UP|v[4]*STRUM_STOP;
+        } else if (!strcmp(key,"#tf-strings") || !strcmp(key,"#tf-shaker")) {
+            bool shaker=!strcmp(key,"#tf-shaker");
+            if (detail || order || n!=(shaker ? 6 : 4) || v[0]!=a->count-1 || (unsigned)v[1]>=INSTRUMENTS ||
+                !(sounds[a->count]&(UINT64_C(1)<<v[1]))) goto bad;
+            Instrument *i=&(part ? part : tmp)->instrument[v[1]];
+            if (!(shaker ? shaker_read(i,v+2) : strings_read(i,v[2],v[3]))) goto bad;
+        } else if (!detail && !strcmp(key,"#tf-orch")) {
             if (order || n!=3+BOW_FIELDS || (wind && (v[2]==ORCH_BOW || v[2]>ORCH_LIP)) ||
                 (struck && v[2] && v[2]<ORCH_KETTLE) || v[0]!=a->count-1 || (unsigned)v[1]>=INSTRUMENTS) goto bad;
             uint64_t bit=UINT64_C(1)<<v[1];
@@ -853,7 +866,7 @@ static void write_settings(FILE *f, const Song *s, const char *prefix, int scene
             fprintf(f,"\n%sslices %d",prefix,i);
             for (int j=0; j<=m->count; j++) fprintf(f," %d",m->frame[j]);
         }
-        if (s->instrument[i].orch.model || (!pack && type!=p[TYPE]) || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
+        if (s->instrument[i].snap || s->instrument[i].orch.model || (!pack && type!=p[TYPE]) || memcmp(p+FILTER_TYPE,default_instrument.param+FILTER_TYPE,
                                     (SOUND_END-FILTER_TYPE)*sizeof(int))) {
             fprintf(f,"\n#tf-sound %d %d %d",scene,i,pack ? TRIANGLE : p[TYPE]);
             for (int j=FILTER_TYPE; j<SOUND_END; j++) fprintf(f," %d",p[j]);
@@ -903,6 +916,14 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
             for (int k=0; k<FIELDS; k++) fprintf(f," %d",p[k]);
             fprintf(f,"\n");
         }
+    for (int i=0; i<PHRASES; i++) for (int j=0; j<STEPS; j++) {
+        int g=s->strum[i][j];
+        if (!g) continue;
+        for (int k=0; k<VOICES; k++) if ((unsigned)s->phrase[i][j][k].note<OFF) {
+            fprintf(f,"#tf-strum %d %d %d %d %d\n",i,j,!!(g&STRUM_UP),g&STRUM_MS,!!(g&STRUM_STOP));
+            break;
+        }
+    }
     const Arrangement *a=&s->arrangement;
     if (a->length) {
         Song *part=malloc(sizeof *part);
@@ -1035,7 +1056,7 @@ int song_insert(Song *s, const Recording *r, int row) {
     }
     for (int p=0; p<PHRASES && n<need; p++) {
         for (int i=0; i<STEPS && !used[p]; i++) for (int k=0; k<VOICES; k++)
-            if (has_rule(s->rule[p][i][k]) || memcmp(&s->phrase[p][i][k],&empty_step,sizeof empty_step)) used[p]=true;
+            if (s->strum[p][i] || has_rule(s->rule[p][i][k]) || memcmp(&s->phrase[p][i][k],&empty_step,sizeof empty_step)) used[p]=true;
         if (!used[p]) ids[n++]=p;
     }
     if (dest==EMPTY || chain==EMPTY || n<need) return EMPTY;
@@ -1049,7 +1070,7 @@ int song_insert(Song *s, const Recording *r, int row) {
 // Ordinary patches stay readable by v7. Detail is optional on disk.
 bool piece_read(Instrument *a, int variant, int amount, int group, int detail) {
     Piece p=a->piece;
-    if (a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
+    if (a->snap || a->fret || a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
     if ((unsigned)variant>BEBUNG || (unsigned)amount>100 || (unsigned)group>4 ||
         (unsigned)detail>100 || !(variant || amount || group || detail)) return false;
@@ -1079,7 +1100,7 @@ const uint8_t bow_max[BOW_FIELDS]={STROKES-1,100,100,BODIES-1,3,100,100};
 bool orch_read(Instrument *a, const int *v) {
     Piece p=a->piece;
     int type=a->param[TYPE];
-    if (a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
+    if (a->snap || a->fret || a->orch.model || p.variant || p.choke || p.amount || p.detail) return false;
     switch (v[0]) {
     case 0:
         for (int i=1; i<=BOW_FIELDS; i++) if (v[i]) return false;
@@ -1106,9 +1127,37 @@ bool orch_read(Instrument *a, const int *v) {
 }
 
 void orch_write(FILE *f, const Instrument *a, int scene, int id) {
-    if (!a->orch.model) return;
-    if (id==EMPTY) fprintf(f,"\norch");
-    else fprintf(f,"\n#tf-orch%s %d %d",a->orch.model==ORCH_BOW ? "" : a->orch.model>=ORCH_KETTLE ? "-struck" : "-wind",scene,id);
-    fprintf(f," %d",a->orch.model);
-    for (int i=0; i<BOW_FIELDS; i++) fprintf(f," %d",a->orch.value[i]);
+    if (a->orch.model==ORCH_SHAKER) {
+        if (id==EMPTY) fprintf(f,"\nshaker");
+        else fprintf(f,"\n#tf-shaker %d %d",scene,id);
+        for (int i=0; i<4; i++) fprintf(f," %d",a->orch.value[i]);
+        return;
+    }
+    if (a->orch.model) {
+        if (id==EMPTY) fprintf(f,"\norch");
+        else fprintf(f,"\n#tf-orch%s %d %d",a->orch.model==ORCH_BOW ? "" : a->orch.model>=ORCH_KETTLE ? "-struck" : "-wind",scene,id);
+        fprintf(f," %d",a->orch.model);
+        for (int i=0; i<BOW_FIELDS; i++) fprintf(f," %d",a->orch.value[i]);
+    }
+    if (a->snap || a->fret) {
+        if (id==EMPTY) fprintf(f,"\nstrings");
+        else fprintf(f,"\n#tf-strings %d %d",scene,id);
+        fprintf(f," %d %d",a->snap,a->fret);
+    }
+}
+
+bool strings_read(Instrument *a, int snap, int fret) {
+    if (!plucked(a) || a->snap || a->fret || (!snap && !fret) || (unsigned)snap>100 ||
+        (unsigned)fret>FRET_TIPLE || (fret && a->orch.model!=ORCH_COURSES)) return false;
+    a->snap=snap;
+    a->fret=fret;
+    return true;
+}
+
+bool shaker_read(Instrument *a, const int *v) {
+    if (a->param[TYPE]!=NOISE || a->orch.model) return false;
+    for (int i=0; i<4; i++) if ((unsigned)v[i]>100) return false;
+    a->orch.model=ORCH_SHAKER;
+    for (int i=0; i<4; i++) a->orch.value[i]=v[i];
+    return true;
 }

@@ -128,9 +128,9 @@ void arpeg_tick(Engine *e, int t, int phrase, int step, int tick) {
         if ((unsigned)f->note>=OFF || f->offset!=tick) continue;
         int note=f->note, inst=f->instrument;
         const Instrument *a=e->song.instrument+inst;
-        if (e->transpose && !a->slices.count && a->param[TYPE]!=DRUM)
+        if (e->transpose && !a->slices.count && a->param[TYPE]!=DRUM && a->orch.model!=ORCH_SHAKER)
             note=wrap_note(&e->song,note+e->transpose);
-        if (c->steer) note=tracker_pitch(&e->song,note,c->steer);
+        if (c->steer && a->orch.model!=ORCH_SHAKER) note=tracker_pitch(&e->song,note,c->steer);
         // Generator bins can reuse a lane while earlier pitches still
         // ring. Recreate that pool by pitch, just like a live collision.
         bool hit=p->input==ARPEG_GENERATOR;
@@ -265,6 +265,7 @@ static void attack(Engine *e, int t) {
     int n=0;
     struct Tone { int note, key; } list[4*ARPEG_KEYS_MAX];
     for (int j=0; j<a->octaves; j++) for (int i=0; i<p->count; i++) {
+        if (j && s->instrument[p->key[i].instrument].orch.model==ORCH_SHAKER) continue;
         int note=p->key[i].note+s->tuning.n*j;
         if (note>127) continue;
         int k=0;

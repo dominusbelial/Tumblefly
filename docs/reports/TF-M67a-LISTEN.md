@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# Llanos listening guide
+
+[Listening archive](../../build/m67a/listen.tar.gz) · [Meters and attack counts](../../build/m67a/probes.tsv)
+
+Start quietly. Keep the volume fixed within each comparison. The files are original tracker exercises rendered at 48 kHz in stereo. No samples, external recordings or optional bank are needed.
+
+1. **Start with the hard pull.** Compare [clean](../../build/m67a/arpa-L100-S0.wav), [half](../../build/m67a/arpa-L100-S50.wav) and [strong](../../build/m67a/arpa-L100-S90.wav). Listen for the rasp as the note settles, then check whether the body still carries. Each file plays C2, E2 and A1, a second apart. The low Arpa copy has Trim +4 dB. Repeat with the shorter [Bandola pull](../../build/m67a/jalao-L100-S90.wav). In the archive, arpa and jalao each have all nine combinations of L40, L70, L100 and S0, S50, S90. The L40 controls should be identical. Those low notes deliberately test below the usual bandola register. Compare [reply0](../../build/m67a/reply0.wav) and [reply90](../../build/m67a/reply90.wav) for the picked line with a harder finger answer at normal pitches.
+2. **Count six.** [Corrido](../../build/m67a/corrido.wav) stops on 3 and 6. [Derecho](../../build/m67a/derecho.wav) stops on 1 and 4. Listen for the left accent against the stop and the bass entrance. Both play all six instruments in eight seconds. The harp opens, the low hand answers in bar four, Bandola and Tiple enter in bar five. The last bar has a moving brush.
+3. **One stroke or several?** Compare [together](../../build/m67a/block.wav), [4 ms](../../build/m67a/short.wav), [9 ms](../../build/m67a/nine.wav) and [24 ms](../../build/m67a/wide.wav). The first uses ordinary simultaneous notes and short gates. Compare [all down](../../build/m67a/down.wav) against nine for direction, then [Tiple](../../build/m67a/tiple.wav) against nine for the metal octave pairs and E unison. Listen for blur at the stops.
+4. **How dry should the stop be?** At 9 ms compare [gate only](../../build/m67a/gate.wav), [Palm](../../build/m67a/nine.wav) and [Palm plus contact](../../build/m67a/contact.wav). Does the last add a hand crack or another hat? Contact is an audition-only 6 ms burst. The player uses Palm.
+5. **Space under the harp.** Compare [low hand](../../build/m67a/bordon.wav) with [bass underneath](../../build/m67a/with-bajo.wav), especially on a small speaker. Can you still hear the first few cycles of each attack? Compare the [harp lead](../../build/m67a/lead.wav) and [bandola answer](../../build/m67a/answer.wav) for balance.
+6. **Two hands.** First hear notes 60–67 in order. From two seconds compare [holding the right sweep](../../build/m67a/sweep.wav), [short swishes](../../build/m67a/lateral.wav) and [switching hands](../../build/m67a/swap.wav). Check whether the four accents stay distinct.
+
+For a handheld study use the included corrido.tfly or derecho.tfly in a spare user song slot. The eight-bar files loop. They do not change the factory song menu. The other tracker files are editable source grids. The WAVs stop at the durations in probes.tsv. Contact has no separate song.

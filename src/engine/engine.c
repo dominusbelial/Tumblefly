@@ -170,7 +170,7 @@ static int wave_slot(Engine *e, const Voice *v) {
     return oldest+1;
 }
 
-static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
+static void attack(Engine *e, int t, Voice *v, int note, int inst, int level, int stream, int gesture, int index) {
     e->bus.master.attacks|=1u<<t;
     Piece piece=e->song.instrument[inst].piece;
     if (piece.choke) for (int k=0; k<VOICES; k++) {
@@ -182,6 +182,7 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     }
     bool restart=v->stage && e->song.instrument[inst].param[TYPE]==DRUM && v->patch.param[TYPE]==DRUM &&
         (v->patch.piece.choke || v->patch.piece.variant || v->patch.piece.amount || v->patch.piece.detail);
+    if (gesture && v->stage) restart=true;
     if (piece.variant>=QUILL && v->patch.piece.variant>=QUILL && v->stage) restart=true;
     if (v->stage && v->patch.orch.model && e->song.instrument[inst].orch.model) restart=true;
     // Re-excite only a still sounding kettle on the same lane and pitch.
@@ -216,6 +217,14 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
     float l=v->last[0], r=v->last[1];
     *v=(Voice){.stage=RISE,.note=note,.instrument=inst,.level=level,.serial=++e->serial,
                .noise=0x12345678u+t,.patch=e->song.instrument[inst],.stream=stream};
+    v->gesture=gesture;
+    v->string_index=index;
+    if (gesture&STRUM_STOP) {
+        if (v->patch.orch.model==ORCH_COURSES) v->patch.orch.value[PALM]=96;
+        else v->patch.piece.amount=96;
+        v->patch.param[RELEASE]=17;
+        v->patch.param[ATTACK]=1;
+    }
     if (piece.variant>=QUILL && level)
         v->level=100-((100-level)*piece.detail+50)/100;
     if (restart) {
@@ -229,12 +238,21 @@ static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int leve
         if (v->patch.orch.model==ORCH_BOW) bow_start(e,v);
         else {
             v->noise^=e->song.seed^(uint32_t)v->serial*0x9e3779b9u;
+            if (v->patch.orch.model==ORCH_SHAKER) {
+                if (left_hand(note)) v->noise^=0xd3ad5eedu;
+                for (int i=0; i<2*VOICES; i++) {
+                    Voice *old=i<VOICES ? e->voice[t]+i : &e->live[i-VOICES].voice;
+                    if (i>=VOICES && e->live[i-VOICES].track!=t) continue;
+                    if (old!=v && old->stage && old->instrument==inst && old->patch.orch.model==ORCH_SHAKER &&
+                        left_hand(note)==left_hand(old->note) && !old->choke) old->choke=144;
+                }
+            }
             if (!v->noise) v->noise=1;
         }
         if (expressive(v->patch.orch.model)) v->bow.joined=e->frame;
         if (v->patch.orch.model==ORCH_COURSES) {
-            v->keyboard.upstroke=e->upstroke[t];
-            e->upstroke[t]=!e->upstroke[t];
+            v->keyboard.upstroke=gesture ? !!(gesture&STRUM_UP) : e->upstroke[t];
+            if (!gesture) e->upstroke[t]=!e->upstroke[t];
         }
     }
     coefficients(e,t,v,true);
@@ -293,7 +311,7 @@ static bool reserve_voice(Engine *e, int track, bool extra) {
         newest[t]=v->serial>newest[t] ? v->serial : newest[t];
     }
     if (total<VOICE_BUDGET) return true;
-    if (layer) { e->steals++; layer->stage=IDLE; return true; }
+    if (layer) { e->steals++; layer->stage=IDLE; layer->pending.remaining=0; return true; }
     if (extra) return false;
     // Include the requested lane when balancing shares. A busy generator
     // then steals from itself when all tracks have the same number.
@@ -317,6 +335,10 @@ static bool reserve_voice(Engine *e, int track, bool extra) {
     e->steals++;
     *pick=(Voice){0};
     return true;
+}
+
+static void start_voice(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
+    attack(e,t,v,note,inst,level,stream,0,note>=64 ? 3 : 0);
 }
 
 static void trigger(Engine *e, int t, Voice *v, int note, int inst, int level, int stream) {
@@ -447,7 +469,10 @@ static void release(Voice *v) {
 }
 
 void note_off(Engine *e, int track) {
-    for (int k=0; k<VOICES; k++) release(&e->voice[track][k]);
+    for (int k=0; k<VOICES; k++) {
+        e->voice[track][k].pending.remaining=0;
+        release(&e->voice[track][k]);
+    }
 }
 
 void arpeg_on(Engine *e, int t, int note, int inst, int level) {
@@ -470,7 +495,104 @@ static void live_release(Engine *e, LiveVoice *v) {
     if (v->played) v->played->end=e->tempo_clock;
     v->played=NULL;
     v->held=0;
+    v->stroke=false;
+    v->voice.pending.remaining=0;
     release(&v->voice);
+}
+
+void strum_release(Engine *e) {
+    for (int i=0; i<VOICES; i++) {
+        LiveVoice *v=e->live+i;
+        if (!v->stroke) continue;
+        if (e->midi) midi_out_live(e,(MidiEvent){MIDI_OFF,PAD_CHANNEL,v->key,0},v->track,0,i);
+        live_release(e,v);
+    }
+}
+
+static int rank_delay(int rank, int count, int span) {
+    return count<2 ? 0 : (rank*span+(count-1)/2)/(count-1);
+}
+
+bool live_strum(Engine *e, int t, int inst, const int *note, int count, int gesture, int level, bool preview) {
+    if (count<1 || count>VOICES || !track_enabled(&e->song,t) || !plucked(&e->song.instrument[inst])) return false;
+    int slots[VOICES], n=0;
+    for (int i=0; i<VOICES; i++) {
+        LiveVoice *v=e->live+i;
+        if (v->stroke || (!v->held && !v->played && (!v->voice.stage || v->voice.stage==TAIL))) slots[n++]=i;
+    }
+    if (n<count) return false;
+    if (gesture&STRUM_STOP) for (int i=0; i<VOICES; i++) {
+        LiveVoice *v=e->live+i;
+        if (v->stroke && v->track==t && v->voice.instrument==inst) v->voice.patch.param[RELEASE]=17;
+    }
+    strum_release(e);
+    if (e->midi) midi_out_sync(e);
+    for (int j=0; j<count; j++) {
+        int rank=gesture&STRUM_UP ? count-1-j : j;
+        LiveVoice *v=e->live+slots[j];
+        v->channel=PAD_CHANNEL;
+        v->track=t;
+        v->key=PADS+j;
+        v->held=1;
+        v->stroke=true;
+        int delay=rank_delay(rank,count,(gesture&STRUM_MS)*MS);
+        v->voice.pending=(struct Attack){delay+1,note[j],inst,level,0,gesture,j};
+    }
+    e->live_count=VOICES;
+    e->stroke_due=1;
+    NoteTake *a=e->take;
+    if (!preview && a && a->track==t) {
+        int i=a->count++;
+        e->live[slots[0]].played=&a->note[i];
+        a->note[i]=(Played){e->tempo_clock,0,note[0],inst,level};
+        a->stroke[i]=(struct StrokeTake){gesture,count,{0}};
+        for (int j=0; j<count; j++) a->stroke[i].note[j]=note[j];
+        if (a->count==MAX_NOTES) { a->full=true; notes_finish(e); }
+    }
+    return true;
+}
+
+// A pending lane keeps playing its old voice. Replacement, reset and
+// steals clear the embedded deadline along with that voice. Remaining
+// is one-based so a zeroed lane never fires, even on stopped transport.
+static int strokes(Engine *e, int n) {
+    e->stroke_due=0;
+    struct Attack *waiting[(TRACKS+1)*VOICES];
+    int count=0;
+    for (int t=0; t<=TRACKS; t++) for (int j=0; j<VOICES; j++) {
+        LiveVoice *live=t==TRACKS ? e->live+j : NULL;
+        Voice *v=live ? &live->voice : e->voice[t]+j;
+        if (!v->pending.remaining) continue;
+        // A tempo command on another track can shorten a stroke already
+        // in flight. Clamp again before the common gate or step edge.
+        if (!live) {
+            TrackClock *clock=e->rhythm+t;
+            uint64_t end=clock->strum_end;
+            uint64_t frames=end>e->tempo_clock ? (end-e->tempo_clock+e->bpm-1)/e->bpm : 0;
+            if (e->song.feel[t].timing) frames+=clock->delay;
+            if (frames<(unsigned)v->pending.remaining) v->pending.remaining=frames ? frames : 1;
+        }
+        if (v->pending.remaining>1) {
+            if (n>=v->pending.remaining) n=v->pending.remaining-1;
+            waiting[count++]=&v->pending;
+            continue;
+        }
+        struct Attack a=v->pending;
+        int track=live ? live->track : t;
+        v->pending.remaining=0;
+        if (!track_enabled(&e->song,track) || !plucked(&e->song.instrument[a.inst])) continue;
+        if (!live) {
+            end_layers(e,t,v,false);
+            if (!v->stage) reserve_voice(e,t,false);
+        }
+        attack(e,track,v,a.note,a.inst,a.level,EMPTY,a.gesture,a.index);
+        v->gate=a.gate;
+        if (live && e->midi)
+            midi_out_live(e,(MidiEvent){MIDI_ON,PAD_CHANNEL,live->key,(a.level*127+50)/100},track,a.note,j);
+    }
+    for (int i=0; i<count; i++) if (waiting[i]->remaining) waiting[i]->remaining-=n;
+    e->stroke_due=count;
+    return n;
 }
 
 void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
@@ -508,14 +630,17 @@ void live_event(Engine *e, MidiEvent event, int track, int inst, int note) {
         }
     }
     if (keys || event.type!=MIDI_ON || !track_enabled(&e->song,track)) return;
-    LiveVoice *pick=e->live;
+    LiveVoice *pick=NULL;
     for (int i=0; i<VOICES; i++) {
         LiveVoice *v=&e->live[i];
+        if (v->stroke) continue;
+        if (!pick) pick=v;
         if (!v->voice.stage && !v->played) { pick=v; break; }
         if ((v->voice.stage==TAIL && pick->voice.stage!=TAIL) ||
             ((v->voice.stage==TAIL)==(pick->voice.stage==TAIL) && v->voice.serial<pick->voice.serial))
             pick=v;
     }
+    if (!pick) return;
     live_release(e,pick);
     *pick=(LiveVoice){.track=track,.channel=ch,.key=event.key,.held=1};
     int level=(event.value*100+63)/127;
@@ -554,7 +679,7 @@ void engine_stop(Engine *e) {
     memset(e->last_pitch,0,sizeof e->last_pitch);
     memset(e->live,0,sizeof e->live);
     for (int t=0; t<TRACKS; t++) e->delayed[t].count=0;
-    e->live_count=0;
+    e->live_count=e->stroke_due=0;
     e->arpeggios=0;
     e->idle_clock=0;
     e->playing=false;
@@ -862,7 +987,7 @@ static bool link_voice(Engine *e, int t, int k, int note, int inst, int level, i
     return false;
 }
 
-static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat, int hit, int skip, const Step *fill) {
+static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, int tick, int beat, int hit, int skip, const Step *fill, const struct Attack *stroke) {
     if (phrase==EMPTY && !tick && step==0) {
         end_layers(e,t,v,false);
         release(v);
@@ -884,27 +1009,35 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
     if (!tick) v->effect=NONE;
     if ((unsigned)f->note<OFF && f->offset!=tick) return;
     if (tick && (unsigned)f->note>=OFF) return;
-    if (f->note==OFF) { end_layers(e,t,v,false); release(v); }
+    if (f->note==OFF) { v->pending.remaining=0; end_layers(e,t,v,false); release(v); }
     else if (f->note!=EMPTY) {
         bool lock=e->song.source[t].param[LOCK] && !e->song.instrument[f->instrument].slices.count;
         for (int i=0; i<e->song.pad_count[t]; i++)
             if (f->instrument==e->song.pads[t][i]) lock=false;
         const Harmony *h=&e->song.harmony[t];
         int note=f->note;
-        if (e->transpose && !e->song.instrument[f->instrument].slices.count &&
+        bool shaker=e->song.instrument[f->instrument].orch.model==ORCH_SHAKER;
+        if (!shaker && e->transpose && !e->song.instrument[f->instrument].slices.count &&
             e->song.instrument[f->instrument].param[TYPE]!=DRUM) {
             note+=e->transpose;
             note=wrap_note(&e->song,note);
         }
         unsigned steer=e->rhythm[t].steer;
-        if (steer) note=tracker_pitch(&e->song,note,steer);
-        if (lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
-        if (h->follow || h->role) note=follow_note(e,t,note);
+        if (!shaker && steer) note=tracker_pitch(&e->song,note,steer);
+        if (!shaker && lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
+        if (!shaker && (h->follow || h->role)) note=follow_note(e,t,note);
         int level=velocity(e,t,f->level,beat);
         if (steer) level=steer_level(level,pad_axis(steer,3)/(float)PAD_RANGE);
         if (r.hits && r.ramp) {
             int last=r.hits-1, i=r.ramp==RAMP_UP ? hit : last-hit;
             level=(level*(last+i)+last)/(2*last);
+        }
+        if (stroke) {
+            v->pending=*stroke;
+            v->pending.note=note;
+            v->pending.level=level;
+            e->stroke_due=1;
+            return;
         }
         const Orchestra *o=&e->song.instrument[f->instrument].orch;
         if (!expressive(o->model) || o->value[STROKE]!=(o->model==ORCH_BOW ? LEGATO : SLURRED) || r.hits || !link_voice(e,t,k,note,f->instrument,level,f->offset))
@@ -914,7 +1047,7 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
         extern void tutorial_attack(const Engine *, int, int, StepRule, int);
         tutorial_attack(e,t,f->fx,r,hit);
 #endif
-        layer_note(e,t,v);
+        if (!shaker) layer_note(e,t,v);
     }
     // The roll owns retrigger timing. The final hit releases at the
     // next grid step, even for an otherwise sustained synth or MIDI key.
@@ -966,10 +1099,58 @@ static bool role_tick(Engine *e, int t) {
 }
 
 static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int tick, int beat, int skip, const Step *fill) {
+    int g=tracker && phrase!=EMPTY ? e->song.strum[phrase][step] : 0;
+    int inst=0, count=0, mask=0, span=(g&STRUM_MS)*MS;
+    if (g && (!fill || fill->note==EMPTY) && !strum_conflict(&e->song,t,phrase,step,&inst)) {
+        int ticks=TICKS-tick;
+        for (int k=0; k<VOICES; k++) {
+            Step f=e->song.phrase[phrase][step][k];
+            if (f.note==EMPTY || f.offset!=tick || (skip&(1<<k))) continue;
+            if (ticks>f.value) ticks=f.value;
+            mask|=1<<k;
+            count++;
+        }
+        if (count) {
+            uint64_t start=local_step(e,t)*STEP_UNITS+tick*TICK_UNITS;
+            uint64_t end=track_deadline(&e->song,t,start+ticks*TICK_UNITS);
+            uint64_t due=track_deadline(&e->song,t,start);
+            e->rhythm[t].strum_end=end;
+            int limit=(end-due)/e->bpm-1;
+            // Already queued jittered ticks can arrive before their
+            // nominal spacing, especially across two unequal swing halves.
+            const NoteQueue *q=e->delayed+t;
+            for (int i=q->count-1; i>=0; i--) {
+                const Delayed *next=q->event+i;
+                if (next->tick==EMPTY || next->hit) continue;
+                if (!next->tick || next->tick>=tick+ticks) {
+                    int available=(int)(next->frame-e->frame)-1;
+                    if (limit>available) limit=available;
+                    break;
+                }
+            }
+            if (span>limit) span=limit>0 ? limit : 0;
+        }
+    }
+    int rank=0, index=0;
     for (int k=0; k<VOICES; k++) {
         Voice *v=&e->voice[t][k];
+        if (v->pending.remaining && (!tick || --v->pending.gate<=0)) v->pending.remaining=0;
+        if (count && (g&STRUM_STOP) && v->stage && v->instrument==inst) {
+            if (v->stage==TAIL) { v->age=0; v->release_start=v->env; }
+            v->patch.param[RELEASE]=17;
+            release(v);
+        }
         if (v->gate && !--v->gate) { end_layers(e,t,v,false); release(v); }
-        if (tracker) start_step(e,t,k,v,phrase,step,tick,beat,0,skip,fill);
+        if (tracker) {
+            struct Attack a={0};
+            if (mask&(1<<k)) {
+                int j=g&STRUM_UP ? count-1-rank : rank;
+                a=(struct Attack){1+rank_delay(j,count,span),0,inst,0,e->song.phrase[phrase][step][k].value,g,index};
+                rank++;
+            }
+            if (count && e->song.phrase[phrase][step][k].note!=EMPTY) index++;
+            start_step(e,t,k,v,phrase,step,tick,beat,0,skip,fill,a.remaining ? &a : NULL);
+        }
         if (!v->stage) continue;
         int x=v->value & 255, delta=x>=128 ? x-256 : x;
         if (v->effect==CUT && tick==x) { end_layers(e,t,v,true); v->stage=IDLE; v->env=0; }
@@ -1002,7 +1183,7 @@ static void voice_tick(Engine *e, int t, bool tracker, int phrase, int step, int
 }
 
 static void tracker_event(Engine *e, int t, const Delayed *a) {
-    if (a->hit) start_step(e,t,a->stream,&e->voice[t][a->stream],a->phrase,a->step,0,a->beat,a->hit,0,NULL);
+    if (a->hit) start_step(e,t,a->stream,&e->voice[t][a->stream],a->phrase,a->step,0,a->beat,a->hit,0,NULL,NULL);
     else voice_tick(e,t,true,a->phrase,a->step,a->tick,a->beat,a->skip,&a->note);
 }
 
@@ -1113,7 +1294,7 @@ static void tick_tracks(Engine *e, bool boundary) {
                 // until caught up. Its last attack needs at least one
                 // audio frame before the next tick can close its MIDI gate.
                 bool overlap=c->last_due>=e->frame+c->delay && e->frame;
-                c->rolling=c->repeats || (c->rolling && overlap);
+                c->rolling=c->repeats || (phrase!=EMPTY && e->song.strum[phrase][step]) || (c->rolling && overlap);
                 if (c->rolling && overlap) c->delay=c->last_due-e->frame+1;
             }
             schedule(e,t,(Delayed){.phrase=phrase,.step=step,.tick=tick,.beat=beat,.skip=c->skip,.note=c->fill});
@@ -1435,7 +1616,7 @@ static void voice_block(Engine *e, int t, Voice *v, float (*restrict out)[2], in
     if (mode==LADDER && !(e->bus.frames%CONTROL)) ladder_clean(&v->filter);
     if (!e->playing && type==ENSEMBLE && !(e->bus.frames%CONTROL)) coefficients(e,t,v,false);
     Piece p=v->patch.piece;
-    if (v->patch.orch.model || (type==PLUCK && p.variant) ||
+    if (v->patch.orch.model || (type==PLUCK && (p.variant || v->gesture)) ||
         (type==DRUM && (p.variant || p.amount || p.detail || p.choke || v->restart))) {
         piece_block(e,t,v,out,n);
     } else if (v->steady) {
@@ -1495,7 +1676,7 @@ static bool quiet(const Engine *e) {
     const Master *m=&b->master;
     if (m->comp.reduction || m->pump || m->smooth || m->compression || m->reduction || m->depth) return false;
     if (m->eq && (m->low[0] || m->low[1] || m->high[0] || m->high[1])) return false;
-    if (e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
+    if (e->stroke_due || e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
         b->mix[1] || b->mix[2] || b->mix[3] || b->active.flags ||
         b->filter[0] || b->filter[1] || b->high[0] || b->high[1]) return false;
     for (int t=0; t<TRACKS; t++) {
@@ -1558,8 +1739,11 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
         for (int p=0; p<PHRASES; p++) if (used[p]) {
             memcpy(a->song.phrase[p],e->song.phrase[p],sizeof a->song.phrase[p]);
             memcpy(a->song.rule[p],e->song.rule[p],sizeof a->song.rule[p]);
+            memcpy(a->song.strum[p],e->song.strum[p],sizeof a->song.strum[p]);
         }
     }
+    if (a->stroke_due) memset(a->voice,0,sizeof a->voice);
+    a->stroke_due=0;
     a->parent=e;
     a->bank=e->bank;
     if (a->track!=t) { a->generator[a->track]=(Generator){0}; a->delayed[a->track].count=0; }
@@ -1619,6 +1803,10 @@ void engine_choose(Engine *e, int t) {
     for (int i=0; i<DESTS; i++) if (!bus_dest(i)) e->mod[t][i]=a->mod[t][i];
     e->next_orbit=0;
     memset(e->voice[t],0,sizeof e->voice[t]);
+    if (a->stroke_due) {
+        e->stroke_due=1;
+        for (int k=0; k<VOICES; k++) e->voice[t][k].pending=a->voice[t][k].pending;
+    }
     for (;;) {
         int k=EMPTY;
         for (int j=0; j<VOICES; j++) {
@@ -1661,6 +1849,7 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
         generator_frame(a,boundary);
         if (a->arpeggios) arpeg_frame(a);
         int count=span(a,n);
+        if (a->stroke_due) count=strokes(a,count);
         if (a->generator[t].scene.type==LOOP) mix_loop(a,t,out,count);
         for (int k=0; k<VOICES; k++) {
             Voice *v=&a->voice[t][k];
@@ -1722,6 +1911,7 @@ uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned tri
         if (e->bus.master.attacks&trigger) hits|=UINT64_C(1)<<i;
         e->bus.master.attacks=0;
         int count=span(e,n-i);
+        if (e->stroke_due) count=strokes(e,count);
         for (int t=0; t<TRACKS; t++) if (track_enabled(&e->song,t)) {
             float (*a)[2]=stem[t]+i;
             memset(a,0,count*sizeof *a);
@@ -1839,6 +2029,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
             if (left<(unsigned)(n*e->bpm)) n=(left+e->bpm-1)/e->bpm;
             e->idle_clock+=n*e->bpm;
         }
+        if (e->stroke_due) n=strokes(e,n);
         if (e->midi) {
             if (boundary && !e->tick) midi_out_sync(e);
             if (e->midi->active || e->midi->clocks) midi_out_span(e,boundary);
@@ -1864,7 +2055,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 v->voice.bow.stick=(float)e->pressure/PAD_RANGE;
             if (v->voice.stage) voice_block(e,v->track,&v->voice,stem[v->track],n);
         }
-        while (e->live_count && !e->live[e->live_count-1].voice.stage) e->live_count--;
+        while (e->live_count && !e->live[e->live_count-1].stroke && !e->live[e->live_count-1].voice.stage) e->live_count--;
         amp_tracks(e,stem,n,e->song.enabled);
         bus_block(e,stem,out,n);
         if (e->playing) {
