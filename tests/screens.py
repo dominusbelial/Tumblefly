@@ -516,6 +516,8 @@ paths += [Path("build", "small-" + p + ".bmp") for p in pages]
 paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui-scale", "message", "confirm")]
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]
 paths += list(Path("build").glob("layout-*.bmp"))
+paths += [Path("build", size + "winter-" + page + ".bmp")
+          for size in ("", "small-", "square-") for page in ("load", "play", "view")]
 for path in paths:
     bmp = path.read_bytes()
     offset, _, w, h, planes, bits = unpack_from("<IIIIHH", bmp, 10)

@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# RV 297, Le Cène 520. Movement, part (S 1 2 V B, D/U/W extra solo stops),
+# printed page, first measure. One field per measure, R = full rest.
+# C = middle C (C3 for V and B), c an octave up. ' raises, , lowers.
+# A B E are flat unless prefixed by =. _ flattens, ^ sharpens.
+# /ticks sets duration to end of bar or next slash. Initially 6 (III 12).
+# *n total repeats, . rest, ~ extend last note. See CREDITS.
+# A
+I S 14 1 R|R|R|/12b*8|/12b*8|/12a*8|/12d*8|/12e*8|/12=d*8|/12e*8|/12=d*8
+# B
+I S 14 12 /3cc'c'aa ffc cc'c'a affc cc'bagfe=d cc'bagfe=d|/3cGce cGce cGce cGce/48C
+I S 14 14 /48./3ee'e'c'c'aae ee'e'c'c'aae|/3ee'=d'c'=b=agf ee'=d'c'=b=agf eceg eceg eceg eceg
+I S 14 16 /48E.|/3gg'g'e'e'c'c'g gg'g'e'e'c'c'g gg'f'e'=d'c'=b=a gg'f'e'=d'c'=b=a|/3geg c' gegc' gegc' gegc' /24c.
+I S 14 19 /12_d*4=e*4|fF*15|F*16
+# C
+I S 14 22 F*8 =E/3g*6/6g*4|acac acac d/3d*6/6d*4|gdgd gdgd c/3c*6/6c*4|fcfc fcfc B/3B*6/6B*4
+I S 14 26 =eB=eB =eB=eB /3f=efg fg=ef g fga gagf|/3agab abga babc' bc'ab /12c'/3.c'd'e' f'c'd'e' f'c'd'e'
+I S 14 28 /3f'e'd'c' f'e'd'c' f'e'd'c' f'e'd'c' fgab c'd'e'f' fgab c'd'e'f'|/12d'/3.b c'd' e'b c'd' e'b c'd' e'd'c'b e'd'c'b e'd'c'b e'd'c'b
+I S 14 30 /3efga bc'd'e' efga bc'd'e' /12c'/3.abc' d'abc' d'abc'|/3d'c'ba d'c'ba d'c'ba d'c'ba g a g f c'b a g f a g f b a g f
+I S 15 32 /3=ecBc GcBc =egfg bgfg =ecBc GcBc =egfg bgfg|/3=ebab =egfg Bdcd =EGFG /24B,.
+I S 15 34 /3.cBc AcBc fcBc AcBc =a*16|/3b=d c=d g=d c=d B=d c=d g=d c=d =b*16
+I S 15 36 /3c'e=de ge=de c'e=de ge=dc =d*16|/3eGFG eGFG eGFG eGFG e*16
+I S 15 38 /3=d*16 /24e.|R
+I S 15 40 /12B*8|/12B*4/6_d*8|/12c*4/6e*8|/12=d*4/6a*8
+I S 15 44 gc'c'b bgge /12egbc'|b d'd'b b=a=af /12f=abc'|c'e'e'c' c'=b=bg /12g=bd'e'
+# D
+I S 15 47 /3d'*16 c'*16|/48c'f'|/48e'd'|/48d'c'|/48c'b|/48ag|/48gf|/12=e=eff ggaa|/12bbaa ggff
+I D 15 47 /3b*16 b*16|/48b~|/48a~|/48gb|/24~/48a/24g|/24~./48f|/24~/48e/24_d|/48c~|/96~
+I S 15 56 =e/3g*6/6g*4 acac acac|d/3d*6/6d*4 gdgd gdgd|c/3c*6/6c*4 fcfc fcfc
+I S 15 59 B/3B*6/6B*4 /3=egbg =egbg =egbg =egbg|a/3a*6/6a*4 g/3g*6/6g*4|g/3g*6/6g*4 f/3A*6/6A*4|G/3G*6/6G*4 G/3G*6/6G*4|/96F
+
+I 1 12 1 R|R|R|/12b*8|/12b*8|/12a*8|/12d*8|/12e*8|/12=d*8|/12e*8|/12=d*8
+I 1 12 12 /24c. /48.|/48./12G*4|/12G*4/24G.|R|/12G*8|/24G./48.|R
+I 1 12 19 /12_d*4=e*4|fF*15|F*16|F*8 =E/3g*6/6g*4|acac acac d/3d*6/6d*4|gdgd gdgd c/3c*6/6c*4|fcfc fcfc B/3B*6/6B*4
+I 1 12 26 =eB=eB =eB=eB /24f.|R|R|R|R|R|R
+I 1 12 33 /48./3=E*16|/24F./3=a*16|/24b./3=b*16|/24c'./3=d*16|/24e./3e*16|/3=d*16/24e.|R
+I 1 12 40 /12B*8|/12B*4/6_d*8|/12c*4/6e*8|/12=d*4/6a*8|/24g./48.|R|R
+I 1 12 47 c'*16|b*16|a*16|g*8 c'*8|c'*4 b*8 a*4|a*4 g*8 f*4|f*4 e*8 _d*4|=e*4 f*4 g*4 a*4
+I 1 13 55 b*4 a*4 g*4 f*4|=e/3g*6/6g*4 acac acac|d/3d*6/6d*4 gdgd gdgd|c/3c*6/6c*4 fcfc fcfc
+I 1 13 59 B/3B*6/6B*4 /3=egbg =egbg =egbg =egbg|a/3a*6/6a*4 g/3g*6/6g*4|g/3g*6/6g*4 f/3A*6/6A*4|G/3G*6/6G*4 G/3G*6/6G*4|/96F
+
+I 2 12 1 R|R|/12d*8|/12d*8|/12d*8|/12c*8|/12B*8|/12c*8|/12=B*8|/12c*8|/12c*4=B*4
+I 2 12 12 /24c./48.|/48./12E*4|/12E*4/24E.|R|/12E*8|/24E./48.|/48./12c*4
+I 2 12 19 /12c*4B*4|/12A*4B*4|/12c*4_d*4|/12d*4 /6G/3=e*6/6=e*4|fcfc fcfc f/3f*6/6f*4|eBeB eBeB e/3e*6/6e*4|dAdA dAdA d/3d*6/6d*4
+I 2 12 26 cGcG cGcG /24A.|R|R|R|R|R|R
+I 2 12 33 /48./3B*16|/24A./3e*16|/24=d./3f*16|/24e./3A*16|/24G./3F*16|/3F*16/24G.|/48./12A*4
+I 2 12 40 /12A*8|/12G*8|/12E*4=A*4|/12F*4f*4|/24e./48.|R|R
+I 2 12 47 e*8 =d*8|d*8 g*8|g*8 f*8|f*8 e*8|d*8 c*8|B*8 A*8|G*4 g*4 f*8|g*4 a*4 =e*4 f*4
+I 2 13 55 g*4 f*4 =e*4 a*4|g/3=e*6/6=e*4 fcfc fcfc|f/3f*6/6f*4 eBeB eBeB|e/3e*6/6e*4 dAdA dAdA
+I 2 13 59 d/3d*6/6d*4 /3c=eg=e c=eg=e c=eg=e c=eg=e|f/3f*6/6f*4 f/3f*6/6f*4|=e/3=e*6/6=e*4 f/3F*6/6F*4|F/3F*6/6F*4 =E/3=E*6/6=E*4|/96F
+
+I V 8 1 R|/12g*8|/12g*8|/12g*8|/12g*8|/12a*4f*4|/12f*8|/12=a*8|/12=bg*5=b*2|/12=a*8|/12a*8
+I V 8 12 /24g./48.|/48./12c*4|/12c*4/24c.|R|/12c*8|/24c./48.|R|R
+I V 8 20 /48./12_g*4|/12=a*4b*4|/12=b*4/24c'.|c'ac'a c'ac'a /24a.|bgbg bgbg /24g.|afaf afaf /24f.|g=eg=e g=eg=e /24c.
+I V 8 27 R|R|R|R|R|R|/48./3g*8=e*8|/24c./3c'*8=a*8|/24f./3=d*8B*8|/24G./3f*8=d*8|/24B./3c*16|/3B*16/24B.
+I V 8 39 /12f*8|/12f*8|/12g*4B*4|/12c*8|/12B*4=d*4|/24B./48.|R|R
+I V 8 47 /12c*4f*4|/12g*4a*4|/12c*4=d*4|/12e*8|/12ffgg a*4|/12=d=dee f*4|/12=B=Bcc d*4|/12c*8|/12c*8
+I V 8 56 /24c./6c'ac'a c'ac'a|/24a./6bgbg bgbg|/24g./6afaf afaf|/24f./6g=eg=e g=eg=e
+I V 8 60 c/3c*6/6c*4 d/3d*6/6d*4|c/3c*6/6c*4 A/3c*6/6c*4|d/3d*6/6d*4 c/3c*6/6c*4|/96A
+
+I B 9 1 /12F*8|/12F*8|/12F*8|/12F*8|/12=E*8|/12F*8|/12F*8|/12F*8|/12F*8|/12F*8|/12G*4G,*4
+I B 9 12 /24C./48.|/48./12C*4|/12C*4/24C.|R|/12C*8|/24C./48.|R|R
+I B 9 20 /12F*8|/12E*4D*4|/12D*4/24C.|FF,FF, FF,FF, /24B,.|EE,EE, EE,EE, /24A,.|DD,DD, DD,DD, /24G,.|CC,CC, CC,CC, /12FF=E=E
+I B 9 27 /12FFGG A*4|/12A*8|/12BBG*6|/12G*4AAFF|/12F*4=E_E=D_D|/12C*8|/12C*4/3C*16
+I B 9 34 /24F./3F*16|/24B,./3G*16|/24C./3B,*16|/24E./3A,*16|/3=B,*16/12E*4
+I B 9 39 /12E*8|/12E*4=D*4|/12E*8|/12A,*4F,*4|/12=B,*8|/24E.GE|/24A,.=AF|/24B,.=BG
+I B 9 47 /24C./48.|R|R|R|R|R|R|R|R
+I B 9 56 /24C./6FF,FF, FF,FF,|/24B,./6EE,EE, EE,EE,|/24A,./6DD,DD, DD,DD,|/24G,./6cCcC cCcC
+I B 9 60 F/3F*6/6F*4 B,/3B,*6/6B,*4|C/3C*6/6C*4 F,/3F*6/6F*4|B,/3B,*6/6B,*4 C/3C*6/6C*4|/96F,
+
+# E Largo
+II S 16 1 /12e/6ba /12g/6fe /12fB.B|agfe /12da /12ag .g|/12f/6ga/12b/6c'd'/12e/6fg/12a/6bc'
+II S 16 4 /12d/6ef/12g/6ab/12c/6de/12f/6ge|/24d/6~B=AB /24f/6~B=AB|/24g/6~B=AB /24=a/6~fef
+II S 16 7 /12bB.b/6bagf edcB|/36c/12B/24B.|/12B/6fe/12d/6cB /12cF.F
+II S 16 10 edcB /12=Ae ed.B|agfe /12da/12ag.g|/12c/6de/12f/6ga/12d/6ef/12g/6ab
+II S 16 13 /12e/6fg/12a/6bc'/24d/12./6de|fdcB gabg /12fB./6de|fdcB gabg /12fB./6fb
+II S 16 16 /12g/6fe/18d/6e/48~|/96~|/96e
+II 1 13 1 eg bg egbg dfbf dfbf|dfaf dfaf egbg egbg|fdba gfed gcag fedc
+II 1 13 4 fBgf edcB eAfe dcB=A|dfbf dfbf dfbf dfbf|egbg egbg f=ac'=a f=ac'=a
+II 1 13 7 dfbf dfbf cfbf cfbf|cf=af cf=ac Bdfd Bdfd|Bdfd BdfB =Acfc =Acfc
+II 1 13 10 =Acec =Acec dfbf dfbf|dfaf dfaf egbg egbg|eaea fafa fbfb gbgb
+II 1 13 13 gc'gc' ac'ac' dfbf dfbf|dfbf e gb e dfbf dfbf|dfbf egbe dfbf dfbf
+II 1 13 16 egbe dfbf egbg egbe|Beg e Bege GBeB GBeB|/96G
+II 2 13 1 Beg e BegB Bdfd Bdfd|Bdfd Bdfd Bege BegB|dagf bagf egfe agfe
+II 2 13 4 dfed gfed cedc fedc|Bdfd Bdfd Bdfd Bdfd|Bege Bege cf=af cf=ac
+II 2 13 7 Bdfd BdfB Befe Befe|=Aefe =Aef=A FBdB FBdB|FBdB FBdF F=Ac=A F=Ac=A
+II 2 13 10 F=Ac=A F=Ac=A Bdfd Bdfd|Bdfd BdfB Bege Bege|cece dede dfdf dgdg
+II 2 13 13 egeg eaea Bdfd Bdfd|Bdfd BegB Bdfd Bdfd|Bdfd BegB Bdfd BdfB
+II 2 13 16 BegB Bdfd Bege BegB|GBeB GBeB EG BG EGBG|/96E
+II V 8 1 /96b|/96~|/72~/24a|/24~/48g/24f
+II V 9 5 /48~/24fb|/48b/36c'/12=a|/96f|/96~|/96~|/96~|/24fb/48b|/48c'd'|/48fg|/96B|/96~|/96~|/96~|/96~
+II B 10 1 /12E*4B,*4|/12B,*4E*4|/12D*4C*4|/12B,*4=A,*4|/12B,*8|/12E*8|/12B,*4F,*4|/12F,*4B,*4|/12B,*4F,*4
+II B 10 10 /12F,*4B,*4|/12B,*4E*4|/12A,*4B,*4|/12C*4B,*4|/12B,*8|/12B,*8|/12E,E,B,B,E,*4|/12E,*8|/96E,
+
+# F (3/8 scaled to 3/4)
+III S 16 1 cagf=ef|cagf=ef|cagf=ef|cagf=ef|cdcBcd|Fd cBcd|Fd cBcd|Fd cBcd|FGAGAF|cde dec
+III S 16 11 fgagaf|ac'babc'|fc'babc'|fd'c'bc'd'|fd'c'bc'd'|fc'babc'|fc'babc'|fd'c'bc'd'|fd'c'bc'd'|/24c'f.
+III S 16 21 bagf=e=d|c=d=efga|bagf=e=d|c=d=efga
+# G
+III S 16 25 /24bag|/24agf|/24bag|/24agf|/24bag|/24aaa|/24=a*3|/24bbb|/24=b*3|/24c'*3|/24c'*3|/24c'*3|/24c'*3|/24bbb
+# H
+III S 16 39 /48a/24.|agfedc|BAGF=E=D|/6gf=e=d/24c.|/6gf=e=d/24c.|/6c'bag/24f.|/6c'bag/24f.|/6bagf/24=e.|/6bagf/24=e.
+III S 16 48 fedcBA|GF=E=DCB,|/24A,B,C
+# I
+III S 16 51 FGAGAF|cde dec|fgagaf|g ab abg|=efgf g=e|=efgagf|gababg|abc'bc'a|gagfaf|fgagaf|/48c/24.
+III S 16 62 f'e'd'c'ba|gfgabg|e'd'c'bag|f=efgaf|d'c'bagf|e=defge|c'bagfe|=dc=def=d|bagfe=d|c=Bc=dec|agfe=dc
+III S 16 73 =B/6dc/12=BDG,=B|c/6ed/12cDG,c|d/6fe/12dDG,d|e/6gf/12eDG,e|d/6fe/12dDG,d|=b/6d'c'/12=bfG,f|=b/6d'c'/12=bfG,=b
+III S 16 80 /8c'=bc' =ba=b ag a
+III S 17 81 /8gfg fef ede|/8dcd c=Bc =B=A=B|/8_AGA GFG FEF|/8E=DE =DC=D C=B,C
+III S 17 85 gf=dc=B=A|G=A=Bc=de|fe=dc=B=A|G=A=Bc=de
+III D 17 85 /12G,.*5
+III U 17 85 /12D.*5
+III W 17 85 /12B.*5
+III S 17 89 /24f./6.=Bc=d|/24F./6.=DEF|/24G,./6.=BC=D|/24EFG|/6cGEC /24G,.|/6=d=BG=D /24G,.|/6ecGE /24G,.|/6f=d=BG /24G,.|/6gecG /24G,.|c'bagfe|=dc=BAGF|G,/24./12./24.
+# M
+III S 17 101 /24gfe|/24=def|/24gfe|/24=def|/24gab|/24a..|/24g..|/24f..|ag/24..|/24GF.|/24ba.|/24AG.
+III S 17 113 /24gab|./6c=d/24e.|./6ag/24f.|/48e/24.|/24gab|./6c=d/24e.|./6ag/24f.
+# N
+III S 17 120 /6eBcd efga bagf|/6e=dcB cGAF GAFE|/6=D B,C=D EFGA BAGF|/6GEFG ABc=d efga
+III S 17 124 /6f*12|/6=efgf =ef=e=d c=dc=B|/6c=Bc=d =e=def gabg|/6a*12
+III S 17 128 /6abc'b abag fgfe|/6d*12|/6bc'd'c' bc'ba gagf|/6e*12|/6c'd'e'd' c'd'c'b aba g
+III S 17 133 /6f*12|/6d'e'f'e' d'e'd'c' bc'ba|/6g*12|/6=d'e'f'e' =d'e'f'e' =d'c'ba
+III S 17 137 /6a*12|/6abag fgfe dedc|/6BcBA GAGF =EF=E=D|/6C*12|/6B,*12|/6A,FFF A,FFF A,FFF|/6G,FFF G,FFF G,FFF|/6G,=E*3 G,=E*3 G,=E*3
+III S 17 145 /6F*4 A*4 c*4|/6abag fgfe dedc|/6BcBA GAGF =EF=E=D|/6C*12|/6B,*12|/6A,FFF A,FFF A,FFF|/6G,FFF G,FFF G,FFF|/6G,=E*3 G,=E*3 G,=E*3|/72F
+
+III 1 14 1 R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R
+III 1 14 21 bagf=e=d|c=d=efga|bagf=e=d|c=d=efga
+III 1 14 25 /24bag|/24agf|/24bag|/24agf|/24bag|/24aaa|/24=a*3|/24bbb|/24=b*3|/24c'*3|/24c'*3|/24c'*3|/24c'*3|/24bbb
+III 1 14 39 /48a/24.|agfedc|BAGF=E=D|/6gf=e=d/24c.|/6gf=e=d/24c.|/6c'bag/24f.|/6c'bag/24f.|/6bagf/24=e.|/6bagf/24=e.
+III 1 14 48 fedcBA|GF=E=DCB,|/24A,B,C
+III 1 14 51 /72F|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~
+III 1 14 61 /24Ggg|/24aaa|/24ggg|/24ggg|/24fff|/24fff|/24eee|/24eee|/24=d*3|/24ddd|/24ccc|/24ccc
+III 1 14 73 =BG/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|R|R|R|R|R
+III 1 14 85 fe=dc=B=A|G=A=Bc=de|fe=dc=B=A|G=A=Bc=de|/24f./6.=B c=d|/24F./6.=DEF|/24G,./6.=BC=D|/24EFG|/48C/24.|R|R|R|R|R|R|R
+III 1 14 101 /24gfe|/24=def|/24gfe|/24=def|/24gab|/24a..|/24g..|/24f..|ag/24..|/24GF.|/24ba.|/24AG.
+III 1 14 113 /24gab|./6c=d/24e.|./6ag/24f.|/48e/24.|/24gab|./6c=d/24e.|./6ag/24f.
+III 1 14 120 /48e/24.|R|R|R|/6f*12|/48e/24.|R|/6a*12|/48a/24.|/6f*12|/48g/24.|/6g*12|/48a/24.|/6a*12|/48b/24.|/6b*12|/48b/24.|/6a*12
+III 1 14 138 /6abag fgfe dedc|/6BcBA GAGF =EF=E=D|/6C*12|/6B,*12|/6A,FFF A,FFF A,FFF|/6G,FFF G,FFF G,FFF|/6G,=E*3 G,=E*3 G,=E*3
+III 1 14 145 /6F*4 A*4 c*4|/6abag fgfe dedc|/6BcBA GAGF =EF=E=D|/6C*12|/6B,*12|/6A,FFF A,FFF A,FFF|/6G,FFF G,FFF G,FFF|/6G,=E*3 G,=E*3 G,=E*3|/72F
+
+III 2 14 1 R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R
+III 2 14 22 bagf=e=d|c=d=efga|bagf=e=d|/24=egb|/24c'ba|/24gf=e|/24c'ba|/24gf=e|/24fff|/24fff|/24fff|/24fff|/24=ecc|/24ddd|/24=d*3|/24eee|/24=e*3
+III 2 14 39 /48f/24.|fedcBA|GF=E=DCB,|/24b*3|/24b*3|/24a*3|/24a*3|/24g*3|/24g*3|fedcBA|GF=E=DCB,|/24A,B,C
+III 2 14 51 /72F|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~
+III 2 14 61 /24=E=e=e|/24fff|/24=e*3|/24e*3|/24=d*3|/24_d*3|/24ccc|/24ccc|/24=B*3|/24B*3|/24=A*3|/24A*3
+III 2 14 73 GG/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|.G/24G,.|R|R|R|R|R|R
+III 2 14 86 fe=dc=B=A|G=A=Bc=de|fe=dc=B=A|/24G./6.=B c=d|/24F./6.=DEF|/24G,./6.=BC=D|/24EFG|/48C/24.|R|R|R|R|R|R|R
+III 2 14 101 /24e=dc|/24Bc=d|/24e=dc|/24Bc=d|/24efg|/24f..|/24e..|/24=d..|fe/24..|/24E=D.|/24gf.|/24FE.
+III 2 14 113 /24efg|./6AB/24c.|./6fe/24=d.|/48e/24.|/24efg|./6AB/24c.|f=e/24d.
+III 2 14 120 /48e/24.|R|R|R|/6d*12|/48G/24.|R|/6f*12|/48f/24.|/6d*12|/48d/24.|/6e*12|/48e/24.|/6f*12|/48f/24.|/6g*12|/48g/24.|/6a*12
+III 2 14 138 /6abag fgfe dedc|/6BcBA GAGF =EF=E=D|/6C*12|/6B,*12|/6A,FFF A,FFF A,FFF|/6G,FFF G,FFF G,FFF|/6G,=E*3 G,=E*3 G,=E*3
+III 2 14 145 /6F*4 A*4 c*4|/6abag fgfe dedc|/6BcBA GAGF =EF=E=D|/6C*12|/6B,*12|/6A,FFF A,FFF A,FFF|/6G,FFF G,FFF G,FFF|/6G,=E*3 G,=E*3 G,=E*3|/72F
+
+III V 9 1 R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R
+III V 9 21 /72=e|/72~|/72~|/72~|/72g|/72f|/24=efg|/72f|/24=efg|/24fff|/24eee|/24ddd|/24ddd|/24cbb|/24aaa|/24ggg|/24ggg|/24gg=e
+III V 9 39 /72c|/72~|/72~|/24=e*3|/24=e*3|/24fff|/24fff|/24fff|/24=e*3|/24c/12c'bag|gf=e=dcB|/24ABc
+III V 9 51 /24fff|/24eee|/24ddd|/24ccc|/24BBB|/24AAA|/24GGG|/24FFF|/24EEE|/24DDD|/48C/24.
+III V 9 62 R|R|R|R|R|R|R|R|R|R|R
+III V 9 73 /24../12.g|/24G./12.g|/24G./12.g|/24G./12.g|/24G./12.g|/24G./12.g|/24G./12.g|/24G..|R|R|R|R
+III V 9 85 /72B|/72~|/72~|/72~|/24B./6.=a b=c'|/24f./6.=de f|/24G./6.=Bc=d|/24efg|/48c/24.|R|R|R|R|R|R|R
+III V 9 101 c=defga|/48b/24B|/12de/24fg|/48b/24B|/48d/24d|/48B/24.|/24d..|/24B..|/24Bd.|/24dB.|/24de.|/24=de.
+III V 9 113 /24gfe|/24.aA|/24.ab|/48e/24.|/24gfe|/24.aA|/24.ab
+III V 9 120 /48e/24.|R|R|R|/6b*12|/48b/24.|R|/6c'*12|/48c'/24.|/6b*12|/48g/24.|/6c'*12|/48a/24.|/6d'*12|/48b/24.|/6g*8=e*4|/48=e/24.|/6c'*12
+III V 9 138 /48c'/24.|R|/6c*12|/6B*12|/6c*12|/6c*12|/6c*12|/6A*4c*4f*4|/48c/24.|R|/6c*12|/6B*12|/6c*12|/6c*12|/6c*12|/72A
+
+III B 10 1 /72F|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~
+III B 10 21 /72C|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~
+III B 10 48 fedcBA|GF=E=DCB,|/24A,B,C|/48F,/24.|R|R|R|R|R|R|R|R|R
+III B 10 61 /72C|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~
+III B 10 73 /72G,|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~|/72~
+III B 10 89 /24G,./6.=AB=c|/24F./6.=CDE|/24G,./6.=B,C=D|/24EFG|/48C/24.|/24G,..|/24G,..|/24G,..|/24G,..|/24dBF|/24F=D=B,|/48G,/24.
+III B 10 101 R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R|R
+III B 10 120 /48E/24.|R|R|R|/6B,*12|/48C/24.|R|/6F*12|/48F/24.|/6B,*12|/48B,/24.|/6C*12|/48C/24.|/6D*12|/48D/24.|/6=E*12|/48C/24.|/6F*12
+III B 10 138 /48F/24.|R|/6C*12|/6B,*12|/6A,F,*11|/6C,*12|/6C,*12|/6F,*12|/48F,/24.|R|/6C*12|/6B,*12|/6A,F,*11|/6C,*12|/6C,*12|/72F,

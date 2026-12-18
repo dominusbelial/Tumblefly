@@ -74,3 +74,29 @@ SHA-256 54d057b3edbe5f69efd2fca5c776d6bfccad2fc7bb19779b6cd74878b569dcd0
 
 Bass only, no realization of the figures. Harpsichord substitution,
 registration, tempo, articulation, balance and tuning are editorial.
+
+Winter (app/songs/winter.tfly, tools/rv297.txt, tools/winter.c)
+--------------------------------------------------------------
+Antonio Vivaldi, L'inverno, Op. 8 No. 4 in F minor, RV 297. Complete
+concerto, three movements. Hand transcription of the public-domain
+first edition, Amsterdam, Michel-Charles Le Cène, 1725, plate 520.
+Public-domain F-Pn scans on IMSLP. Printed pages by movement I / II / III
+and SHA-256 of each complete PDF follow.
+
+310709 Violino principale 14–15 / 16 / 16–17
+e97ba21cc745f74987a637961efbd0c64bdf05eb334ca073e0e47af101309559
+310710 Violino primo 12–13 / 13 / 14
+181682e876eb640cf777d0275d44afb06ca7d0f679bd8460f22fe86fa2d3da99
+310711 Violino secondo 12–13 / 13 / 14
+fd7f25a4320f1988d6b0f00f13d18923bf538db86edb127b99c323f9f94907ad
+310712 Alto viola 8 / 8–9 / 9
+bedcf85514f770af0148e2e4cd9f1b82557b5087e37a898bc1c2b6c68c742051
+310713 Organo e violoncello 9 / 10 / 10
+54d057b3edbe5f69efd2fca5c776d6bfccad2fc7bb19779b6cd74878b569dcd0
+
+The cello and Gedackt 8′ share the printed bass. The sparse right hand,
+selective 16′ violone doubling, accidental and tie readings, ornaments,
+bowing, vibrato, dynamics, tuning, tempi and captions are editorial.
+The finale maps each 3/8 bar to 3/4 at double the quarter tempo.
+Transcription and arrangement licensed under GPL-3.0-or-later.
+No recording, digital score encoding or modern edition supplied notes.

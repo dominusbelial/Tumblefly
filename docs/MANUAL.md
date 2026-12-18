@@ -550,6 +550,45 @@ The second registration is an editorial substitution. Each scene has
 its own sound bank. The two sequence rows share all eight chains, so
 editing a phrase changes both performances.
 
+### Winter
+
+Choose **Menu → Load Song**, go **Right** eight times from 16 and press
+**A** twice. Turn on **Captions**, press **Start** and tap **L** from
+PLAY to follow the concerto in VIEW. Save a numbered copy before editing.
+All three movements share Vallotti, reference C, A4 at 415 Hz.
+
+| Movement | ARRANGE scenes and printed bars | SEQUENCE rows | Tempo |
+| --- | --- | --- | --- |
+| I · Allegro non molto | A 1–16, B 17–32, C 33–47, D 48–63 | 00–03 | 76 |
+| II · Largo | E 1–10, F 11–18 | 04–05 | 40 |
+| III · Allegro | G 1–20, H 21–47, I 48–60, J 61–72, K 73–88, L 89–100 | 06, 07–08, 09, 0A, 0B, 0C | 156 |
+| III · Lento | M 101–119 | 0D | 92 |
+| III · Allegro | N 120–136, O 137–153 | 0E–0F | 156 |
+
+Cue a letter in ARRANGE. Each scene recalls its sounds and uses Cut.
+The last scene ends with Stop. H spans two rows so the bass can hold C
+without a second attack. A printed 3/8 bar in III occupies one 3/4 bar
+at twice the quarter tempo. Each printed eighth gets one tracker beat.
+In K, look for triplets eight ticks apart.
+
+Open a phrase to see how the instrument column changes the stroke.
+
+* T1 plays Solo Violin in the centre. Follow slot 08 for the bridge
+  bite, 07 for linked notes and 09 for short spiccato. In C and D the
+  double stops use two lane pairs. In E and F the Bright motion in MODS
+  brings in vibrato as the pressure rises.
+* T2 and T3 are the two violin sections. In E and F they play different
+  pizzicato rain patterns in slots 0A and 0B. T4 sustains the viola
+  underneath. Slots 0D–0F give these three parts short bouncing bows
+  and 11–13 move them towards the bridge.
+* T5 carries the cello. Listen for the violone an octave below on lane 2
+  in the storm. It rests throughout the Largo. T6 doubles the cello on
+  Gedackt 8′. The organ adds two upper notes in selected passages and
+  plays just the written bass at *tasto solo*. Try muting T5 to hear
+  where the right hand comes in. T7 and T8 are free.
+
+See the [edition and editorial notes](../CREDITS).
+
 ### KIT DEMO
 
 From 16 press **Right** four times, then **A** twice and **Start**.
@@ -2362,7 +2401,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC and BRIGHT CALLS are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
