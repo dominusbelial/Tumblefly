@@ -2,8 +2,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Johann Sebastian Bach (1685–1750)
 
-The two Baroque demos use original transcriptions from these public-domain
-Bach-Gesellschaft Ausgabe scans on IMSLP. Both compositions are in the
+The three keyboard demos use original transcriptions from these public-domain
+Bach-Gesellschaft Ausgabe scans on IMSLP. All three compositions are in the
 public domain. No recording, sound library or digital score encoding was
 used. The added playing directions, data and generator are distributed
 under GPL-3.0-or-later.
@@ -19,6 +19,13 @@ Edited by Franz Kroll, Band 14, Leipzig, Breitkopf und Härtel, 1866.
 Pair pp. 112–115, Prelude pp. 112–113. IMSLP #02183, public domain.
 https://vmirror.imslp.org/files/imglnks/usimg/7/74/IMSLP02183-BWV0875.pdf
 SHA-256 85c602afbbdfca5c71f3ef81a263b084a0d7fdcb56c1b10dc3fbf48d9a70b8e5
+
+Toccata in E minor, BWV 914, IV. Fuga (a 3 voci), Allegro
+Edited by Ernst Naumann, Band 36, Leipzig, Breitkopf und Härtel, 1890.
+Plate B.W. XXXVI. Toccata pp. 47–53, Fuga pp. 50–53. IMSLP #03204.
+https://s9.imslp.org/files/imglnks/usimg/1/1d/IMSLP03204-Bach_-_BGA_-_BWV_914.pdf
+SHA-256 a4798fb5a05154241365c1dfec4d2b95a6fd4cb5736c599135326b2acc309560
+Voice assignments, ornaments, tempo, registration and tuning are editorial.
 
 For the optional sound pack see CREDITS-SOUNDPACK.md.
 

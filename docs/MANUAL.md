@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 14 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 16 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -549,6 +549,42 @@ Solo T8 to compare the 8′ keyboard with the longer Theorbo bass.
 The second registration is an editorial substitution. Each scene has
 its own sound bank. The two sequence rows share all eight chains, so
 editing a phrase changes both performances.
+
+### Bach Fugue
+
+Choose **Menu → Load Song**, move **Right** once from WINTER and press
+**A** twice. [BACH FUGUE](../app/songs/bach-fugue.tfly) plays the complete
+Allegro fugue from Bach’s Toccata in E minor, BWV 914. Turn on
+**Menu → System → Captions**, press **Start** and tap **L** on PLAY
+to see both lines in VIEW. Tap **R** to return.
+
+Listen for the first three notes, B–A–B, and the leap up an octave
+a beat later. T2 in the centre introduces the subject, T1 on the
+right answers in B minor and T3 on the left brings back E minor.
+An episode develops a fragment between full entries. On PLAY press
+**A** on T1 and T3 to keep the middle voice audible on its own.
+Mute choices belong to the current scene. Listen again with all
+three voices to hear the same line become accompaniment.
+
+| Scene | Fugue bars | Harpsichord | Listening cue |
+| --- | --- | --- | --- |
+| A | 1–14 | 8′ | Three entrances, starting with T2 |
+| B | 15–25 | 8′+8′ | Short B minor imitations and a varied bass entry |
+| C | 26–30 | 8′ | T2 slips in halfway through the bar |
+| D | 31–40 | 8′+8′ | T3 answers, then walks down |
+| E | 41–48 | 8′+8′ | T1 answers high above the other two |
+| F | 49–54 | 8′ | Wide leaps in two voices |
+| G | 55–62 | 8′+4′ | T2 returns in the low register |
+| H | 63–72 | 8′+4′ | T3 enters lower still, then E major closes the piece |
+
+SEQUENCE rows 00–07 match A–H. Each link spans one 4/4 bar at 120 BPM.
+On PLAY the panned outer voices show **PLUCK**, the engine name,
+because their pan differs from the factory preset. All three voices
+use the harpsichord registration shown above.
+The extra lanes fill out chords and play thirty-seconds. Werckmeister III
+at A415, reference C, gives the two principal keys different fifths.
+The song needs the expanded phrase capacity. Save changes in a numbered
+slot. [Entry times](reports/TF-M62-LISTEN.md) · [Score credits](../CREDITS)
 
 ### Winter
 
@@ -2401,7 +2437,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and BACH FUGUE are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
