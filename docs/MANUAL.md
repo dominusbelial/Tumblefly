@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 14 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 16 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -588,6 +588,30 @@ Open a phrase to see how the instrument column changes the stroke.
   where the right hand comes in. T7 and T8 are free.
 
 See the [edition and editorial notes](../CREDITS).
+
+### Kellner Fantasia
+
+From slot 16 in **Menu → Load Song**, go **Right** nine times, then
+press **A** twice and **Start**. With Captions on, tap **L** for VIEW.
+[Kellner’s Fantasia in D](../app/songs/kellner.tfly) uses two tracks for
+one lute. In PHRASE, each lane follows one course. Try shortening a GAT
+on T1 to hear how an open string can carry on under the next note.
+Save edits to a numbered slot.
+
+| Scene | Printed bars | SEQUENCE rows | What to follow |
+| --- | --- | --- | --- |
+| A | 1–11 | 00 | Allegro at 96. Low D starts the climb. |
+| B | 12–17 | 01 | Three half notes per bar. Each gets one tracker beat at 82. |
+| C | 18–24 | 02 | Adagio at 52. The thumb leads some of the chords. |
+| D | 25–39 | 03–04 | Arioso at 58. Two bars at 116 give each thirty-second its own step. |
+| E | 40–50 | 05 | Vivace at 112. Listen for D on two courses at once near the end. |
+
+T1 plays Archlute on courses 1–6, high to low F4 D4 A3 F3 D3 A2.
+T2 plays Theorbo on courses 7–10, G2 F♯2 E2 D2. The upper strings
+keep D minor tuning. The low F♯ and stopped notes give the major harmony.
+The same fret crosses several courses, so this arrangement uses equal
+semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
+**Release** on the two sounds. [Source and transcription](../CREDITS)
 
 ### KIT DEMO
 
@@ -2401,7 +2425,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and KELLNER FANTASIA are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 

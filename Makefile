@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: kellner-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -109,10 +109,11 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
+	cmp app/songs/kellner.tfly build/ui-fixture/songs/kellner.tfly
 	cmp app/songs/winter.tfly build/ui-fixture/songs/winter.tfly
 	cmp app/songs/bright-calls.tfly build/ui-fixture/songs/bright-calls.tfly
 	cmp app/songs/bach.tfly build/ui-fixture/songs/bach.tfly
@@ -132,6 +133,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
 	$(RM) build/winter build/winter-test build/winter-budget-aarch64 build/winter.events build/winter*.tfly build/werckmeister.tfly
 	$(RM) build/struck-test build/struck-budget build/struck-budget-aarch64 build/struck-listen
 	$(RM) build/readme-presets
@@ -274,11 +276,11 @@ baroque-listen: baroque-test
 
 # Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64
+brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -399,3 +401,21 @@ winter-budget-aarch64:
 	mkdir -p build
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DWINTER_BENCH -mcpu=cortex-a53 -o build/winter-budget-aarch64 tests/winter.c $(ENGINE) -lm
+
+.PHONY: kellner-test kellner-listen kellner-budget-aarch64
+kellner-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/kellner tools/kellner.c $(ENGINE) -lm
+	./build/kellner
+	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/kellner.tfly) | cmp app/songs/kellner.tfly -
+	$(CC) $(CFLAGS) $(WARN) -o build/kellner-test tests/kellner.c $(ENGINE) -lm
+	./build/kellner-test
+	cmp build/kellner.tfly build/kellner-roundtrip.tfly
+
+kellner-listen: kellner-test
+	sh tools/kellner_listen.sh
+
+kellner-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DKELLNER_BENCH -mcpu=cortex-a53 -o build/kellner-budget-aarch64 tests/kellner.c $(ENGINE) -lm

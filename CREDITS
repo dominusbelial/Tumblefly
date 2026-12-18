@@ -100,3 +100,20 @@ bowing, vibrato, dynamics, tuning, tempi and captions are editorial.
 The finale maps each 3/8 bar to 3/4 at double the quarter tempo.
 Transcription and arrangement licensed under GPL-3.0-or-later.
 No recording, digital score encoding or modern edition supplied notes.
+
+Kellner Fantasia (app/songs/kellner.tfly, tools/kellner.inc, tools/kellner.c)
+---------------------------------------------------------------------------
+David Kellner, XVI. Auserlesene Lauten-Stücke, II. Phantasia D dur.
+Hamburg, Christian Wilhelm Brandt, 1747. Hand transcription of the
+public-domain French tablature, printed pp. 4–7 (PDF leaves 5–8).
+IMSLP #375016, complete 49-leaf scan, title page on leaf 1.
+https://s9.imslp.org/files/imglnks/usimg/d/dc/IMSLP375016-PMLP605340-139070093-D-David-Kellner-Lauten-Stucke-1747.pdf
+SHA-256 550918315a5f5fa50680dbf85f205eff1dab35e393aafc3203082339310a6d35
+
+D minor lute tuning, courses 1–6 high to low F4 D4 A3 F3 D3 A2.
+Read the basses below the staff as G2 F#2 E2 D2 (0–3 slashes).
+No lower courses required. A4 = 415 Hz, equal temperament. Rhythmic
+repairs, ornaments, holds, damping, chord spreads, tempi and dynamics
+are editorial. See docs/reports/TF-M60-REPORT.md for disputed readings.
+Transcription and arrangement licensed under GPL-3.0-or-later.
+No MIDI, recording or modern edition supplied notes.

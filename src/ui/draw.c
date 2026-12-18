@@ -208,6 +208,7 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
+    if (file==KELLNER_FILE) return "KELLNER";
     if (file==WINTER_FILE) return "WINTER";
     if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";
@@ -2892,6 +2893,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
         int file=u->menu==CONFIRM_NEW ? NEW_FILE : save ? u->save_slot : u->choice;
         snprintf(title,sizeof title,"%s SONG%s",file==NEW_FILE ? "NEW" : save ? "SAVE" : "LOAD",confirming(u) ? "?" : "");
         if (file>0 && file<TUTORIAL_FILE) snprintf(detail,sizeof detail,"SLOT %02d",file);
+        else if (file==KELLNER_FILE) strcpy(detail,"KELLNER FANTASIA");
         else strcpy(detail,file==NEW_FILE ? "STARTER SONG" : file_label(file,NULL,0));
         if (confirming(u)) strcpy(note,save ? "WRITE SONG TO THIS SLOT?" : "REPLACE CURRENT SONG AND EDITS?");
     }
@@ -2923,9 +2925,9 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             int offset=u->choice==TUTORIAL3_FILE ? 1 : 2*(1+u->choice-KIT_FILE);
             if (u->choice>=DIALOGUE_FILE) offset-=4;
             pos=TUTORIAL2_FILE*(6*last+offset)/2;
-            // Share the interval before FORCES among the three entries.
-            if (u->choice==CALLS_FILE || u->choice==WINTER_FILE || u->choice==DIALOGUE_FILE)
-                pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/3;
+            // Share the interval before FORCES among the new songs and DIALOGUE.
+            if (u->choice>=CALLS_FILE || u->choice==DIALOGUE_FILE)
+                pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(NEW_FILE-CALLS_FILE+1);
             if (u->choice==BACH_FILE || u->choice==WTC_FILE)
                 pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }
