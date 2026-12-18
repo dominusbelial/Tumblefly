@@ -499,6 +499,7 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
+    if (a->orch.model>=ORCH_FURRUCO) return ENGINE_ROW+WIDTH+2;
     if (a->orch.model==ORCH_SHAKER) return ENGINE_ROW+WIDTH+2+4;
     if (a->orch.model>=ORCH_KETTLE) return ENGINE_ROW+WIDTH+2+
         (a->orch.model==ORCH_KETTLE ? 2 : a->orch.model==ORCH_HAMMER ? HAMMER_DAMP : COURSE_RING+2);
@@ -3331,7 +3332,7 @@ void ui_action(UI *u, int action, bool down) {
         else if (down && (action==L || action==R)) {
             const Instrument *a=&u->song.instrument[simple_patch(&u->song,u->track)];
             if (u->strum_keys[u->track] && plucked(a)) u->live_shape^=4;
-            else if (a->orch.model==ORCH_SHAKER) return;
+            else if (fixed_pads(a->orch.model)) return;
             else if (a->slices.count>1) u->octave=action==R;
             else u->octave=bound(u->octave+(action==L ? -1 : 1),-5,5);
         }

@@ -70,6 +70,23 @@ int main(void) {
             }
             run(!restart ? "held" : id==BANDOLA ? "X3" : "X2",id,snap,n,false,false);
         }
+    for (int id=REQUINTO; id<=TAMBORA; id++) for (int n=1; n<=32; n=n==1 ? 8 : n+8)
+        for (int alt=0; alt<=(id!=FURRUCO); alt++) for (int restart=0; restart<2; restart++) {
+            int snap=id<=ANDINA && alt ? 90 : 0;
+            llanos_grid(&s,TRACKS);
+            s.instrument[0]=preset_sound(id);
+            s.instrument[0].snap=snap;
+            for (int t=0; t<TRACKS; t++) for (int j=1; j<6; j++) s.chain[t][j]=EMPTY;
+            for (int k=0; k<n; k++) for (int i=0; i<(restart ? 16 : 1); i++) {
+                int t=k%TRACKS, lane=k/TRACKS;
+                int note=id<=ANDINA ? 67+lane : 60+alt;
+                llanos_cell(&s,t,i,lane,note,0,100,restart ? 3 : 96);
+                if (restart) s.rule[t*STEPS][i][lane].hits=2;
+            }
+            const char *label=id==CARRACA && alt ? (restart ? "scrapeX2" : "scrape") :
+                id==TAMBORA && alt ? (restart ? "aroX2" : "aro") : restart ? "X2" : "held";
+            run(label,id,snap,n,false,false);
+        }
     for (int n=4; n<=6; n+=2) for (int stop=0; stop<2; stop++) {
         int id=n==4 ? TIPLE : CLASSICAL_GUITAR;
         llanos_grid(&s,1);
@@ -85,6 +102,8 @@ int main(void) {
     for (int i=0; i<2; i++) llanos_cell(&s,0,0,i,66+i,0,95,576);
     run("hands",MARACAS,0,2,false,false);
     char error[128];
+    assert(song_load(&s,"build/m67c/extras.tfly",error,sizeof error));
+    for (int rec=0; rec<2; rec++) run("extras",EMPTY,0,0,rec,false);
     assert(song_load(&s,"build/m67a/corrido.tfly",error,sizeof error));
     for (int i=0; i<2; i++) {
         int j=scene_add(&s,0);

@@ -3020,7 +3020,7 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         int model=u->song.instrument[selected_instrument(u)].orch.model;
         if (row>ENGINE_ROW && model) pad=model==ORCH_BOW ? "BOW EDIT" :
             model==ORCH_KETTLE ? "KETTLE" : model==ORCH_HAMMER ? "HAMMER" :
-            model==ORCH_COURSES ? "COURSES" : model==ORCH_SHAKER ? "SHAKER" : "WIND EDIT";
+            model==ORCH_COURSES ? "COURSES" : model==ORCH_SHAKER ? "SHAKER" : model>=ORCH_FURRUCO ? "PERC" : "WIND EDIT";
         if (row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].piece.variant>=QUILL) {
             int field=piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW);
             if (field==REGISTER) pad="REGISTER";
@@ -3344,6 +3344,14 @@ static void hints(const UI *u, SDL_Renderer *r) {
             int i=u->live_shape&4;
             hint_line(r,small,0,"UP",shape_name[i],"DOWN",shape_name[i+1],"LEFT",shape_name[i+2],"RIGHT",shape_name[i+3],"L/R","BANK",NULL);
             hint_line(r,small,1,"A/B","DOWN/UP","X/Y","STOP","SELECT",u->notes ? "END" : "REC",NULL);
+            return;
+        }
+        if (held->orch.model>=ORCH_FURRUCO) {
+            int model=held->orch.model;
+            if (model==ORCH_FURRUCO) hint_line(r,small,0,"ALL PADS","HOLD FOR STROKE",NULL);
+            else hint_line(r,small,0,"UP LEFT A X",model==ORCH_CARRACA ? "STRIKE" : "HEAD",
+                           "DN RIGHT B Y",model==ORCH_CARRACA ? "SCRAPE" : "ARO",NULL);
+            hint_line(r,small,1,"SELECT",u->notes ? "END" : "REC","MENU","EXIT KEYS",NULL);
             return;
         }
         if (held->orch.model==ORCH_SHAKER) {
@@ -4103,7 +4111,7 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
                 const char *kind=mine && *sound->patch.folder ? "AUTO" : v[SLOT]>=SAMPLES ? "PACK" : type_name[v[TYPE]];
                 int model=mine ? sound->patch.orch.model :
                     index>=SOLO_VIOLIN && index<PRESETS ? preset_sound(index).orch.model : 0;
-                if (model) kind=(const char *[]){"","BOW","JET","REED","LIP","KETTLE","HAMMER","COURSES","SHAKER"}[model];
+                if (model) kind=(const char *[]){"","BOW","JET","REED","LIP","KETTLE","HAMMER","COURSES","SHAKER","FRICTION","JAWBONE","DRUM"}[model];
                 text_fit(r,engine,y,72*z,z,active ? BG : MUTED,ALIGN_LEFT,kind);
                 text_fit(r,filter,y,42*z,z,active ? BG : BLUE,ALIGN_LEFT,filter_name[f]);
             }
@@ -4124,6 +4132,9 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         if (!maps && !mine && list[u->pick]>=ARPA && list[u->pick]<=BAJO)
             info=(const char *[]){"LOW COPY / TRIM +4 AND SNAP","A D F# B / PHRASE STRUM","12 STRINGS / D G B E",
                 "JALAO / SHORT GAT AND SNAP","60-63 R/L  64-65 HIT  66-67 SWEEP","E1 TO G3 / SHORT GAT"}[list[u->pick]-ARPA];
+        if (!maps && !mine && list[u->pick]>=REQUINTO && list[u->pick]<=TAMBORA)
+            info=(const char *[]){"BANDOLIN / D4 G4 B4 E4","16 WIRES / F# B E A D G",
+                "HOLD STROKE / LEVEL PRESSURE","60 STRIKE / 61 SCRAPE","60 HEAD / 61 ARO"}[list[u->pick]-REQUINTO];
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)
@@ -4429,6 +4440,12 @@ static void step_page(const UI *u, SDL_Renderer *r) {
         if (u->pick==STEP_STRUM) tip=why ? why : "A SHAPES / SELECT+B REMOVE STRUM";
         else if (u->song.instrument[f->instrument].orch.model==ORCH_SHAKER && (unsigned)(f->note-60)<8)
             tip=shaker_name[f->note-60];
+        else if ((unsigned)f->note<OFF && u->song.instrument[f->instrument].orch.model>=ORCH_FURRUCO) {
+            int m=u->song.instrument[f->instrument].orch.model;
+            tip=m==ORCH_FURRUCO ? "STROKE / LEVEL PRESSURE" :
+                m==ORCH_CARRACA ? (second_pad(f->note) ? "SCRAPE / LEVEL SPEED" : "STRIKE") :
+                second_pad(f->note) ? "ARO" : "HEAD";
+        }
         text(r,x,small ? 395 : 630,z,MUTED,"%s",tip);
     }
     hint_bar(u,r);
@@ -4695,10 +4712,18 @@ static void page_help(const UI *u, SDL_Renderer *r) {
             {"COURSE","DETUNE / ZERO FOR SINGLE"},{"SPLIT","FIRST PAIRED MIDI NOTE"},
             {"PICK","POSITION ON THE STRING"},{"PALM","MUTE THE ATTACK AND TAIL"},
             {"RING","EXTEND THE DECAY"},{"TREMOLO","X2 OR X3 / ALTERNATE PICKS"}};
-        title=(const char *[]){"","BOW","AIR JET","REED","LIP","KETTLE","HAMMER","COURSES","SHAKER"}[model];
+        title=(const char *[]){"","BOW","AIR JET","REED","LIP","KETTLE","HAMMER","COURSES","SHAKER","FRICTION","JAWBONE","DRUM"}[model];
         lines=model==ORCH_BOW ? bows : model==ORCH_KETTLE ? kettle : model==ORCH_HAMMER ? hammer :
             model==ORCH_COURSES ? courses : winds;
     }
+    static const HelpPage percussion[]={
+        {{"ALL PADS","HOLD TO RUB THE ROD"},{"GAT","STROKE LENGTH"},{"LEVEL","PRESSURE"}},
+        {{"UP / DOWN","60 STRIKE / 61 SCRAPE"},{"LEFT / RIGHT","62 STRIKE / 63 SCRAPE"},
+         {"A / B","64 STRIKE / 65 SCRAPE"},{"X / Y","66 STRIKE / 67 SCRAPE"},
+         {"GAT","HOLD FOR A LONGER SCRAPE"},{"LEVEL","HIGHER SCRAPES FASTER"}},
+        {{"UP / DOWN","60 HEAD / 61 ARO"},{"LEFT / RIGHT","62 HEAD / 63 ARO"},
+         {"A / B","64 HEAD / 65 ARO"},{"X / Y","66 HEAD / 67 ARO"},{"LANES","SEPARATE TO LET HEAD RING"}}
+    };
     static const HelpPage shaker={{"UP / DOWN","60 / 61 RIGHT DOWN / UP"},{"LEFT / RIGHT","62 / 63 LEFT DOWN / UP"},
         {"A / B","64 / 65 RIGHT / LEFT ACCENT"},{"X / Y","66 / 67 HOLD FOR SWEEP"},
         {"SEEDS","IMPACT DENSITY"},{"SHELL","BRIGHTNESS"},{"DRAG","DECAY AND SWEEP"},{"CONTRAST","HAND DIFFERENCE"}};
@@ -4709,12 +4734,14 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         const Instrument *a=&u->song.instrument[selected_instrument(u)];
         int f=piece_field(a,u->sound_row-ENGINE_ROW);
         if (f==SNAP_FIELD || f==KEYS_FIELD) { title="STRINGS"; lines=strum; }
+        if (a->orch.model>=ORCH_FURRUCO) lines=percussion[a->orch.model-ORCH_FURRUCO];
         if (a->orch.model==ORCH_SHAKER) { title="MARACAS"; lines=shaker; }
     }
     if (u->keys && !u->picker && (!u->menu || u->item==KEYS_MODE)) {
         const Instrument *a=&u->song.instrument[simple_patch(&u->song,u->track)];
         title="KEYS";
-        lines=a->orch.model==ORCH_SHAKER ? shaker : u->strum_keys[u->track] && plucked(a) ? strum : keys;
+        lines=a->orch.model>=ORCH_FURRUCO ? percussion[a->orch.model-ORCH_FURRUCO] :
+            a->orch.model==ORCH_SHAKER ? shaker : u->strum_keys[u->track] && plucked(a) ? strum : keys;
     }
     else if (u->menu) { title="MENU"; lines=menu; }
     else if (u->picker) {

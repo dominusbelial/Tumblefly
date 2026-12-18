@@ -139,7 +139,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/llanos.tfly
+	$(RM) build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/extras-listen build/llanos.tfly
 	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
 	$(RM) build/vertige build/vertige-test build/vertige-budget-aarch64 build/vertige.events build/vertige*.tfly
 	$(RM) build/rameau build/rameau-test build/rameau-budget-aarch64 build/rameau.events build/rameau*.tfly
@@ -292,7 +292,7 @@ baroque-listen: baroque-test
 brick-bench-pack: llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
-	    build/record-fixture build/m67a/corrido.tfly tests/fixtures/*.tfly app/samples/0[01].wav \
+	    build/record-fixture build/m67a/corrido.tfly build/m67c/extras.tfly tests/fixtures/*.tfly app/samples/0[01].wav \
 	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly -C build llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
 
 .PHONY: amp-test
@@ -556,10 +556,18 @@ llanos-listen:
 	cd build/m67a && sha256sum *.wav *.tfly >takes.sha256 && tar czf listen.tar.gz *.wav *.tfly LISTEN.md probes.tsv takes.sha256
 
 .PHONY: llanos-budget llanos-budget-aarch64
-llanos-budget: llanos-listen
+llanos-budget: llanos-listen extras-listen
 	$(CC) $(CFLAGS) $(WARN) -o build/llanos-budget tests/llanos_budget.c $(ENGINE) -lm
 	./build/llanos-budget
 
-llanos-budget-aarch64: llanos-listen
+llanos-budget-aarch64: llanos-listen extras-listen
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -mcpu=cortex-a53 -o build/llanos-budget-aarch64 tests/llanos_budget.c $(ENGINE) -lm
+
+.PHONY: extras-listen
+extras-listen:
+	mkdir -p build/m67c
+	$(CC) $(CFLAGS) $(WARN) -o build/extras-listen tools/llanos_extras.c $(ENGINE) -lm
+	./build/extras-listen >build/m67c/probes.tsv
+	sed 's|](../../build/m67c/|](|g' docs/reports/TF-M67c-LISTEN.md >build/m67c/LISTEN.md
+	cd build/m67c && sha256sum *.wav *.tfly >takes.sha256 && tar czf listen.tar.gz *.wav *.tfly LISTEN.md probes.tsv takes.sha256

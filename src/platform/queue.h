@@ -264,7 +264,7 @@ static inline void musical_event(Queue *q, Engine *e, MidiEvent m, int track, in
         } else atomic_store(&q->overflow,1);
     }
     int pad=m.channel==PAD_CHANNEL ? m.key : m.key-60;
-    if ((unsigned)inst<INSTRUMENTS && e->song.instrument[inst].orch.model==ORCH_SHAKER) {
+    if ((unsigned)inst<INSTRUMENTS && fixed_pads(e->song.instrument[inst].orch.model)) {
         if (m.channel==PAD_CHANNEL) note=60+pad;
     } else if (pad>=0 && pad<e->song.pad_count[track]) {
         inst=e->song.pads[track][pad];

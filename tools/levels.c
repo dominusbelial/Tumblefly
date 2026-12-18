@@ -82,6 +82,9 @@ static int target(int id) {
     if (cat==CAT_BASS) return -16;
     if (cat==CAT_PAD || cat==CAT_TEXTURE || cat==CAT_FX) return -20;
     if (id==MARACAS) return -24;
+    if (id==FURRUCO) return -16;
+    if (id==CARRACA) return -22;
+    if (id==TAMBORA) return -19;
     if (cat==CAT_DRUMS) {
         const int goals[DRUMS]={-16,-19,-24,-22,-19,-19,-22,-22};
         int model=id==OLD_KICK ? KICK : id==OLD_SNARE ? SNARE : id==HAT ? CLOSED_HAT : preset[id].extra[0];
@@ -136,7 +139,7 @@ static bool kits(bool check, bool save) {
     int n=(int)((int64_t)song_bars(&s)*4*60*RATE/s.bpm);
     if (n<WINDOW || n>MAX_FRAMES) return false;
     int drums[ALL_PRESETS];
-    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+SHORT_STACK+2-METAL_KICK) return false;
+    if (preset_group(&bank,CAT_DRUMS,drums)!=3+DRUMS+(SHORT_STACK+1-METAL_KICK)+4) return false;
     bool ok=true;
     int count=2+categories(&bank)-CAT_808;
     for (int k=0; k<=count; k++) {
@@ -235,23 +238,28 @@ int main(int argc, char **argv) {
             failed++;
         }
     }
-    for (int key=61; key<=68; key++) {
+    // The two-hand probe sums two independent -22 hands (+3 dB).
+    static const struct { int id, key, goal; const char *label; } pads[]={
+        {MARACAS,61,-24,"hit61"},{MARACAS,62,-24,"hit62"},{MARACAS,63,-24,"hit63"},
+        {MARACAS,64,-22,"hit64"},{MARACAS,65,-22,"hit65"},{MARACAS,66,-22,"hit66"},
+        {MARACAS,67,-22,"hit67"},{MARACAS,66,-19,"both"},
+        {CARRACA,61,-22,"scrape"},{TAMBORA,61,-22,"aro"}
+    };
+    for (unsigned i=0; i<sizeof pads/sizeof *pads; i++) {
+        int id=pads[i].id, key=pads[i].key, goal=pads[i].goal, hold=RATE*8/10;
         reset();
-        s.instrument[0]=preset_sound(MARACAS);
+        s.instrument[0]=preset_sound(id);
         engine_init(&e,&s,&bank);
-        note_on(&e,0,key==68 ? 66 : key,0,100);
-        if (key==68) note_on(&e,0,65,0,100);
-        // The last probe sums two independent -22 hands (+3 dB).
-        int hold=RATE*8/10, goal=key<64 ? -24 : key==68 ? -19 : -22;
+        note_on(&e,0,key,0,100);
+        if (id==MARACAS && goal==-19) note_on(&e,0,65,0,100);
         engine_render(&e,out,hold);
         note_off(&e,0);
         engine_render(&e,out+2*hold,2*RATE-hold);
         Level l=measure(2*RATE,0,2*RATE);
-        if (key==68) printf("both");
-        else printf("hit%d",key);
-        printf("\tMaracas\tDrums\tShaker\t-\t-\t%.2f\t%.2f\t%.2f\t%d\n",l.peak,l.full,l.small,goal);
+        printf("%s\t%s\tDrums\t%s\t-\t-\t%.2f\t%.2f\t%.2f\t%d\n",pads[i].label,
+               preset[id].name,id==MARACAS ? "Shaker" : "Perc",l.peak,l.full,l.small,goal);
         if (!isfinite(l.full) || !isfinite(l.small) || l.peak>=0 || fabs(l.full-goal)>1.5) {
-            if (check) fprintf(stderr,"Maracas probe %d outside level limits\n",key);
+            if (check) fprintf(stderr,"%s probe %d outside level limits\n",preset[id].name,key);
             failed++;
         }
     }

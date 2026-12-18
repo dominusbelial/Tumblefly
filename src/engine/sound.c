@@ -189,6 +189,13 @@ static float keyboard(const Engine *e, Voice *v) {
 
 // Free strings use the two keyboard phases without jack or tangent contact.
 // Split is the first paired MIDI key. A low single course rings longer.
+static inline bool triple_course(const Voice *v) {
+    // Two low pairs below E4 on the 16-wire Andina. As with Tiple,
+    // a single fretted note carries no explicit string assignment.
+    int fret=v->patch.fret;
+    return fret==FRET_TIPLE || fret==FRET_REQUINTO || (fret==FRET_ANDINA && v->note>=64);
+}
+
 static void struck_control(Voice *v, const float *mod, double pitch, bool init) {
     struct Keyboard *k=&v->keyboard;
     const uint8_t *p=v->patch.orch.value;
@@ -216,7 +223,7 @@ static void struck_control(Voice *v, const float *mod, double pitch, bool init) 
     float pick=piano ? .105f : (.045f+.00445f*p[COURSE_PICK])*(k->upstroke ? 1.15f : 1);
     k->pick[0]=(uint32_t)(TURN*pick);
     k->pick[1]=(uint32_t)(TURN*pick*.84);
-    if (v->patch.fret==FRET_TIPLE) {
+    if (triple_course(v)) {
         k->delay/=3;
         k->pick[2]=(uint32_t)(TURN*pick*1.09);
     }
@@ -232,7 +239,7 @@ static float struck(const Engine *e, Voice *v) {
     double pitch=v->increment>.46 ? .46 : v->increment;
     const float *sine=e->table[0][0], *saw=e->table[k->mip[0]][3];
     float x=0, edge=k->bright*(.12f+k->edge);
-    bool triple=v->patch.fret==FRET_TIPLE;
+    bool triple=triple_course(v);
     pitch*=1+.036*v->pull*v->pull;
     for (int i=0; i<(triple ? 3 : 2); i++) {
         if (i && !k->second) break;
@@ -241,7 +248,7 @@ static float struck(const Engine *e, Voice *v) {
         if (triple && i) {
             saw=e->table[k->mip[1]][3];
             if (i==2) factor=2-k->detune;
-            if (v->string_index<3 && pitch<.225) factor*=2;
+            if (v->patch.fret==FRET_TIPLE && v->string_index<3 && pitch<.225) factor*=2;
         }
         k->phase[i]+=(uint32_t)(TURN*pitch*factor);
         if (i==1 && k->onset<1) {
@@ -305,14 +312,13 @@ static void modes_control(Voice *v, double pitch, bool init) {
     }
 }
 
-static float mallet(Voice *v) {
-    Modes *b=&v->modes;
+static float ring_modes(Modes *b, float color) {
     float sum=0;
     for (int i=0; i<4; i++) {
         float x=b->x[i], y=b->y[i];
         b->x[i]=clean(x*b->c[i]-y*b->s[i]);
         b->y[i]=clean(x*b->s[i]+y*b->c[i]);
-        sum+=b->y[i]*b->weight[i]*(i ? v->color : 1);
+        sum+=b->y[i]*b->weight[i]*(i ? color : 1);
     }
     return sum;
 }
@@ -778,6 +784,78 @@ static float chip_frame(Voice *v, uint32_t inc) {
     return s->held;
 }
 
+// Each row gives four body modes in Hz, time constants in ms and
+// relative impulse weights. The two low tambora modes split the heads.
+static void percussion_start(Voice *v) {
+    static const struct Body { float hz[4], ms[4], weight[4]; } body[]={
+        {{76,121,162,239},{32,20,15,9},{.52f,.31f,.24f,.18f}},
+        {{540,1260,2390,3840},{6,4,3,2},{.29f,.34f,.26f,.19f}},
+        {{99,137,218,314},{142,111,61,37},{.83f,.49f,.37f,.25f}},
+        {{391,873,1540,2630},{45,28,17,9},{.54f,.68f,.38f,.28f}}
+    };
+    struct Percussion *p=&v->percussion;
+    int model=v->patch.orch.model;
+    p->alternate=model!=ORCH_FURRUCO && second_pad(v->note);
+    p->pressure=.01f*v->level;
+    const struct Body *b=body+(model-ORCH_FURRUCO)+(model==ORCH_TAMBORA && p->alternate);
+    for (int i=0; i<4; i++) {
+        float angle=TAU*b->hz[i]/RATE, r=expf(-1000.f/(RATE*b->ms[i]));
+        p->body.c[i]=r*cosf(angle);
+        p->body.s[i]=r*sinf(angle);
+        p->body.weight[i]=b->weight[i];
+    }
+    p->threshold=.5f;
+    p->burst=1;
+    p->loss=model==ORCH_TAMBORA ? .979f : p->alternate ? .996f : .99972f;
+    // The stored Noise fallback is a tap. Keep excitation for the
+    // length of a rubbed stroke or a pass over the teeth.
+    if (model==ORCH_FURRUCO || (model==ORCH_CARRACA && p->alternate))
+        v->patch.param[SUSTAIN]=100;
+}
+
+static float percussion(const Engine *e, Voice *v) {
+    struct Percussion *p=&v->percussion;
+    Modes *m=&p->body;
+    float n=noise(v), drive=0, edge=0;
+    switch (v->patch.orch.model) {
+    case ORCH_FURRUCO: {
+        if (v->stage==TAIL) break;
+        // While stuck, hand motion loads the rod against the moving
+        // skin. At breakaway release the stored strain and grip again.
+        float pulse=lookup(e->table[0][0],p->phase);
+        p->phase+=415000u;
+        p->strain+=(1+.19f*pulse+.08f*n-.14f*m->x[0])*.00162f;
+        if (p->strain>=p->threshold) {
+            drive=p->strain*(.61f+.39f*p->pressure);
+            p->strain=.08f*p->threshold;
+            p->threshold=(.83f+.32f*p->pressure)*(1+.12f*n);
+        }
+        edge=.055f*n*p->strain;
+        break;
+    }
+    case ORCH_CARRACA:
+        // One knock or a train of tooth contacts, each followed by
+        // irregular, signed collisions as the loose teeth settle.
+        if (p->next==0 && v->stage!=TAIL) {
+            p->burst=p->alternate ? .37f : 1;
+            drive=p->burst;
+            p->next=p->alternate ? (int)(RATE*(1+.14f*n)/(10+32*p->pressure)) : -1;
+        } else if (p->next>0) p->next--;
+        if ((v->noise>>16)<3200) drive+=.38f*n*p->burst;
+        edge=.24f*n*p->burst;
+        break;
+    default:
+        if (!p->next) { drive=p->alternate ? 1.18f : 1; p->next=1; }
+        edge=n*p->burst*(p->alternate ? .68f : .35f);
+        break;
+    }
+    p->burst=clean(p->burst*p->loss);
+    for (int i=0; i<4; i++) m->x[i]+=drive;
+    float x=edge+ring_modes(m,1);
+    if (v->patch.orch.model==ORCH_CARRACA) x/=1+1.6f*fabsf(x);
+    return x;
+}
+
 // Two short resonances excited by sparse, signed seed impacts. One
 // random word per frame supplies both the arrival and its strength.
 static void shaker_start(Voice *v) {
@@ -846,6 +924,10 @@ static float slap(Voice *v, float x) {
 }
 
 void sound_control(Voice *v, const float *mod, double pitch, bool init) {
+    if (v->patch.orch.model>=ORCH_FURRUCO) {
+        if (init) percussion_start(v);
+        return;
+    }
     if (v->patch.orch.model==ORCH_SHAKER) {
         if (init) shaker_start(v);
         return;
@@ -995,6 +1077,7 @@ int sound_frame(const Engine *e, Voice *v, float *out) {
     if (v->patch.orch.model>=ORCH_JET && v->patch.orch.model<=ORCH_LIP) { out[0]=wind_frame(e,v); return 1; }
     const float *sine=e->table[0][0];
     int type=v->patch.param[TYPE];
+    if (v->patch.orch.model>=ORCH_FURRUCO) { out[0]=percussion(e,v); return 1; }
     if (v->patch.orch.model==ORCH_SHAKER) { out[0]=shake(e,v); return 1; }
     if (type==PLUCK) {
         float x=v->patch.orch.model ? struck(e,v) : v->patch.piece.variant ? keyboard(e,v) : pluck(&v->string);
@@ -1003,7 +1086,7 @@ int sound_frame(const Engine *e, Voice *v, float *out) {
     }
     v->color+=v->color_step;
     if (type==GRANULAR) return granular(e->bank,v,out);
-    if (type==MALLET || type==MEMBRANE) { out[0]=mallet(v); return 1; }
+    if (type==MALLET || type==MEMBRANE) { out[0]=ring_modes(&v->modes,v->color); return 1; }
     if (type==DRUM) { out[0]=drum(sine,v); return 1; }
     uint32_t inc=(uint32_t)(TURN*(v->increment>.48 ? .48 : v->increment));
     switch (type) {

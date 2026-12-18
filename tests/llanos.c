@@ -210,8 +210,8 @@ static double dry(int id, int key, int level, int snap, float *dst, int n) {
 
 static void sounds(void) {
     init(ARPA); engine_init(&e,&s,NULL);
-    const int ranges[][2]={{36,91},{57,78},{50,76},{45,76},{60,67},{28,55}};
-    for (int id=ARPA; id<=BAJO; id++) {
+    const int ranges[][2]={{36,91},{57,78},{50,76},{45,76},{60,67},{28,55},{62,84},{54,91}};
+    for (int id=ARPA; id<=ANDINA; id++) {
         if (id==MARACAS) continue;
         int lo=ranges[id-ARPA][0], hi=ranges[id-ARPA][1];
         double jump=0, min=1, peak=0, delta=0;
@@ -249,10 +249,10 @@ static void sounds(void) {
 }
 
 static void gestures(void) {
-    const int keys[][4]={{57,62,66,59},{50,55,59,64}};
+    const int keys[][4]={{57,62,66,59},{50,55,59,64},{62,67,71,64},{64,69,74,79}};
     // Pitch-class masks from C (bit zero), in the order D G A7 Dm Gm Em Am.
     const int chords[]={0x244,0x884,0x292,0x224,0x484,0x890,0x211};
-    for (int fret=FRET_CUATRO; fret<=FRET_TIPLE; fret++) {
+    for (int fret=FRET_CUATRO; fret<=FRET_ANDINA; fret++) {
         int notes[4], frets[4];
         for (int shape=0; shape<STRUM_SHAPES; shape++) {
             assert(shape_notes(fret,shape,notes,frets)==4);
@@ -297,9 +297,68 @@ static void gestures(void) {
     assert(e.serial==3 && e.voice[0][0].note==64);
 }
 
+static void extras(void) {
+    assert(BAJO==225 && REQUINTO==226);
+    for (int id=REQUINTO; id<=ANDINA; id++) {
+        init(id); stroke(9,8,0);
+        start(); play(600);
+        for (int k=0; k<4; k++) {
+            Voice *v=e.voice[0]+k;
+            assert(v->note==chord[k] && v->keyboard.phase[2]);
+            uint32_t a=v->keyboard.phase[0], b=v->keyboard.phase[2];
+            play(1);
+            double ratio=(v->keyboard.phase[2]-b)/(double)(v->keyboard.phase[0]-a);
+            assert(ratio>.99 && ratio<1);
+        }
+        for (int key=54; key<=79; key+=5) {
+            dry(id,key,100,0,x,250);
+            assert(!!e.voice[0][0].keyboard.phase[2]==(id==REQUINTO || key>=64));
+        }
+    }
+    for (int id=FURRUCO; id<=TAMBORA; id++) {
+        init(id);
+        s.source[0].param[LOCK]=s.harmony[0].follow=1;
+        for (int i=0; i<8; i++) s.phrase[0][i][0]=make_step(60+i,0,100,GATE,5,0);
+        start(); e.transpose=7;
+        engine_init(&other,&s,NULL); engine_play(&other,0,0,EMPTY);
+        for (int i=0; i<8; i++) {
+            play(6000); engine_render(&other,y,19); engine_render(&other,y+38,5981);
+            assert(!memcmp(x,y,12000*sizeof(float)) && e.voice[0][0].note==60+i);
+            assert(e.voice[0][0].percussion.alternate==(id!=FURRUCO && (i&1)));
+        }
+        engine_init(&e,&s,NULL);
+        double late[2]={0};
+        for (int k=0; k<2; k++) {
+            e.serial=0;
+            assert(dry(id,60+k,100,0,x,RATE/2)>1);
+            for (int j=18000; j<RATE/2; j++) late[k]+=x[j]*x[j];
+            note_off(&e,0); play(8000);
+            assert(!e.voice[0][0].stage);
+        }
+        assert((late[0]>.01)==(id==FURRUCO));
+        assert((late[1]>.01)==(id!=TAMBORA));
+        if (id==TAMBORA) continue;
+        int slow=0;
+        for (int level=40; level<=100; level+=60) {
+            e.serial=0;
+            dry(id,61,level,0,x,1);
+            int events=0;
+            for (int j=0; j<24000; j++) {
+                struct Percussion *p=&e.voice[0][0].percussion;
+                int wait=p->next;
+                float strain=p->strain;
+                play(1);
+                events+=id==FURRUCO ? p->strain<strain : p->next>wait;
+            }
+            if (level==40) slow=events;
+            else assert(slow>5 && (id==CARRACA ? events>slow : events<slow));
+        }
+    }
+}
+
 static void format(void) {
     init(TIPLE); stroke(105,2,0);
-    for (int id=ARPA; id<=BAJO; id++) {
+    for (int id=ARPA; id<=TAMBORA; id++) {
         Instrument a=preset_sound(id);
         assert(preset_id(&a)==id);
         if (plucked(&a)) a.snap=90;
@@ -316,6 +375,8 @@ static void format(void) {
     const char *bad[]={"#tf-strum 0 0 0 9 0","#tf-strum 0 0 2 9 1","#tf-strum 0 0 0 25 0",
         "#tf-strum 0 1 0 9 0","#tf-shaker -1 5 0 0 0 0","#tf-shaker -1 0 0 0 0 0",
         "#tf-shaker 0 5 0 0 0 0","#tf-shaker -1 5 0 101 0 0","#tf-strings -1 0 100 2",
+        "#tf-courses -1 0 0 3","#tf-courses -1 7 0 4","#tf-courses -1 0 0 5",
+        "#tf-perc -1 9 9","#tf-perc -1 5 10","#tf-perc -1 1 11","#tf-perc 0 9 9",
         "#tf-strings -1 5 50 0","#tf-strings -1 1 -1 0","#tf-strum 0 0 1 9"};
     for (unsigned j=0; j<sizeof bad/sizeof *bad; j++) {
         FILE *src=fopen("build/llanos.tfly","r"), *dst=tmpfile();
@@ -333,6 +394,6 @@ static void format(void) {
 int main(void) {
     printf("Song %zu Engine %zu Voice %zu Queue %zu Instrument %zu Step %zu Rule %zu\n",
         sizeof s,sizeof e,sizeof(Voice),sizeof(Queue),sizeof(Instrument),sizeof(Step),sizeof(StepRule));
-    wire(); scheduling(); boundaries(); live(); format(); sounds(); gestures();
+    wire(); scheduling(); boundaries(); live(); format(); sounds(); gestures(); extras();
     puts("Strums, live groups, wire timing, format and dry stems passed");
 }

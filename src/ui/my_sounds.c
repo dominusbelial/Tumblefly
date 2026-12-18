@@ -172,10 +172,16 @@ bool sound_read(MySound *sound, const char *file, int fd) {
         for (int i=0; i<4; i++) if (!number(&s,v+i)) return false;
         if (!shaker_read(a,v)) return false;
     }
-    if (!strncmp(s,"\nstrings",8)) {
+    if (!strncmp(s,"\nperc",5)) {
+        int model;
+        s+=5;
+        if (!number(&s,&model) || !percussion_read(a,model)) return false;
+    }
+    bool courses=!strncmp(s,"\ncourses",8);
+    if (courses || !strncmp(s,"\nstrings",8)) {
         int snap,fret;
         s+=8;
-        if (!number(&s,&snap) || !number(&s,&fret) || !strings_read(a,snap,fret)) return false;
+        if (!number(&s,&snap) || !number(&s,&fret) || courses!=(fret>FRET_TIPLE) || !strings_read(a,snap,fret)) return false;
     }
     if (strncmp(s,"\nslices",7)) return false;
     s+=7;

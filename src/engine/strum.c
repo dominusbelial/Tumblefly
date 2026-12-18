@@ -7,17 +7,21 @@ const char *const shape_name[]={"D","G","A7","Dm","Gm","Em","Am","Open"};
 // The top four guitar strings and the four middle tiple wires share
 // pitches. Cuatro's returning B stays last even when it doubles the D.
 int shape_notes(int fret, int shape, int *notes, int *frets) {
-    static const int tuning[][4]={{50,55,59,64},{57,62,66,59}};
+    static const int tuning[][4]={{50,55,59,64},{57,62,66,59},
+                                  {62,67,71,64},{64,69,74,79}};
     static const int positions[][STRUM_SHAPES][4]={
         {{0,2,3,2},{0,0,0,3},{2,2,2,3},{0,2,3,1},{0,3,3,3},{2,0,0,0},{2,2,1,0},{0}},
-        {{0,0,0,3},{2,0,1,0},{0,2,1,2},{0,3,3,3},{1,0,1,3},{2,2,1,0},{0,2,3,1},{0}}
+        {{0,0,0,3},{2,0,1,0},{0,2,1,2},{0,3,3,3},{1,0,1,3},{2,2,1,0},{0,2,3,1},{0}},
+        {{2,0,0,2},{3,2,0,0},{5,4,2,0},{1,0,0,2},{3,1,0,0},{0,2,2,0},{0,3,2,2},{0}}
     };
-    int c=fret==FRET_CUATRO;
+    // Named shapes use the four treble courses. Custom accepts all six.
+    int c=fret==FRET_ANDINA ? 2 : fret==FRET_CUATRO;
+    int open=fret==FRET_REQUINTO ? 2 : fret==FRET_ANDINA ? 3 : c;
     if ((unsigned)shape>=STRUM_SHAPES) return 0;
     for (int i=0; i<4; i++) {
         int n=positions[c][shape][i];
         if (frets) frets[i]=n;
-        notes[i]=tuning[c][i]+n;
+        notes[i]=tuning[open][i]+n;
     }
     return 4;
 }

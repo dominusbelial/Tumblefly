@@ -160,7 +160,8 @@ void scene_queue(Engine *e, int slot) {
 // the active union member without pulling unused lines through the cache.
 static void copy_voice(Voice *dst, const Voice *src) {
     size_t n=offsetof(Voice,string);
-    if (src->patch.orch.model==ORCH_SHAKER) n+=sizeof src->shaker;
+    if (src->patch.orch.model>=ORCH_FURRUCO) n+=sizeof src->percussion;
+    else if (src->patch.orch.model==ORCH_SHAKER) n+=sizeof src->shaker;
     else if (src->patch.orch.model>=ORCH_HAMMER) n+=sizeof src->keyboard;
     else if (src->patch.orch.model>=ORCH_JET && src->patch.orch.model<=ORCH_LIP)
         n=src->patch.orch.model==ORCH_JET ? offsetof(Voice,wind)+sizeof src->wind : offsetof(Voice,wind.jet);

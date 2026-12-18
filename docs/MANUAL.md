@@ -5,7 +5,7 @@
 
 - [Install](#install) · [Sound pack](#sound-pack) · [Build and play](#build-and-play) · [Remap input](#remap-input)
 - [Controls](#tabs-and-controls) · [Undo](#undo-and-redo) · [Metronome](#metronome) · [VIEW](#view) · [Grid](#grid-controls)
-- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Plucked strings, keys and percussion](#plucked-strings-keys-and-percussion) · [Llanos instruments](#llanos-instruments) · [Strum](#strum) · [Maracas](#maracas-map) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
+- [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Plucked strings, keys and percussion](#plucked-strings-keys-and-percussion) · [Llanos instruments](#llanos-instruments) · [Strum](#strum) · [Maracas](#maracas-map) · [Llanos percussion](#llanos-percussion) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
 - [Tools](#play-and-record-a-tool) · [Patterns](#write-a-pattern) · [Rhythm](#set-the-rhythm) · [Ratchets](#ratchets-and-step-conditions) · [Scenes](#arrange-a-song) · [Vary](#vary-a-song)
 - [Scales](#choose-a-scale) · [Tuning](#choose-a-tuning) · [Chords](#make-a-chord-progression) · [Arpeggiator](#arpeggiator)
 - [Sticks](#sticks-and-the-same-with-buttons) · [FX and AMP](#master-effects) · [Resample](#perform-and-resample) · [MIDI out](#play-an-external-instrument)
@@ -2337,6 +2337,17 @@ a preset keeps the song tuning and the track effects.
 | Pluck | Bandola Llanera | Start with A2 D3 A3 E4. Alternate picks on one lane with Course at zero. For jalao put a shorter, louder answer on a second lane with its own Snap setting. |
 | Drums | Maracas | Use one patch for both hands. No kit setup is needed. |
 | Bass | Bajo Llanero | Play short notes from E1 to G3. Shorten GAT before the low harp answers. |
+| Pluck | Requinto | For a Piedemonte bandolín line, play one note per triple course. Try a quick reply with Snap 76. |
+| Pluck | Bandola Andina | Use the upper four courses for live shapes. Use Custom for a six-course sweep. |
+| Drums | Furruco, Carraca, Tambora | Open [Keys](#llanos-percussion) and hold a stroke, scrape the teeth or alternate head and aro. |
+
+For **guitarra**, use **Classical Guitar**. Try Down and Up at 9 ms
+with Stop on every third stroke. For **guitarro** accompaniment,
+use **Tiple** on the same steps. For **bandolín**, try **Requinto**
+when you mean the small melodic tiple, or **Mandolin** for the sound
+of paired strings. Local names overlap. See the
+[regional accounts and tunings](reports/TF-M67c-REPORT.md#instrument-choices)
+and [listening exercises](reports/TF-M67c-LISTEN.md).
 
 #### Snap
 
@@ -2364,22 +2375,34 @@ can squeeze them together. Open strokes start with GAT 8. Stop damps
 the previous strings and uses GAT 2 and a short palm mute. The patch
 stays unchanged. In Steps, **U 09 CUT** means Up, 9 ms, Stop on.
 
-| Shape | Cuatro frets | Tiple or top four guitar strings |
-|---|---|---|
-| D | 0 0 0 3 | 0 2 3 2 |
-| G | 2 0 1 0 | 0 0 0 3 |
-| A7 | 0 2 1 2 | 2 2 2 3 |
-| Dm | 0 3 3 3 | 0 2 3 1 |
-| Gm | 1 0 1 3 | 0 3 3 3 |
-| Em | 2 2 1 0 | 2 0 0 0 |
-| Am | 0 2 3 1 | 2 2 1 0 |
-| Open | 0 0 0 0 | 0 0 0 0 |
+| Shape | Cuatro frets | Tiple, Requinto or top four guitar strings | Andina upper four |
+|---|---|---|---|
+| D | 0 0 0 3 | 0 2 3 2 | 2 0 0 2 |
+| G | 2 0 1 0 | 0 0 0 3 | 3 2 0 0 |
+| A7 | 0 2 1 2 | 2 2 2 3 | 5 4 2 0 |
+| Dm | 0 3 3 3 | 0 2 3 1 | 1 0 0 2 |
+| Gm | 1 0 1 3 | 0 3 3 3 | 3 1 0 0 |
+| Em | 2 2 1 0 | 2 0 0 0 | 0 2 2 0 |
+| Am | 0 2 3 1 | 2 2 1 0 | 0 3 2 2 |
+| Open | 0 0 0 0 | 0 0 0 0 | 0 0 0 0 |
 
 Tiple uses the [modern four-course tuning](https://en.wikipedia.org/wiki/Tiple#Colombian_tiple).
 The three wires in each course sound D4 D3 D4, G4 G3 G4, B4 B3 B4
 and E4 E4 E4. Enter the middle pitches D3 G3 B3 E4. A strum assigns
 the octave wires by physical position. A single note outside a strum
 uses the unison course from E4 up.
+
+Requinto uses the [modern C layout](https://repository.udistrital.edu.co/server/api/core/bitstreams/c8fe9fea-8b20-4503-b465-1a7e5bd19251/content#page=49).
+Enter **D4 G4 B4 E4** in that order (MIDI 62 67 71 64). The last
+course returns below B4. All four courses have three unison wires.
+
+For [16-string Bandola Andina](https://www.labella.com/product/bc100-bandola-de-colombia/),
+enter **F♯3 B3 E4 A4 D5 G5** (54 59 64 69 74 79) on six lanes.
+The first two courses are pairs. The rest are triples. Named shapes
+start on E4. The synth uses the note to infer string count, so a low
+course fretted up to E4 or above also plays as a triple. On both patches
+**Course** adjusts the detuning and zero leaves one wire per note.
+**Split** sets the first key with multiple wires.
 
 **Custom** reads up to six occupied lanes in order, including doubled
 pitches. Use one instrument and one offset. Give each note a positive
@@ -2421,6 +2444,26 @@ Hold X and play B over the sweep, or shorten the sweep gate for a
 lateral swish. Try X2 or X3 for floreo. Under **All Settings**, Seeds
 changes impact density, Shell shifts the resonances, Drag lengthens
 the hit and slows the sweep, and Contrast separates the hands in tone.
+
+#### Llanos percussion
+
+Choose **SOUND → Preset → Drums**, then **Menu → Keys**. Each
+instrument uses one sound slot. **Menu + Y** shows the pad map.
+In PHRASE use the same MIDI codes. Octave and scene transpose leave
+the strokes in place. Outside 60–67 you get the first stroke.
+
+| Instrument | Up, Left, A, X (60, 62, 64, 66) | Down, Right, B, Y (61, 63, 65, 67) |
+|---|---|---|
+| Furruco | Rub the rod | Rub the rod |
+| Carraca | Strike the jaw | Scrape along the teeth |
+| Tambora | Hit the head | Hit the aro or shell |
+
+For **Furruco**, hold a pad or lengthen GAT for a longer bass stroke.
+Raise Level to increase pressure. For **Carraca**, try GAT 6 on the
+strike and 36 on the scrape. A higher Level moves faster over the teeth.
+These held strokes sustain until release even with Sustain at zero.
+For **Tambora**, place the aro on a second lane so the head can ring
+under it. Use **Select** in Keys to record during playback.
 
 ### Winds and brass
 
@@ -3098,9 +3141,16 @@ on resave.
   Courses record. Snap is 0–100. Fret 0 is standard, 1 Cuatro and
   2 Tiple. Only Courses supports 1 and 2.
 - `#tf-shaker scene instrument seeds shell drag contrast` follows a
-  Noise sound. All four controls are 0–100. For both patch records
+  Noise sound. All four controls are 0–100. For all patch records
   scene −1 selects the base bank, otherwise use the current zero-based
   scene. My Sounds uses `strings` and `shaker` without scene or slot.
+- `#tf-courses scene instrument snap fret` follows Courses for
+  3 Requinto and 4 Andina. Snap is 0–100. `#tf-perc scene instrument model`
+  follows Noise for 9 Furruco, 10 Carraca and 11 Tambora. My Sounds
+  uses `courses` and `perc` without scene or slot. Readers from M67a
+  keep the written strums but lose these wire layouts and Snap. The
+  drums become short Noise taps. Older readers discard the extra
+  records on resave.
 
 The optional v7/v8 comment `#tf-map NAME scene instrument` follows the
 instrument and any `#tf-sound` tag. Underscores encode spaces in the

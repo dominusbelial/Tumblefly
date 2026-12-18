@@ -296,7 +296,7 @@ static void state(SceneState *s, const Variation *v, const Usage *u, int key, in
         if ((u->patch[i]&v->locks) || (v->scope!=VS_SOUND && !u->patch[i] && !memcmp(p,default_instrument.param,sizeof default_instrument.param))) continue;
         Roll r=stream(v,V_SOUNDS,i);
         Orchestra *o=&s->instrument[i].orch;
-        if (o->model==ORCH_SHAKER) continue;
+        if (fixed_pads(o->model)) continue;
         if (o->model>=ORCH_KETTLE) {
             int k=o->model==ORCH_KETTLE ? STRIKE : o->model==ORCH_HAMMER ? HAMMER : COURSE_PICK;
             if (k==STRIKE) p[k]=vary(&r,p[k],5*r.size,0,100);

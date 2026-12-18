@@ -104,6 +104,15 @@ static void round_trip(void) {
     assert(song_load(&loaded,"embedded.tfly",error,sizeof error));
     assert(!memcmp(loaded.instrument,song.instrument,sizeof song.instrument));
     assert(!unlink("embedded.tfly"));
+    for (int id=REQUINTO; id<=TAMBORA; id++) {
+        Instrument expected=preset_sound(id);
+        if (plucked(&expected)) expected.snap=83;
+        assert(!sound_save(&list,"EXTRA",&expected,&bank));
+        sounds_scan(&list);
+        assert(list.count==1 && !sound_load(list.item,&a,&bank));
+        assert(!memcmp(&a,&expected,sizeof a));
+        assert(!sound_delete(&list,0) && !rmdir("sounds"));
+    }
 }
 
 static void bow_files(void) {

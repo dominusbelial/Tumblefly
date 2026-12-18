@@ -1016,16 +1016,16 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
             if (f->instrument==e->song.pads[t][i]) lock=false;
         const Harmony *h=&e->song.harmony[t];
         int note=f->note;
-        bool shaker=e->song.instrument[f->instrument].orch.model==ORCH_SHAKER;
-        if (!shaker && e->transpose && !e->song.instrument[f->instrument].slices.count &&
+        bool pads=fixed_pads(e->song.instrument[f->instrument].orch.model);
+        if (!pads && e->transpose && !e->song.instrument[f->instrument].slices.count &&
             e->song.instrument[f->instrument].param[TYPE]!=DRUM) {
             note+=e->transpose;
             note=wrap_note(&e->song,note);
         }
         unsigned steer=e->rhythm[t].steer;
-        if (!shaker && steer) note=tracker_pitch(&e->song,note,steer);
-        if (!shaker && lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
-        if (!shaker && (h->follow || h->role)) note=follow_note(e,t,note);
+        if (!pads && steer) note=tracker_pitch(&e->song,note,steer);
+        if (!pads && lock && !(h->follow && current_chord(e))) note=snap_note(&e->song,note);
+        if (!pads && (h->follow || h->role)) note=follow_note(e,t,note);
         int level=velocity(e,t,f->level,beat);
         if (steer) level=steer_level(level,pad_axis(steer,3)/(float)PAD_RANGE);
         if (r.hits && r.ramp) {
@@ -1047,7 +1047,7 @@ static void start_step(Engine *e, int t, int k, Voice *v, int phrase, int step, 
         extern void tutorial_attack(const Engine *, int, int, StepRule, int);
         tutorial_attack(e,t,f->fx,r,hit);
 #endif
-        if (!shaker) layer_note(e,t,v);
+        if (!pads) layer_note(e,t,v);
     }
     // The roll owns retrigger timing. The final hit releases at the
     // next grid step, even for an otherwise sustained synth or MIDI key.

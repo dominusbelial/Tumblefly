@@ -96,7 +96,7 @@ int __wrap_preset_group(const Bank *bank, int category, int *list) {
     int count=__real_preset_group(bank,category,list);
     if (pre_llanos) {
         int n=0;
-        for (int i=0; i<count; i++) if (list[i]<ARPA || list[i]>BAJO) list[n++]=list[i];
+        for (int i=0; i<count; i++) if (list[i]<ARPA || list[i]>=PRESETS) list[n++]=list[i];
         count=n;
     }
     if (legacy_plucks && category==CAT_PLUCK) {
@@ -2421,6 +2421,28 @@ static void step_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(selected_instrument(&u)==hands);
     capture(&u,s,r,"../llanos-hand-step.bmp");
     tap(&u,CLEAR);
+    for (int id=FURRUCO; id<=TAMBORA; id++) {
+        choose(&u,SOUND);
+        u.song.instrument[hands]=preset_sound(id);
+        u.sound_row=sound_rows(&u)-1;
+        ui_sync(&u); play_blocks(&u,&e,1);
+        const char *name=preset[id].name;
+        char path[64];
+        snprintf(path,sizeof path,"../llanos-%s-help.bmp",name);
+        tap(&u,HELP); capture(&u,s,r,path); tap(&u,CLEAR);
+        choose(&u,KEYS_MODE);
+        snprintf(path,sizeof path,"../llanos-%s.bmp",name);
+        capture(&u,s,r,path);
+        for (int pad=0; pad<PADS; pad++) {
+            button(&u,pad,true); play_blocks(&u,&e,1);
+            bool heard=false;
+            for (int k=0; k<VOICES; k++)
+                heard|=e.live[k].held && e.live[k].voice.note==60+pad && e.live[k].voice.instrument==hands;
+            assert(heard);
+            button(&u,pad,false); play_blocks(&u,&e,1);
+        }
+        choose(&u,KEYS_MODE);
+    }
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -3890,11 +3912,16 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
     keys_ui=u;
     keys_ui.category=CAT_PLUCK;
     int guitars[ALL_PRESETS], plucks=preset_group(&bank,CAT_PLUCK,guitars);
-    keys_ui.pick=plucks-6;
+    keys_ui.pick=plucks-8;
     assert(guitars[keys_ui.pick]==ALTO_GUITAR && guitars[keys_ui.pick+1]==CLASSICAL_GUITAR);
     capture(&keys_ui,s,r,"../courante-guitars.bmp");
-    keys_ui.pick=plucks-2;
+    keys_ui.pick=plucks-4;
     capture(&keys_ui,s,r,"../llanos-presets.bmp");
+    keys_ui.pick=plucks-2;
+    capture(&keys_ui,s,r,"../llanos-requinto.bmp");
+    keys_ui.category=CAT_DRUMS;
+    keys_ui.pick=preset_group(&bank,CAT_DRUMS,guitars)-2;
+    capture(&keys_ui,s,r,"../llanos-drums.bmp");
     keys_ui=u;
     keys_ui.category=CAT_WINDS;
     capture(&keys_ui,s,r,"../wind-presets.bmp");

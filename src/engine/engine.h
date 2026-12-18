@@ -212,9 +212,12 @@ typedef struct {
     uint8_t variant:4, choke:4;
     uint8_t amount, detail;
 } Piece;
-enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP, ORCH_KETTLE, ORCH_HAMMER, ORCH_COURSES, ORCH_SHAKER };
+enum { ORCH_BOW=1, ORCH_JET, ORCH_REED, ORCH_LIP, ORCH_KETTLE, ORCH_HAMMER, ORCH_COURSES, ORCH_SHAKER,
+       ORCH_FURRUCO, ORCH_CARRACA, ORCH_TAMBORA };
+static inline bool fixed_pads(int model) { return model>=ORCH_SHAKER && model<=ORCH_TAMBORA; }
+static inline bool second_pad(int note) { return (unsigned)(note-60)<8 && (note&1); }
 enum { STRUM_MS=31, STRUM_UP=32, STRUM_STOP=64 };
-enum { FRET_GUITAR, FRET_CUATRO, FRET_TIPLE };
+enum { FRET_GUITAR, FRET_CUATRO, FRET_TIPLE, FRET_REQUINTO, FRET_ANDINA };
 enum { SHAKER_SEEDS, SHELL, DRAG, CONTRAST };
 extern const char *const shaker_name[8];
 static inline bool left_hand(int note) {
@@ -244,6 +247,7 @@ static inline bool plucked(const Instrument *a) {
     return a->param[TYPE]==PLUCK && !a->piece.variant && (!a->orch.model || a->orch.model==ORCH_COURSES);
 }
 bool strings_read(Instrument *a, int snap, int fret);
+bool percussion_read(Instrument *a, int model);
 bool shaker_read(Instrument *a, const int *v);
 extern const uint8_t bow_min[BOW_FIELDS], bow_max[BOW_FIELDS];
 bool orch_read(Instrument *a, const int *v);
@@ -654,6 +658,13 @@ typedef struct {
     } pending;
     uint8_t owner; // One-based lead lane for harmony voices
     union {
+        struct Percussion {
+            Modes body;
+            float pressure, strain, threshold, burst, loss;
+            uint32_t phase;
+            int next;
+            bool alternate;
+        } percussion;
         struct Shaker {
             float y[2], z[2], a[2], decay, energy, density, high;
             uint32_t phase;

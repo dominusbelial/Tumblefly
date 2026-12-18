@@ -252,6 +252,11 @@ const Preset preset[ALL_PRESETS]={
     PATCH("Bandola Llanera", PLUCK,PLUCK,100,-2,1,280,76,185,10800,10,LP, 25,94,12,4),
     PATCH("Maracas", DRUMS,NOISE,88,3,3,60,0,28,5700,38,BP, 0),
     PATCH("Bajo Llanero", BASS,PLUCK,100,7,1,320,62,100,3400,18,LP, 47,64,35,8),
+    PATCH("Requinto", PLUCK,PLUCK,90,2,1,295,71,105,13200,10,LP, 24,98,10,3),
+    PATCH("Bandola Andina", PLUCK,PLUCK,95,-1,1,380,76,165,12500,12,LP, 22,96,16,3),
+    PATCH("Furruco", DRUMS,NOISE,90,-3,12,85,0,58,1100,10,LP, 0),
+    PATCH("Carraca", DRUMS,NOISE,90,12,1,155,0,31,8200,12,LP, 0),
+    PATCH("Tambora", DRUMS,NOISE,90,2,1,320,0,115,4800,9,LP, 0),
 #define PACK(name,cat,first,gain,trim,filter,hz,a,r,loop,k1,k2,k3,k4) \
     {name,CAT_##cat,{SAMPLE,gain,0,a,0,100,r,hz,0,50,2,25,SAMPLES+first},{loop,k1,k2,k3,k4},filter,trim},
 #include "soundpack.inc"
@@ -369,6 +374,12 @@ Instrument preset_sound(int id) {
     if (id==CUATRO) a.orch=(Orchestra){ORCH_COURSES,{0,0,40,29,14,48}};
     if (id==TIPLE) a.orch=(Orchestra){ORCH_COURSES,{0,54,0,14,5,67}};
     if (id==BANDOLA) a.orch=(Orchestra){ORCH_COURSES,{0,0,0,12,8,57}};
+    if (id==REQUINTO || id==ANDINA) {
+        a.fret=id==REQUINTO ? FRET_REQUINTO : FRET_ANDINA;
+        a.orch=id==REQUINTO ? (Orchestra){ORCH_COURSES,{0,41,0,9,7,52}} :
+                              (Orchestra){ORCH_COURSES,{0,36,0,16,4,72}};
+    }
+    if (id>=FURRUCO && id<=TAMBORA) a.orch.model=ORCH_FURRUCO+id-FURRUCO;
     if (id==MARACAS) a.orch=(Orchestra){ORCH_SHAKER,{60,48,55,20}};
     if (id>=SOLO_VIOLIN && id<SOPRANINO) {
         a.orch.model=ORCH_BOW;

@@ -509,7 +509,7 @@ pages += ("bow-presets","bow-settings","bow-help","bow-keys")
 pages += ("baroque-tuning","baroque-presets","baroque-register","baroque-help","baroque-bach","baroque-wtc",
           "baroque-bach-play","baroque-wtc-play","baroque-keys")
 pages += ("rock-kit", "rock-plates", "rock-amps", "categories-20", "confirm-sound-rock")
-pages += tuple("llanos-"+p for p in ("strum","strum-help","custom","replace","bypass","hand-step","step","snap","track","keys","keys-help","shaker","shaker-help","hands","presets"))
+pages += tuple("llanos-"+p for p in ("strum","strum-help","custom","replace","bypass","hand-step","step","snap","track","keys","keys-help","shaker","shaker-help","hands","presets","requinto","drums","Furruco","Furruco-help","Carraca","Carraca-help","Tambora","Tambora-help"))
 paths = [Path("build", p + ".bmp") for p in pages]
 paths += [Path("build", name + ".bmp") for name in normal if "caption-" in name]
 paths += [Path("build", "square-" + p + ".bmp") for p in pages if p.startswith(("llanos-", "struck-", "capacity-", "tab-", "vary-", "metal-", "rock-", "wind-", "bow-", "baroque-")) or p in view]
