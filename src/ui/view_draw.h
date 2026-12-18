@@ -250,7 +250,7 @@ static void view_page(const UI *u, SDL_Renderer *r) {
     int mode=u->prefs.view_mode;
     char file[20], label[64], key[64];
     const char *song=*u->song.title ? u->song.title : u->active_file==EMPTY ? "AUTOSAVE" : file_label(u->active_file,file,sizeof file);
-    bool tight=mode==VIEW_WATERFALL && !*u->song.title && (u->active_file==CALLS_FILE || u->active_file==TUTORIAL2_FILE || u->active_file==TUTORIAL3_FILE);
+    bool tight=mode==VIEW_WATERFALL && !*u->song.title && (u->active_file==GOLDBERG_FILE || u->active_file==CALLS_FILE || u->active_file==TUTORIAL2_FILE || u->active_file==TUTORIAL3_FILE);
     snprintf(label,sizeof label,tight ? "%s/%s" : "%s / %s",names[mode],song);
     text_fit(r,pad,top,246,2,MINT,ALIGN_LEFT,label);
     const Song *s=&u->song;

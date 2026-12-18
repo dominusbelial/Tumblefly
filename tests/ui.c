@@ -89,7 +89,7 @@ static void chord(UI *u, int mod, int action) {
 static void small_capture(UI *u, const char *file);
 static bool legacy_groups, pre_winds;
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    pre_winds=!strstr(file,"/winter-") && !strstr(file,"/wind-") && !strstr(file,"/struck-");
+    pre_winds=!strstr(file,"/goldberg-") && !strstr(file,"/winter-") && !strstr(file,"/wind-") && !strstr(file,"/struck-");
     legacy_groups=pre_winds && u->category!=CAT_BAROQUE && !strstr(file,"/bow-");
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
@@ -103,7 +103,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"winter-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (!strncmp(name+1,"goldberg-",9) || !strncmp(name+1,"winter-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -4156,7 +4156,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<14; i++) press(&u,LEFT);
+    for (int i=0; i<15; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4261,7 +4261,7 @@ static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
     int file=rime ? TUTORIAL3_FILE : TUTORIAL2_FILE, slots=rime ? 135 : 96;
-    for (int i=0; i<(rime ? 12 : 13); i++) press(&u,LEFT);
+    for (int i=0; i<(rime ? 13 : 14); i++) press(&u,LEFT);
     assert(u.choice==file);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
@@ -6685,6 +6685,8 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     for (int i=0; i<NEW_FILE; i++) assert(file_at(file_index(i))==i);
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
+    assert(u.choice==GOLDBERG_FILE);
+    press(&u,LEFT);
     assert(u.choice==WINTER_FILE);
     capture(&u,surface,r,"../winter-load.bmp");
     press(&u,LEFT);
@@ -6765,6 +6767,24 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(shown("Shivers rise from the bass"));
     u.screen=HOME;
     press(&u,START); play_blocks(&u,&e,1);
+    choose(&u,LOAD_SONG);
+    press(&u,RIGHT);
+    assert(u.choice==GOLDBERG_FILE);
+    capture(&u,surface,r,"../goldberg-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==GOLDBERG_FILE && u.song.arrangement.length==4);
+    play_blocks(&u,&e,1);
+    press(&u,START); play_blocks(&u,&e,450);
+    ui_update(&u);
+    assert(u.cue.index==1);
+    u.message_until=0;
+    capture(&u,surface,r,"../goldberg-play.bmp");
+    u.screen=VIEW;
+    ui_update(&u);
+    capture(&u,surface,r,"../goldberg-view.bmp");
+    assert(shown("T1 right hand starts the run"));
+    u.screen=HOME;
+    press(&u,START); play_blocks(&u,&e,1);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -6782,7 +6802,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<11; i++) press(&u,LEFT);
+    for (int i=0; i<12; i++) press(&u,LEFT);
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);

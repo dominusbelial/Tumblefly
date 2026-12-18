@@ -589,6 +589,33 @@ Open a phrase to see how the instrument column changes the stroke.
 
 See the [edition and editorial notes](../CREDITS).
 
+### Goldberg Var. 1
+
+Choose **Menu → Load Song** and go **Right** nine times from 16, one
+past WINTER. Press **A** twice and **Start**. Enable **Captions** and
+tap **L** from PLAY to see the cues. The [song](../app/songs/goldberg-1.tfly)
+contains just Variation 1 of Bach’s Goldberg Variations, BWV 988.
+
+The two hands share a single Harpsichord 8′ registration. Solo T1 for
+the right hand or T2 for the left. In bars 5–8 the left hand takes the
+running sixteenths. In 13–14 the right hand jumps below it and back.
+The tracks stay with the hands as they cross. The 3/4 pulse stays at
+120 BPM in Werckmeister III, reference C, A4 at 415 Hz.
+
+| ARRANGE | SEQUENCE | Printed bars | Listen for |
+| --- | --- | --- | --- |
+| A and B | 00 and 01 | 1–16 twice | The opening figure passes from T1 to T2 and back |
+| C and D | 02 and 03 | 17–32 twice | Falling octaves, another exchange and the closing G |
+
+Each pass has independent phrases. Compare bar 4 of C and D on T1.
+The added C–B–C–B shake in D uses a second lane for the offbeat
+thirty-seconds. To remove it, use row 02’s T1 chain in row 03.
+The arrangement stops after D. Save edits to a numbered slot.
+
+See the [edition notes](../CREDITS). Run `make goldberg-test` to check
+the transcription against playback. After `./build.sh desktop`, run
+`make goldberg-listen` for the master and both stems in `build/m65/`.
+
 ### KIT DEMO
 
 From 16 press **Right** four times, then **A** twice and **Start**.
@@ -2401,7 +2428,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and GOLDBERG VAR. 1 are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
