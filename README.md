@@ -19,14 +19,14 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 ## What's new
 
-Since **v0.10.0**, in the [source build](#build-and-play):
+New in **[v0.11.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.11.0)**:
 
 - [Load eight more pieces](#winter) from Vivaldi, Kellner, Royer, [Rameau](#rameau-prelude), Bach and Mozart. Follow the captions in VIEW for [Goldberg Var. 1](#goldberg-var-1) and [Courante](#courante).
 - [Play 17 plucked, keyboard and percussion sounds](#plucked-strings-keys-and-percussion). Compare 8′ harpsichord and theorbo in [BRIGHT CALLS](#bright-calls).
 - [Play 14 winds and brass sounds](#winds-and-brass) with linked slurs, pressure control and a trombone slide.
 - [Bigger songs](#write-a-pattern): 2,048 phrases and 256 chains, up from 128 each. Existing songs load, play and save exactly as before.
 
-New in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10.0)**:
+Earlier, in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10.0)**:
 
 - [Vary one part](#vary-one-part) with **Select + Y**. Audition a track, sound, phrase, chain, scene or tool and keep the result as one edit.
 - [Build a metal kit](#kit-demo) with triggered kicks, snares, toms, cymbals and choke groups. Try Palm Mute and four guitar presets with the new per-track [AMP](#amp-and-effects).
