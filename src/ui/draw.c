@@ -213,6 +213,8 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==RAMEAU_FILE) return "RAMEAU PRELUDE";
     if (file==FUGUE_FILE) return "BACH FUGUE";
     if (file==RONDO_FILE) return "HORN RONDO";
+    if (file==GOLDBERG_FILE) return "GOLDBERG VAR. 1";
+    if (file==COURANTE_FILE) return "COURANTE";
     if (file==WINTER_FILE) return "WINTER";
     if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";
@@ -250,7 +252,7 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,small ? 12 : 38,small ? 69 : 95,2,MUTED,"FILE");
         const char *file=file_label(u->file,s,sizeof s);
         bool wide=u->file==CALLS_FILE || u->file==RAMEAU_FILE || u->file==FUGUE_FILE ||
-                  u->file==RONDO_FILE || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
+                  u->file==RONDO_FILE || u->file==GOLDBERG_FILE || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
         if (!small && wide) {
             if (!cursor) rect(r,110,88,165,28,MINT);
             text_fit(r,120,95,154,2,cursor ? TEXT : BG,ALIGN_LEFT,file);
@@ -4039,6 +4041,9 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
         bool strings=u->category==CAT_STRINGS;
         bool winds=u->category==CAT_WINDS || u->category==CAT_BRASS;
         int name_width=u->category==CAT_WINDS ? 112 : strings || winds ? 99 : baroque ? 106 : rock ? 86 : 76;
+        if (u->category==CAT_PLUCK)
+            for (int j=first; j<first+8 && j<n; j++)
+                if (list[j]==ALTO_GUITAR || list[j]==CLASSICAL_GUITAR) name_width=99;
         int engine=col+(name_width+(strings || winds || baroque ? 5 : 7))*z, filter=col+159*z;
         top=heading+12*z;
         dy=small ? 36 : 58;
@@ -4088,6 +4093,8 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
                  id==HARP ? "LONG GAT / ROTATE LANES" : id<=PLENUM ? "ALL SETTINGS / HARMONICS" :
                  "ALL SETTINGS / HARDNESS + RING";
         }
+        if (!maps && !mine && (list[u->pick]==ALTO_GUITAR || list[u->pick]==CLASSICAL_GUITAR))
+            info="SINGLE STRINGS / PICK + RING";
         if (mine && *u->sounds.item[u->pick].patch.folder && map_find(u->bank,u->sounds.item[u->pick].patch.folder)==EMPTY)
             info="INSTRUMENT MISSING / TRIANGLE";
         if (mine && !u->bank->pack && u->sounds.item[u->pick].patch.param[SLOT]>=SAMPLES)

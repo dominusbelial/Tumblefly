@@ -104,8 +104,9 @@ static void sweep(void) {
     s.volume[0]=80;
     engine_init(&e,&s,NULL);
     static const int range[][2]={{32,57},{32,57},{32,57},{29,96},{21,108},{55,96},
-        {24,79},{33,84},{24,96},{24,108},{24,108},{24,108},{24,108},{60,108},{72,108}};
-    for (int id=TIMPANI; id<=GLOCKENSPIEL; id++) {
+        {24,79},{33,84},{24,96},{24,108},{24,108},{24,108},{24,108},{60,108},{72,108},
+        {34,91},{40,84}};
+    for (int id=TIMPANI; id<=CLASSICAL_GUITAR; id++) {
         Instrument a=preset_sound(id);
         const int *keys=range[id-TIMPANI];
         double min=1, jump=0;
@@ -166,6 +167,24 @@ static void strings(void) {
     note_off(&e,0);
     engine_render(&e,y,RATE/4);
     assert(!e.voice[0][0].stage);
+    for (int id=ALTO_GUITAR; id<=CLASSICAL_GUITAR; id++) {
+        Instrument g=preset_sound(id);
+        assert(preset_id(&g)==id && g.orch.model==ORCH_COURSES && !g.orch.value[COURSE]);
+        int split=g.orch.value[COURSE_SPLIT];
+        assert(split==(id==ALTO_GUITAR ? 43 : 40));
+        stem(g,split,80,4800,x);
+        assert(!e.voice[0][0].keyboard.second);
+        g.orch.value[COURSE]=45;
+        stem(g,split,80,4800,y);
+        assert(e.voice[0][0].keyboard.second && memcmp(x,y,4800*sizeof *x));
+        stem(g,split-1,80,4800,y);
+        assert(!e.voice[0][0].keyboard.second);
+    }
+    stem(preset_sound(ALTO_GUITAR),38,80,RATE,x);
+    stem(preset_sound(CLASSICAL_GUITAR),38,80,RATE,y);
+    a=b=0;
+    for (int i=RATE*3/4; i<RATE; i++) { a+=x[i]*x[i]; b+=y[i]*y[i]; }
+    assert(a>1.2*b);
     stem(preset_sound(THEORBO),51,80,500,x);
     assert(!e.voice[0][0].keyboard.second);
     stem(preset_sound(THEORBO),52,80,500,x);

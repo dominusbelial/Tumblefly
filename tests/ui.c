@@ -87,10 +87,24 @@ static void chord(UI *u, int mod, int action) {
     ui_action(u,mod,false);
 }
 static void small_capture(UI *u, const char *file);
-static bool legacy_groups, pre_winds;
+static bool legacy_groups, pre_winds, legacy_plucks;
+
+// Recreate the original M56c picker fixture for its pixel comparison.
+// The guitar capture and the full picker walk use the current catalogue.
+int __real_preset_group(const Bank *, int, int *);
+int __wrap_preset_group(const Bank *bank, int category, int *list) {
+    int count=__real_preset_group(bank,category,list);
+    if (legacy_plucks && category==CAT_PLUCK) {
+        assert(count>=2 && list[count-2]==ALTO_GUITAR && list[count-1]==CLASSICAL_GUITAR);
+        return count-2;
+    }
+    return count;
+}
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
+    legacy_plucks=strstr(file,"/struck-courses-list.")!=NULL;
     bool concert=strstr(file,"/winter-") || strstr(file,"/kellner-") || strstr(file,"/vertige-") ||
-                 strstr(file,"/rameau-") || strstr(file,"/fugue-") || strstr(file,"/rondo-");
+                 strstr(file,"/rameau-") || strstr(file,"/fugue-") || strstr(file,"/rondo-") ||
+                 strstr(file,"/goldberg-") || strstr(file,"/courante-");
     pre_winds=!concert && !strstr(file,"/wind-") && !strstr(file,"/struck-");
     legacy_groups=pre_winds && u->category!=CAT_BAROQUE && !strstr(file,"/bow-");
     ui_draw(u,r,u->live.position);
@@ -112,7 +126,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=old;
     u->compact_output=compact;
     u->letterbox=bars;
-    legacy_groups=pre_winds=false;
+    legacy_plucks=legacy_groups=pre_winds=false;
 }
 // Drive the real blocking wizard with an SDL virtual pad. Only advance
 // virtual time during setup so the full timeout paths run deterministically.
@@ -3794,6 +3808,12 @@ static void sound_pack(SDL_Surface *s, SDL_Renderer *r) {
         }
     }
     keys_ui=u;
+    keys_ui.category=CAT_PLUCK;
+    int guitars[ALL_PRESETS], plucks=preset_group(&bank,CAT_PLUCK,guitars);
+    keys_ui.pick=plucks-2;
+    assert(guitars[keys_ui.pick]==ALTO_GUITAR && guitars[keys_ui.pick+1]==CLASSICAL_GUITAR);
+    capture(&keys_ui,s,r,"../courante-guitars.bmp");
+    keys_ui=u;
     keys_ui.category=CAT_WINDS;
     capture(&keys_ui,s,r,"../wind-presets.bmp");
     keys_ui.category=CAT_BRASS;
@@ -6694,7 +6714,9 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
         {VERTIGE_FILE,18,200,"vertige","LE VERTIGO","Vertigo starts with a rising scale"},
         {RAMEAU_FILE,4,100,"rameau","RAMEAU PRELUDE","Free opening in A minor"},
         {FUGUE_FILE,8,450,"fugue","BACH FUGUE","Middle sets the subject in E minor"},
-        {RONDO_FILE,14,450,"rondo","HORN RONDO","The hunting call skips into six"}
+        {RONDO_FILE,14,450,"rondo","HORN RONDO","The hunting call skips into six"},
+        {GOLDBERG_FILE,4,450,"goldberg","GOLDBERG VAR. 1","T1 right hand starts the run"},
+        {COURANTE_FILE,4,450,"courante","COURANTE","One running line in D minor"}
     };
     char path[64];
     choose(&u,LOAD_SONG);
@@ -6773,6 +6795,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
         press(&u,EDIT); press(&u,EDIT);
         assert(u.file==songs[i].file && u.song.arrangement.length==songs[i].scenes);
         if (u.file==FUGUE_FILE) assert(u.song.enabled==7);
+        if (u.file==COURANTE_FILE) assert(preset_id(&u.song.instrument[0])==ALTO_GUITAR);
         play_blocks(&u,&e,1);
         press(&u,START);
         float peak=play_blocks(&u,&e,songs[i].blocks);

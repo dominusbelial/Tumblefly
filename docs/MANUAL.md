@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 20 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 22 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -616,7 +616,7 @@ semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
 ### Le Vertigo
 
 In **Menu → Load Song**, go **Right** ten times from 16 or **Left**
-ten times from DEMO. Choose LE VERTIGO and press **A** twice, then
+twelve times from DEMO. Choose LE VERTIGO and press **A** twice, then
 **Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
 to follow the stops in VIEW. Save edits to a numbered slot.
 
@@ -643,7 +643,7 @@ titles this piece *Le Vertigo*.
 ### Rameau Prelude
 
 Open **Menu → Load Song**, go **Right** eleven times from 16 or **Left**
-nine times from DEMO, and press **A** twice. Start playback with
+eleven times from DEMO, and press **A** twice. Start playback with
 **Start**. Switch on **Menu → System → Captions** and tap **L** from
 PLAY for both lines. Save a numbered copy to edit.
 
@@ -733,6 +733,52 @@ Cue A, E, H or L in ARRANGE for the hunting call. Try I for E♭ minor,
 J for the low horn calls and N for the coda. Each scene recalls its
 sounds and uses Cut. End is Stop. The whole movement uses Young 1799
 at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
+
+### Goldberg Var. 1
+
+Choose **Menu → Load Song** and go **Right** fourteen times from 16
+or **Left** eight times from DEMO. Press **A** twice and **Start**.
+Enable **Captions** and tap **L** from PLAY to see the cues. The [song](../app/songs/goldberg-1.tfly)
+contains just Variation 1 of Bach’s Goldberg Variations, BWV 988.
+
+The two hands share a single Harpsichord 8′ registration. Solo T1 for
+the right hand or T2 for the left. In bars 5–8 the left hand takes the
+running sixteenths. In 13–14 the right hand jumps below it and back.
+The tracks stay with the hands as they cross. The 3/4 pulse stays at
+120 BPM in Werckmeister III, reference C, A4 at 415 Hz.
+
+| ARRANGE | SEQUENCE | Printed bars | Listen for |
+| --- | --- | --- | --- |
+| A and B | 00 and 01 | 1–16 twice | The opening figure passes from T1 to T2 and back |
+| C and D | 02 and 03 | 17–32 twice | Falling octaves, another exchange and the closing G |
+
+Each pass has independent phrases. Compare bar 4 of C and D on T1.
+The added C–B–C–B shake in D uses a second lane for the offbeat
+thirty-seconds. To remove it, use row 02’s T1 chain in row 03.
+The arrangement stops after D. Save edits to a numbered slot.
+
+See the [edition notes](../CREDITS). Run `make goldberg-test` to check
+the transcription against playback. After `./build.sh desktop`, run
+`make goldberg-listen` for the master and both stems in `build/m65/`.
+
+### Courante
+
+Go **Right** fifteen times from 16 or **Left** seven times from DEMO
+to **COURANTE**. Press **A** twice,
+then **Start**. Tap **L** from PLAY with captions on to follow the voices.
+ARRANGE A and B play bars 1–16, C and D play bars 17–32. Each scene starts
+with the pickup, one sixteenth before the first downbeat. The short ending
+keeps the next pickup in time. The tempo is 108 quarter notes per minute.
+
+T1 plays the cello part an octave higher in D minor. Mute T2 to take out
+the editorial basses. Both tracks use **SOUND → Pluck → 11-String Guitar**.
+The five open basses are B♭1, C2, D2, E2 and F2 below G2, C3, F3, A3, D4
+and G4. **Classical Guitar** uses the six-string range from E2 and has a
+shorter release. These ranges are playing suggestions. Both presets accept
+the whole keyboard. Course at zero makes every note a single string. Split
+only changes pairing when you raise Course. To let an open note ring under
+the next one, use a separate lane and extend GAT. Adjust Pick, Palm and
+Ring under All Settings. [Sources and variants](../CREDITS)
 
 ### KIT DEMO
 
@@ -2254,6 +2300,7 @@ previews and **Y** opens help. Save a patch with **Save As My Sound**.
 | Mallet | Timpani, Soft, Hard | Enter the sounding note. Strike sets mallet edge. Damping shortens the tuned ring. Release controls how quickly a gate stops the tail. |
 | Keys | Fortepiano, Grand | Hammer sets hardness. Higher Level also brightens the note. Unison adds beating from C2 up. Board rounds off the attack. Damping shortens the held note. |
 | Pluck | Mandolin, Theorbo, Archlute | Course sets detuning. Zero selects one string. Split is the first paired MIDI key, from 0 to 100. Below it, long single basses ring. Pick moves the contact point. Palm softens and shortens the note. Ring extends the decay. |
+| Pluck | 11-String Guitar, Classical Guitar | Both use single strings. Compare the longer release of the 11-string with the shorter six-string sound. Try the open basses in [Courante](#courante). |
 | Pluck | Harp | Try the same sweep as Moon harp with a little more Damping. Use Pick Position and Stretch to change the overtones. |
 | Keys | Gedackt 8′, Principal 4′, Fifteenth 2′, Chamber Plenum | Harmonics 1, 2 and 4 sound at the played pitch, one and two octaves above it. Add 3 or 6 for colour. Click and Rotary start at zero. Keep Level fixed and shorten GAT for a breath. Very high ranks fade out at the playback limit. |
 | Mallet | Celesta, Glockenspiel | Hardness brings out the strike. Ring sets the decay. Vibes with a short release gives Celesta its damper. Crystal gives Glockenspiel a longer, brighter tail. |
@@ -2548,7 +2595,8 @@ on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and s
 the selected slot. The load-only choices are DEMO and, after slot 16,
 TUTORIAL, TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS,
 WINTER, KELLNER FANTASIA, LE VERTIGO, RAMEAU PRELUDE, BACH FUGUE,
-HORN RONDO, DIALOGUE, FORCES, MODELS, MOTION, TOOLS and SOUNDS.
+HORN RONDO, GOLDBERG VAR. 1, COURANTE, DIALOGUE, FORCES, MODELS,
+MOTION, TOOLS and SOUNDS.
 Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
@@ -3445,7 +3493,7 @@ to check the scores and `make bow-test` for string articulations.
 `make struck-listen` builds the editable [listening studies](reports/TF-M56c-LISTEN.md).
 `make struck-budget` times the presets, rolls, tremolo and both Bright Calls scenes.
 
-The six pieces after BRIGHT CALLS each have a score test, a listening
+The eight pieces after BRIGHT CALLS each have a score test, a listening
 target and a device probe. For example, [Rameau Prelude](../tools/rameau.c)
 uses separate score and performance tables. Run `make rameau-test` to
 compare the song and check every attack. After `./build.sh desktop`,
@@ -3460,6 +3508,8 @@ to `build/m61/`. It uses FFmpeg to check loudness and true peak.
 | RAMEAU PRELUDE | `make rameau-test` | `make rameau-listen` | `./rameau-budget-aarch64` |
 | BACH FUGUE | `make fugue-test` | `make fugue-listen` | `./fugue-budget-aarch64` |
 | HORN RONDO | `make horn-rondo-test` | `make horn-rondo-listen` | `./horn-rondo-budget-aarch64` |
+| GOLDBERG VAR. 1 | `make goldberg-test` | `make goldberg-listen` | `./goldberg-budget-aarch64` |
+| COURANTE | `make courante-test` | `make courante-listen` | `./courante-budget-aarch64` |
 
 After `./build.sh`, run `make brick-bench-pack`. Extract
 `build/brick-bench.tar.gz` in a writable location. From the extracted
@@ -3473,7 +3523,7 @@ fixtures and recording directory. The second probe sweeps zero through
 eight amps on centred and stereo chords, counts late blocks per scene
 and compares scalar and batched cost at eight tracks. Allow 5.33 ms
 per block. The chord targets are 1.76 ms mean and 2.55 ms p95.
-Run the six song probes above from the same directory for voice counts
+Run the eight song probes above from the same directory for voice counts
 and callback times by scene.
 
 The “owner 4 tools” measurement

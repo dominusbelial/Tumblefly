@@ -57,7 +57,7 @@ enum { SCALE_GROUPS=6 };
 typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, CALLS_FILE, WINTER_FILE, KELLNER_FILE,
-       VERTIGE_FILE, RAMEAU_FILE, FUGUE_FILE, RONDO_FILE, NEW_FILE };
+       VERTIGE_FILE, RAMEAU_FILE, FUGUE_FILE, RONDO_FILE, GOLDBERG_FILE, COURANTE_FILE, NEW_FILE };
 // Keep saved file IDs stable while grouping the newer songs after BACH WTC.
 static inline int file_index(int id) {
     if (id>=CALLS_FILE && id<NEW_FILE) return WTC_FILE+1+(id-CALLS_FILE);
