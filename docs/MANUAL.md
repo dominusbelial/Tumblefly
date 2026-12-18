@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 14 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 16 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -588,6 +588,33 @@ Open a phrase to see how the instrument column changes the stroke.
   where the right hand comes in. T7 and T8 are free.
 
 See the [edition and editorial notes](../CREDITS).
+
+### Le Vertige
+
+In **Menu → Load Song**, go **Right** nine times from 16 or **Left**
+seven times from DEMO. Choose LE VERTIGE and press **A** twice, then
+**Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
+to follow the stops in VIEW. Save edits to a numbered slot.
+
+T1 plays the right hand and T2 the left. Try muting T1 in F to hear
+the left hand alternate a chord with a single note. In PHRASE look
+for offsets that put two attacks in one sixteenth. The short notes in
+the trills and turns are ordinary tracker notes.
+
+| ARRANGE | Printed bars | What to follow |
+| --- | --- | --- |
+| A B C | 1–25 | The rising scale, then the slow descent on one 8′ |
+| D E | 26–33 twice | Double 8′ chords and their written repeat |
+| F G H | 34–66 | Running sequences, a Lute interlude, then octave jumps |
+| I J K | 67–94 | Alternating bass, short calls and the highest run |
+| L M | 95–106 | Muted replies and the drive back to the refrain |
+| N O C D P | 1–33 with the repeat | Four softer bars, then the return and the final 8′+4′ |
+
+Each letter recalls its own sounds and one SEQUENCE row, 00 through
+0F. C and D recur, so editing either changes both passes. Compare
+**SOUND → All Settings → Register** in D and P. **SONG → Scale**
+shows Vallotti, reference C, A4 at 415 Hz. The [1746 edition](../CREDITS)
+titles this piece *Le Vertigo*.
 
 ### KIT DEMO
 
@@ -2401,7 +2428,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and LE VERTIGE are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
