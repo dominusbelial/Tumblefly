@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 14 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 16 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -588,6 +588,44 @@ Open a phrase to see how the instrument column changes the stroke.
   where the right hand comes in. T7 and T8 are free.
 
 See the [edition and editorial notes](../CREDITS).
+
+### Rameau Prelude
+
+Open **Menu → Load Song**, go **Right** once from WINTER or **Left**
+seven times from DEMO, and press **A** twice. Start playback with
+**Start**. Switch on **Menu → System → Captions** and tap **L** from
+PLAY for both lines. Save a numbered copy to edit.
+
+Rameau starts his 1706 A minor Prélude without bar lines. Try following
+the first chord on **PHRASE**. T2 sounds the two As, then T1 adds E,
+A and C. The notes overlap because the first keys stay down. When the
+bass starts to run, the upper hand holds still.
+
+| ARRANGE | SEQUENCE | Where to listen |
+| --- | --- | --- |
+| A | 00 | Free opening on two 8′ choirs. The 13 tracker bars only store time. |
+| B | 01 | Last free chord, then printed bars 1–8 from tracker bar 2. The bass As ring through the first two measured bars. |
+| C | 02 | Bars 9–18. Follow the running bass on T2 and the high answer on T1. |
+| D | 03 | Bars 19–27. T2 runs again under long treble notes. Seven keys close the piece together. |
+
+The opening follows the French practice of letting the harmony ring
+under shorter figures. I read the arcs over broken chords as indications
+to hold keys and the beamed notes as quicker gestures. The spacing,
+pauses and exact releases are editorial. In A each tick is 25 ms.
+Compare **Offset** and **GATE** across the six lanes of each track.
+The 100 BPM display supplies a clock for these choices. The printed
+12/8 uses four groups of three eighths at quarter = 144, or 96 dotted
+quarters per minute. The new attacks use a single 8′ for clarity.
+
+Rameau’s ornament examples on page 12 guide the lower turns (pincés),
+prepared notes (ports de voix), trills starting above the note and
+direction of chord spreads. The little descending approaches are
+played as coulés. Auxiliary notes and timing are part of this reading.
+In **SOUND**, slots 00–01 use two 8′ choirs, 02–03 one 8′ and 04–05
+the same single stop with 5 dB less trim for the final chord.
+**SONG → Scale** shows Vallotti at A415, reference C.
+
+[First edition and scan](../CREDITS) · [Listening guide](reports/TF-M61-LISTEN.md)
 
 ### KIT DEMO
 
@@ -2401,7 +2439,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS and WINTER are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and RAMEAU PRELUDE are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -3297,6 +3335,12 @@ to check the scores and `make bow-test` for string articulations.
 `make struck-listen` builds the editable [listening studies](reports/TF-M56c-LISTEN.md).
 `make struck-budget` times the presets, rolls, tremolo and both Bright Calls scenes.
 
+[`tools/rameau.c`](../tools/rameau.c) builds Rameau Prelude from the printed
+score table and a separate performance table. Run `make rameau-test` to
+compare the song and check every attack. After `./build.sh desktop`,
+`make rameau-listen` compares two renders and writes the master and stems
+to `build/m61/`. It uses FFmpeg to check loudness and true peak.
+
 After `./build.sh`, run `make brick-bench-pack`. Extract
 `build/brick-bench.tar.gz` in a writable location. From the extracted
 `brick-bench/` directory run `./budget-aarch64`,
@@ -3309,6 +3353,8 @@ fixtures and recording directory. The second probe sweeps zero through
 eight amps on centred and stereo chords, counts late blocks per scene
 and compares scalar and batched cost at eight tracks. Allow 5.33 ms
 per block. The chord targets are 1.76 ms mean and 2.55 ms p95.
+Run `./winter-budget-aarch64` and `./rameau-budget-aarch64` from the
+same directory for voice counts and callback times by scene.
 
 The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement

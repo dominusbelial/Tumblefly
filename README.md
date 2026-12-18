@@ -13,7 +13,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 - [Instruments and kits](#instruments) · Play 20 engines, edit factory sounds, slice recordings and save your own patches.
 - [Amp and effects](#amp-and-effects) · Shape each track with a stereo amp and mix with delay, reverb, ducking, EQ and compression.
 - [Tunings and scales](#tunings-and-scales) · Combine 22 scales with chords, arpeggios, historical tunings and imported Scala tables.
-- [Songs and tutorials](#songs) · Explore 14 built-in songs, including three full productions with timed playing tips.
+- [Songs and tutorials](#songs) · Explore 16 built-in songs, including three full productions with timed playing tips.
 - [Performance and recording](#performance-and-recording) · Play pads or MIDI, loop audio, watch the mix and export WAVs and stems.
 - [Transfer and platforms](#wi-fi-file-transfer) · Exchange files over Wi-Fi and use the same song files on handheld and desktop.
 
@@ -31,7 +31,7 @@ New in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10
 - [Build a metal kit](#kit-demo) with triggered kicks, snares, toms, cymbals and choke groups. Try Palm Mute and four guitar presets with the new per-track [AMP](#amp-and-effects).
 - [Play Rime Meridian](#tutorial-song) in TUTORIAL 3. Follow two guitar parts through four meters to a 228 BPM climax.
 - [Try Kit Rock](#kits) and five new guitar and bass pairs in KIT DEMO scenes M and N. Browse all nine AMP presets on FX.
-- [Play eight Baroque keyboards](#baroque-keyboards) with four well temperaments and a 415 Hz shortcut. Hear two preludes in BACH and BACH WTC.
+- [Play eight Baroque keyboards](#baroque-keyboards) with four well temperaments and a 415 Hz shortcut. Hear BACH, BACH WTC and [RAMEAU PRELUDE](#rameau-prelude).
 - [Run more efficient amps](#amp-and-effects) with a 12 ms handoff on Fade and a CPU warning above four active inserts.
 - [Bow ten new string sounds](#bowed-strings) with stroke and pressure control. [Undo history](#undo-and-redo) now has a 64 MiB budget for up to 100 edits.
 
@@ -107,14 +107,15 @@ For captioned songs, switch on **Menu → System → Captions** and tap **L** fr
 | MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 4 |
 | FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 5 |
 | DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 6 |
-| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 7 |
-| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 8 |
-| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 9 |
-| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 10 |
-| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 11 |
-| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 12 |
-| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 13 |
-| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 14 |
+| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 7 |
+| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 8 |
+| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 9 |
+| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 10 |
+| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 11 |
+| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 12 |
+| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 13 |
+| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 14 |
+| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 15 |
 | Test only | [owner-4tools.tfly](tests/fixtures/owner-4tools.tfly) | Generative stress test | Eight enabled tracks despite the filename | 0:02.143 | No | — |
 | Test only | [prism-drift.tfly](tests/fixtures/prism-drift.tfly) | Original demo | Butterfly and Tumbler with two Tracker parts | 0:17.143 | No | — |
 
@@ -129,6 +130,10 @@ From slot 16 go **Right** five times for BACH or six for BACH WTC. Compare the o
 ### Bright Calls
 
 From slot 16 press **Right** seven times. Listen for the trumpet over recorder and oboe. In scene B the same eight chains repeat with Theorbo on T8, an editorial substitute for the keyboard. Both scenes use Vallotti at 415 Hz. [Score credits](CREDITS)
+
+### Rameau Prelude
+
+Go **Right** once from WINTER. In Rameau’s 1706 A minor Prélude, listen for two 8′ choirs ringing under the opening runs. In scene B a single 8′ takes up the steady 12/8 pulse. [Playing and timing notes](docs/MANUAL.md#rameau-prelude) · [Score credits](CREDITS)
 
 ### Winter
 

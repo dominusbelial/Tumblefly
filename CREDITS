@@ -100,3 +100,18 @@ bowing, vibrato, dynamics, tuning, tempi and captions are editorial.
 The finale maps each 3/8 bar to 3/4 at double the quarter tempo.
 Transcription and arrangement licensed under GPL-3.0-or-later.
 No recording, digital score encoding or modern edition supplied notes.
+
+Rameau Prelude (app/songs/rameau.tfly, tools/rameau*.inc and .c)
+----------------------------------------------------------------
+Jean-Philippe Rameau, Premier livre de pièces de clavecin, RCT 1,
+No. 1, Prélude in A minor. Paris, l'Auteur, Roussel, Foucaut, 1706.
+Hand transcription of the public-domain first edition. BnF,
+Gallica btv1b55008221g, IMSLP #348040 (colour, 31 PDF pages).
+Printed pp. 1–2 (PDF 10–11) and ornament examples on p. 12 (PDF 21).
+https://gallica.bnf.fr/ark:/12148/btv1b55008221g
+https://vmirror.imslp.org/files/imglnks/usimg/3/39/IMSLP348040-PMLP18869-Rameau_-_Premier_Livre_(Colour).pdf
+SHA-256 3112eb020bd3116673277921a0488458a40886d3f9476a1de74c002d82f2e57d
+
+Free timing, interpretation of slurs and accidentals, ornaments, stops,
+tempo, tuning and mix are editorial. No MIDI, recording or modern edition
+supplied notes. Transcription and arrangement under GPL-3.0-or-later.
