@@ -13,7 +13,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 - [Instruments and kits](#instruments) · Play 20 engines, edit factory sounds, slice recordings and save your own patches.
 - [Amp and effects](#amp-and-effects) · Shape each track with a stereo amp and mix with delay, reverb, ducking, EQ and compression.
 - [Tunings and scales](#tunings-and-scales) · Combine 22 scales with chords, arpeggios, historical tunings and imported Scala tables.
-- [Songs and tutorials](#songs) · Explore 16 built-in songs, including three full productions with timed playing tips.
+- [Songs and tutorials](#songs) · Explore 20 built-in songs, including three full productions with timed playing tips.
 - [Performance and recording](#performance-and-recording) · Play pads or MIDI, loop audio, watch the mix and export WAVs and stems.
 - [Transfer and platforms](#wi-fi-file-transfer) · Exchange files over Wi-Fi and use the same song files on handheld and desktop.
 
@@ -21,6 +21,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 Since **v0.10.0**, in the [source build](#build-and-play):
 
+- [Load six more pieces](#winter) from Vivaldi, Kellner, Royer, [Rameau](#rameau-prelude), Bach and Mozart. Follow the captions in VIEW.
 - [Play 15 plucked, keyboard and percussion sounds](#plucked-strings-keys-and-percussion). Compare 8′ harpsichord and theorbo in [BRIGHT CALLS](#bright-calls).
 - [Play 14 winds and brass sounds](#winds-and-brass) with linked slurs, pressure control and a trombone slide.
 - [Bigger songs](#write-a-pattern): 2,048 phrases and 256 chains, up from 128 each. Existing songs load, play and save exactly as before.
@@ -94,32 +95,44 @@ Hold **Menu** and tap **Left** to undo or **Right** to redo. The editor keeps up
 
 [Song file format and IDs](docs/MANUAL.md#songs) · [Scene and caption records](docs/MANUAL.md#scenes-and-captions)
 
-Save your edits first. Open **Menu → Load Song** and find **DEMO**. The last column counts **Left** presses from there, starting with SOUNDS and skipping the numbered slots. Press **A** twice to load, then **Start**. Factory songs are read-only. Save a numbered copy to keep changes.
+Save your edits first. Open **Menu → Load Song** and find **DEMO**. The table follows **Right** from DEMO through slots 1–16 and then the built-in songs. The last two columns count presses from slot 16 or from DEMO. Press **A** twice to load, then **Start**. Factory songs are read-only. Save a numbered copy to keep changes.
 
 For captioned songs, switch on **Menu → System → Captions** and tap **L** from PLAY to see both lines in VIEW.
 
-| Load Song | File | Style | What to listen for | Length | Pack needed | Left from DEMO |
-| --- | --- | --- | --- | ---: | --- | ---: |
-| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 0 |
-| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 1 |
-| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 2 |
-| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 3 |
-| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 4 |
-| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 5 |
-| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 6 |
-| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 7 |
-| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 8 |
-| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 9 |
-| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 10 |
-| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 11 |
-| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 12 |
-| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 13 |
-| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 14 |
-| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 15 |
-| Test only | [owner-4tools.tfly](tests/fixtures/owner-4tools.tfly) | Generative stress test | Eight enabled tracks despite the filename | 0:02.143 | No | — |
-| Test only | [prism-drift.tfly](tests/fixtures/prism-drift.tfly) | Original demo | Butterfly and Tumbler with two Tracker parts | 0:17.143 | No | — |
+| Load Song | File | Style | What to listen for | Length | Pack needed | Right from 16 | Left from DEMO |
+| --- | --- | --- | --- | ---: | --- | ---: | ---: |
+| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 20 | 0 |
+| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 19 |
+| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 18 |
+| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 17 |
+| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 4 | 16 |
+| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 5 | 15 |
+| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 6 | 14 |
+| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 7 | 13 |
+| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 8 | 12 |
+| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 9 | 11 |
+| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 10 | 10 |
+| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 11 | 9 |
+| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 12 | 8 |
+| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 13 | 7 |
+| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 14 | 6 |
+| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 15 | 5 |
+| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 16 | 4 |
+| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 17 | 3 |
+| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 18 | 2 |
+| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 19 | 1 |
+| Test only | [owner-4tools.tfly](tests/fixtures/owner-4tools.tfly) | Generative stress test | Eight enabled tracks despite the filename | 0:02.143 | No | — | — |
+| Test only | [prism-drift.tfly](tests/fixtures/prism-drift.tfly) | Original demo | Butterfly and Tumbler with two Tracker parts | 0:17.143 | No | — | — |
 
 **Length** is the [desktop whole-song export](#playback-and-offline-export) in minutes and seconds, measured as WAV frames divided by 48,000. Arrangements include a four-second release. Loops show one order cycle. DEMO keeps playing and the generators keep moving across that short cycle. The two test songs are outside the load list.
+
+### Tutorial song
+
+From 16 go **Right** once, twice or three times for the lessons in order. Follow the scene tips while playing or use ARRANGE to inspect a block. [Slip Angle](docs/TUTORIAL.md) · [Low Water](docs/TUTORIAL.md#tutorial-20) · [Rime Meridian](docs/TUTORIAL.md#tutorial-3) · [Editing captions](docs/MANUAL.md#tutorial-song)
+
+### KIT DEMO
+
+From 16 go **Right** four times. Scenes A–G isolate the kit, H–K pair guitars and amps, L plays the metal band, M switches to rock and N solos five sounds. [Scene and pad map](docs/MANUAL.md#kit-demo)
 
 <a id="bach-on-the-baroque-keyboards"></a>
 
@@ -131,23 +144,31 @@ From slot 16 go **Right** five times for BACH or six for BACH WTC. Compare the o
 
 From slot 16 press **Right** seven times. Listen for the trumpet over recorder and oboe. In scene B the same eight chains repeat with Theorbo on T8, an editorial substitute for the keyboard. Both scenes use Vallotti at 415 Hz. [Score credits](CREDITS)
 
-### Kellner Fantasia
-
-From slot 16 press **Right** nine times, once past WINTER. David Kellner’s D major Fantasia opens with a single chord spread over six courses. Follow the melody on T1 and mute T2 to hear where the deep bass strings drop out. Cue C for the Adagio or E for the Vivace. [Tablature and track guide](docs/MANUAL.md#kellner-fantasia) · [Score credits](CREDITS)
-
 ### Winter
 
 From slot 16 press **Right** eight times, once past BRIGHT CALLS. Vivaldi’s complete F minor concerto RV 297 plays through scenes A–O in Vallotti at 415 Hz. Jump to E for the Largo’s pizzicato rain or G for the first steps on ice. [Scene and track guide](docs/MANUAL.md#winter) · [Score credits](CREDITS)
 
-WINTER needs the expanded song capacity. Version 0.10.0 rejects phrase or chain IDs of 128 and above and cannot load this song.
+WINTER, LE VERTIGO, BACH FUGUE and HORN RONDO need the expanded song capacity. Version 0.10.0 rejects phrase or chain IDs of 128 and above.
 
-### KIT DEMO
+### Kellner Fantasia
 
-From 16 go **Right** four times. Scenes A–G isolate the kit, H–K pair guitars and amps, L plays the metal band, M switches to rock and N solos five sounds. [Scene and pad map](docs/MANUAL.md#kit-demo)
+From slot 16 press **Right** nine times, once past WINTER. David Kellner’s D major Fantasia opens with a single chord spread over six courses. Follow the melody on T1 and mute T2 to hear where the deep bass strings drop out. Cue C for the Adagio or E for the Vivace. [Tablature and track guide](docs/MANUAL.md#kellner-fantasia) · [Score credits](CREDITS)
 
-### Tutorial song
+### Le Vertigo
 
-From 16 go **Right** once, twice or three times for the lessons in order. Follow the scene tips while playing or use ARRANGE to inspect a block. [Slip Angle](docs/TUTORIAL.md) · [Low Water](docs/TUTORIAL.md#tutorial-20) · [Rime Meridian](docs/TUTORIAL.md#tutorial-3) · [Editing captions](docs/MANUAL.md#tutorial-song)
+From 16 go **Right** ten times. Follow Royer’s G minor rondeau on two harpsichord tracks in Vallotti at 415 Hz. Compare the hammered chords in D with the muted answer in G and the octave-bright finish in P. The 1746 print calls it *Le Vertigo*. [Playing guide](docs/MANUAL.md#le-vertigo) · [Score credits](CREDITS)
+
+### Rameau Prelude
+
+From 16 go **Right** eleven times. In Rameau’s 1706 A minor Prélude, listen for two 8′ choirs ringing under the opening runs. In scene B a single 8′ takes up the steady 12/8 pulse. [Playing and timing notes](docs/MANUAL.md#rameau-prelude) · [Score credits](CREDITS)
+
+### Bach Fugue
+
+From 16 go **Right** twelve times. The last movement of Bach’s E minor Toccata, BWV 914, opens with T2 alone. Listen for T1 answering higher, then T3 below. On PLAY select a track and press **A** to mute it. Mute the other two to follow one voice. The last entries add a bright 4′ choir. [Track guide](docs/MANUAL.md#bach-fugue) · [Entry times](docs/reports/TF-M62-LISTEN.md) · [Score credits](CREDITS)
+
+### Horn Rondo
+
+From 16 go **Right** thirteen times. Mozart’s Horn Concerto No. 4, K. 495, ends with this 6/8 Rondo. Listen for the change from open to covered horn notes on T1. Cue I for the minor episode or L for the last return. Like WINTER, this song needs expanded song capacity. [Track guide](docs/MANUAL.md#horn-rondo) · [Listening times](docs/reports/TF-M63-LISTEN.md)
 
 ## Instruments
 

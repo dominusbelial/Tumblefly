@@ -384,6 +384,10 @@ static void song_path(char path[64], int file) {
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
+    else if (file==VERTIGE_FILE) strcpy(path,"songs/le-vertigo.tfly");
+    else if (file==RAMEAU_FILE) strcpy(path,"songs/rameau.tfly");
+    else if (file==FUGUE_FILE) strcpy(path,"songs/bach-fugue.tfly");
+    else if (file==RONDO_FILE) strcpy(path,"songs/horn-rondo.tfly");
     else if (file==WINTER_FILE) strcpy(path,"songs/winter.tfly");
     else if (file==WTC_FILE) strcpy(path,"songs/bach-wtc.tfly");
     else if (file==KIT_FILE) strcpy(path,"songs/kit-demo.tfly");

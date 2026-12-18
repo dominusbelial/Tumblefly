@@ -89,7 +89,9 @@ static void chord(UI *u, int mod, int action) {
 static void small_capture(UI *u, const char *file);
 static bool legacy_groups, pre_winds;
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    pre_winds=!strstr(file,"/kellner-") && !strstr(file,"/winter-") && !strstr(file,"/wind-") && !strstr(file,"/struck-");
+    bool concert=strstr(file,"/winter-") || strstr(file,"/kellner-") || strstr(file,"/vertige-") ||
+                 strstr(file,"/rameau-") || strstr(file,"/fugue-") || strstr(file,"/rondo-");
+    pre_winds=!concert && !strstr(file,"/wind-") && !strstr(file,"/struck-");
     legacy_groups=pre_winds && u->category!=CAT_BAROQUE && !strstr(file,"/bow-");
     ui_draw(u,r,u->live.position);
     assert(SDL_SaveBMP(s,file)==0);
@@ -103,7 +105,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (!strncmp(name+1,"kellner-",8) || !strncmp(name+1,"winter-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (concert || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -4156,7 +4158,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<15; i++) press(&u,LEFT);
+    for (int i=0; i<NEW_FILE-TUTORIAL_FILE; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -4261,7 +4263,7 @@ static void lesson(SDL_Surface *surface, SDL_Renderer *r, bool rime) {
     press(&u,LEFT); assert(u.choice==SOUNDS_FILE);
     press(&u,RIGHT); assert(!u.choice);
     int file=rime ? TUTORIAL3_FILE : TUTORIAL2_FILE, slots=rime ? 135 : 96;
-    for (int i=0; i<(rime ? 13 : 14); i++) press(&u,LEFT);
+    for (int i=0; i<NEW_FILE-file; i++) press(&u,LEFT);
     assert(u.choice==file);
     press(&u,EDIT);
     assert(u.menu==CONFIRM_LOAD);
@@ -6683,15 +6685,27 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     u.prefs.captions=true;
     for (int i=0; i<NEW_FILE; i++) assert(file_at(file_index(i))==i);
+    static const struct {
+        int file, scenes, blocks;
+        const char *name, *label, *caption;
+    } songs[]={
+        {WINTER_FILE,15,450,"winter","WINTER","Shivers rise from the bass"},
+        {KELLNER_FILE,5,200,"kellner","KELLNER FANTASIA","A D chord opens one string at a time"},
+        {VERTIGE_FILE,18,200,"vertige","LE VERTIGO","Vertigo starts with a rising scale"},
+        {RAMEAU_FILE,4,100,"rameau","RAMEAU PRELUDE","Free opening in A minor"},
+        {FUGUE_FILE,8,450,"fugue","BACH FUGUE","Middle sets the subject in E minor"},
+        {RONDO_FILE,14,450,"rondo","HORN RONDO","The hunting call skips into six"}
+    };
+    char path[64];
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
-    assert(u.choice==KELLNER_FILE);
-    capture(&u,surface,r,"../kellner-load.bmp");
-    assert(shown("KELLNER FANTASIA"));
-    press(&u,LEFT);
-    assert(u.choice==WINTER_FILE);
-    capture(&u,surface,r,"../winter-load.bmp");
-    press(&u,LEFT);
+    for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+8+i);
+        snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
+        capture(&u,surface,r,path);
+        assert(shown(songs[i].label));
+        press(&u,LEFT);
+    }
     assert(u.choice==CALLS_FILE);
     capture(&u,surface,r,"../struck-load.bmp");
     press(&u,LEFT);
@@ -6752,41 +6766,31 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     u.message_until=0;
     capture(&u,surface,r,"../struck-play.bmp");
     press(&u,START); play_blocks(&u,&e,1);
-    choose(&u,LOAD_SONG);
-    press(&u,RIGHT);
-    assert(u.choice==WINTER_FILE);
-    press(&u,EDIT); press(&u,EDIT);
-    assert(u.file==WINTER_FILE && u.song.arrangement.length==15);
-    play_blocks(&u,&e,1);
-    press(&u,START); play_blocks(&u,&e,450);
-    ui_update(&u);
-    assert(u.cue.index==1);
-    u.message_until=0;
-    capture(&u,surface,r,"../winter-play.bmp");
-    u.screen=VIEW;
-    ui_update(&u);
-    capture(&u,surface,r,"../winter-view.bmp");
-    assert(shown("Shivers rise from the bass"));
-    u.screen=HOME;
-    press(&u,START); play_blocks(&u,&e,1);
-    choose(&u,LOAD_SONG);
-    press(&u,RIGHT);
-    assert(u.choice==KELLNER_FILE);
-    press(&u,EDIT); press(&u,EDIT);
-    assert(u.file==KELLNER_FILE && u.song.arrangement.length==5);
-    play_blocks(&u,&e,1);
-    press(&u,START); assert(play_blocks(&u,&e,200)>.01f);
-    ui_update(&u);
-    assert(u.cue.index==1);
-    u.message_until=0;
-    capture(&u,surface,r,"../kellner-play.bmp");
-    u.screen=VIEW;
-    ui_update(&u);
-    capture(&u,surface,r,"../kellner-view.bmp");
-    assert(shown("A D chord opens one string at a time"));
-    assert(shown("EQ / KELLNER"));
-    u.screen=HOME;
-    press(&u,START); play_blocks(&u,&e,1);
+    for (int i=0; i<(int)SDL_arraysize(songs); i++) {
+        choose(&u,LOAD_SONG);
+        press(&u,RIGHT);
+        assert(u.choice==songs[i].file);
+        press(&u,EDIT); press(&u,EDIT);
+        assert(u.file==songs[i].file && u.song.arrangement.length==songs[i].scenes);
+        if (u.file==FUGUE_FILE) assert(u.song.enabled==7);
+        play_blocks(&u,&e,1);
+        press(&u,START);
+        float peak=play_blocks(&u,&e,songs[i].blocks);
+        assert(peak>.01f);
+        ui_update(&u);
+        assert(u.cue.index==1);
+        u.message_until=0;
+        snprintf(path,sizeof path,"../%s-play.bmp",songs[i].name);
+        capture(&u,surface,r,path);
+        u.screen=VIEW;
+        ui_update(&u);
+        snprintf(path,sizeof path,"../%s-view.bmp",songs[i].name);
+        capture(&u,surface,r,path);
+        assert(shown(songs[i].caption));
+        if (u.file==KELLNER_FILE) assert(shown("EQ / KELLNER"));
+        u.screen=HOME;
+        press(&u,START); play_blocks(&u,&e,1);
+    }
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
@@ -6804,7 +6808,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<12; i++) press(&u,LEFT);
+    for (int i=0; i<NEW_FILE-KIT_FILE; i++) press(&u,LEFT);
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);

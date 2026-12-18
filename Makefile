@@ -17,7 +17,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: kellner-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: kellner-test vertige-test rameau-test fugue-test horn-rondo-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -109,11 +109,15 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
 	cmp app/songs/kellner.tfly build/ui-fixture/songs/kellner.tfly
+	cmp app/songs/le-vertigo.tfly build/ui-fixture/songs/le-vertigo.tfly
+	cmp app/songs/rameau.tfly build/ui-fixture/songs/rameau.tfly
+	cmp app/songs/bach-fugue.tfly build/ui-fixture/songs/bach-fugue.tfly
+	cmp app/songs/horn-rondo.tfly build/ui-fixture/songs/horn-rondo.tfly
 	cmp app/songs/winter.tfly build/ui-fixture/songs/winter.tfly
 	cmp app/songs/bright-calls.tfly build/ui-fixture/songs/bright-calls.tfly
 	cmp app/songs/bach.tfly build/ui-fixture/songs/bach.tfly
@@ -134,6 +138,10 @@ endif
 .PHONY: clean
 clean:
 	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
+	$(RM) build/vertige build/vertige-test build/vertige-budget-aarch64 build/vertige.events build/vertige*.tfly
+	$(RM) build/rameau build/rameau-test build/rameau-budget-aarch64 build/rameau.events build/rameau*.tfly
+	$(RM) build/fugue build/fugue-test build/fugue-budget-aarch64 build/fugue-roundtrip.tfly build/bach-fugue.tfly
+	$(RM) build/horn-rondo build/horn-rondo-test build/horn-rondo-budget-aarch64 build/horn-rondo.events build/horn-rondo*.tfly
 	$(RM) build/winter build/winter-test build/winter-budget-aarch64 build/winter.events build/winter*.tfly build/werckmeister.tfly
 	$(RM) build/struck-test build/struck-budget build/struck-budget-aarch64 build/struck-listen
 	$(RM) build/readme-presets
@@ -276,11 +284,11 @@ baroque-listen: baroque-test
 
 # Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64
+brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -419,3 +427,75 @@ kellner-budget-aarch64:
 	mkdir -p build
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DKELLNER_BENCH -mcpu=cortex-a53 -o build/kellner-budget-aarch64 tests/kellner.c $(ENGINE) -lm
+
+.PHONY: vertige-test vertige-listen vertige-budget-aarch64
+vertige-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/vertige tools/vertige.c $(ENGINE) -lm
+	./build/vertige
+	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/vertige.tfly) | cmp app/songs/le-vertigo.tfly -
+	$(CC) $(CFLAGS) $(WARN) -o build/vertige-test tests/vertige.c $(ENGINE) -lm
+	./build/vertige-test
+	cmp build/vertige.tfly build/vertige-roundtrip.tfly
+
+vertige-listen: vertige-test
+	sh tools/vertige_listen.sh
+
+vertige-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DVERTIGE_BENCH -mcpu=cortex-a53 -o build/vertige-budget-aarch64 tests/vertige.c $(ENGINE) -lm
+
+.PHONY: rameau-test rameau-listen rameau-budget-aarch64
+rameau-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/rameau tools/rameau.c $(ENGINE) -lm
+	./build/rameau
+	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/rameau.tfly) | cmp app/songs/rameau.tfly -
+	$(CC) $(CFLAGS) $(WARN) -o build/rameau-test tests/rameau.c $(ENGINE) -lm
+	./build/rameau-test
+	cmp build/rameau.tfly build/rameau-roundtrip.tfly
+
+rameau-listen: rameau-test
+	sh tools/rameau_listen.sh
+
+rameau-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DRAMEAU_BENCH -mcpu=cortex-a53 -o build/rameau-budget-aarch64 tests/rameau.c $(ENGINE) -lm
+
+.PHONY: fugue-test fugue-listen fugue-budget-aarch64
+fugue-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/fugue tools/fugue.c $(ENGINE) -lm
+	./build/fugue
+	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/bach-fugue.tfly) | cmp app/songs/bach-fugue.tfly -
+	$(CC) $(CFLAGS) $(WARN) -o build/fugue-test tests/fugue.c $(ENGINE) -lm
+	./build/fugue-test
+	cmp build/bach-fugue.tfly build/fugue-roundtrip.tfly
+
+fugue-listen: fugue-test
+	sh tools/fugue_listen.sh
+
+fugue-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DFUGUE_BENCH -mcpu=cortex-a53 -o build/fugue-budget-aarch64 tests/fugue.c $(ENGINE) -lm
+
+.PHONY: horn-rondo-test horn-rondo-listen horn-rondo-budget-aarch64
+horn-rondo-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/horn-rondo tools/horn_rondo.c $(ENGINE) -lm
+	./build/horn-rondo
+	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/horn-rondo.tfly) | cmp app/songs/horn-rondo.tfly -
+	$(CC) $(CFLAGS) $(WARN) -o build/horn-rondo-test tests/horn_rondo.c $(ENGINE) -lm
+	./build/horn-rondo-test
+	cmp build/horn-rondo.tfly build/horn-rondo-roundtrip.tfly
+
+horn-rondo-listen: horn-rondo-test
+	sh tools/horn_rondo_listen.sh
+
+horn-rondo-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DRONDO_BENCH -mcpu=cortex-a53 -o build/horn-rondo-budget-aarch64 tests/horn_rondo.c $(ENGINE) -lm

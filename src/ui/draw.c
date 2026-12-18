@@ -209,6 +209,10 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
+    if (file==VERTIGE_FILE) return "LE VERTIGO";
+    if (file==RAMEAU_FILE) return "RAMEAU PRELUDE";
+    if (file==FUGUE_FILE) return "BACH FUGUE";
+    if (file==RONDO_FILE) return "HORN RONDO";
     if (file==WINTER_FILE) return "WINTER";
     if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";
@@ -245,7 +249,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
     if (screen==SEQUENCE) {
         text(r,small ? 12 : 38,small ? 69 : 95,2,MUTED,"FILE");
         const char *file=file_label(u->file,s,sizeof s);
-        bool wide=u->file==CALLS_FILE || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
+        bool wide=u->file==CALLS_FILE || u->file==RAMEAU_FILE || u->file==FUGUE_FILE ||
+                  u->file==RONDO_FILE || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
         if (!small && wide) {
             if (!cursor) rect(r,110,88,165,28,MINT);
             text_fit(r,120,95,154,2,cursor ? TEXT : BG,ALIGN_LEFT,file);

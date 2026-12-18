@@ -2,8 +2,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Johann Sebastian Bach (1685–1750)
 
-The two Baroque demos use original transcriptions from these public-domain
-Bach-Gesellschaft Ausgabe scans on IMSLP. Both compositions are in the
+The three keyboard demos use original transcriptions from these public-domain
+Bach-Gesellschaft Ausgabe scans on IMSLP. All three compositions are in the
 public domain. No recording, sound library or digital score encoding was
 used. The added playing directions, data and generator are distributed
 under GPL-3.0-or-later.
@@ -19,6 +19,13 @@ Edited by Franz Kroll, Band 14, Leipzig, Breitkopf und Härtel, 1866.
 Pair pp. 112–115, Prelude pp. 112–113. IMSLP #02183, public domain.
 https://vmirror.imslp.org/files/imglnks/usimg/7/74/IMSLP02183-BWV0875.pdf
 SHA-256 85c602afbbdfca5c71f3ef81a263b084a0d7fdcb56c1b10dc3fbf48d9a70b8e5
+
+Toccata in E minor, BWV 914, IV. Fuga (a 3 voci), Allegro
+Edited by Ernst Naumann, Band 36, Leipzig, Breitkopf und Härtel, 1890.
+Plate B.W. XXXVI. Toccata pp. 47–53, Fuga pp. 50–53. IMSLP #03204.
+https://s9.imslp.org/files/imglnks/usimg/1/1d/IMSLP03204-Bach_-_BGA_-_BWV_914.pdf
+SHA-256 a4798fb5a05154241365c1dfec4d2b95a6fd4cb5736c599135326b2acc309560
+Voice assignments, ornaments, tempo, registration and tuning are editorial.
 
 For the optional sound pack see CREDITS-SOUNDPACK.md.
 
@@ -117,3 +124,48 @@ repairs, ornaments, holds, damping, chord spreads, tempi and dynamics
 are editorial. See docs/reports/TF-M60-REPORT.md for disputed readings.
 Transcription and arrangement licensed under GPL-3.0-or-later.
 No MIDI, recording or modern edition supplied notes.
+
+Le Vertigo (app/songs/le-vertigo.tfly, tools/vertige.inc, tools/vertige.c)
+-------------------------------------------------------------------------
+Joseph-Nicolas-Pancrace Royer, Le Vertigo, Rondeau, in Pièces de
+clavecin, Premier livre, Paris, 1746. First edition, chez l'auteur,
+Mme Boivin and Le Sr Le Clerc. Public-domain score and scan.
+IMSLP #23997, printed pp. 16–17 (PDF pp. 20–21), Avis on PDF p. 5.
+https://s9.imslp.org/files/imglnks/usimg/7/7b/IMSLP23997-PMLP54515-b4gj984tsxk5l123vuf.pdf
+SHA-256 6f111b4a0c55f0403309ae3707884f7e3578ea831904f44c2432f418daa9830c
+
+Hand transcription from the print. No MIDI, MusicXML, recording or
+modern edition supplied notes. Display title, reading of the returns,
+accidentals and cross-staff notes, ornament realization, tempos, stops,
+articulation, tuning, mix and captions are editorial.
+Transcription and arrangement licensed under GPL-3.0-or-later.
+
+Rameau Prelude (app/songs/rameau.tfly, tools/rameau*.inc and .c)
+----------------------------------------------------------------
+Jean-Philippe Rameau, Premier livre de pièces de clavecin, RCT 1,
+No. 1, Prélude in A minor. Paris, l'Auteur, Roussel, Foucaut, 1706.
+Hand transcription of the public-domain first edition. BnF,
+Gallica btv1b55008221g, IMSLP #348040 (colour, 31 PDF pages).
+Printed pp. 1–2 (PDF 10–11) and ornament examples on p. 12 (PDF 21).
+https://gallica.bnf.fr/ark:/12148/btv1b55008221g
+https://vmirror.imslp.org/files/imglnks/usimg/3/39/IMSLP348040-PMLP18869-Rameau_-_Premier_Livre_(Colour).pdf
+SHA-256 3112eb020bd3116673277921a0488458a40886d3f9476a1de74c002d82f2e57d
+
+Free timing, interpretation of slurs and accidentals, ornaments, stops,
+tempo, tuning and mix are editorial. No MIDI, recording or modern edition
+supplied notes. Transcription and arrangement under GPL-3.0-or-later.
+
+Horn Rondo (app/songs/horn-rondo.tfly, tools/k495.txt, tools/horn_rondo.c)
+-------------------------------------------------------------------------
+Wolfgang Amadeus Mozart, Horn Concerto No. 4 in E-flat major, K. 495,
+III. Rondo. Allegro vivace. Hand transcription from the public-domain
+Alte Mozart-Ausgabe, Mozarts Werke, Serie XII, Bd. 2, No. 19, ed.
+Ernst Rudorff, Leipzig, Breitkopf & Härtel, 1881, plate W.A.M. 495.
+IMSLP #01494, printed and PDF pages 13 (second system) through 20.
+https://s9.imslp.org/files/imglnks/usimg/a/a5/IMSLP01494-Mozart_-_Horn_Concerto_No.4.pdf
+SHA-256 760dc829eea1fa75aa55857e66c8c05785bb5dda0de76ab55fdc3b8e3bb3e361
+
+All three horns in Es sound a major sixth below the treble notation.
+Cello and violone share the bass at the octave. Tempo, tuning, balance,
+covered horn colour, ornaments, ties and articulation are editorial.
+Transcription and arrangement licensed under GPL-3.0-or-later.

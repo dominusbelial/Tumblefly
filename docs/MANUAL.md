@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 16 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 20 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -612,6 +612,127 @@ keep D minor tuning. The low F♯ and stopped notes give the major harmony.
 The same fret crosses several courses, so this arrangement uses equal
 semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
 **Release** on the two sounds. [Source and transcription](../CREDITS)
+
+### Le Vertigo
+
+In **Menu → Load Song**, go **Right** ten times from 16 or **Left**
+ten times from DEMO. Choose LE VERTIGO and press **A** twice, then
+**Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
+to follow the stops in VIEW. Save edits to a numbered slot.
+
+T1 plays the right hand and T2 the left. Try muting T1 in F to hear
+the left hand alternate a chord with a single note. In PHRASE look
+for offsets that put two attacks in one sixteenth. The short notes in
+the trills and turns are ordinary tracker notes.
+
+| ARRANGE | Printed bars | What to follow |
+| --- | --- | --- |
+| A B C | 1–25 | The rising scale, then the slow descent on one 8′ |
+| D E | 26–33 twice | Double 8′ chords and their written repeat |
+| F G H | 34–66 | Running sequences, a Lute interlude, then octave jumps |
+| I J K | 67–94 | Alternating bass, short calls and the highest run |
+| L M | 95–106 | Muted replies and the drive back to the refrain |
+| N O C D P | 1–33 with the repeat | Four softer bars, then the return and the final 8′+4′ |
+
+Each letter recalls its own sounds and one SEQUENCE row, 00 through
+0F. C and D recur, so editing either changes both passes. Compare
+**SOUND → All Settings → Register** in D and P. **SONG → Scale**
+shows Vallotti, reference C, A4 at 415 Hz. The [1746 edition](../CREDITS)
+titles this piece *Le Vertigo*.
+
+### Rameau Prelude
+
+Open **Menu → Load Song**, go **Right** eleven times from 16 or **Left**
+nine times from DEMO, and press **A** twice. Start playback with
+**Start**. Switch on **Menu → System → Captions** and tap **L** from
+PLAY for both lines. Save a numbered copy to edit.
+
+Rameau starts his 1706 A minor Prélude without bar lines. Try following
+the first chord on **PHRASE**. T2 sounds the two As, then T1 adds E,
+A and C. The notes overlap because the first keys stay down. When the
+bass starts to run, the upper hand holds still.
+
+| ARRANGE | SEQUENCE | Where to listen |
+| --- | --- | --- |
+| A | 00 | Free opening on two 8′ choirs. The 13 tracker bars only store time. |
+| B | 01 | Last free chord, then printed bars 1–8 from tracker bar 2. The bass As ring through the first two measured bars. |
+| C | 02 | Bars 9–18. Follow the running bass on T2 and the high answer on T1. |
+| D | 03 | Bars 19–27. T2 runs again under long treble notes. Seven keys close the piece together. |
+
+The opening follows the French practice of letting the harmony ring
+under shorter figures. I read the arcs over broken chords as indications
+to hold keys and the beamed notes as quicker gestures. The spacing,
+pauses and exact releases are editorial. In A each tick is 25 ms.
+Compare **Offset** and **GATE** across the six lanes of each track.
+The 100 BPM display supplies a clock for these choices. The printed
+12/8 uses four groups of three eighths at quarter = 144, or 96 dotted
+quarters per minute. The new attacks use a single 8′ for clarity.
+
+Rameau’s ornament examples on page 12 guide the lower turns (pincés),
+prepared notes (ports de voix), trills starting above the note and
+direction of chord spreads. The little descending approaches are
+played as coulés. Auxiliary notes and timing are part of this reading.
+In **SOUND**, slots 00–01 use two 8′ choirs, 02–03 one 8′ and 04–05
+the same single stop with 5 dB less trim for the final chord.
+**SONG → Scale** shows Vallotti at A415, reference C.
+
+[First edition and scan](../CREDITS) · [Listening guide](reports/TF-M61-LISTEN.md)
+
+### Bach Fugue
+
+Choose **Menu → Load Song**, move **Right** twelve times from 16 and press
+**A** twice. [BACH FUGUE](../app/songs/bach-fugue.tfly) plays the complete
+Allegro fugue from Bach’s Toccata in E minor, BWV 914. Turn on
+**Menu → System → Captions**, press **Start** and tap **L** on PLAY
+to see both lines in VIEW. Tap **R** to return.
+
+Listen for the first three notes, B–A–B, and the leap up an octave
+a beat later. T2 in the centre introduces the subject, T1 on the
+right answers in B minor and T3 on the left brings back E minor.
+An episode develops a fragment between full entries. On PLAY press
+**A** on T1 and T3 to keep the middle voice audible on its own.
+Mute choices belong to the current scene. Listen again with all
+three voices to hear the same line become accompaniment.
+
+| Scene | Fugue bars | Harpsichord | Listening cue |
+| --- | --- | --- | --- |
+| A | 1–14 | 8′ | Three entrances, starting with T2 |
+| B | 15–25 | 8′+8′ | Short B minor imitations and a varied bass entry |
+| C | 26–30 | 8′ | T2 slips in halfway through the bar |
+| D | 31–40 | 8′+8′ | T3 answers, then walks down |
+| E | 41–48 | 8′+8′ | T1 answers high above the other two |
+| F | 49–54 | 8′ | Wide leaps in two voices |
+| G | 55–62 | 8′+4′ | T2 returns in the low register |
+| H | 63–72 | 8′+4′ | T3 enters lower still, then E major closes the piece |
+
+SEQUENCE rows 00–07 match A–H. Each link spans one 4/4 bar at 120 BPM.
+On PLAY the panned outer voices show **PLUCK**, the engine name,
+because their pan differs from the factory preset. All three voices
+use the harpsichord registration shown above.
+The extra lanes fill out chords and play thirty-seconds. Werckmeister III
+at A415, reference C, gives the two principal keys different fifths.
+The song needs the expanded phrase capacity. Save changes in a numbered
+slot. [Entry times](reports/TF-M62-LISTEN.md) · [Score credits](../CREDITS)
+
+### Horn Rondo
+
+Choose **Menu → Load Song** and press **Right** thirteen times from 16. Press **A**
+twice and **Start**. Switch on Captions and tap **L** from PLAY for both lines.
+The first five eighths leave room for the pickup. Each bar has two groups
+of three eighths. At 168 BPM the dotted quarter moves at 112.
+
+* T1 plays Natural Horn at sounding pitch. Written C5 sounds as E♭4.
+  Compare open attacks in slot 00, covered notes in 07 and slurred
+  continuations in 09. In All Settings, compare Bell and Bloom on 00 and 07.
+* T2 carries the two tongued oboes and T3 the two answering horns.
+  Listen to lanes 1 and 2 separately in the first tutti.
+* T4 and T5 are the two violin sections, T6 the violas. T7 doubles
+  the cello with Violone 16′ one octave below on lane 2. T8 is free.
+
+Cue A, E, H or L in ARRANGE for the hunting call. Try I for E♭ minor,
+J for the low horn calls and N for the coda. Each scene recalls its
+sounds and uses Cut. End is Stop. The whole movement uses Young 1799
+at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
 
 ### KIT DEMO
 
@@ -2424,8 +2545,11 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
-the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and KELLNER FANTASIA are load-only choices. Writes use a temporary file and rename.
+the selected slot. The load-only choices are DEMO and, after slot 16,
+TUTORIAL, TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS,
+WINTER, KELLNER FANTASIA, LE VERTIGO, RAMEAU PRELUDE, BACH FUGUE,
+HORN RONDO, DIALOGUE, FORCES, MODELS, MOTION, TOOLS and SOUNDS.
+Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 
@@ -3321,6 +3445,22 @@ to check the scores and `make bow-test` for string articulations.
 `make struck-listen` builds the editable [listening studies](reports/TF-M56c-LISTEN.md).
 `make struck-budget` times the presets, rolls, tremolo and both Bright Calls scenes.
 
+The six pieces after BRIGHT CALLS each have a score test, a listening
+target and a device probe. For example, [Rameau Prelude](../tools/rameau.c)
+uses separate score and performance tables. Run `make rameau-test` to
+compare the song and check every attack. After `./build.sh desktop`,
+`make rameau-listen` compares two renders and writes the master and stems
+to `build/m61/`. It uses FFmpeg to check loudness and true peak.
+
+| Song | Test | Listening files | Device probe |
+| --- | --- | --- | --- |
+| WINTER | `make winter-test` | `make winter-listen` | `./winter-budget-aarch64` |
+| KELLNER FANTASIA | `make kellner-test` | `make kellner-listen` | `./kellner-budget-aarch64` |
+| LE VERTIGO | `make vertige-test` | `make vertige-listen` | `./vertige-budget-aarch64` |
+| RAMEAU PRELUDE | `make rameau-test` | `make rameau-listen` | `./rameau-budget-aarch64` |
+| BACH FUGUE | `make fugue-test` | `make fugue-listen` | `./fugue-budget-aarch64` |
+| HORN RONDO | `make horn-rondo-test` | `make horn-rondo-listen` | `./horn-rondo-budget-aarch64` |
+
 After `./build.sh`, run `make brick-bench-pack`. Extract
 `build/brick-bench.tar.gz` in a writable location. From the extracted
 `brick-bench/` directory run `./budget-aarch64`,
@@ -3333,6 +3473,8 @@ fixtures and recording directory. The second probe sweeps zero through
 eight amps on centred and stereo chords, counts late blocks per scene
 and compares scalar and batched cost at eight tracks. Allow 5.33 ms
 per block. The chord targets are 1.76 ms mean and 2.55 ms p95.
+Run the six song probes above from the same directory for voice counts
+and callback times by scene.
 
 The “owner 4 tools” measurement
 uses every enabled track in the saved song. The stopped measurement
