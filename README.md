@@ -107,7 +107,7 @@ For captioned songs, switch on **Menu → System → Captions** and tap **L** fr
 | MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 4 |
 | FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 5 |
 | DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 6 |
-| [LE VERTIGE](#le-vertige) | [le-vertige.tfly](app/songs/le-vertige.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 7 |
+| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 7 |
 | [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 8 |
 | [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 9 |
 | [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 10 |
@@ -135,11 +135,11 @@ From slot 16 press **Right** seven times. Listen for the trumpet over recorder a
 
 From slot 16 press **Right** eight times, once past BRIGHT CALLS. Vivaldi’s complete F minor concerto RV 297 plays through scenes A–O in Vallotti at 415 Hz. Jump to E for the Largo’s pizzicato rain or G for the first steps on ice. [Scene and track guide](docs/MANUAL.md#winter) · [Score credits](CREDITS)
 
-WINTER and LE VERTIGE need the expanded song capacity. Version 0.10.0 rejects phrase or chain IDs of 128 and above and cannot load either song.
+WINTER and LE VERTIGO need the expanded song capacity. Version 0.10.0 rejects phrase or chain IDs of 128 and above and cannot load either song.
 
-### Le Vertige
+### Le Vertigo
 
-From 16 go **Right** nine times, one past WINTER. Follow Royer’s G minor rondeau on two harpsichord tracks in Vallotti at 415 Hz. Compare the hammered chords in D with the muted answer in G and the octave-bright finish in P. The 1746 print calls it *Le Vertigo*. [Playing guide](docs/MANUAL.md#le-vertige) · [Score credits](CREDITS)
+From 16 go **Right** nine times, one past WINTER. Follow Royer’s G minor rondeau on two harpsichord tracks in Vallotti at 415 Hz. Compare the hammered chords in D with the muted answer in G and the octave-bright finish in P. The 1746 print calls it *Le Vertigo*. [Playing guide](docs/MANUAL.md#le-vertigo) · [Score credits](CREDITS)
 
 ### KIT DEMO
 

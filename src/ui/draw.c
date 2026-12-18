@@ -208,7 +208,7 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
-    if (file==VERTIGE_FILE) return "LE VERTIGE";
+    if (file==VERTIGE_FILE) return "LE VERTIGO";
     if (file==WINTER_FILE) return "WINTER";
     if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";

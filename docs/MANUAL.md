@@ -589,10 +589,10 @@ Open a phrase to see how the instrument column changes the stroke.
 
 See the [edition and editorial notes](../CREDITS).
 
-### Le Vertige
+### Le Vertigo
 
 In **Menu → Load Song**, go **Right** nine times from 16 or **Left**
-seven times from DEMO. Choose LE VERTIGE and press **A** twice, then
+seven times from DEMO. Choose LE VERTIGO and press **A** twice, then
 **Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
 to follow the stops in VIEW. Save edits to a numbered slot.
 
@@ -2428,7 +2428,7 @@ hold **A** and press **left/right** for one ID or **up/down** for 16.
 The first normal launch opens the demo. Later launches restore `songs/autosave.tfly`, written
 on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and saving replaces
 the selected slot. DEMO, SOUNDS, TOOLS, MOTION, MODELS, FORCES, DIALOGUE, TUTORIAL,
-TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and LE VERTIGE are load-only choices. Writes use a temporary file and rename.
+TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS, WINTER and LE VERTIGO are load-only choices. Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
 under a different name to reopen the demo.
 

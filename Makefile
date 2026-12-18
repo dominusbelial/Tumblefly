@@ -109,11 +109,11 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/le-vertige.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/le-vertigo.tfly build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
-	cmp app/songs/le-vertige.tfly build/ui-fixture/songs/le-vertige.tfly
+	cmp app/songs/le-vertigo.tfly build/ui-fixture/songs/le-vertigo.tfly
 	cmp app/songs/winter.tfly build/ui-fixture/songs/winter.tfly
 	cmp app/songs/bright-calls.tfly build/ui-fixture/songs/bright-calls.tfly
 	cmp app/songs/bach.tfly build/ui-fixture/songs/bach.tfly
@@ -280,7 +280,7 @@ brick-bench-pack: capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budge
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/le-vertige.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 vertige-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/le-vertigo.tfly -C build capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 vertige-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -407,7 +407,7 @@ vertige-test:
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o build/vertige tools/vertige.c $(ENGINE) -lm
 	./build/vertige
-	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/vertige.tfly) | cmp app/songs/le-vertige.tfly -
+	(echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/vertige.tfly) | cmp app/songs/le-vertigo.tfly -
 	$(CC) $(CFLAGS) $(WARN) -o build/vertige-test tests/vertige.c $(ENGINE) -lm
 	./build/vertige-test
 	cmp build/vertige.tfly build/vertige-roundtrip.tfly

@@ -7,7 +7,7 @@ mkdir -p "$out"
 tmp=$(mktemp -d "$out/takes.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 for take in le-vertige repeat; do
-    build/desktop/tumblefly --render app/songs/le-vertige.tfly "$tmp/$take.wav" --bits 24 --stems
+    build/desktop/tumblefly --render app/songs/le-vertigo.tfly "$tmp/$take.wav" --bits 24 --stems
 done
 for suffix in '' -T1 -T2; do
     cmp "$tmp/le-vertige$suffix.wav" "$tmp/repeat$suffix.wav"

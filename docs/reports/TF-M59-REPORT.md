@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # TF-M59 · LE VERTIGE
 
-[Song](../../app/songs/le-vertige.tfly) · [Listening guide](TF-M59-LISTEN.md) · [Full WAV](../../build/m59/le-vertige.wav) · [Player guide](../MANUAL.md#le-vertige)
+[Song](../../app/songs/le-vertigo.tfly) · [Listening guide](TF-M59-LISTEN.md) · [Full WAV](../../build/m59/le-vertige.wav) · [Player guide](../MANUAL.md#le-vertigo)
 
 Royer’s G minor rondeau plays for **4:32.402** on two harpsichord tracks. Open **Menu → Load Song**, move right once from WINTER or left seven times from DEMO, press **A** twice, then **Start**. **Menu → System → Captions** enables the prompts. Tap **L** from PLAY for two lines in VIEW. Save edits to a numbered slot.
 
@@ -57,7 +57,7 @@ Vallotti gives the widest tonic minor third of these four and shares the least n
 ## Integration and compatibility
 
 * [ui.h](../../src/ui/ui.h) appends the built-in ID and maps display order separately. [editor.c](../../src/ui/editor.c) resolves the path and [draw.c](../../src/ui/draw.c) handles the label and scrollbar. All previous song IDs stay fixed, DEMO remains the startup choice and LE VERTIGE is load-only. No new controls or screen.
-* [README](../../README.md#le-vertige), [MANUAL](../MANUAL.md#le-vertige) and [TUTORIAL](../TUTORIAL.md) cover the song and navigation counts. [build.sh](../../build.sh) and [package.py](../../tools/package.py) ship the song. [Makefile](../../Makefile) integrates generation, ledger verification, listening renders, the UI fixture, cleanup and the Brick probe.
+* [README](../../README.md#le-vertigo), [MANUAL](../MANUAL.md#le-vertigo) and [TUTORIAL](../TUTORIAL.md) cover the song and navigation counts. [build.sh](../../build.sh) and [package.py](../../tools/package.py) ship the song. [Makefile](../../Makefile) integrates generation, ledger verification, listening renders, the UI fixture, cleanup and the Brick probe.
 * The 162,045-byte song uses TUMBLEFLY 7, 226 phrases, 32 chains and 16 SEQUENCE rows. All 16 scenes recall sounds with Cut. C and D each play twice. P ends with Stop. The 22 two-line cues have at most three per scene. No engine, DSP, render allocation, lock, record or version changes. Like WINTER the song needs M57 capacity. A reader limited to 128 phrases, including v0.10.0, cannot address the whole piece. A [desktop build of the v0.10.0 tag](../../build/m59/old-reader.log) returned exit 1 on line 224, `chain 17 3 128`.
 * I compared the pre-change desktop executable from 09f1620 and the new one on all 15 previous songs, both fixtures and constructed BRICKSYNTH 1–4 probes. The first run had a missing samples directory beside the saved executable and differed on sample tracks. After supplying identical factory samples, SHA-256 matched for **all 114 24-bit masters and stems**, including DEMO. [Baseline](../../build/m59/matched.sha) · [Updated](../../build/m59/new.sha) · [Probe script](../../build/m59/compat.sh). No external legacy collection was available.
 

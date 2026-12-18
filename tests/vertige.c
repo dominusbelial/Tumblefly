@@ -26,7 +26,7 @@ static uint64_t offset(int slot,int tick,int rem) {
 
 static void load(void) {
     char err[128];
-    assert(song_load(&s,"app/songs/le-vertige.tfly",err,sizeof err));
+    assert(song_load(&s,"app/songs/le-vertigo.tfly",err,sizeof err));
     assert(s.arrangement.length==N && s.arrangement.count==16 && !s.arrangement.loop && s.fx[LIMITER]);
     for (int i=0; i<N; i++) {
         int id=order[i]-'A', ticks=bars[id]*72;
