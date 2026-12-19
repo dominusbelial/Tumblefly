@@ -15,7 +15,8 @@ static void progress(void *data, int percent) {
 
 static int worker(void *data) {
     ExportJob *j=data;
-    bool ok=export_wav(j->engine,j->path,&j->plan,progress,j);
+    bool ok=j->usb ? usb_write(j->engine,"exports",&j->set,progress,j,&j->cancel) :
+                    export_wav(j->engine,j->path,&j->plan,progress,j);
     atomic_store(&j->progress,ok ? 100 : -1);
     return !ok;
 }
@@ -29,23 +30,35 @@ static void finish_export(UI *u) {
     free(j->engine);
     j->engine=NULL;
     j->pending=false;
-    ui_message(u,atomic_load(&j->progress)==100 ? j->path : "Export failed");
+    ui_message(u,atomic_load(&j->progress)==100 ? j->path :
+               atomic_load(&j->cancel) ? "Export cancelled" : "Export failed");
+    if (j->usb && !u->quit) export_preview(u);
 }
 
-void ui_export(UI *u) {
+// Both the preview and the worker must start with the pre-scene mix.
+bool export_preview(UI *u) {
     ExportJob *j=&u->job;
-    if (u->sampler.work.thread || u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
-        ui_message(u,"Finish recording first"); return;
-    }
     SceneState live;
     if (u->in_scene) {
         scene_capture(&live,&u->song);
         scene_restore(&u->song,&u->base,true,0);
     }
-    bool planned=export_plan(&u->song,0,&j->plan);
+    bool planned;
+    if (j->usb) {
+        j->preview=0;
+        j->set=(UsbSet){0};
+        j->error=mkdir("exports",0755) && errno!=EEXIST ? "Export media unavailable" :
+            usb_prepare(&u->song,u->bank,&j->request,"exports",&j->set);
+        planned=!j->error;
+    } else planned=export_plan(&u->song,0,&j->plan);
     if (u->in_scene) scene_restore(&u->song,&live,true,0);
-    if (!planned) { ui_message(u,"Too long for WAV"); return; }
-    if (mkdir("exports",0755) && errno!=EEXIST) { ui_message(u,"Cannot create exports"); return; }
+    return planned;
+}
+
+static bool standard_path(UI *u) {
+    ExportJob *j=&u->job;
+    if (!export_preview(u)) { ui_message(u,"Too long for WAV"); return false; }
+    if (mkdir("exports",0755) && errno!=EEXIST) { ui_message(u,"Cannot create exports"); return false; }
     for (int i=1; ; i++) {
         snprintf(j->path,sizeof j->path,"exports/%04d.wav",i);
         bool unused=access(j->path,F_OK) && errno==ENOENT;
@@ -55,9 +68,28 @@ void ui_export(UI *u) {
             snprintf(stem,sizeof stem,"exports/%04d-T%d.wav",i,t);
             unused=access(stem,F_OK) && errno==ENOENT;
         }
-        if (unused) break;
-        if (i==9999) { ui_message(u,"No export slot"); return; }
+        if (unused) return true;
+        if (i==9999) { ui_message(u,"No export slot"); return false; }
     }
+}
+
+void ui_export(UI *u) {
+    ExportJob *j=&u->job;
+    if (u->sampler.work.thread || u->notes || atomic_load(&u->queue->input.state) || u->writing || u->capture || u->recording || atomic_load(&u->queue->ready)) {
+        ui_message(u,"Finish recording first"); return;
+    }
+    if (j->usb) {
+        UsbSet prior=j->set;
+        export_preview(u);
+        if (j->error) { ui_message(u,j->error); return; }
+        if (strcmp(prior.leaf,j->set.leaf) || prior.mask!=j->set.mask || prior.bytes!=j->set.bytes) {
+            ui_message(u,"Plan changed - review first");
+            return;
+        }
+        j->plan=j->set.plan;
+        snprintf(j->path,sizeof j->path,"exports/%s",j->set.leaf);
+    } else if (!standard_path(u)) return;
+    atomic_store(&j->cancel,false);
     j->engine=malloc(sizeof *j->engine);
     if (!j->engine) { ui_message(u,"Out of memory"); return; }
     ui_restore_base(u);

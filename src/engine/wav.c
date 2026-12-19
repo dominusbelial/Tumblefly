@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine.h"
+#define _GNU_SOURCE
+#include "usb.h"
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 #include <math.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,7 +111,7 @@ bool sample_save(const Sample *s, const char *path) {
 
 // Merge local step deadlines just like the player. Only Tracker tempo
 // commands can change the duration. Jitter never moves a tempo command.
-static double grid_seconds(const Song *s, uint64_t end) {
+static double grid_seconds(const Song *s, uint64_t end, int *effective) {
     int bpm=s->bpm, row[TRACKS]={0}, pos[TRACKS]={0};
     uint64_t frames=0, clock=0, next[TRACKS], step[TRACKS]={0};
     for (int t=0; t<TRACKS; t++)
@@ -126,6 +131,8 @@ static double grid_seconds(const Song *s, uint64_t end) {
             }
             if (next[t]<due) due=next[t];
         }
+        if (!frames) *effective=bpm;
+        else if (bpm!=*effective) *effective=0;
         uint64_t count=(due-clock+bpm-1)/bpm;
         clock+=count*bpm;
         frames+=count;
@@ -133,8 +140,7 @@ static double grid_seconds(const Song *s, uint64_t end) {
     return (frames-(clock-end)/(double)bpm)/RATE;
 }
 
-bool export_plan(const Song *s, double seconds, Plan *p) {
-    const int *v=s->output;
+static bool plan_for(const Song *s, const int *v, double seconds, Plan *p) {
     for (int i=0; i<EXPORT_FIELDS; i++)
         if (v[i]<output_min[i] || v[i]>output_max[i]) return false;
     if (v[BPM_MIN]>v[BPM_MAX]) return false;
@@ -151,7 +157,7 @@ bool export_plan(const Song *s, double seconds, Plan *p) {
         uint64_t end=v[LENGTH_MODE]==BY_BARS ? v[BARS]*bar_units(s) :
                      (uint64_t)song_bars(s)*STEPS*STEP_UNITS;
         p->bars=end/bar_units(s);
-        seconds=grid_seconds(s,end);
+        seconds=grid_seconds(s,end,&p->effective);
     } else if (!seconds) seconds=v[CENTISECONDS]/100.0;
     if (!isfinite(seconds) || seconds<=0 || seconds>21600) return false;
     p->frames=llround(seconds*p->rate);
@@ -180,6 +186,27 @@ bool export_plan(const Song *s, double seconds, Plan *p) {
     return true;
 }
 
+bool export_plan(const Song *s, double seconds, Plan *p) {
+    return plan_for(s,s->output,seconds,p);
+}
+
+bool usb_plan(const Song *s, bool stems, Plan *p) {
+    int v[EXPORT_FIELDS];
+    memcpy(v,default_output,sizeof v);
+    v[LENGTH_MODE]=WHOLE_SONG;
+    v[SAMPLE_RATE]=1;
+    v[BIT_DEPTH]=0;
+    v[STEMS]=stems;
+    if (!plan_for(s,v,0,p)) return false;
+    const Arrangement *a=&s->arrangement;
+    for (int i=0; i<a->length; i++) {
+        const SongScene *c=&a->scene[a->order[i]];
+        if (!i) p->effective=c->ramp ? s->bpm : c->state.bpm;
+        if (p->effective!=c->state.bpm) p->effective=0;
+    }
+    return true;
+}
+
 enum { TAPS=32, PHASES=147, CHANNELS=2*(1+TRACKS) };
 // 48000 -> 44100 advances 160/147 samples per frame. Precompute a
 // normalized windowed sinc for each fractional position, shared by stems.
@@ -203,26 +230,12 @@ static void pcm(FILE *f, int bits, float x) {
     if (bits==24) fputc(((unsigned)n>>16)&255,f);
 }
 
-bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(void *,int), void *data) {
-    int files=1, track[1+TRACKS];
-    int mask=export_tracks(&e->song);
-    if (p->stems) for (int t=0; t<TRACKS; t++)
-        if (mask&(1<<t)) track[files++]=t;
-    FILE *f[1+TRACKS]={0};
-    char name[1+TRACKS][4096], temp[1+TRACKS][4104];
-    size_t len=strlen(path);
-    if (len+12>=sizeof name[0]) return false;
-    if (len>=4 && !strcmp(path+len-4,".wav")) len-=4;
+bool wav_stream(Engine *e, const Plan *p, FILE **f, const int *track, int files,
+                void (*progress)(void *,int), void *data, const atomic_bool *cancel) {
     bool ok=true;
-    int opened=0;
     for (int i=0; i<files; i++) {
-        if (i) snprintf(name[i],sizeof name[i],"%.*s-T%d.wav",(int)len,path,track[i]+1);
-        else strcpy(name[i],path);
-        snprintf(temp[i],sizeof temp[i],"%.*s.tmp",(int)sizeof name[i]-1,name[i]);
-        f[i]=fopen(temp[i],"wbx");
-        if (!f[i]) { ok=false; break; }
-        opened++;
         header(f[i],p->frames,p->rate,p->bits,2);
+        if (ferror(f[i])) return false;
     }
     Engine *storage=NULL;
     if (e->song.arrangement.length && !e->outgoing) {
@@ -269,16 +282,55 @@ bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(voi
         if (!(n%4096)) {
             for (int i=0; i<files; i++) if (ferror(f[i])) ok=false;
             if (progress) progress(data,(uint64_t)n*100/p->frames);
+            if (cancel && atomic_load(cancel)) ok=false;
         }
     }
     e->tempo_lock=e->offline=false;
     if (storage) { e->outgoing=NULL; free(storage); }
+    return ok;
+}
+
+bool export_wav(Engine *e, const char *path, const Plan *p, void (*progress)(void *,int), void *data) {
+    int files=1, track[1+TRACKS];
+    int mask=export_tracks(&e->song);
+    if (p->stems) for (int t=0; t<TRACKS; t++)
+        if (mask&(1<<t)) track[files++]=t;
+    FILE *f[1+TRACKS]={0};
+    char name[1+TRACKS][4096], temp[1+TRACKS][4104];
+    size_t len=strlen(path);
+    if (len+12>=sizeof name[0]) return false;
+    if (len>=4 && !strcmp(path+len-4,".wav")) len-=4;
+    bool ok=true;
+    bool fresh[1+TRACKS]={0};
+    struct stat identity[1+TRACKS];
+    int opened=0;
+    for (int i=0; i<files; i++) {
+        if (i) snprintf(name[i],sizeof name[i],"%.*s-T%d.wav",(int)len,path,track[i]+1);
+        else strcpy(name[i],path);
+        snprintf(temp[i],sizeof temp[i],"%.*s.tmp",(int)sizeof name[i]-1,name[i]);
+        // Preserve explicit Standard overwrites. A fresh path stays exclusive
+        // through publication, even if another renderer finishes first.
+        struct stat st;
+        fresh[i]=lstat(name[i],&st) && errno==ENOENT;
+        f[i]=fopen(temp[i],"wbx");
+        if (!f[i]) { ok=false; break; }
+        opened++;
+        if (fstat(fileno(f[i]),&identity[i])) { ok=false; break; }
+    }
+    if (ok) ok=wav_stream(e,p,f,track,files,progress,data,NULL);
     for (int i=0; i<opened; i++) {
         if (ferror(f[i])) ok=false;
         if (fclose(f[i])) ok=false;
     }
     for (int i=opened-1; i>=0; i--) {
-        if (ok && rename(temp[i],name[i])) ok=false;
+        if (ok && renameat2(AT_FDCWD,temp[i],AT_FDCWD,name[i],fresh[i] ? RENAME_NOREPLACE : 0)) {
+            ok=false;
+            for (int k=i+1; k<opened; k++) {
+                struct stat st;
+                if (fresh[k] && !lstat(name[k],&st) && st.st_dev==identity[k].st_dev &&
+                    st.st_ino==identity[k].st_ino) remove(name[k]);
+            }
+        }
         if (!ok) remove(temp[i]);
     }
     if (ok && progress) progress(data,100);

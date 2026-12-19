@@ -126,7 +126,7 @@ static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
     u->prefs.ui_scale=UI_AUTO;
     u->compact_output=u->letterbox=true;
     ui_draw(u,square_renderer,u->live.position);
-    if (concert || !strncmp(name+1,"llanos-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
+    if (concert || !strncmp(name+1,"usb-",4) || !strncmp(name+1,"llanos-",7) || !strncmp(name+1,"struck-",7) || !strncmp(name+1,"capacity-",9) || !strncmp(name+1,"wind-",5) || !strncmp(name+1,"bow-",4) || !strncmp(name+1,"baroque-",8) || !strncmp(name+1,"metal-",6) || !strncmp(name+1,"rock-",5) || !strncmp(name+1,"tab-",4) || !strncmp(name+1,"view-",5) || !strncmp(name+1,"caption-",8) || !strncmp(name+1,"vary-",5)) {
         snprintf(path,sizeof path,"%.*s/square-%s",(int)(name-file),file,name+1);
         assert(!SDL_SaveBMP(square,path));
     }
@@ -615,6 +615,115 @@ static void shared_test(void) {
     puts("Shared sounds, repeated links and capacity rollback passed");
 }
 
+static void portable_test(UI *u, Engine *e, SDL_Surface *surface, SDL_Renderer *renderer) {
+    static Song before;
+    before=u->song;
+    UsbRequest suggestion;
+    usb_suggest(&suggestion,&before,3,NULL);
+    assert(!strcmp(suggestion.title,"Idea 03"));
+    strcpy(before.title,"Early Sun v2");
+    usb_suggest(&suggestion,&before,3,NULL);
+    assert(!strcmp(suggestion.title,"Early Sun v2"));
+    before=u->song;
+    choose(u,EXPORT_WAV);
+    assert(!u->job.usb && !strcmp(u->job.request.title,"DEMO"));
+    press(u,UP);
+    assert(u->cursor[EXPORT]==EXPORT_FIELDS);
+    capture(u,surface,renderer,"../usb-standard.bmp");
+    press(u,EDIT);
+    assert(u->picker==EXPORT_PICKER);
+    press(u,DOWN);
+    capture(u,surface,renderer,"../usb-preset.bmp");
+    press(u,EDIT);
+    assert(u->job.usb && !u->job.error && u->job.set.files==1 && !u->job.request.key);
+    assert(u->job.set.plan.frames==94500 && !u->job.set.plan.stems);
+    // Arrange a tempo ramp then restore the fixture before running the worker.
+    scene_add(&u->song,0);
+    SongScene *c=u->song.arrangement.scene;
+    c->ramp=1;
+    c->state.bpm=130;
+    c->transpose=2;
+    assert(export_preview(u) && !u->job.set.plan.effective && u->job.set.check_key);
+    assert(!strcmp(u->job.set.leaf,"DEMO.wav"));
+    capture(u,surface,renderer,"../usb-variable.bmp");
+    c->bars=10000;
+    assert(!export_preview(u));
+    capture(u,surface,renderer,"../usb-limit.bmp");
+    press(u,START);
+    assert(!u->job.pending);
+    u->message_until=0;
+    u->song=before;
+    assert(export_preview(u));
+    press(u,DOWN); press(u,EDIT);
+    assert(u->picker==EXPORT_NAME);
+    press(u,AUDITION); press(u,EDIT); press(u,CLEAR);
+    assert(!strcmp(u->job.request.title,"DEMO"));
+    press(u,EDIT);
+    for (int i=0; i<4; i++) press(u,AUDITION);
+    press(u,START);
+    assert(u->picker==EXPORT_NAME);
+    u->message_until=0;
+    for (const char *c="PULSO"; *c; c++) {
+        u->job.key=*c-'A';
+        press(u,EDIT);
+    }
+    capture(u,surface,renderer,"../usb-title.bmp");
+    press(u,START);
+    press(u,DOWN); press(u,EDIT);
+    press(u,AUDITION);
+    capture(u,surface,renderer,"../usb-bpm.bmp");
+    press(u,RIGHT);
+    press(u,EDIT);
+    assert(u->job.request.bpm==122);
+    press(u,DOWN); press(u,EDIT);
+    for (int i=0; i<3; i++) press(u,UP);
+    capture(u,surface,renderer,"../usb-key.bmp");
+    press(u,EDIT);
+    assert(u->job.request.key==22 && !strcmp(u->job.set.leaf,"PULSO 122 Am.wav"));
+    press(u,DOWN); press(u,EDIT); press(u,RIGHT);
+    capture(u,surface,renderer,"../usb-stems.bmp");
+    press(u,EDIT);
+    assert(u->job.set.files==4 && u->job.set.bytes==1512176);
+    capture(u,surface,renderer,"../usb-plan.bmp");
+    press(u,L);
+    assert(u->job.preview==3);
+    capture(u,surface,renderer,"../usb-track.bmp");
+    press(u,HELP);
+    assert(u->help);
+    capture(u,surface,renderer,"../usb-help.bmp");
+    press(u,CLEAR);
+    for (int i=0; i<2; i++) {
+        press(u,START);
+        assert(u->job.pending && !u->playing);
+        if (!i) {
+            capture(u,surface,renderer,"../usb-progress.bmp");
+            press(u,CLEAR);
+        }
+        play_blocks(u,e,1);
+        Uint32 until=SDL_GetTicks()+10000;
+        while (u->job.pending && !SDL_TICKS_PASSED(SDL_GetTicks(),until)) { ui_update(u); SDL_Delay(1); }
+        assert(!u->job.pending && atomic_load(&u->job.progress)==(i ? 100 : -1));
+        if (!i) assert(access(u->job.path,F_OK));
+    }
+    assert(!strcmp(u->job.set.leaf,"PULSO 122 Am 2.wav"));
+    for (int i=0; i<=3; i++) {
+        char path[80]="exports/";
+        usb_leaf(path+8,"PULSO 122 Am.wav",i);
+        Sample sample={0};
+        assert(sample_load(&sample,path) && sample.frames==94500 && sample.rate==44100);
+        free(sample.pcm);
+        assert(!remove(path));
+    }
+    assert(!memcmp(&before,&u->song,sizeof before));
+    press(u,CLEAR);
+    choose(u,EXPORT_WAV);
+    assert(!u->job.usb);
+    u->cursor[EXPORT]=0;
+    press(u,CLEAR);
+    u->message_until=0;
+    puts("USB preview, labels, stems, cancel and worker passed");
+}
+
 static void simple_test(SDL_Surface *surface, SDL_Renderer *renderer, const Song *demo) {
     static UI u;
     static Engine e;
@@ -946,6 +1055,7 @@ static void track_test(SDL_Surface *surface, SDL_Renderer *renderer) {
     ui_init(&u,&q,&bank,&demo);
     int tiles[TRACKS];
     assert(simple_tiles(&demo,tiles)==4 && tiles[3]==EMPTY && demo.enabled==7);
+    portable_test(&u,&e,surface,renderer);
     press(&u,START);
     assert(play_blocks(&u,&e,TRAIL)>0.01f);
     capture(&u,surface,renderer,"../three.bmp");
@@ -1776,6 +1886,11 @@ static void arrangement_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(a->length==1);
     press(&u,CLEAR);
     choose(&u,EXPORT_WAV); u.song.output[LENGTH_MODE]=WHOLE_SONG;
+    u.cursor[EXPORT]=EXPORT_FIELDS;
+    press(&u,RIGHT);
+    assert(u.job.usb && !u.job.error && u.job.set.plan.music==42000);
+    press(&u,LEFT);
+    assert(!u.job.usb);
     press(&u,START);
     assert(u.job.pending && u.job.plan.arranged && u.job.plan.music==42000);
     play_blocks(&u,&e,1);

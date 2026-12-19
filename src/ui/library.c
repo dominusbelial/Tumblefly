@@ -427,20 +427,24 @@ static void remove_sample(UI *u) {
     if (save_names(u)) ui_message(u,"Deleted");
 }
 
-bool name_action(Sampler *a, int action) {
-    int n=strlen(a->draft);
+bool name_edit(char *draft, int limit, int *key, int action) {
+    int n=strlen(draft);
     if (action<=RIGHT) {
         const int step[]={-10,10,-1,1};
-        a->key=(a->key+step[action]+40)%40;
-    } else if (action==AUDITION || (action==EDIT && a->key==38)) {
-        if (n) a->draft[n-1]=0;
-    } else if (action==START || (action==EDIT && a->key==39)) {
+        *key=(*key+step[action]+40)%40;
+    } else if (action==AUDITION || (action==EDIT && *key==38)) {
+        if (n) draft[n-1]=0;
+    } else if (action==START || (action==EDIT && *key==39)) {
         return true;
-    } else if (action==EDIT && n<NAME_LEN) {
-        a->draft[n]=keyboard[a->key];
-        a->draft[n+1]=0;
+    } else if (action==EDIT && n<limit) {
+        draft[n]=keyboard[*key];
+        draft[n+1]=0;
     }
     return false;
+}
+
+bool name_action(Sampler *a, int action) {
+    return name_edit(a->draft,NAME_LEN,&a->key,action);
 }
 
 static void dialog(UI *u, int action) {

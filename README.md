@@ -393,7 +393,7 @@ Open **SONG → MIDI OUT** to route a track to a device and channel. [MIDI routi
 
 ### Export a song or score a video
 
-Choose **Menu → Export** for Song, Bars, Seconds or Score. Set bit depth, sample rate and stems, then press **Start**. [Export options](docs/MANUAL.md#export-a-song-or-score-a-video)
+**Menu → Export** opens in **Standard** for Song, Bars, Seconds or Score with your saved depth, rate and stem settings. For a named full song, press **A** on **Preset** and choose **USB WAV**. Check the title, BPM and optional key, then press **Start**. The original-level stereo mix goes to `exports/` as 16-bit PCM at 44.1 kHz. Turn on Stems for individual tracks and use **L/R** to preview each filename. Download the files from **Transfer → Exports**. [Export controls and limits](docs/MANUAL.md#export-a-song-or-score-a-video)
 
 ## Wi-Fi file transfer
 
@@ -413,6 +413,7 @@ build/desktop/tumblefly --joystick
 
 ```sh
 build/desktop/tumblefly --render app/songs/demo.tfly build/demo.wav --whole --rate 48000 --bits 24 --stems
+build/desktop/tumblefly --render app/songs/demo.tfly build/ --usb --title "First take"
 ```
 
 The renderer opens no audio device. See [duration, score and stem options](docs/MANUAL.md#playback-and-offline-export).

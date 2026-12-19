@@ -113,6 +113,17 @@ with tempfile.TemporaryDirectory(dir="build") as tmp:
     assert len(json.loads(call(200, "/list/0/instruments/PIANO")[0])) == 2
     assert call(200, "/file/instruments/PIANO/060-080.wav")[0] == wav
     call(403, "/file/instruments/PIANO/060-080.wav", "PUT", wav)
+    leaf = "Pulso-A 129 Bbm 2 T3.wav"
+    exported = root/"exports"/leaf
+    exported.write_bytes(wav)
+    assert leaf in {row[0] for row in json.loads(call(200, "/list/0/exports")[0])}
+    path = "/file/exports/"+leaf.replace(" ", "%20")
+    for status, args in [(200, {}), (206, {"Range": "bytes=4-"})]:
+        payload, headers = call(status, path, **args)
+        assert payload == (wav[4:] if args else wav)
+        assert headers["Content-Disposition"] == f'attachment; filename="{leaf}"'
+    call(403, path, "PUT", wav)
+    exported.unlink()
     jam = "/file/exports/jam-0009.wav"
     assert call(200, jam)[0] == data
     assert int(call(200, jam, "HEAD")[1]["Content-Length"]) == len(data)

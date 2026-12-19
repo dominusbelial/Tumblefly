@@ -2947,12 +2947,51 @@ playing scene. Live solo clears at the next scene change.
 
 ### Export a song or score a video
 
-Choose **Menu → Export**. Choose Song, Bars, Seconds or Score.
+Open **Menu → Export**. Each visit starts with **Standard**. Press **A** on
+**Preset** to choose Standard or USB WAV. **Y** shows help and **B** backs out.
+
+**Standard** keeps the song’s saved settings. Choose Song, Bars, Seconds or Score.
 Set the bit depth, rate and stems option. On TIME use left/right for minutes, A +
 up/down for seconds and A + left/right for hundredths. Score also uses BPM MIN and
 BPM MAX. The page previews the plan. **Start** stops playback and renders to the
 next numbered WAV in the data folder under `exports/`. Let the worker finish before
 quitting. **B** returns to PLAY.
+
+**USB WAV** renders the full song at the original level. Each file is stereo
+16-bit linear PCM at 44.1 kHz with a 44-byte RIFF header. The same order,
+tempo changes and arrangement release apply. These choices last for this
+visit to Export. They leave the song title, variation history and Standard
+settings alone.
+
+1. Move up or down and press **A** to open a row. On **Title** the suggestion
+   comes from the variation, built-in song or slot (for example, `Idea 03`).
+   Use the D-pad to choose characters, **A** to type, **X** to erase and
+   **Start** or **OK** to keep the title. **B** discards the edit.
+2. Check **BPM**. Auto uses a steady tempo and omits the number if it changes.
+   Select Omit or a manual label from 40 to 300. **X** jumps to the song tempo,
+   left/right move ten and up/down move one. A label never changes playback.
+3. **Key** starts at Omit. Choose a major or minor key only when you know the
+   sounding key. Check tuning, Lift and key changes. Leave ambiguous material
+   or drums unlabelled. Accidentals use flats, for example `Bbm`.
+4. **Stems** starts off. Enable it for one dry WAV per enabled track alongside
+   the master. Use **L/R** to review filenames, duration, file count and total
+   size. **Start** confirms the labels and starts export. **B** during USB
+   rendering cancels the set. Wait for completion before removing media.
+
+Files land in `exports/` under the app data folder. Download from **Menu →
+Transfer** in the browser’s Exports list, then copy to your USB drive. Titles
+allow ASCII letters, digits, spaces and hyphens. Leading and trailing separators
+drop out and repeated separators collapse. Use 1–43 characters after cleanup
+and avoid reserved names such as `AUX`, `CON`, `COM1` and `LPT1`. The name
+carries the labels. There are no embedded tags. If any destination is taken,
+even with different capitalization, the entire set gets the same take number,
+for example `Pulso 129 Am 2.wav` and `Pulso 129 Am 2 T3.wav`.
+
+Each complete file must be under 2,000,000,000 bytes. Keep free space for
+twice the displayed set size plus 4 MiB. Restore missing samples, instruments
+or the optional pack if prompted. A changed take or file set asks you to
+review the new preview and press **Start** again. After an interrupted power
+supply, leftover temporary files are skipped on the next export.
 
 ### Remap input
 
@@ -2995,6 +3034,7 @@ Cancelling at startup without a working manual map exits safely.
 ```sh
 build/desktop/tumblefly --demo 16
 build/desktop/tumblefly --render app/songs/demo.tfly build/whole.wav
+build/desktop/tumblefly --render app/songs/demo.tfly build/ --usb --title "First take" --bpm omit --stems
 build/desktop/tumblefly --render app/songs/demo.tfly build/loop.wav --bars 8 --stems
 build/desktop/tumblefly --render app/songs/demo.tfly build/cue.wav --seconds 12.5 --rate 44100
 build/desktop/tumblefly --render app/songs/demo.tfly build/video.wav \
@@ -3004,7 +3044,15 @@ build/desktop/tumblefly --render app/songs/demo.tfly build/video.wav \
 The timed demo opens the window and audio stream, plays automatically and skips autosave.
 The exit log counts callbacks exceeding their frame budget. Offline export opens no
 window or sound device. Both file arguments use the caller's working directory.
-The CLI defaults to one complete order cycle (`--whole`) and the master alone.
+With `--usb`, give an existing output **directory** as the second path.
+The renderer prints the planned names and size. Add `--title "Pulso"`,
+`--key Am` (or a flat key such as `Db` or `Bbm`), `--bpm 129` or `--bpm omit`
+and optionally `--stems`. The same USB defaults and checks apply as on the
+handheld. Omit key to leave it unknown and omit the BPM option for Auto.
+Length, rate, depth and score options belong to Standard. Interrupting a
+USB render with Ctrl+C cancels the set and removes its temporary files.
+
+In Standard the second path names the master WAV. The CLI defaults to one complete order cycle (`--whole`) and the master alone.
 The old positional seconds argument still works. Bit depth (16/24), rate (48000/44100)
 and score tempo limits default to the song settings. Each stereo RIFF file must fit
 the 32-bit chunk size and the duration limit of 21600 seconds.
@@ -3018,7 +3066,7 @@ that cannot fit a bar and release use a partial bar. Time and score targets roun
 the nearest output frame. A 157.40-second video at 48 kHz gets 7,555,200 frames.
 
 `--stems` writes one dry file per enabled track, keeping its number.
-For example, T1 and T3 produce `-T1.wav` and `-T3.wav`. All files share
+For example, T1 and T3 produce `-T1.wav` and `-T3.wav` in Standard or ` T1.wav` and ` T3.wav` in USB WAV. All files share
 one render pass, clock, sample rate, length and any final fade. Tracks include
 patch processing, level, pan, AMP, mute, solo and any per-track ducking including Pump. They
 are tapped before sends, master filter, performance processing, EQ, Glue,

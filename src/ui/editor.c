@@ -95,6 +95,7 @@ void ui_init(UI *u, Queue *q, Bank *bank, const Song *song) {
     atomic_init(&q->tape_ready,0);
     atomic_init(&q->stopped,0);
     atomic_init(&u->job.progress,0);
+    atomic_init(&u->job.cancel,false);
     bank_warning(u);
     history_reset(u);
     ui_select_scene(u);
@@ -407,6 +408,60 @@ static void song_path(char path[64], int file) {
     else snprintf(path,64,"songs/%02d.tfly",file);
 }
 
+const char *file_label(int file, char *buf, size_t size) {
+    if (file==0) return "DEMO";
+    if (file==TUTORIAL_FILE) return "TUTORIAL";
+    if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
+    if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
+    if (file==BACH_FILE) return "BACH";
+    if (file==CALLS_FILE) return "BRIGHT CALLS";
+    if (file==KELLNER_FILE) return "KELLNER";
+    if (file==VERTIGE_FILE) return "LE VERTIGO";
+    if (file==RAMEAU_FILE) return "RAMEAU PRELUDE";
+    if (file==FUGUE_FILE) return "BACH FUGUE";
+    if (file==RONDO_FILE) return "HORN RONDO";
+    if (file==GOLDBERG_FILE) return "GOLDBERG VAR. 1";
+    if (file==COURANTE_FILE) return "COURANTE";
+    if (file==ZUMBA_FILE) return "ZUMBA QUE ZUMBA";
+    if (file==SEIS_FILE) return "SEIS DERECHO";
+    if (file==GABAN_FILE) return "GABAN";
+    if (file==ZUMBA_START_FILE) return "ZUMBA START";
+    if (file==WINTER_FILE) return "WINTER";
+    if (file==WTC_FILE) return "BACH WTC";
+    if (file==KIT_FILE) return "KIT DEMO";
+    if (file==DIALOGUE_FILE) return "DIALOGUE";
+    if (file==FORCES_FILE) return "FORCES";
+    if (file==MODELS_FILE) return "MODELS";
+    if (file==MOTION_FILE) return "MOTION";
+    if (file==TOOLS_FILE) return "TOOLS";
+    if (file==SOUNDS_FILE) return "SOUNDS";
+    if (file==NEW_FILE) return "NEW";
+    snprintf(buf,size,"%02d",file);
+    return buf;
+}
+
+void usb_suggest(UsbRequest *r, const Song *s, int file, const char *path) {
+    *r=(UsbRequest){.bpm=USB_AUTO};
+    if (path) {
+        const char *leaf=strrchr(path,'/');
+        leaf=leaf ? leaf+1 : path;
+        for (int i=0; i<NEW_FILE; i++) {
+            char candidate[64];
+            song_path(candidate,i);
+            if (!strcmp(leaf,candidate+6)) { file=i; break; }
+        }
+    }
+    const char *label=s->title;
+    if (!*label && (file==0 || (file>=TUTORIAL_FILE && file<NEW_FILE)))
+        label=file_label(file,NULL,0);
+    char clean[USB_TITLE+1];
+    snprintf(clean,sizeof clean,"%.*s",USB_TITLE,label);
+    for (char *c=clean; *c; c++)
+        if (!strchr("abcdefghijklmnopqrstuvwxyz" SOUND_KEYS,*c)) *c=' ';
+    if (!usb_title(r->title,clean))
+        snprintf(r->title,sizeof r->title,"Idea %02d",file>0 && file<TUTORIAL_FILE ? file : 1);
+}
+
 static void file_action(UI *u, bool save) {
     if (!save && deck_exists(u) && u->deck.prompt!=ASK_LOAD) {
         u->deck.prompt=ASK_LOAD;
@@ -706,6 +761,13 @@ static void change(UI *u, int d, bool coarse, bool reset) {
     int y=u->cursor[u->screen], *v, min=0, max=100, def=EMPTY, jump=16;
     switch (u->screen) {
     case EXPORT:
+        if (y==EXPORT_FIELDS || (u->job.usb && y==USB_PRESET)) {
+            u->job.usb=!reset && !u->job.usb;
+            u->cursor[EXPORT]=u->job.usb ? USB_PRESET : EXPORT_FIELDS;
+            if (u->job.usb) export_preview(u);
+            return;
+        }
+        if (u->job.usb) return;
         v=&u->song.output[y];
         min=output_min[y]; max=output_max[y]; def=default_output[y];
         if (y==BPM_MIN) max=u->song.output[BPM_MAX];
@@ -978,14 +1040,17 @@ static void direction(UI *u, int action) {
     } else if (vertical) {
         int type=u->song.source[u->track].param[SOURCE_TYPE];
         const int heights[SCREENS]={[SEQUENCE]=ROWS+3,[CHAIN]=STEPS,[PHRASE]=STEPS,[MATRIX]=MODS+LFOS,
-            [SOURCE]=source_rows(type)+source_extra(type)+2,[BUS]=BUS_ROWS,[EXPORT]=EXPORT_FIELDS};
+            [SOURCE]=source_rows(type)+source_extra(type)+2,[BUS]=BUS_ROWS,[EXPORT]=u->job.usb ? USB_ROWS : EXPORT_FIELDS+1};
         int *y=&u->cursor[u->screen];
         *y=(*y-d+heights[u->screen])%heights[u->screen];
         if (u->cursor[MATRIX]>=MODS && u->mod_column>=LFO_FIELDS) u->mod_column=LFO_FIELDS-1;
     } else if (u->screen==SEQUENCE || u->screen==SOURCE || u->screen==BUS) {
         u->track=bound(u->track+d,0,TRACKS-1);
         u->cursor[SOURCE]=0;
-    } else if (u->screen==EXPORT && u->cursor[EXPORT]==CENTISECONDS) {
+    } else if (u->screen==EXPORT && (u->cursor[EXPORT]==EXPORT_FIELDS ||
+               (u->job.usb && u->cursor[EXPORT]==USB_PRESET))) {
+        change(u,d,false,false);
+    } else if (u->screen==EXPORT && !u->job.usb && u->cursor[EXPORT]==CENTISECONDS) {
         int *v=&u->song.output[CENTISECONDS];
         *v=bound(*v+d*6000,1,output_max[CENTISECONDS]);
         history_record(u,NULL);
@@ -1081,6 +1146,11 @@ static void page(UI *u, int index) {
     if (index==SOUND && u->sound_row>=sound_rows(u)) u->sound_row=CATEGORY;
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (index==SOURCE && u->cursor[SOURCE]>=source_rows(type)+source_extra(type)+2) u->cursor[SOURCE]=0;
+    if (index==EXPORT) {
+        if (u->job.usb) u->cursor[EXPORT]=EXPORT_FIELDS;
+        u->job.usb=false;
+        usb_suggest(&u->job.request,&u->song,u->active_file,NULL);
+    }
     if (index==ARRANGE) {
         if (u->block>=u->song.arrangement.length) u->block=0;
         u->arrange_row=TIMELINE;
@@ -2455,8 +2525,59 @@ static void step_action(UI *u, int action) {
     transition(u);
 }
 
+// BPM choices 0 and 1 are automatic and omitted. The rest span 40..300.
+int export_choices(const UI *u) {
+    int row=u->cursor[EXPORT];
+    return row==USB_BPM ? 263 : row==USB_KEY ? USB_KEYS : 2;
+}
+
+static void open_export_choice(UI *u) {
+    ExportJob *j=&u->job;
+    int row=u->cursor[EXPORT];
+    u->picker=EXPORT_PICKER;
+    u->pick=j->usb;
+    if (row==USB_NAME) {
+        strcpy(j->draft,j->request.title);
+        j->key=0;
+        u->picker=EXPORT_NAME;
+    } else if (row==USB_KEY) u->pick=j->request.key;
+    else if (row==USB_BPM) u->pick=j->request.bpm>0 ? j->request.bpm-38 : j->request.bpm+1;
+    else if (row==USB_STEMS) u->pick=j->request.stems;
+    transition(u);
+}
+
+static void export_choice(UI *u, int action) {
+    ExportJob *j=&u->job;
+    int row=u->cursor[EXPORT];
+    if (action!=CLEAR && action!=MENU) {
+        if (u->picker==EXPORT_NAME) {
+            if (!name_edit(j->draft,USB_TITLE,&j->key,action)) return;
+            if (!usb_title(j->request.title,j->draft)) { ui_message(u,"Invalid USB title"); return; }
+        } else if (action<=RIGHT) {
+            int n=export_choices(u);
+            int by=action<=DOWN || n==2 ? 1 : row==USB_BPM ? 10 : 6;
+            u->pick=(u->pick+n+(action==UP || action==LEFT ? -by : by))%n;
+            return;
+        } else if (action==AUDITION && row==USB_BPM) {
+            u->pick=(j->set.plan.effective ? j->set.plan.effective : u->song.bpm)-38;
+            return;
+        } else if (action!=EDIT) return;
+        else if (row==USB_BPM) j->request.bpm=u->pick<2 ? u->pick-1 : u->pick+38;
+        else if (row==USB_KEY) j->request.key=u->pick;
+        else if (row==USB_STEMS) j->request.stems=u->pick;
+        else {
+            j->usb=u->pick;
+            u->cursor[EXPORT]=j->usb ? USB_PRESET : EXPORT_FIELDS;
+        }
+        if (j->usb) export_preview(u);
+    }
+    u->picker=NO_PICKER;
+    transition(u);
+}
+
 static void picker_action(UI *u, int action) {
     if (!ui_room(u)) return;
+    if (u->picker==EXPORT_PICKER || u->picker==EXPORT_NAME) { export_choice(u,action); return; }
     if (u->picker>=STEP_EDITOR) { step_action(u,action); return; }
     if (u->picker>=PRESET_PICKER) { sound_action(u,action); return; }
     if (u->picker>=SETUP_PICKER) { setup_action(u,action); return; }
@@ -3329,7 +3450,11 @@ void ui_action(UI *u, int action, bool down) {
         }
         return;
     }
-    if (u->job.pending) { u->consumed[action]=down; return; }
+    if (u->job.pending) {
+        if (down && action==CLEAR && u->job.usb) atomic_store(&u->job.cancel,true);
+        u->consumed[action]=down;
+        return;
+    }
     if (!u->menu && u->keys) {
         if (!down && consumed) return;
         if (action<=HELP) ui_pad(u,action,down);
@@ -3399,6 +3524,10 @@ void ui_action(UI *u, int action, bool down) {
         return;
     }
     if (action==L || action==R) {
+        if (!u->menu && u->screen==EXPORT && down && u->job.usb && !u->job.error) {
+            int n=u->job.set.files;
+            u->job.preview=(u->job.preview+n+(action==L ? -1 : 1))%n;
+        }
         if (u->menu || u->screen==EXPORT) return;
         if (down) {
             u->shoulder[action-L]=now;
@@ -3417,7 +3546,8 @@ void ui_action(UI *u, int action, bool down) {
     }
     if (!down) {
         if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
-            if (u->screen==SOUND) sound_picker(u,u->sound_row==ENGINE_ROW ? ENGINE_PICKER : MODEL_PICKER);
+            if (u->screen==EXPORT) open_export_choice(u);
+            else if (u->screen==SOUND) sound_picker(u,u->sound_row==ENGINE_ROW ? ENGINE_PICKER : MODEL_PICKER);
             else if (u->screen==BUS) {
                 u->picker=FX_PICKER;
                 int row=u->cursor[BUS];
@@ -3472,7 +3602,9 @@ void ui_action(UI *u, int action, bool down) {
             send_command(u,(Command){.type=PREVIEW,.track=u->track,.note=60,
                                       .instrument=u->last_patch,.level=100});
         }
-    } else if (u->screen==BUS && action==EDIT && (fx_list(u->cursor[BUS]) || u->cursor[BUS]==AMP_ROW)) u->pick_tap=true;
+    } else if (u->screen==EXPORT && action==EDIT &&
+               (u->job.usb || u->cursor[EXPORT]==EXPORT_FIELDS)) u->pick_tap=true;
+    else if (u->screen==BUS && action==EDIT && (fx_list(u->cursor[BUS]) || u->cursor[BUS]==AMP_ROW)) u->pick_tap=true;
     else if (u->screen==SOURCE && u->song.source[u->track].param[SOURCE_TYPE]==LOOP &&
              (action==AUDITION || (action==EDIT && u->cursor[SOURCE]==LOOP_SAMPLE_ROW)))
         loop_picker(u,SAMPLE_PICKER);

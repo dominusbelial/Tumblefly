@@ -471,6 +471,7 @@ bool pack_load(Bank *bank, const char *base);
 bool song_needs_pack(const Song *song);
 int bank_number(const char *file);
 bool bank_save_slots(const Bank *bank, const char *dir);
+bool bank_scan(Bank *b, const char *dir, const Song *song, bool persist);
 bool bank_load(Bank *bank, const char *dir, const Song *song);
 bool sample_read(Sample *out, FILE *f);
 bool sample_load(Sample *out, const char *path);
@@ -998,7 +999,7 @@ void bus_frame(Engine *e, float *out);
 void tape_arm(Engine *e, int16_t *pcm, int bars);
 void engine_tail(Engine *e);
 typedef struct {
-    int bpm, bars, rate, bits;
+    int bpm, bars, rate, bits, effective; // Zero for changing tempo
     unsigned frames, music; // Output frames and 48 kHz source frames before score release
     bool stems, score, arranged;
 } Plan;

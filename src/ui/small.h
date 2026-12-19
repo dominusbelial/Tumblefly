@@ -167,13 +167,14 @@ static void small_library(const UI *u, SDL_Renderer *r) {
     }
 }
 
-static void small_name(const Sampler *a, SDL_Renderer *r, const char *title) {
+static void small_name(SDL_Renderer *r, const char *title, const char *draft, int key, int limit) {
     text(r,18,99,3,TEXT,"%s",title);
-    text(r,18,144,4,MINT,"%s",a->draft);
-    rect(r,18+24*strlen(a->draft),178,21,3,MINT);
+    int z=limit>NAME_LEN ? 2 : 4;
+    text(r,18,144,z,MINT,"%s",draft);
+    rect(r,18+6*z*strlen(draft),178,21,3,MINT);
     for (int i=0; i<40; i++) {
-        int x=12+i%10*62, y=200+i/10*54, ink=i==a->key ? BG : i>=36 ? BLUE : TEXT;
-        rect(r,x,y,59,49,i==a->key ? MINT : LINE);
+        int x=12+i%10*62, y=200+i/10*54, ink=i==key ? BG : i>=36 ? BLUE : TEXT;
+        rect(r,x,y,59,49,i==key ? MINT : LINE);
         if (i==36 || i>=38) centre(r,x+30,y+18,2,ink,i==36 ? "SPC" : i==38 ? "DEL" : "OK");
         else text(r,x+20,y+11,4,ink,"%c",keyboard[i]);
     }
@@ -186,10 +187,10 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
         rect(r,12+156*i,62,151,18,i==a->panel ? MINT : LINE);
         centre(r,87+156*i,64,2,i==a->panel ? BG : MUTED,panels[i]);
     }
-    if (a->dialog==AUTO_NAME) small_name(a,r,"INSTRUMENT NAME");
+    if (a->dialog==AUTO_NAME) small_name(r,"INSTRUMENT NAME",a->draft,a->key,NAME_LEN);
     else if (a->dialog>=AUTO_SETUP) auto_panel(u,r);
     else if (a->dialog==RENAME) {
-        small_name(a,r,"RENAME");
+        small_name(r,"RENAME",a->draft,a->key,NAME_LEN);
     } else if (a->panel==REC_PANEL) record_panel(u,r);
     else if (a->slot==EMPTY) centre(r,320,220,3,MUTED,"EMPTY BANK / RECORD A TAKE");
     else if (a->panel==LIB_PANEL) small_library(u,r);

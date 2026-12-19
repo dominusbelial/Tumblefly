@@ -308,7 +308,9 @@ static void download(Client *c, const Request *r) {
     struct stat st;
     if (c->fd<0 || fstat(c->fd,&st) || !regular(&st)) return reply(c,404,"Missing file");
     int64_t first=0, last=st.st_size-1;
-    char extra[240]="Accept-Ranges: bytes\r\nContent-Disposition: attachment\r\n";
+    char extra[512]="Accept-Ranges: bytes\r\nContent-Disposition: attachment\r\n";
+    if (c->root==EXPORTS)
+        snprintf(extra,sizeof extra,"Accept-Ranges: bytes\r\nContent-Disposition: attachment; filename=\"%s\"\r\n",c->name);
     if (r->range) {
         if (!http_range(r->range,st.st_size,&first,&last)) {
             snprintf(extra,sizeof extra,"Content-Range: bytes */%lld\r\n",(long long)st.st_size);

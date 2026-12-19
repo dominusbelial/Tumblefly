@@ -201,38 +201,6 @@ static void pitch_name(char *s, size_t len, const Song *song, int n) {
     else note_name(s,len,n);
 }
 
-static const char *file_label(int file, char *buf, size_t size) {
-    if (file==0) return "DEMO";
-    if (file==TUTORIAL_FILE) return "TUTORIAL";
-    if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
-    if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
-    if (file==BACH_FILE) return "BACH";
-    if (file==CALLS_FILE) return "BRIGHT CALLS";
-    if (file==KELLNER_FILE) return "KELLNER";
-    if (file==VERTIGE_FILE) return "LE VERTIGO";
-    if (file==RAMEAU_FILE) return "RAMEAU PRELUDE";
-    if (file==FUGUE_FILE) return "BACH FUGUE";
-    if (file==RONDO_FILE) return "HORN RONDO";
-    if (file==GOLDBERG_FILE) return "GOLDBERG VAR. 1";
-    if (file==COURANTE_FILE) return "COURANTE";
-    if (file==ZUMBA_FILE) return "ZUMBA QUE ZUMBA";
-    if (file==SEIS_FILE) return "SEIS DERECHO";
-    if (file==GABAN_FILE) return "GABAN";
-    if (file==ZUMBA_START_FILE) return "ZUMBA START";
-    if (file==WINTER_FILE) return "WINTER";
-    if (file==WTC_FILE) return "BACH WTC";
-    if (file==KIT_FILE) return "KIT DEMO";
-    if (file==DIALOGUE_FILE) return "DIALOGUE";
-    if (file==FORCES_FILE) return "FORCES";
-    if (file==MODELS_FILE) return "MODELS";
-    if (file==MOTION_FILE) return "MOTION";
-    if (file==TOOLS_FILE) return "TOOLS";
-    if (file==SOUNDS_FILE) return "SOUNDS";
-    if (file==NEW_FILE) return "NEW";
-    snprintf(buf,size,"%02d",file);
-    return buf;
-}
-
 static const char *const speed_names[]={"1X","1/4X","1/2X","3/2X","2X","4X"};
 
 static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
@@ -1598,8 +1566,10 @@ static void export_page(const UI *u, SDL_Renderer *r) {
     int mode=v[LENGTH_MODE];
     rect(r,26,86,468,574,PANEL);
     text(r,52,112,3,MINT,"WAV EXPORT");
+    text(r,52,165,3,TEXT,"PRESET");
+    cell(r,260,165,215,u->cursor[EXPORT]==EXPORT_FIELDS,"STANDARD");
     for (int i=0; i<EXPORT_FIELDS; i++) {
-        int y=170+54*i, a=v[i];
+        int y=217+52*i, a=v[i];
         char buf[32];
         if (i==LENGTH_MODE) snprintf(buf,sizeof buf,"%s",modes[a]);
         else if (i==CENTISECONDS) snprintf(buf,sizeof buf,"%dM%02d.%02dS",a/6000,a/100%60,a%100);
@@ -2566,15 +2536,16 @@ static void loop_options(const UI *u, SDL_Renderer *r) {
          "FOR A PERCENTAGE USE LEFT / RIGHT ON THE START ROW");
 }
 
-static void normal_name(const Sampler *a, SDL_Renderer *r, const char *title) {
+static void normal_name(SDL_Renderer *r, const char *title, const char *draft, int key, int limit) {
     text(r,48,171,4,TEXT,"%s",title);
-    text(r,788,181,3,MUTED,"%d / %d",(int)strlen(a->draft),NAME_LEN);
+    text(r,788,181,3,MUTED,"%d / %d",(int)strlen(draft),limit);
     rect(r,48,225,928,76,PANEL);
-    text(r,70,246,5,MINT,"%s",a->draft);
-    rect(r,70+30*strlen(a->draft),285,25,4,MINT);
+    int z=strlen(draft)>28 ? 3 : 5;
+    text(r,70,246,z,MINT,"%s",draft);
+    rect(r,70+6*z*strlen(draft),285,25,4,MINT);
     for (int i=0; i<40; i++) {
         int x=48+94*(i%10), y=333+74*(i/10);
-        bool sel=a->key==i;
+        bool sel=key==i;
         rect(r,x,y,82,62,sel ? MINT : LINE);
         int ink=sel ? BG : i>=36 ? BLUE : TEXT;
         if (i==36 || i>=38) text(r,x+41-(i==36 ? 30 : i==38 ? 18 : 12),y+24,2,ink,"%s",
@@ -2788,9 +2759,9 @@ static void input_page(const UI *u, SDL_Renderer *r) {
         rect(r,x,82,236,47,i==a->panel ? MINT : LINE);
         text(r,x+118-9*strlen(panels[i]),95,3,i==a->panel ? BG : MUTED,"%s",panels[i]);
     }
-    if (a->dialog==AUTO_NAME) normal_name(a,r,"INSTRUMENT NAME");
+    if (a->dialog==AUTO_NAME) normal_name(r,"INSTRUMENT NAME",a->draft,a->key,NAME_LEN);
     else if (a->dialog>=AUTO_SETUP) auto_panel(u,r);
-    else if (a->dialog==RENAME) normal_name(a,r,"RENAME");
+    else if (a->dialog==RENAME) normal_name(r,"RENAME",a->draft,a->key,NAME_LEN);
     else if (a->panel==REC_PANEL) record_panel(u,r);
     else if (a->slot==EMPTY) text(r,65,284,4,MUTED,"EMPTY BANK   /   RECORD A TAKE");
     else if (a->panel==LIB_PANEL) library_panel(u,r);
@@ -3176,6 +3147,13 @@ static void hints(const UI *u, SDL_Renderer *r) {
         else if (u->picker || u->menu || u->sampler.dialog)
             hint_line(r,small,1,"MENU","RELEASE TO GO BACK",NULL);
         else hint_line(r,small,1,"A","HOLD FILL","HOLD MENU","QUIT PROMPT","START","REC WAV",NULL);
+    } else if (u->picker==EXPORT_NAME) {
+        hint_line(r,small,0,"D-PAD","MOVE","A","TYPE","X","ERASE","B","CANCEL",NULL);
+        hint_line(r,small,1,"START","KEEP TITLE",NULL);
+    } else if (u->picker==EXPORT_PICKER) {
+        hint_line(r,small,0,"UP/DOWN","CHOOSE","A","PICK","B","CANCEL",NULL);
+        hint_line(r,small,1,"LEFT/RIGHT",u->cursor[EXPORT]==USB_BPM ? "JUMP 10" : "PAGE",
+                  u->cursor[EXPORT]==USB_BPM ? "X" : NULL,"SONG BPM",NULL);
     } else if (u->picker==VARY_PICKER) {
         if (u->vary.prompt) {
             hint_line(r,small,0,"D-PAD","CHOOSE","A","CONTINUE","B","BACK",NULL);
@@ -3309,7 +3287,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
         } else if (u->picker==SOURCE_PICKER && !track_enabled(&u->song,u->track)) text(r,672,746,2,GOLD,"TRACK OFF");
     } else if (u->job.pending) {
         hint_line(r,small,0,"EXPORT","WRITING WAV",NULL);
-        hint_line(r,small,1,"MENU","HOLD TO QUIT AFTER EXPORT",NULL);
+        if (u->job.usb) hint_line(r,small,1,"B","CANCEL EXPORT",NULL);
+        else hint_line(r,small,1,"MENU","HOLD TO QUIT AFTER EXPORT",NULL);
     } else if (u->menu) {
         hint_line(r,small,0,"D-PAD",u->menu==PAGES ? "MOVE" : "SLOT","A","CHOOSE","B","CLOSE",NULL);
         if (u->menu==PAGES && (u->item==HISTORY_UNDO || u->item==HISTORY_REDO)) {
@@ -3403,9 +3382,12 @@ static void hints(const UI *u, SDL_Renderer *r) {
         if (source_type==RAIN) hint_line(r,small,0,"D-PAD","MOVE","A","PLACE / REMOVE","X / B","PARAMETERS",NULL);
         else hint_line(r,small,0,"D-PAD","MOVE","A","TOGGLE","B","BACK","SELECT+A","SEED",NULL);
         hint_line(r,small,1,"A+B / SELECT+B","CLEAR","Y","HELP",NULL);
+    } else if (screen==EXPORT && u->job.usb) {
+        hint_line(r,small,0,"UP/DOWN","ROW","A","CHOOSE","B","BACK","Y","HELP",NULL);
+        hint_line(r,small,1,"START","EXPORT",u->job.set.files>1 ? "L/R" : NULL,"FILE PREVIEW",NULL);
     } else if (screen==EXPORT) {
         hint_line(r,small,0,"D-PAD","ROW","A+D-PAD","EDIT","B","BACK","Y","HELP",NULL);
-        hint_line(r,small,1,"START","EXPORT","MENU","PAGES",NULL);
+        hint_line(r,small,1,"START","EXPORT","A ON PRESET","CHOOSE",NULL);
     } else if (u->held[EDIT] && !u->consumed[EDIT] &&
                (screen==SOURCE || (screen>=SEQUENCE && screen<=BUS))) {
         hint_line(r,small,0,"LEFT/RIGHT","FINE","UP/DOWN","COARSE","B",clear,NULL);
@@ -3907,6 +3889,97 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
 
 #include "small.h"
 
+static const char *const usb_rows[]={"PRESET","TITLE","BPM","KEY","STEMS"};
+
+static const char *usb_option(const UI *u, int row, int choice, char buf[32]) {
+    if (row==USB_BPM) {
+        int bpm=u->job.set.plan.effective;
+        if (choice==1 || (!choice && !bpm)) return choice ? "OMIT" : "AUTO / OMIT";
+        snprintf(buf,32,choice ? "LABEL / %d" : "AUTO / %d",choice ? choice+38 : bpm);
+        return buf;
+    }
+    if (row==USB_KEY) {
+        if (!choice) return "OMIT";
+        const char *key=usb_keys[choice];
+        snprintf(buf,32,"%c%s %s",key[0],key[1]=='b' ? " FLAT" : "",choice>12 ? "MINOR" : "MAJOR");
+        return buf;
+    }
+    if (row==USB_STEMS) return choice ? "ON" : "OFF";
+    return choice ? "USB WAV" : "STANDARD";
+}
+
+static void portable_page(const UI *u, SDL_Renderer *r) {
+    const ExportJob *j=&u->job;
+    const UsbSet *set=&j->set;
+    bool small=small_ui(u);
+    int z=small ? 2 : 3, x=small ? 16 : 28, w=small ? 608 : 968;
+    int row=u->cursor[EXPORT];
+    ui_canvas(r,small);
+    color(r,BG);
+    SDL_RenderClear(r);
+    if (u->picker==EXPORT_NAME) {
+        if (small) small_name(r,"EXPORT TITLE",j->draft,j->key,USB_TITLE);
+        else normal_name(r,"EXPORT TITLE",j->draft,j->key,USB_TITLE);
+    } else if (u->picker==EXPORT_PICKER) {
+        int n=export_choices(u), first=u->pick-3;
+        if (first>n-7) first=n-7;
+        if (first<0) first=0;
+        text(r,x,16*z,z+1,MINT,"EXPORT / %s",usb_rows[j->usb ? row : USB_PRESET]);
+        for (int i=first; i<first+7 && i<n; i++) {
+            char buf[32];
+            bool sel=u->pick==i;
+            int y=(38+21*(i-first))*z;
+            rect(r,x,y,w-12,18*z,sel ? MINT : PANEL);
+            text(r,x+6*z,y+4*z,z+1,sel ? BG : TEXT,"%s",usb_option(u,row,i,buf));
+        }
+        scrollbar(r,x+w-5,38*z,144*z,first,7,n);
+        if (row==USB_BPM || row==USB_KEY)
+            text(r,x,190*z,z,BLUE,"%s",row==USB_KEY ? "CONFIRM SOUNDING KEY OR OMIT" : "FILENAME ONLY / DOES NOT CHANGE PLAYBACK");
+    } else {
+        int top=small ? 60 : 94, dy=small ? 27 : 45;
+        rect(r,x,top,w,6*dy,PANEL);
+        const UsbRequest *a=&j->request;
+        int choices[]={1,0,a->bpm>0 ? a->bpm-38 : a->bpm+1,a->key,a->stems};
+        for (int i=0; i<USB_ROWS; i++) {
+            char buf[32];
+            int y=top+dy/2+i*dy;
+            text(r,x+6*z,y,z,MUTED,"%s",usb_rows[i]);
+            const char *value=i==USB_NAME ? a->title : usb_option(u,i,choices[i],buf);
+            grid_cell(r,small,x+56*z,y,w/2-57*z,row==i,value);
+        }
+        int right=x+w/2+5*z;
+        text(r,right,top+dy/2,z,MINT,"FULL SONG / ORIGINAL");
+        text(r,right,top+dy*3/2,z,TEXT,"STEREO 16 BIT / 44.1 KHZ");
+        if (!j->error) {
+            text(r,right,top+dy*5/2,z,TEXT,"%.3F S",set->plan.frames/44100.);
+            text(r,right,top+dy*7/2,z,TEXT,"%d %s / %.2F MB",set->files,set->files==1 ? "FILE" : "FILES",set->bytes/1e6);
+        }
+        if (set->plan.frames && !set->plan.effective) text(r,right,top+dy*9/2,z,GOLD,"TEMPO CHANGES");
+        if (set->check_key) text(r,x+6*z,top+dy*11/2,z,GOLD,"CHECK KEY / TUNING OR LIFT");
+        int y=top+7*dy;
+        if (j->error) text(r,x,y,z,GOLD,"%s",j->error);
+        else {
+            int track=0, left=j->preview;
+            for (int i=0; i<TRACKS && left; i++) if (set->mask&(1<<i)) { track=i+1; left--; }
+            char leaf[64];
+            usb_leaf(leaf,set->leaf,track);
+            text(r,x,y,z,BLUE,"EXPORTS / %s   %d OF %d",track ? "DRY TRACK" : "MASTER",j->preview+1,set->files);
+            int chunk=w/(6*z);
+            text(r,x,y+dy,z,TEXT,"%.*s",chunk,leaf);
+            if ((int)strlen(leaf)>chunk) text(r,x,y+2*dy,z,TEXT,"%s",leaf+chunk);
+            if (j->pending) {
+                int progress=atomic_load(&j->progress);
+                text(r,x,y+3*dy,z,GOLD,"RENDERING %d%%",progress);
+                rect(r,x,y+4*dy,w,4*z,LINE);
+                if (progress>0) rect(r,x,y+4*dy,w*progress/100,4*z,MINT);
+            }
+        }
+    }
+    hint_bar(u,r);
+}
+
+
+
 static void stick_page(const UI *u, SDL_Renderer *r) {
     bool small=small_ui(u);
     ui_canvas(r,small);
@@ -4023,8 +4096,8 @@ static void sounds_page(const UI *u, SDL_Renderer *r) {
     if (u->picker==SAVE_SOUND || u->picker==RENAME_SOUND) {
         const char *title=u->picker==SAVE_SOUND ? "SAVE AS MY SOUND" : "RENAME MY SOUND";
         text(r,x,small ? 27 : 46,z,MINT,"MY SOUNDS");
-        if (small) small_name(&u->sampler,r,title);
-        else normal_name(&u->sampler,r,title);
+        if (small) small_name(r,title,u->sampler.draft,u->sampler.key,NAME_LEN);
+        else normal_name(r,title,u->sampler.draft,u->sampler.key,NAME_LEN);
         hint_bar(u,r);
         return;
     }
@@ -4619,7 +4692,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
             {"SAMPLE MONITOR","WATCH INPUT WHEN STOPPED"}
         },
         [EXPORT]={
-            {"UP/DOWN","ROW"}, {"A+D-PAD","EDIT LENGTH, RATE OR DEPTH"},
+            {"A ON PRESET","STANDARD OR USB WAV"}, {"A+D-PAD","EDIT LENGTH, RATE OR DEPTH"},
             {"LEFT/RIGHT","MINUTES ON TIME ROW"}, {"SCORE","FIT TIME WITHIN BPM LIMITS"},
             {"STEMS","ALSO WRITE EACH DRY TRACK"}, {"START","WRITE NEW WAV FILES"}, {"B","BACK"}
         }
@@ -4650,6 +4723,13 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         {"B","BACK TO SCALE"},{"L/R","REFERENCE PRESETS"},{"SELECT+B","440 HZ"},{"X ON WELL","ROTATE REFERENCE NOTE"}};
     static const HelpPage setup={{"A","SET UP BUTTONS OR STICKS"},{"B","BACK TO MENU"},
         {"HOLD OLD MENU / B","ABORT BUTTON SETUP"}};
+    static const HelpPage portable={
+        {"UP/DOWN","ROW / A TO CHOOSE"},{"TITLE","ONLY NAMES THE WAV FILES"},
+        {"BPM","AUTO OMITS CHANGING TEMPO"},{"MANUAL BPM","LABEL ONLY / X FOR SONG BPM"},
+        {"KEY","CONFIRM BY EAR OR OMIT"},{"STEMS","ADD DRY TRACKS"},
+        {"L/R","PREVIEW EACH FILENAME"},{"START","WRITE FULL SONG AT 44.1 KHZ"},
+        {"B","CANCEL EXPORT OR GO BACK"}
+    };
     static const HelpPage naming={{"D-PAD","CHOOSE CHARACTER"},{"A","TYPE"},{"B","CANCEL"},{"X","ERASE ONE"},{"START","SAVE"}};
     static const HelpPage live={{"D-PAD","BLOCK"},{"A","RECALL OR QUEUE AT NEXT BAR"},{"B","BACK TO PLAY"},{"X","CAPTURE MIX"}};
     static const HelpPage menu={{"UP/DOWN","ITEM"},{"LEFT/RIGHT","COLUMN"},{"A","OPEN"},{"B","CLOSE"},
@@ -4658,6 +4738,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     int z=small ? 2 : 3, x=small ? 24 : 54;
     const char *title=tabs[u->screen];
     const HelpRow *lines=pages[u->screen];
+    if (u->screen==EXPORT && u->job.usb) lines=portable;
     if (u->screen==SOUND && u->sound_row>ENGINE_ROW) lines=settings;
     static const HelpPage bows={{"A + D-PAD","EDIT BOW / SELECT+B RESET"},
         {"POSITION","BOARD TO BRIDGE"},{"ROSIN","HAIR NOISE AT ATTACK"},
@@ -4764,7 +4845,8 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         case TONE_EDITOR: title="TONE"; lines=tone; break;
         case TUNING_PICKER: title="TUNING"; lines=tuning; break;
         case SETUP_PICKER: case BUTTON_CONFIRM: case STICK_SETUP: title="SETUP"; lines=setup; break;
-        case SAVE_SOUND: case RENAME_SOUND: title="NAME"; lines=naming; break;
+        case EXPORT_PICKER: title="EXPORT"; lines=u->job.usb ? portable : pages[EXPORT]; break;
+        case EXPORT_NAME: case SAVE_SOUND: case RENAME_SOUND: title="NAME"; lines=naming; break;
         }
     }
     if (!u->picker && !u->menu && u->screen==SAMPLE_PAGE && u->sampler.dialog==RENAME) {
@@ -4829,6 +4911,8 @@ static void content(const UI *u, SDL_Renderer *r, unsigned pos) {
         view_page(u,r);
         return;
     }
+    if (u->picker==EXPORT_PICKER || u->picker==EXPORT_NAME ||
+        (!u->picker && u->screen==EXPORT && u->job.usb)) { portable_page(u,r); return; }
     if (u->picker==VARY_PICKER || u->picker==VARY_HELP) { vary_page(u,r); return; }
     if (u->picker>=STEP_EDITOR) {
         step_page(u,r);

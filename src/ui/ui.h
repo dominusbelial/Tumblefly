@@ -5,6 +5,7 @@
 #include "my_sounds.h"
 #include "transfer.h"
 #include "view.h"
+#include "../engine/usb.h"
 #include <SDL2/SDL.h>
 
 enum { UP, DOWN, LEFT, RIGHT, EDIT, CLEAR, AUDITION, HELP, NAV, START, MENU, L, R, ACTIONS };
@@ -23,7 +24,8 @@ enum { NO_PICKER, SOURCE_PICKER, SCALE_PICKER, TUNING_PICKER, FX_PICKER, MIDI_ED
        SETUP_PICKER, BUTTON_CONFIRM, PRESET_PICKER, ENGINE_PICKER, MODEL_PICKER, TONE_EDITOR,
        SAVE_SOUND, RENAME_SOUND, DELETE_SOUND,
        ARPEG_EDITOR, ARPEG_MODE_PICKER, ARPEG_RATE_PICKER, ARPEG_HELP,
-       STEP_EDITOR, CONDITION_PICKER, STEP_HELP, STRUM_EDITOR, STRUM_HELP, VARY_PICKER, VARY_HELP };
+       STEP_EDITOR, CONDITION_PICKER, STEP_HELP, STRUM_EDITOR, STRUM_HELP, VARY_PICKER, VARY_HELP, EXPORT_PICKER, EXPORT_NAME };
+enum { USB_PRESET, USB_NAME, USB_BPM, USB_KEY, USB_STEMS, USB_ROWS };
 enum { STEP_HITS, STEP_RAMP, STEP_CONDITION, STEP_A, STEP_B, STEP_LANE, STEP_PATTERN, STEP_STRUM, STEP_ROWS };
 enum { A_MODE, A_INPUT, A_RATE, A_OCTAVES, A_GATE, A_LATCH, A_RETRIGGER, A_ACCENT, A_ROWS };
 enum { SETUP_BUTTONS, SETUP_STICKS, SETUP_BACK };
@@ -186,7 +188,14 @@ typedef struct {
     SDL_Thread *thread;
     Engine *engine;
     Plan plan;
-    char path[64];
+    char path[80];
+    bool usb;
+    UsbRequest request;
+    UsbSet set;
+    const char *error;
+    char draft[USB_TITLE+1];
+    int key, preview;
+    atomic_bool cancel;
     atomic_int progress;
     bool pending;
 } ExportJob;
@@ -326,6 +335,7 @@ void ui_record_finish(UI *u);
 bool input_label(const UI *u, char label[288]);
 const char *monitor_warning(const Sampler *a);
 extern const char keyboard[];
+bool name_edit(char *draft, int limit, int *key, int action);
 bool name_action(Sampler *a, int action);
 int my_sound_index(const UI *u, const Instrument *a);
 int next_category(const UI *u, int cat, int d, bool recordings);
@@ -382,6 +392,10 @@ static inline int fx_picker_row(const UI *u) {
 bool simple_change(UI *u, int delta);
 void ui_message(UI *u, const char *msg);
 bool ui_room(UI *u);
+const char *file_label(int file, char *buf, size_t size);
+void usb_suggest(UsbRequest *r, const Song *s, int file, const char *path);
+bool export_preview(UI *u);
+int export_choices(const UI *u);
 void ui_export(UI *u);
 void ui_restore_base(UI *u);
 void ui_select_scene(UI *u);

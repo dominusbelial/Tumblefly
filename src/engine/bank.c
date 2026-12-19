@@ -39,7 +39,7 @@ static bool load(Bank *b, int slot, const char *dir, const char *file) {
 
 // Numbered files take precedence. Keep arbitrary WAV names in place, with
 // stable slot assignments across additions, deletions and offline exports.
-bool bank_load(Bank *b, const char *dir, const Song *song) {
+bool bank_scan(Bank *b, const char *dir, const Song *song, bool persist) {
     char path[4096], mapped[SAMPLES][256]={0};
     if (snprintf(path,sizeof path,"%s/slots.cfg",dir)>=(int)sizeof path) return false;
     struct dirent **files;
@@ -76,7 +76,11 @@ bool bank_load(Bank *b, const char *dir, const Song *song) {
         files[i]=NULL;
     }
     free(files);
-    return !changed || bank_save_slots(b,dir);
+    return !persist || !changed || bank_save_slots(b,dir);
+}
+
+bool bank_load(Bank *b, const char *dir, const Song *song) {
+    return bank_scan(b,dir,song,true);
 }
 
 bool bank_save_slots(const Bank *b, const char *dir) {

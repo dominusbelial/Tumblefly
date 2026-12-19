@@ -19,7 +19,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 
 ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
 
-test: zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -65,6 +65,12 @@ test: zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test ho
 	./build/my-sounds
 	$(CC) $(CFLAGS) $(WARN) -o build/auto-sample tests/auto_sample.c src/ui/my_sounds.c $(ENGINE) -lm
 	./build/auto-sample
+
+.PHONY: usb-test
+usb-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=renameat2,--wrap=fstatvfs -o build/usb-test tests/usb.c $(ENGINE) -lm
+	./build/usb-test
 
 TRANSFER_SRC = src/ui/dhcp.c src/ui/http.c src/ui/transfer.c src/ui/qr.c src/ui/my_sounds.c
 .PHONY: transfer-test
@@ -595,3 +601,8 @@ zumba-budget-aarch64:
 	mkdir -p build
 	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
 	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DZUMBA_BENCH -mcpu=cortex-a53 -o build/zumba-budget-aarch64 tests/zumba.c $(ENGINE) -lm
+
+# Run after ./build.sh desktop.
+.PHONY: usb-cli-test
+usb-cli-test:
+	python3 tests/usb_cli.py
