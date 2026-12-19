@@ -215,6 +215,10 @@ static const char *file_label(int file, char *buf, size_t size) {
     if (file==RONDO_FILE) return "HORN RONDO";
     if (file==GOLDBERG_FILE) return "GOLDBERG VAR. 1";
     if (file==COURANTE_FILE) return "COURANTE";
+    if (file==ZUMBA_FILE) return "ZUMBA QUE ZUMBA";
+    if (file==SEIS_FILE) return "SEIS DERECHO";
+    if (file==GABAN_FILE) return "GABAN";
+    if (file==ZUMBA_START_FILE) return "ZUMBA START";
     if (file==WINTER_FILE) return "WINTER";
     if (file==WTC_FILE) return "BACH WTC";
     if (file==KIT_FILE) return "KIT DEMO";
@@ -252,7 +256,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,small ? 12 : 38,small ? 69 : 95,2,MUTED,"FILE");
         const char *file=file_label(u->file,s,sizeof s);
         bool wide=u->file==CALLS_FILE || u->file==RAMEAU_FILE || u->file==FUGUE_FILE ||
-                  u->file==RONDO_FILE || u->file==GOLDBERG_FILE || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
+                  u->file==RONDO_FILE || u->file==GOLDBERG_FILE ||
+                  (u->file>=ZUMBA_FILE && u->file<=ZUMBA_START_FILE) || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
         if (!small && wide) {
             if (!cursor) rect(r,110,88,165,28,MINT);
             text_fit(r,120,95,154,2,cursor ? TEXT : BG,ALIGN_LEFT,file);

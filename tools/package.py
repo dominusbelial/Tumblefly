@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 out = Path("build")
 app = Path("app")
 binary = out / "Tumblefly/tumblefly"
-assets = ["songs/demo.tfly", "songs/motion.tfly", "songs/models.tfly", "songs/forces.tfly", "songs/dialogue.tfly", "songs/tutorial.tfly", "songs/tutorial2.tfly", "songs/tutorial3.tfly", "songs/kit-demo.tfly", "songs/bach.tfly", "songs/bach-wtc.tfly", "songs/bright-calls.tfly", "songs/winter.tfly", "songs/kellner.tfly", "songs/le-vertigo.tfly", "songs/rameau.tfly", "songs/bach-fugue.tfly", "songs/horn-rondo.tfly", "songs/goldberg-1.tfly", "songs/courante.tfly", "songs/sounds.tfly", "songs/tools.tfly",
+assets = ["songs/demo.tfly", "songs/motion.tfly", "songs/models.tfly", "songs/forces.tfly", "songs/dialogue.tfly", "songs/tutorial.tfly", "songs/tutorial2.tfly", "songs/tutorial3.tfly", "songs/kit-demo.tfly", "songs/bach.tfly", "songs/bach-wtc.tfly", "songs/bright-calls.tfly", "songs/winter.tfly", "songs/kellner.tfly", "songs/le-vertigo.tfly", "songs/rameau.tfly", "songs/bach-fugue.tfly", "songs/horn-rondo.tfly", "songs/goldberg-1.tfly", "songs/courante.tfly", "songs/zumba.tfly", "songs/seis-derecho.tfly", "songs/gaban.tfly", "songs/zumba-start.tfly", "songs/sounds.tfly", "songs/tools.tfly",
           "samples/00.wav", "samples/01.wav"]
 
 

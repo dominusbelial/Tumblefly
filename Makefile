@@ -17,7 +17,9 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) $(WARN) -o $@ tools/levels.c $(ENGINE) -lm
 
-test: llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
+
+test: zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -109,7 +111,7 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
@@ -120,6 +122,7 @@ ui-test: readme-check
 	cmp app/songs/horn-rondo.tfly build/ui-fixture/songs/horn-rondo.tfly
 	cmp app/songs/goldberg-1.tfly build/ui-fixture/songs/goldberg-1.tfly
 	cmp app/songs/courante.tfly build/ui-fixture/songs/courante.tfly
+	for name in $(ZUMBA_SONGS); do cmp app/songs/$$name.tfly build/ui-fixture/songs/$$name.tfly || exit 1; done
 	cmp app/songs/winter.tfly build/ui-fixture/songs/winter.tfly
 	cmp app/songs/bright-calls.tfly build/ui-fixture/songs/bright-calls.tfly
 	cmp app/songs/bach.tfly build/ui-fixture/songs/bach.tfly
@@ -146,6 +149,7 @@ clean:
 	$(RM) build/fugue build/fugue-test build/fugue-budget-aarch64 build/fugue-roundtrip.tfly build/bach-fugue.tfly
 	$(RM) build/horn-rondo build/horn-rondo-test build/horn-rondo-budget-aarch64 build/horn-rondo.events build/horn-rondo*.tfly
 	$(RM) build/goldberg build/goldberg-test build/goldberg-budget-aarch64 build/goldberg.events build/goldberg*.tfly
+	$(RM) build/zumba build/zumba-test build/zumba-budget-aarch64 build/zumba.events $(ZUMBA_SONGS:%=build/%.tfly) $(ZUMBA_SONGS:%=build/%-roundtrip.tfly)
 	$(RM) build/courante build/courante-test build/courante-budget-aarch64 build/courante.events build/courante*.tfly
 	$(RM) build/winter build/winter-test build/winter-budget-aarch64 build/winter.events build/winter*.tfly build/werckmeister.tfly
 	$(RM) build/struck-test build/struck-budget build/struck-budget-aarch64 build/struck-listen
@@ -289,11 +293,11 @@ baroque-listen: baroque-test
 
 # Unpack and run all probes from brick-bench/ on a writable volume.
 .PHONY: brick-bench-pack
-brick-bench-pack: llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
+brick-bench-pack: llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64 zumba-budget-aarch64
 	mkdir -p build/record-fixture
 	tar -czf build/brick-bench.tar.gz --no-recursion --transform='s,^,brick-bench/,' \
 	    build/record-fixture build/m67a/corrido.tfly build/m67c/extras.tfly tests/fixtures/*.tfly app/samples/0[01].wav \
-	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly -C build llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64
+	    app/songs/kit-demo.tfly app/songs/tutorial*.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly app/songs/zumba.tfly -C build llanos-budget-aarch64 capacity-aarch64 budget-aarch64 metal-budget-aarch64 bow-budget-aarch64 wind-budget-aarch64 struck-budget-aarch64 winter-budget-aarch64 kellner-budget-aarch64 vertige-budget-aarch64 rameau-budget-aarch64 fugue-budget-aarch64 horn-rondo-budget-aarch64 goldberg-budget-aarch64 courante-budget-aarch64 zumba-budget-aarch64
 
 .PHONY: amp-test
 amp-test:
@@ -571,3 +575,23 @@ extras-listen:
 	./build/extras-listen >build/m67c/probes.tsv
 	sed 's|](../../build/m67c/|](|g' docs/reports/TF-M67c-LISTEN.md >build/m67c/LISTEN.md
 	cd build/m67c && sha256sum *.wav *.tfly >takes.sha256 && tar czf listen.tar.gz *.wav *.tfly LISTEN.md probes.tsv takes.sha256
+
+.PHONY: zumba-test zumba-listen zumba-budget-aarch64
+zumba-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/zumba tools/zumba.c $(ENGINE) -lm
+	./build/zumba
+	$(CC) $(CFLAGS) $(WARN) -o build/zumba-test tests/zumba.c $(ENGINE) -lm
+	./build/zumba-test
+	set -e; for name in $(ZUMBA_SONGS); do \
+	    (echo '# SPDX-License-Identifier: GPL-3.0-or-later'; cat build/$$name.tfly) | cmp app/songs/$$name.tfly -; \
+	    cmp build/$$name.tfly build/$$name-roundtrip.tfly; \
+	done
+
+zumba-listen: zumba-test
+	sh tools/zumba_listen.sh
+
+zumba-budget-aarch64:
+	mkdir -p build
+	docker run --rm -u "$$(id -u):$$(id -g)" -v "$(CURDIR):/src" tumblefly-toolchain \
+	    aarch64-linux-gnu-gcc $(CFLAGS) $(WARN) -DZUMBA_BENCH -mcpu=cortex-a53 -o build/zumba-budget-aarch64 tests/zumba.c $(ENGINE) -lm

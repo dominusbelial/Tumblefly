@@ -518,8 +518,10 @@ paths += [Path("build", "small-" + p + ".bmp") for p in ("play-1", "play-2", "ui
 paths += [Path("build", p + ".bmp") for p in ("button-prompt", "button-duplicate", "button-review")]
 paths += list(Path("build").glob("layout-*.bmp"))
 paths += [Path("build", size + song + "-" + page + ".bmp")
-          for song in ("winter", "kellner", "vertige", "rameau", "fugue", "rondo", "goldberg", "courante")
+          for song in ("winter", "kellner", "vertige", "rameau", "fugue", "rondo", "goldberg", "courante", "zumba")
           for size in ("", "small-", "square-") for page in ("load", "play", "view")]
+paths += [Path("build", size + song + "-load.bmp")
+          for song in ("seis", "gaban", "zumba-start") for size in ("", "small-", "square-")]
 paths += [Path("build", size + "courante-guitars.bmp") for size in ("", "small-", "square-")]
 for path in paths:
     bmp = path.read_bytes()

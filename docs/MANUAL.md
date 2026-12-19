@@ -178,7 +178,7 @@ docker build -t tumblefly-toolchain docker/
 docker build -t tumblefly-desktop -f docker/Dockerfile.desktop docker/
 ```
 
-Rebuilding refreshes the shipped configuration, 22 songs and two samples. Keep custom bindings in
+Rebuilding refreshes the shipped configuration, 26 songs and two samples. Keep custom bindings in
 `app/buttons.cfg` and use other sample slots for your own material. Numbered songs, autosave and [My Sounds](#my-sounds)
 survive rebuilds. To exercise the editor and capture test screens in `build/`, run
 
@@ -616,7 +616,7 @@ semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
 ### Le Vertigo
 
 In **Menu → Load Song**, go **Right** ten times from 16 or **Left**
-twelve times from DEMO. Choose LE VERTIGO and press **A** twice, then
+sixteen times from DEMO. Choose LE VERTIGO and press **A** twice, then
 **Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
 to follow the stops in VIEW. Save edits to a numbered slot.
 
@@ -643,7 +643,7 @@ titles this piece *Le Vertigo*.
 ### Rameau Prelude
 
 Open **Menu → Load Song**, go **Right** eleven times from 16 or **Left**
-eleven times from DEMO, and press **A** twice. Start playback with
+fifteen times from DEMO, and press **A** twice. Start playback with
 **Start**. Switch on **Menu → System → Captions** and tap **L** from
 PLAY for both lines. Save a numbered copy to edit.
 
@@ -737,7 +737,7 @@ at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
 ### Goldberg Var. 1
 
 Choose **Menu → Load Song** and go **Right** fourteen times from 16
-or **Left** eight times from DEMO. Press **A** twice and **Start**.
+or **Left** twelve times from DEMO. Press **A** twice and **Start**.
 Enable **Captions** and tap **L** from PLAY to see the cues. The [song](../app/songs/goldberg-1.tfly)
 contains just Variation 1 of Bach’s Goldberg Variations, BWV 988.
 
@@ -763,7 +763,7 @@ the transcription against playback. After `./build.sh desktop`, run
 
 ### Courante
 
-Go **Right** fifteen times from 16 or **Left** seven times from DEMO
+Go **Right** fifteen times from 16 or **Left** eleven times from DEMO
 to **COURANTE**. Press **A** twice,
 then **Start**. Tap **L** from PLAY with captions on to follow the voices.
 ARRANGE A and B play bars 1–16, C and D play bars 17–32. Each scene starts
@@ -779,6 +779,40 @@ the whole keyboard. Course at zero makes every note a single string. Split
 only changes pairing when you raise Course. To let an open note ring under
 the next one, use a separate lane and extend GAT. Adjust Pick, Palm and
 Ring under All Settings. [Sources and variants](../CREDITS)
+
+### Zumba que zumba
+
+Choose **Menu → Load Song** and move **Right** once from COURANTE or
+**Left** ten times from DEMO. Press **A** twice, then **Start**. With
+captions on, tap **L** from PLAY for the two-line cues. The [song](../app/songs/zumba.tfly)
+stays in 3/4 at quarter = 210. Each SEQUENCE row plays this cycle once,
+one chord per bar. The [written sources](../CREDITS) give the traditional
+golpe. The tune, replies and accompaniment are original.
+
+| Bars | 1st | 2nd | 3rd | 4th |
+| --- | --- | --- | --- | --- |
+| 1–4 | Dm | Dm | A7 | Dm |
+| 5–8 | Dm | D7 | D7 | Gm |
+| 9–12 | Gm | Gm | E7 | A |
+| 13–16 | Gm | Dm | A7 | Dm |
+
+In **A** count six eighths. In this por corrido pattern T2 plays Down,
+Up, Stop down, Up, Down, Stop up. The [strum](#strum) spans 6 ms.
+GAT 2 cuts the two stops short. The left [maraca](#maracas-map) on T3
+marks 3 and 6. **B** adds T1 Arpa and T4 Bajo. Tap 1 and 5 with T4.
+In **C** the runs climb and the right hand sweeps across the left accents.
+
+In **D** solo T5 and compare two notes at Levels 40 and 95. The harder
+pull brings out **Snap** under **SOUND → All Settings**. Use this Trim +4
+copy in the low register. **E** pairs T1 with T6 Bandola over T2.
+In **F** T5 returns at Snap 100. Leave the gap before the last downstroke.
+[Scene times and stems](reports/TF-M67b-LISTEN.md)
+
+The next three load-only songs loop, with T1 ready for a melody.
+**SEIS DERECHO** plays D G A7 A7 at 180 with stops on 1 and 4 and bass
+on 3 and 5. **GABAN** plays Dm Dm A7 A7 at 156. **ZUMBA START** plays
+the table above at 210. Both minor starters use por corrido. Save to a
+numbered slot to keep your changes. [Start a joropo](TUTORIAL.md#start-a-joropo)
 
 ### KIT DEMO
 
@@ -2737,7 +2771,8 @@ on normal exit. Numbered slots use `songs/01.tfly` through `songs/16.tfly` and s
 the selected slot. The load-only choices are DEMO and, after slot 16,
 TUTORIAL, TUTORIAL 2, TUTORIAL 3, KIT DEMO, BACH, BACH WTC, BRIGHT CALLS,
 WINTER, KELLNER FANTASIA, LE VERTIGO, RAMEAU PRELUDE, BACH FUGUE,
-HORN RONDO, GOLDBERG VAR. 1, COURANTE, DIALOGUE, FORCES, MODELS,
+HORN RONDO, GOLDBERG VAR. 1, COURANTE, ZUMBA QUE ZUMBA,
+SEIS DERECHO, GABAN, ZUMBA START, DIALOGUE, FORCES, MODELS,
 MOTION, TOOLS and SOUNDS.
 Writes use a temporary file and rename.
 A load error leaves the edited song intact. If startup rejects a damaged autosave, preserve it
@@ -3658,7 +3693,7 @@ to check the scores and `make bow-test` for string articulations.
 `make struck-listen` builds the editable [listening studies](reports/TF-M56c-LISTEN.md).
 `make struck-budget` times the presets, rolls, tremolo and both Bright Calls scenes.
 
-The eight pieces after BRIGHT CALLS each have a score test, a listening
+The nine pieces after BRIGHT CALLS each have a score test, a listening
 target and a device probe. For example, [Rameau Prelude](../tools/rameau.c)
 uses separate score and performance tables. Run `make rameau-test` to
 compare the song and check every attack. After `./build.sh desktop`,
@@ -3675,6 +3710,7 @@ to `build/m61/`. It uses FFmpeg to check loudness and true peak.
 | HORN RONDO | `make horn-rondo-test` | `make horn-rondo-listen` | `./horn-rondo-budget-aarch64` |
 | GOLDBERG VAR. 1 | `make goldberg-test` | `make goldberg-listen` | `./goldberg-budget-aarch64` |
 | COURANTE | `make courante-test` | `make courante-listen` | `./courante-budget-aarch64` |
+| ZUMBA QUE ZUMBA | `make zumba-test` | `make zumba-listen` | `./zumba-budget-aarch64` |
 
 After `./build.sh`, run `make brick-bench-pack`. Extract
 `build/brick-bench.tar.gz` in a writable location. From the extracted

@@ -106,9 +106,10 @@ int __wrap_preset_group(const Bank *bank, int category, int *list) {
     return count;
 }
 static void capture(UI *u, SDL_Surface *s, SDL_Renderer *r, const char *file) {
-    pre_llanos=!strstr(file,"/llanos-");
+    bool joropo=strstr(file,"/zumba-") || strstr(file,"/seis-") || strstr(file,"/gaban-");
+    pre_llanos=!joropo && !strstr(file,"/llanos-");
     legacy_plucks=strstr(file,"/struck-courses-list.")!=NULL;
-    bool concert=strstr(file,"/winter-") || strstr(file,"/kellner-") || strstr(file,"/vertige-") ||
+    bool concert=joropo || strstr(file,"/winter-") || strstr(file,"/kellner-") || strstr(file,"/vertige-") ||
                  strstr(file,"/rameau-") || strstr(file,"/fugue-") || strstr(file,"/rondo-") ||
                  strstr(file,"/goldberg-") || strstr(file,"/courante-");
     pre_winds=!concert && !strstr(file,"/wind-") && !strstr(file,"/struck-");
@@ -6833,7 +6834,11 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
         {FUGUE_FILE,8,450,"fugue","BACH FUGUE","Middle sets the subject in E minor"},
         {RONDO_FILE,14,450,"rondo","HORN RONDO","The hunting call skips into six"},
         {GOLDBERG_FILE,4,450,"goldberg","GOLDBERG VAR. 1","T1 right hand starts the run"},
-        {COURANTE_FILE,4,450,"courante","COURANTE","One running line in D minor"}
+        {COURANTE_FILE,4,450,"courante","COURANTE","One running line in D minor"},
+        {ZUMBA_FILE,6,200,"zumba","ZUMBA QUE ZUMBA","Por corrido. Count six eighths"},
+        {SEIS_FILE,0,200,"seis","SEIS DERECHO",NULL},
+        {GABAN_FILE,0,200,"gaban","GABAN",NULL},
+        {ZUMBA_START_FILE,0,200,"zumba-start","ZUMBA START",NULL}
     };
     char path[64];
     choose(&u,LOAD_SONG);
@@ -6918,6 +6923,13 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
         float peak=play_blocks(&u,&e,songs[i].blocks);
         assert(peak>.01f);
         ui_update(&u);
+        if (!songs[i].caption) {
+            Instrument lead=preset_sound(ARPA);
+            lead.param[PAN]=-12;
+            assert(!u.cue.index && u.song.enabled==15 && !memcmp(&u.song.instrument[0],&lead,sizeof lead));
+            press(&u,START); play_blocks(&u,&e,1);
+            continue;
+        }
         assert(u.cue.index==1);
         u.message_until=0;
         snprintf(path,sizeof path,"../%s-play.bmp",songs[i].name);

@@ -391,6 +391,10 @@ static void song_path(char path[64], int file) {
     else if (file==RONDO_FILE) strcpy(path,"songs/horn-rondo.tfly");
     else if (file==GOLDBERG_FILE) strcpy(path,"songs/goldberg-1.tfly");
     else if (file==COURANTE_FILE) strcpy(path,"songs/courante.tfly");
+    else if (file==ZUMBA_FILE) strcpy(path,"songs/zumba.tfly");
+    else if (file==SEIS_FILE) strcpy(path,"songs/seis-derecho.tfly");
+    else if (file==GABAN_FILE) strcpy(path,"songs/gaban.tfly");
+    else if (file==ZUMBA_START_FILE) strcpy(path,"songs/zumba-start.tfly");
     else if (file==WINTER_FILE) strcpy(path,"songs/winter.tfly");
     else if (file==WTC_FILE) strcpy(path,"songs/bach-wtc.tfly");
     else if (file==KIT_FILE) strcpy(path,"songs/kit-demo.tfly");

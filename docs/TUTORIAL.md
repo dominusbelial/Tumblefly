@@ -2,7 +2,7 @@
 # Slip Angle · build a techno track in 92 bars
 
 Save any open work first. Choose **Menu → Load Song → TUTORIAL**. From DEMO
-press Left twenty-one times, or go Right once from 16. Press **A** twice, then
+press Left twenty-five times, or go Right once from 16. Press **A** twice, then
 **Start**. Count four kicks to a bar. The hats divide each beat into four,
 so one bar fills the 16 steps of a phrase.
 
@@ -231,7 +231,7 @@ the two BPM values in PHRASE 14 too.
 ## Tutorial 2.0
 
 **Low Water** is 96 bars of dub techno in G Dorian. Load **Menu → Load
-Song → TUTORIAL 2**. From DEMO go Left twenty times, or go Right twice
+Song → TUTORIAL 2**. From DEMO go Left twenty-four times, or go Right twice
 from 16. Press **A** twice and **Start**. Leave the playback volume alone
 through F and G. How much bigger does the kick feel after sixteen seconds
 without it?
@@ -359,7 +359,7 @@ hear it, wait a bar for the answer. In the last sixteen seconds the choir
 sings the answer and holds E.
 
 Save your work, then choose **Menu → Load Song → TUTORIAL 3**. From DEMO,
-press **Left** nineteen times, or from 16 press **Right** three times.
+press **Left** twenty-three times, or from 16 press **Right** three times.
 Press **A** twice, then **Start**. The song stops after L. No sound pack
 is needed. To keep an experiment, use **Menu → Save Song**, choose an
 unused slot 01–16 and press **A** twice. This replaces that slot. Load
@@ -506,3 +506,22 @@ rescales. Use the export measurements for level.
 Rime Meridian keeps the master fixed. The compressor takes off at most
 2.4 dB, with zero Makeup. The limiter stays idle. The change from choir
 and organ in G to a full blast in K spans 9.5 LU.
+
+## Start a joropo
+
+Save your work, choose **Menu → Load Song → SEIS DERECHO**, press **A**
+twice and press **Start**. Count “one two three, four five six”.
+Solo T3 and listen for the left maraca on **one** and **four**.
+Add T2. Hear how the cuatro stops on the same strokes?
+
+Bring in T4. Tap three beats on **one, three, five**. The bass waits
+through the first tap and plays the next two. Keep tapping while you
+listen to the two groups of three above it.
+
+On T1, try D5, F♯5, A5 and a rest. Use different lanes so the strings
+can ring together. A bar takes 12 steps. The four bars start at link
+and hex step **1/00, 1/0C, 2/08, 3/04**. Save to a numbered slot.
+
+Try **GABAN** next. Hear the stops move to **three** and **six**?
+Use F natural for D minor and try C♯ over A7. For a longer tune load
+**ZUMBA START** and follow the [16-bar cycle](MANUAL.md#zumba-que-zumba).
