@@ -19,7 +19,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 
 ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
 
-test: usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -65,6 +65,12 @@ test: usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugu
 	./build/my-sounds
 	$(CC) $(CFLAGS) $(WARN) -o build/auto-sample tests/auto_sample.c src/ui/my_sounds.c $(ENGINE) -lm
 	./build/auto-sample
+
+.PHONY: codec-drc-test
+codec-drc-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/codec-drc-test tests/codec_drc.c
+	./build/codec-drc-test
 
 .PHONY: usb-test
 usb-test:
@@ -118,7 +124,7 @@ else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
 	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
-	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -DCODEC_DRC_TEST -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/codec_drc.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
 	cmp app/songs/kellner.tfly build/ui-fixture/songs/kellner.tfly
@@ -141,14 +147,14 @@ ui-test: readme-check
 	./build/audio-test
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=write -o build/midi-device tests/midi_device.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/midi-device
-	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -o build/draw-calls tests/draw_calls.c src/platform/devices.c src/platform/midi_writer.c $(filter-out src/ui/draw.c,$(wildcard src/ui/*.c)) $(ENGINE) -lSDL2 -lm
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -o build/draw-calls tests/draw_calls.c src/platform/codec_drc.c src/platform/devices.c src/platform/midi_writer.c $(filter-out src/ui/draw.c,$(wildcard src/ui/*.c)) $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/draw-calls
 endif
 
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
-	$(RM) build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/extras-listen build/llanos.tfly
+	$(RM) build/codec-drc-test build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/extras-listen build/llanos.tfly
 	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
 	$(RM) build/vertige build/vertige-test build/vertige-budget-aarch64 build/vertige.events build/vertige*.tfly
 	$(RM) build/rameau build/rameau-test build/rameau-budget-aarch64 build/rameau.events build/rameau*.tfly

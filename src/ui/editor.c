@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
+#include "../platform/codec_drc.h"
 #include "../engine/presets.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -1272,6 +1273,11 @@ static void menu_action(UI *u, int action) {
         u->menu=CLOSED;
         u->transfer.open=u->transfer.help=true;
         transition(u);
+    } else if (u->menu==PAGES && u->item==HW_COMPRESSOR && action==EDIT) {
+        u->prefs.hw_compressor_device=!u->prefs.hw_compressor_device;
+        codec_drc_apply(u->prefs.hw_compressor_device,SDL_GetTicks());
+        if (!codec_drc_available()) u->item=DISPLAY_SIZE;
+        settings_save(u);
     } else if (u->menu==PAGES && u->item==CAPTION_SETTING && action==EDIT) {
         u->prefs.captions^=1;
         settings_save(u);
@@ -1288,8 +1294,17 @@ static void menu_action(UI *u, int action) {
                 const int start[]={HOME,LOAD_SONG,LOOPER_PAGE,MENU_ITEMS};
                 int col=u->item<LOAD_SONG ? 0 : u->item<LOOPER_PAGE ? 1 : 2;
                 int next=(col+3+d)%3;
-                u->item=bound(start[next]+u->item-start[col],start[next],start[next+1]-1);
-            } else u->item=(u->item+MENU_ITEMS+d)%MENU_ITEMS;
+                // Count visible rows in both the source and destination columns.
+                int offset=u->item-start[col];
+                if (!codec_drc_available()) {
+                    if (u->item>HW_COMPRESSOR) offset--;
+                    if (start[next]+offset>=HW_COMPRESSOR) offset++;
+                }
+                u->item=bound(start[next]+offset,start[next],start[next+1]-1);
+            } else {
+                u->item=(u->item+MENU_ITEMS+d)%MENU_ITEMS;
+                if (u->item==HW_COMPRESSOR && !codec_drc_available()) u->item+=d;
+            }
         }
         if (u->menu==LOAD_SLOT) u->choice=file_at((file_index(u->choice)+NEW_FILE+d)%NEW_FILE);
         if (u->menu==SAVE_SLOT) u->save_slot=1+(u->save_slot-1+16+d)%16;

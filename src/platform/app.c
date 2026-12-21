@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define _POSIX_C_SOURCE 200809L
 #include "app.h"
+#include "codec_drc.h"
 #include "input.h"
 #include "setup.h"
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef __linux__
@@ -96,6 +98,19 @@ static void log_timing(Audio *a, UI *u, Uint32 ms) {
     fflush(stdout);
 }
 
+static volatile sig_atomic_t stop_requested;
+
+static void request_stop(int sig) {
+    (void)sig;
+    stop_requested=1;
+}
+
+// Button setup has its own event loop while playback stays open.
+static bool stopping(void) {
+    codec_drc_tick(SDL_GetTicks());
+    return stop_requested!=0;
+}
+
 int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool setup, bool autosave) {
     SDL_Window *win=NULL;
     SDL_Renderer *ren=NULL;
@@ -140,21 +155,31 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     if (joy && !demo_seconds && (setup || !custom)) {
         // A provisional file can still supply the old cancel controls.
         if (!custom) input_load(map,"buttons.cfg");
-        int result=run_setup(ren,joy,NULL,map,"buttons.cfg");
+        int result=run_setup(ren,joy,NULL,map,"buttons.cfg",NULL);
         if (result==SETUP_QUIT || (result==SETUP_CANCEL && !custom)) { status=0; goto done; }
     }
     SDL_AudioSpec want={.freq=RATE,.format=AUDIO_F32SYS,.channels=2,.samples=256,
                         .callback=callback,.userdata=a}, have;
-    device=open_default_audio(0,&want,&have);
-    if (!device) goto fail;
     a->frequency=SDL_GetPerformanceFrequency();
     UI ui;
     ui_init(&ui,&a->queue,bank,song);
+    midi_exit_handlers();
+    if (codec_drc_available()) {
+        // Override SDL's quit prompt and the emergency MIDI HUP handler.
+        // Normal teardown drains MIDI and restores the DAC before close.
+        struct sigaction action={.sa_handler=request_stop};
+        sigemptyset(&action.sa_mask);
+        sigaction(SIGTERM,&action,NULL);
+        sigaction(SIGINT,&action,NULL);
+        sigaction(SIGHUP,&action,NULL);
+    }
+    device=open_default_audio(0,&want,&have);
+    if (!device) { ui_finish(&ui); goto fail; }
+    codec_drc_open(ui.prefs.hw_compressor_device,SDL_GetTicks());
     if (autosave) ui.active_file=EMPTY;
     input_sticks(&ui,map,joy,pad,"buttons.cfg");
     ui_layout(&ui,ren);
     a->engine.bank=&a->queue.bank;
-    midi_exit_handlers();
     ui_devices(&ui);
     if (demo_seconds) {
         if (getenv("TUMBLEFLY_DEMO_REC")) ui_jam(&ui);
@@ -169,7 +194,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     Uint32 start=SDL_GetTicks(), drawn=0, logged=start;
     bool dirty=true;
     SDL_PauseAudioDevice(device,0);
-    while (!ui.quit) {
+    while (!ui.quit && !stopping()) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type==SDL_WINDOWEVENT && ev.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)
@@ -192,7 +217,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
             if (!pad && !joy && SDL_NumJoysticks()>0) joy=SDL_JoystickOpen(0);
             if (!joy) ui_message(&ui,"No gamepad connected");
             else {
-                int result=run_setup(ren,joy,pad,map,"buttons.cfg");
+                int result=run_setup(ren,joy,pad,map,"buttons.cfg",stopping);
                 if (result==SETUP_QUIT) ui_request_quit(&ui);
                 else if (result==SETUP_APPLY) {
                     if (pad) SDL_GameControllerClose(pad);
@@ -230,6 +255,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
         if (demo_seconds && SDL_GetTicks()-start>=(Uint32)demo_seconds*1000) break;
         SDL_Delay(8);
     }
+    codec_drc_close();
     SDL_CloseAudioDevice(device);
     log_timing(a,&ui,SDL_GetTicks()-logged);
     engine_stop(&a->engine);

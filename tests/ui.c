@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "../src/platform/setup.h"
+#include "../src/platform/codec_drc.h"
 #include "../src/engine/presets.h"
 #include <assert.h>
 #include <arpa/inet.h>
@@ -230,7 +231,7 @@ static void setup_test(SDL_Surface *s, SDL_Renderer *r) {
         wizard.surface=s;
         wizard.test=test;
         wizard.now=wizard.tick=0;
-        int result=run_setup(r,joy,NULL,map,guided);
+        int result=run_setup(r,joy,NULL,map,guided,NULL);
         wizard.joy=NULL;
         if (test==FIRST || test==SAVE) {
             assert(result==SETUP_APPLY && wizard.tick==(test==FIRST ? 28 : 30));
@@ -5353,7 +5354,61 @@ static void audit_rows(UI *u, SDL_Renderer *r, int *row, int n) {
     assert(*row==start);
 }
 
-static void simple_audit(SDL_Renderer *normal) {
+static bool fake_codec;
+static uint32_t dac;
+bool codec_configured(void) { return fake_codec; }
+volatile uint32_t *codec_map(void) { assert(fake_codec); return &dac; }
+
+static void compressor_test(UI *u, SDL_Renderer *r, SDL_Surface *s) {
+    static UI check;
+    settings_load(&check);
+    assert(!check.prefs.hw_compressor_device);
+    FILE *f=fopen("settings.cfg","w");
+    assert(f && fputs("hw_compressor unknown\n",f)>=0 && !fclose(f));
+    settings_load(&check);
+    assert(!check.prefs.hw_compressor_device);
+
+    u->item=DISPLAY_SIZE;
+    ui_draw(u,r,0);
+    assert(!shown("HW COMPRESSOR"));
+    press(u,DOWN);
+    assert(u->item==CAPTION_SETTING);
+    press(u,RIGHT);
+    assert(u->item==PHRASE);
+    press(u,LEFT);
+    assert(u->item==CAPTION_SETTING);
+    press(u,UP);
+    assert(u->item==DISPLAY_SIZE);
+
+    codec_drc_close();
+    fake_codec=true;
+    dac=0xa0000000;
+    codec_drc_open(false,SDL_GetTicks());
+    press(u,DOWN);
+    assert(u->item==HW_COMPRESSOR && dac==0x80000000);
+    ui_draw(u,r,0);
+    assert(shown("HW COMPRESSOR") && shown("OFF"));
+    if (s) capture(u,s,r,"../compressor-off.bmp");
+    press(u,EDIT);
+    assert(u->menu==PAGES && dac==0xa0000000);
+    settings_load(&check);
+    assert(check.prefs.hw_compressor_device);
+    ui_draw(u,r,0);
+    assert(shown("DEVICE"));
+    if (s) capture(u,s,r,"../compressor-device.bmp");
+    press(u,HELP);
+    press(u,RIGHT);
+    ui_draw(u,r,0);
+    assert(shown("A TO SWITCH OFF / DEVICE"));
+    if (s) capture(u,s,r,"../compressor-help.bmp");
+    press(u,CLEAR);
+    press(u,EDIT);
+    settings_load(&check);
+    assert(!check.prefs.hw_compressor_device && dac==0x80000000);
+    remove("settings.cfg");
+}
+
+static void simple_audit(SDL_Surface *s, SDL_Renderer *normal) {
     memset(&q,0,sizeof q);
     static UI u;
     Song song;
@@ -5370,7 +5425,11 @@ static void simple_audit(SDL_Renderer *normal) {
         assert(u.screen==HOME && !u.menu && !u.picker);
         ui_draw(&u,r,0);
         press(&u,MENU);
+        compressor_test(&u,r,small ? NULL : s);
+        u.item=HOME;
         audit_rows(&u,r,&u.item,MENU_ITEMS);
+        codec_drc_close();
+        fake_codec=false;
         press(&u,HELP);
         assert(u.help && u.controls_help);
         press(&u,CLEAR); press(&u,CLEAR);
@@ -7249,7 +7308,7 @@ int main(void) {
     mic_test(s,r);
     live_loop_test(s,r);
     sample_section(s,r);
-    simple_audit(r);
+    simple_audit(s,r);
     auto_sampler(s,r);
     my_sounds(s,r);
     sound_pack(s,r);

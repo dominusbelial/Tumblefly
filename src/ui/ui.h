@@ -82,7 +82,7 @@ enum { CLOSED, PAGES, LOAD_SLOT, SAVE_SLOT, CONFIRM_NEW, CONFIRM_LOAD, CONFIRM_S
 enum { LOAD_SONG=TABS, SAVE_SONG, NEW_SONG, EXPORT_WAV, TRANSFER,
        REC_JAM, NOTE_RECORD, UNDO_TAKE, KEYS_MODE,
        LOOPER_PAGE, MOVES_PAGE, RANDOMISE, REMOVE_TRACK, HISTORY_UNDO, HISTORY_REDO,
-       SETUP, DISPLAY_SIZE, CAPTION_SETTING, QUIT, MENU_ITEMS };
+       SETUP, DISPLAY_SIZE, HW_COMPRESSOR, CAPTION_SETTING, QUIT, MENU_ITEMS };
 enum { RECORD_KEY, DEVICE, MONITOR, MON_GAIN, CHANNEL_MODE, INPUT_GAIN, AUTO_LEVEL, MIC_DUCK,
        START_MODE, START_LEVEL, COUNT_IN, LIMIT, CHANNEL, QUANTISE, NOTE_BARS, AUTO_SAMPLE_ROW, INPUT_ROWS };
 enum { REC_PANEL, LIB_PANEL, EDIT_PANEL, USE_PANEL, PANELS };
@@ -132,6 +132,7 @@ typedef struct {
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
     int mode, db, duck, ui_scale, steer, view_mode, captions;
+    bool hw_compressor_device;
     ClickSettings click;
     int latency, mapping[2];
     char device[256];

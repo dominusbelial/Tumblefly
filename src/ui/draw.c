@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui.h"
+#include "../platform/codec_drc.h"
 #include "../engine/presets.h"
 #include "font.h"
 #include <ctype.h>
@@ -2790,12 +2791,13 @@ static void status_line(const UI *u, SDL_Renderer *r, bool effects) {
 }
 
 static void page_menu(const UI *u, SDL_Renderer *r) {
-    bool small=small_ui(u);
+    bool small=small_ui(u), compressor=codec_drc_available();
     int z=small ? 2 : 3, dy=small ? 29 : 47, w=small ? 208 : 328;
     const char *items[]={ "LOAD SONG","SAVE SONG","NEW SONG","EXPORT","TRANSFER",
         u->writer ? "STOP REC WAV" : "REC JAM WAV",u->notes ? "END NOTES" : "RECORD NOTES",
         "UNDO NOTE TAKE",u->keys ? "LEAVE KEYS" : "KEYS","LOOPER","MOVES","RANDOMISE",
-        "REMOVE TRACK","UNDO","REDO","BUTTON SETUP","DISPLAY SIZE",u->prefs.captions ? "CAPTIONS ON" : "CAPTIONS OFF","QUIT"};
+        "REMOVE TRACK","UNDO","REDO","BUTTON SETUP","DISPLAY SIZE",
+        "HW COMPRESSOR",u->prefs.captions ? "CAPTIONS ON" : "CAPTIONS OFF","QUIT"};
     _Static_assert(SDL_arraysize(items)==MENU_ITEMS-TABS,"Label every menu entry");
     const int first[]={HOME,LOAD_SONG,REC_JAM,LOOPER_PAGE,SETUP,MENU_ITEMS};
     const char *group[]={"PAGES","FILE","RECORD","TOOLS","SYSTEM"};
@@ -2808,13 +2810,19 @@ static void page_menu(const UI *u, SDL_Renderer *r) {
         // approaches the bottom, before it moves past FX.
         bool tail=!g && (u->item==MATRIX || u->item==BUS || u->item==VIEW);
         int begin=first[g]+tail, end=first[g+1]-(!g && !tail);
-        if (g==4) {
+        // The System column has room for three items.
+        if (g==4 && compressor) {
+            begin=u->item<=DISPLAY_SIZE ? SETUP : u->item-1;
+            if (begin>QUIT-2) begin=QUIT-2;
+            end=begin+3;
+        } else if (g==4) {
             if (u->item>=CAPTION_SETTING) begin++;
             else if (u->item==DISPLAY_SIZE) end--;
         }
         if (tail) scrollbar(r,x+w-4*z,y+dy,11*dy-z,1,11,TABS);
         for (int i=begin; i<end; i++) {
-            if (i==CAPTION_SETTING && u->item<DISPLAY_SIZE) continue;
+            if (!compressor && (i==HW_COMPRESSOR ||
+                (i==CAPTION_SETTING && u->item<DISPLAY_SIZE))) continue;
             y+=dy;
             bool focus=u->item==i;
             rect(r,x,y,w-4*z,dy-z,focus ? MINT : PANEL);
@@ -3296,6 +3304,8 @@ static void hints(const UI *u, SDL_Renderer *r) {
             hint_line(r,small,1,u->item==HISTORY_REDO ? "REDO" : "UNDO",e ? e->label : "EMPTY",NULL);
         } else if (u->menu==PAGES && u->item==CAPTION_SETTING)
             hint_line(r,small,1,"A","TOGGLE CAPTIONS","Y","HELP",NULL);
+        else if (u->menu==PAGES && u->item==HW_COMPRESSOR)
+            hint_line(r,small,1,"A","HW COMPRESSOR",u->prefs.hw_compressor_device ? "DEVICE" : "OFF","","Y","HELP",NULL);
         else if (u->menu==PAGES && u->item==DISPLAY_SIZE)
             hint_line(r,small,1,"A","DISPLAY SIZE",scale_label[u->prefs.ui_scale],"","Y","HELP",NULL);
         else hint_line(r,small,1,"Y","HELP","MENU","CLOSE",NULL);
@@ -4874,6 +4884,10 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         if (lines==pages[SOURCE] && i==9 && tip) row=(HelpRow){"X",tip};
         if (lines==pages[ARRANGE] && u->arrange_row==START_ROW && i==0)
             row=(HelpRow){"START ROW","FIRST SEQUENCE ROW / LEFT-RIGHT"};
+        if (lines==menu && u->item==HW_COMPRESSOR && i==7)
+            row=(HelpRow){"HW COMPRESSOR","A TO SWITCH OFF / DEVICE"};
+        if (lines==menu && u->item==HW_COMPRESSOR && i==8)
+            row=(HelpRow){"DEVICE","USE FIRMWARE COMPRESSION"};
         if (lines==menu && u->item==CAPTION_SETTING && i==7)
             row=(HelpRow){"CAPTIONS","A TO SHOW OR HIDE SONG TIPS"};
         if (!row.key) break;

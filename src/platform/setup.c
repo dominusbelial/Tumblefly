@@ -125,12 +125,14 @@ enum { CANCEL_MS=2000, HOLD_CANCEL_MS=3000, REVIEW_MS=15000 };
 
 // A and B only count on release. Require neutral before accepting a
 // fresh answer, even if the final prompt was answered with a chord.
-static int check_map(SDL_Renderer *r, SDL_Joystick *joy, int axes, const Sint16 *rest, const Binding *out) {
+static int check_map(SDL_Renderer *r, SDL_Joystick *joy, int axes, const Sint16 *rest, const Binding *out,
+                     bool (*stopping)(void)) {
     Uint32 start=SDL_GetTicks(), since=start;
     int shown=0, answer=0;
     bool ready=false, active=false;
     SDL_JoystickID id=SDL_JoystickInstanceID(joy);
     for (;;) {
+        if (stopping && stopping()) return SETUP_QUIT;
         Uint32 now=SDL_GetTicks(), elapsed=now-start;
         if (elapsed>=REVIEW_MS) return SETUP_CANCEL;
         int seconds=(REVIEW_MS-elapsed+999)/1000;
@@ -166,7 +168,7 @@ static int check_map(SDL_Renderer *r, SDL_Joystick *joy, int axes, const Sint16 
 }
 
 int run_setup(SDL_Renderer *r, SDL_Joystick *joy, SDL_GameController *pad,
-              Binding map[ACTIONS], const char *path) {
+              Binding map[ACTIONS], const char *path, bool (*stopping)(void)) {
     Sint16 rest[MAX_AXES]={0};
     int axes=SDL_JoystickNumAxes(joy);
     if (axes>MAX_AXES) axes=MAX_AXES;
@@ -187,6 +189,7 @@ int run_setup(SDL_Renderer *r, SDL_Joystick *joy, SDL_GameController *pad,
             Control c={0};
             bool redraw=true, skip=false;
             for (;;) {
+                if (stopping && stopping()) return SETUP_QUIT;
                 Uint32 now=SDL_GetTicks();
                 bool can_skip=prompts[step].optional && now-asked>SKIP_AFTER_MS;
                 if (redraw || can_skip!=skip) draw(r,step,note,can_skip,rerun);
@@ -224,7 +227,7 @@ int run_setup(SDL_Renderer *r, SDL_Joystick *joy, SDL_GameController *pad,
             }
         }
         if (!rerun) break; // No previous map. Keep automatic first-run completion.
-        int choice=check_map(r,joy,axes,rest,out);
+        int choice=check_map(r,joy,axes,rest,out,stopping);
         if (choice==SETUP_REDO) continue;
         if (choice!=SETUP_APPLY) return choice;
         break;

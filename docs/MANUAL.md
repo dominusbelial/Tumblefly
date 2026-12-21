@@ -94,6 +94,18 @@ tile. Up from the top row of page one opens live scenes.
 All enabled tracks keep playing, recording and
 exporting across pages. Tap **L/R** to change tabs or hold for effects.
 
+### Hardware compressor
+
+On a Brick Pro with the stock compressor configured, open **Menu → System → HW Compressor**.
+Press **A** to switch between **OFF** (the default) and **DEVICE** (the device default).
+The hint bar shows the choice. It takes effect immediately and saves across songs in
+`settings.cfg` as `hw_compressor off` or `hw_compressor device`.
+
+**Why turn it off?** The stock firmware compresses the speaker and headphone output.
+With **OFF**, the dynamics you hear on the Brick match your WAV exports. **DEVICE**
+leaves compression up to the firmware. Neither choice changes your song’s mix
+settings or the exported audio.
+
 ## Sound pack
 
 **Tumblefly-SoundPack-CC0.zip** adds 24 optional presets. Quit the app,
@@ -336,7 +348,7 @@ choose and **B** to close. **File** holds Load Song, Save Song, New Song,
 [Export](#export-a-song-or-score-a-video) and Transfer. **Record** holds
 Rec Jam WAV, Record Notes, Undo Note Take and Keys. **Tools** holds Looper,
 Moves, Randomise, Remove Track, Undo and Redo. **System** holds Button
-Setup, Display Size, Captions and Quit. Hold **Menu** or **Select + Start** for one
+Setup, Display Size, [HW Compressor](#hardware-compressor) when available, Captions and Quit. Hold **Menu** or **Select + Start** for one
 second to open the same quit prompt. **A** exits and **B** cancels.
 Older interface mode preferences in `settings.cfg` are ignored.
 

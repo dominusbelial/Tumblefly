@@ -29,6 +29,22 @@ version, output size, package or commit, steps, expected result and actual
 result. Attach a photo or screenshot and a redacted log. Share a minimal
 song only if you have permission to distribute it.
 
+## Brick Pro output compressor
+
+Linux `BRICK` builds check the stock A133 device-tree property
+`/sys/firmware/devicetree/base/soc@03000000/codec@0x05096000/dacdrc_cfg`.
+Only a nonzero big-endian u32 enables the control. Other builds and devices
+without that configuration skip it. With **OFF**, the app maps the 4 KiB
+codec page at physical `0x05096000` through `/dev/mem`. It requires DAP
+enable (bit 31) and clears only DRC enable (bit 29) in `DAC_DAP_CTL`
+at offset `0xF0`. The firmware’s parameters and mixer settings stay intact.
+Check the launcher log if access fails or the firmware turns DRC back on.
+
+The main thread checks after playback opens and once a second while **OFF**.
+Choosing **DEVICE** or quitting normally (including SIGTERM, SIGINT and SIGHUP)
+sets bit 29 again only if Tumblefly cleared it and DAP remains enabled.
+A crash or `kill -9` can leave compression off until reboot.
+
 ## Contributing
 
 Run `make test`, `make sanitize`, `./build.sh`, `./build.sh desktop`,
