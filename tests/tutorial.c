@@ -10,6 +10,9 @@ static Engine e, old;
 static Bank bank;
 static Song song;
 enum { LETTERS=12, MAX=180*RATE };
+#ifndef TUTORIAL_PATH
+#define TUTORIAL_PATH "app/songs/tutorial.tfly"
+#endif
 static float audio[2*MAX];
 static int begin[LETTERS+2], kinds[TYPES], sources[SOURCES], filters[FILTERS];
 static int notes[LETTERS][TRACKS], fx[EFFECTS], rules[CONDITIONS], rolls[3];
@@ -262,7 +265,7 @@ static void extras(void) {
 
 int main(int argc, char **argv) {
     char err[128];
-    assert(song_load(&song,"app/songs/tutorial.tfly",err,sizeof err));
+    assert(song_load(&song,TUTORIAL_PATH,err,sizeof err));
     assert(!song_needs_pack(&song) && bank_load(&bank,"app/samples",&song));
     varied=argc>=2;
     scoped=argc==3;
@@ -319,6 +322,17 @@ int main(int argc, char **argv) {
         measure(i==LETTERS ? "Tail" : label,begin[i],begin[i+1]);
     }
     measure("Master",0,plan.frames);
+#ifdef TUTORIAL_WIDE
+    // TUTORIAL 4: same music, stereo mix. Wide but mono-safe for the Brick's speaker.
+    double sl=0, sr=0, slr=0, mid=0, side=0;
+    for (unsigned i=0; i<plan.frames; i++) {
+        double l=audio[2*i], r=audio[2*i+1];
+        sl+=l*l; sr+=r*r; slr+=l*r; mid+=(l+r)*(l+r); side+=(l-r)*(l-r);
+    }
+    double width=10*log10(side/mid), corr=slr/sqrt(sl*sr), fold=10*log10(mid/4/((sl+sr)/2));
+    printf("Stereo side/mid %.1f dB, correlation %.3f, mono fold %.2f dB\n",width,corr,fold);
+    assert(width>-24 && width<-12 && corr>.5 && fold>-1);
+#endif
     printf("Peak gain reduction %.2f dB, LOOP %d frames\n",-20*log10(1-reduction),loop_frames);
     const int parts[]={3,0xa3,0x2f,0xb7,0xa7,0xf8,0x7f,0x3f,0x68,0x32,0x7f,3};
     sources[LOOP]=loop_frames;

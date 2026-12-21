@@ -384,6 +384,7 @@ static void song_path(char path[64], int file) {
     else if (file==TUTORIAL_FILE) strcpy(path,"songs/tutorial.tfly");
     else if (file==TUTORIAL2_FILE) strcpy(path,"songs/tutorial2.tfly");
     else if (file==TUTORIAL3_FILE) strcpy(path,"songs/tutorial3.tfly");
+    else if (file==TUTORIAL4_FILE) strcpy(path,"songs/tutorial4.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -414,6 +415,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL_FILE) return "TUTORIAL";
     if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
+    if (file==TUTORIAL4_FILE) return "TUTORIAL 4";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
@@ -3049,6 +3051,7 @@ static void vary_action(UI *u, int action) {
         if (end && end[1]=='v') *end=0;
     } else if (u->active_file==TUTORIAL_FILE) strcpy(title,"Slip Angle");
     else if (u->active_file==TUTORIAL3_FILE) strcpy(title,"Rime Meridian");
+    else if (u->active_file==TUTORIAL4_FILE) strcpy(title,"Slip Angle Wide");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {

@@ -19,6 +19,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 ## What's new
 
+- [Play Slip Angle Wide](#tutorial-song) as TUTORIAL 4: the same song as TUTORIAL with hats, keys, lead and bow spread across the stereo field. Kick and bass stay centred, so it still sounds full on the Brick's speaker.
 - On the Brick Pro, switch [HW Compressor](docs/MANUAL.md#hardware-compressor) to **OFF** to hear the dynamics of your WAV export during playback. The default, **DEVICE**, keeps the firmware's punchier sound.
 - [Play Zumba que zumba](#zumba-que-zumba) and write a harp line over three joropo starters.
 
@@ -104,32 +105,33 @@ For captioned songs, switch on **Menu → System → Captions** and tap **L** fr
 
 | Load Song | File | Style | What to listen for | Length | Pack needed | Right from 16 | Left from DEMO |
 | --- | --- | --- | --- | ---: | --- | ---: | ---: |
-| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 26 | 0 |
-| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 25 |
-| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 24 |
-| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 23 |
-| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 4 | 22 |
-| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 5 | 21 |
-| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 6 | 20 |
-| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 7 | 19 |
-| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 8 | 18 |
-| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 9 | 17 |
-| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 10 | 16 |
-| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 11 | 15 |
-| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 12 | 14 |
-| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 13 | 13 |
-| [GOLDBERG VAR. 1](#goldberg-var-1) | [goldberg-1.tfly](app/songs/goldberg-1.tfly) | Baroque variation | Two hands trade running sixteenths on one harpsichord | 1:40.000 | No | 14 | 12 |
-| [COURANTE](#courante) | [courante.tfly](app/songs/courante.tfly) | Baroque dance | Bach’s cello line on 11-string guitar with open basses | 1:50.667 | No | 15 | 11 |
-| [ZUMBA QUE ZUMBA](#zumba-que-zumba) | [zumba.tfly](app/songs/zumba.tfly) | Joropo llanero | Harp runs, low snapped strings and a bandola reply | 2:07.429 | No | 16 | 10 |
-| SEIS DERECHO | [seis-derecho.tfly](app/songs/seis-derecho.tfly) | Joropo starter | D major, stops on 1 and 4 | 0:04.000 | No | 17 | 9 |
-| GABAN | [gaban.tfly](app/songs/gaban.tfly) | Joropo starter | D minor, stops on 3 and 6 | 0:04.615 | No | 18 | 8 |
-| ZUMBA START | [zumba-start.tfly](app/songs/zumba-start.tfly) | Joropo starter | The full 16-bar cycle with room for your tune | 0:13.714 | No | 19 | 7 |
-| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 20 | 6 |
-| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 21 | 5 |
-| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 22 | 4 |
-| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 23 | 3 |
-| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 24 | 2 |
-| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 25 | 1 |
+| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 27 | 0 |
+| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 26 |
+| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 25 |
+| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 24 |
+| [TUTORIAL 4](#tutorial-song) | [tutorial4.tfly](app/songs/tutorial4.tfly) | Techno, stereo mix | Slip Angle Wide places hats, keys, lead and bow across the stereo field around a centred kick and bass | 2:56.182 | No | 4 | 23 |
+| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 5 | 22 |
+| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 6 | 21 |
+| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 7 | 20 |
+| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 8 | 19 |
+| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 9 | 18 |
+| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 10 | 17 |
+| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 11 | 16 |
+| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 12 | 15 |
+| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 13 | 14 |
+| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 14 | 13 |
+| [GOLDBERG VAR. 1](#goldberg-var-1) | [goldberg-1.tfly](app/songs/goldberg-1.tfly) | Baroque variation | Two hands trade running sixteenths on one harpsichord | 1:40.000 | No | 15 | 12 |
+| [COURANTE](#courante) | [courante.tfly](app/songs/courante.tfly) | Baroque dance | Bach’s cello line on 11-string guitar with open basses | 1:50.667 | No | 16 | 11 |
+| [ZUMBA QUE ZUMBA](#zumba-que-zumba) | [zumba.tfly](app/songs/zumba.tfly) | Joropo llanero | Harp runs, low snapped strings and a bandola reply | 2:07.429 | No | 17 | 10 |
+| SEIS DERECHO | [seis-derecho.tfly](app/songs/seis-derecho.tfly) | Joropo starter | D major, stops on 1 and 4 | 0:04.000 | No | 18 | 9 |
+| GABAN | [gaban.tfly](app/songs/gaban.tfly) | Joropo starter | D minor, stops on 3 and 6 | 0:04.615 | No | 19 | 8 |
+| ZUMBA START | [zumba-start.tfly](app/songs/zumba-start.tfly) | Joropo starter | The full 16-bar cycle with room for your tune | 0:13.714 | No | 20 | 7 |
+| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 21 | 6 |
+| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 22 | 5 |
+| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 23 | 4 |
+| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 24 | 3 |
+| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 25 | 2 |
+| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 26 | 1 |
 | Test only | [owner-4tools.tfly](tests/fixtures/owner-4tools.tfly) | Generative stress test | Eight enabled tracks despite the filename | 0:02.143 | No | — | — |
 | Test only | [prism-drift.tfly](tests/fixtures/prism-drift.tfly) | Original demo | Butterfly and Tumbler with two Tracker parts | 0:17.143 | No | — | — |
 
@@ -137,7 +139,7 @@ For captioned songs, switch on **Menu → System → Captions** and tap **L** fr
 
 ### Tutorial song
 
-From 16 go **Right** once, twice or three times for the lessons in order. Follow the scene tips while playing or use ARRANGE to inspect a block. [Slip Angle](docs/TUTORIAL.md) · [Low Water](docs/TUTORIAL.md#tutorial-20) · [Rime Meridian](docs/TUTORIAL.md#tutorial-3) · [Editing captions](docs/MANUAL.md#tutorial-song)
+From 16 go **Right** one to three times for the lessons in order. Follow the scene tips while playing or use ARRANGE to inspect a block. TUTORIAL 4, four steps right, is Slip Angle Wide: the first lesson with a stereo mix. Compare the two on headphones. [Slip Angle](docs/TUTORIAL.md) · [Low Water](docs/TUTORIAL.md#tutorial-20) · [Rime Meridian](docs/TUTORIAL.md#tutorial-3) · [Editing captions](docs/MANUAL.md#tutorial-song)
 
 ### KIT DEMO
 

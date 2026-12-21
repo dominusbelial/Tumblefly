@@ -4412,7 +4412,7 @@ static void tutorial_song(SDL_Surface *surface, SDL_Renderer *r) {
     engine_init(&e,&song,&q.bank);
     assert(u.prefs.captions);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<NEW_FILE-TUTORIAL_FILE; i++) press(&u,LEFT);
+    for (int i=0; i<NEW_FILE-file_index(TUTORIAL_FILE); i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL_FILE && song_bars(&u.song)==92);
@@ -7025,7 +7025,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
     for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
-        assert(u.choice==songs[i].file && file_index(u.choice)==16+8+i);
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+9+i); // +1: TUTORIAL 4 is listed after TUTORIAL 3
         snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
         capture(&u,surface,r,path);
         assert(shown(songs[i].label));
@@ -7129,6 +7129,33 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(!chdir("../.."));
 }
 
+// TUTORIAL 4 sits four steps right of slot 16 and loads Slip Angle Wide.
+static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
+    static Song song;
+    static UI u;
+    memset(&q,0,sizeof q);
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE-16; i++) press(&u,LEFT);
+    assert(u.choice==16);
+    press(&u,RIGHT); press(&u,RIGHT); press(&u,RIGHT); assert(u.choice==TUTORIAL3_FILE);
+    press(&u,RIGHT); assert(u.choice==TUTORIAL4_FILE && file_index(u.choice)==TUTORIAL3_FILE+1);
+    ui_draw(&u,r,0);
+    assert(shown("TUTORIAL 4"));
+    capture(&u,surface,r,"../tutorial4-load.bmp");
+    press(&u,RIGHT); assert(u.choice==KIT_FILE);
+    press(&u,LEFT); assert(u.choice==TUTORIAL4_FILE);
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==TUTORIAL4_FILE && song_bars(&u.song)==92);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+}
+
 static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     static Song song;
     static UI u;
@@ -7141,7 +7168,7 @@ static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_init(&u,&q,&bank,&song);
     engine_init(&e,&song,&q.bank);
     choose(&u,LOAD_SONG);
-    for (int i=0; i<NEW_FILE-KIT_FILE; i++) press(&u,LEFT);
+    for (int i=0; i<NEW_FILE-file_index(KIT_FILE); i++) press(&u,LEFT);
     assert(u.choice==KIT_FILE);
     capture(&u,surface,r,"../metal-load.bmp");
     press(&u,EDIT); press(&u,EDIT);
@@ -7291,6 +7318,7 @@ int main(void) {
     scope_test(s,r);
     bach_test(s,r);
     metal_test(s,r);
+    tutorial4_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);

@@ -226,7 +226,8 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         const char *file=file_label(u->file,s,sizeof s);
         bool wide=u->file==CALLS_FILE || u->file==RAMEAU_FILE || u->file==FUGUE_FILE ||
                   u->file==RONDO_FILE || u->file==GOLDBERG_FILE ||
-                  (u->file>=ZUMBA_FILE && u->file<=ZUMBA_START_FILE) || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE;
+                  (u->file>=ZUMBA_FILE && u->file<=ZUMBA_START_FILE) || u->file==TUTORIAL2_FILE || u->file==TUTORIAL3_FILE ||
+                  u->file==TUTORIAL4_FILE;
         if (!small && wide) {
             if (!cursor) rect(r,110,88,165,28,MINT);
             text_fit(r,120,95,154,2,cursor ? TEXT : BG,ALIGN_LEFT,file);
@@ -2925,8 +2926,10 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             if (u->choice>=DIALOGUE_FILE) offset-=4;
             pos=TUTORIAL2_FILE*(6*last+offset)/2;
             // Share the interval before FORCES among the new songs and DIALOGUE.
-            if (u->choice>=CALLS_FILE || u->choice==DIALOGUE_FILE)
-                pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(NEW_FILE-CALLS_FILE+1);
+            if ((u->choice>=CALLS_FILE && u->choice<TUTORIAL4_FILE) || u->choice==DIALOGUE_FILE)
+                pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(TUTORIAL4_FILE-CALLS_FILE+1);
+            // TUTORIAL 4 sits between TUTORIAL 3 and the kit.
+            if (u->choice==TUTORIAL4_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+TUTORIAL2_FILE/4;
             if (u->choice==BACH_FILE || u->choice==WTC_FILE)
                 pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }

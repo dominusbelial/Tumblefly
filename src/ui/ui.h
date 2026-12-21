@@ -60,16 +60,22 @@ typedef struct { int count, id[5]; } ScaleGroup;
 extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, CALLS_FILE, WINTER_FILE, KELLNER_FILE,
        VERTIGE_FILE, RAMEAU_FILE, FUGUE_FILE, RONDO_FILE, GOLDBERG_FILE, COURANTE_FILE,
-       ZUMBA_FILE, SEIS_FILE, GABAN_FILE, ZUMBA_START_FILE, NEW_FILE };
+       ZUMBA_FILE, SEIS_FILE, GABAN_FILE, ZUMBA_START_FILE, TUTORIAL4_FILE, NEW_FILE };
 // Keep saved file IDs stable while grouping the newer songs after BACH WTC.
+// TUTORIAL 4 has the newest ID but is listed right after TUTORIAL 3.
 static inline int file_index(int id) {
-    if (id>=CALLS_FILE && id<NEW_FILE) return WTC_FILE+1+(id-CALLS_FILE);
-    return id>=DIALOGUE_FILE && id<CALLS_FILE ? id+(NEW_FILE-CALLS_FILE) : id;
+    if (id<=TUTORIAL3_FILE || id>=NEW_FILE) return id;
+    if (id==TUTORIAL4_FILE) return TUTORIAL3_FILE+1;
+    if (id>=CALLS_FILE) return WTC_FILE+2+(id-CALLS_FILE);
+    return id>=DIALOGUE_FILE ? id+1+(TUTORIAL4_FILE-CALLS_FILE) : id+1;
 }
 static inline int file_at(int i) {
-    int last=WTC_FILE+(NEW_FILE-CALLS_FILE);
+    if (i<=TUTORIAL3_FILE || i>=NEW_FILE) return i;
+    if (i==TUTORIAL3_FILE+1) return TUTORIAL4_FILE;
+    i--;
+    int last=WTC_FILE+(TUTORIAL4_FILE-CALLS_FILE);
     if (i>WTC_FILE && i<=last) return CALLS_FILE+(i-WTC_FILE-1);
-    return i>last && i<NEW_FILE ? i-(NEW_FILE-CALLS_FILE) : i;
+    return i>last ? i-(TUTORIAL4_FILE-CALLS_FILE) : i;
 }
 enum { CATEGORY, PRESET, LEVEL_ROW, TONE_ROW, SPACE, ECHO, SAVE_SOUND_ROW, ENGINE_ROW };
 enum { TEMPO_ROW, KEY_ROW, SCALE_ROW, CHORDS_ROW, PUMP_ROW, COMP_ROW, RHYTHM_ROW, MIDI_OUT_ROW, VARY_ROW, SONG_ROWS };

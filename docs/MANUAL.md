@@ -866,7 +866,16 @@ Press **Right** three times from 16 for **TUTORIAL 3**.
 in 7/8 and builds to a 228 BPM blast with choir and brass. The
 [Tutorial 3 walkthrough](TUTORIAL.md#tutorial-3) follows the melody
 through the meter changes, compares the guitar amps and shows how to
-vary just the first bar of the riff. All three lessons work without the optional sound pack.
+vary just the first bar of the riff.
+
+Press **Right** four times from 16 for **TUTORIAL 4**.
+[Slip Angle Wide](../app/songs/tutorial4.tfly) is Slip Angle with a
+stereo mix: the same notes, scenes, tips and master, with the hats,
+keys, answer lead, bow and snaps placed left and right around a centred
+kick and bass. Listen on headphones and switch between TUTORIAL and
+TUTORIAL 4, or open SOUND on a track to see its Pan. Summed to mono it
+loses almost nothing, so it still sounds full on the Brick's speaker.
+All four lessons work without the optional sound pack.
 
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
@@ -3735,6 +3744,10 @@ to compare its output with the shipped song and check the render.
 [`tools/tutorial2.c`](../tools/tutorial2.c) builds Low Water. Run
 `make tutorial2-test` to check regeneration, the master, stems and live
 Fill. It writes `build/tutorial2.wav` and eight 24-bit track files.
+
+[`tools/tutorial4.c`](../tools/tutorial4.c) builds Slip Angle Wide from the Slip Angle
+score with a stereo placement. `make tutorial4-test` checks regeneration, runs the Slip
+Angle checks on it and requires a wide but mono-safe master.
 
 [`tools/tutorial3.c`](../tools/tutorial3.c) builds Rime Meridian.
 `make tutorial3-test` checks regeneration, the grid, caption timing,

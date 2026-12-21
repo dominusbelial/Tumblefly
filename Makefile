@@ -19,7 +19,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 
 ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
 
-test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test
+test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -123,7 +123,7 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -DCODEC_DRC_TEST -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/codec_drc.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
@@ -142,6 +142,7 @@ ui-test: readme-check
 	cmp app/songs/tutorial.tfly build/ui-fixture/songs/tutorial.tfly
 	cmp app/songs/tutorial2.tfly build/ui-fixture/songs/tutorial2.tfly
 	cmp app/songs/tutorial3.tfly build/ui-fixture/songs/tutorial3.tfly
+	cmp app/songs/tutorial4.tfly build/ui-fixture/songs/tutorial4.tfly
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/audio-test
@@ -169,7 +170,7 @@ clean:
 	$(RM) build/wind-test build/wind-budget build/wind-budget-aarch64 build/wind-listen
 	$(RM) build/capacity build/capacity-aarch64 build/capacity*.tfly build/capacity*.wav
 	$(RM) build/amp-test build/amp-test-aarch64 build/brick-bench.tar.gz
-	$(RM) build/compose-tutorial3 build/tutorial3-test build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
+	$(RM) build/compose-tutorial3 build/tutorial3-test build/compose-tutorial4 build/tutorial4-test build/tutorial4.tfly build/rime.tfly build/tutorial3.tfly build/tutorial3-roundtrip.tfly build/tutorial3-captions.txt
 	$(RM) build/bach build/bach*.tfly build/baroque-test.tfly build/baroque
 	$(RM) build/kitdemo build/kit-body.tfly build/kit-demo.tfly build/kit-roundtrip.tfly build/metal build/metal-budget build/metal-budget-aarch64 build/metal-listen build/rock-listen
 	$(RM) build/vary build/vary-test build/compose-tutorial2 build/tutorial2-test build/low-water.tfly build/tutorial2.tfly build/tutorial2-roundtrip.tfly build/tutorial2-captions.txt build/compose-tutorial build/tutorial-test build/levels build/view-test build/transfer-test build/tumblefly build/auto-sample build/my-sounds build/Tumblefly/tumblefly build/desktop/tumblefly build/pack-test build/tests build/arpeggiator build/midi-out build/midi-device build/harmony build/tuning build/rhythm build/ratchets build/arrangement build/looptest build/looper-test build/sourcetest build/soundtest build/performance build/sticks build/master build/budget build/budget-aarch64 build/record build/ui-test build/draw-calls build/audio-test
@@ -207,6 +208,15 @@ tutorial-test:
 	cmp app/songs/tutorial.tfly build/tutorial.tfly
 	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -o build/tutorial-test tests/tutorial.c $(ENGINE) -lm
 	./build/tutorial-test
+
+.PHONY: tutorial4-test
+tutorial4-test:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/compose-tutorial4 tools/tutorial4.c $(ENGINE) -lm
+	./build/compose-tutorial4 > build/tutorial4.tfly
+	cmp app/songs/tutorial4.tfly build/tutorial4.tfly
+	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -DTUTORIAL_WIDE -DTUTORIAL_PATH='"app/songs/tutorial4.tfly"' -o build/tutorial4-test tests/tutorial.c $(ENGINE) -lm
+	./build/tutorial4-test
 
 .PHONY: vary vary-gates
 vary: build/vary
