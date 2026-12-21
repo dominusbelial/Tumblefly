@@ -1274,8 +1274,8 @@ static void menu_action(UI *u, int action) {
         u->transfer.open=u->transfer.help=true;
         transition(u);
     } else if (u->menu==PAGES && u->item==HW_COMPRESSOR && action==EDIT) {
-        u->prefs.hw_compressor_device=!u->prefs.hw_compressor_device;
-        codec_drc_apply(u->prefs.hw_compressor_device,SDL_GetTicks());
+        u->prefs.hw_compressor_off=!u->prefs.hw_compressor_off;
+        codec_drc_apply(!u->prefs.hw_compressor_off,SDL_GetTicks());
         if (!codec_drc_available()) u->item=DISPLAY_SIZE;
         settings_save(u);
     } else if (u->menu==PAGES && u->item==CAPTION_SETTING && action==EDIT) {

@@ -51,3 +51,10 @@ No changes under `app/songs/` or `src/engine/`. The render callback, presets, mi
 4. Press **A** once. Expect **DEVICE**, `0xa0000000` immediately and `hw_compressor device` in the app's `settings.cfg`. Listen to the same passage. Hold **Menu** for one second, confirm with **A**, then relaunch. DEVICE should persist with the stock register. Switch back to OFF and check for `hw_compressor off` and `0x80000000`.
 5. While OFF, load another song, try volume buttons and enter and leave button setup. Run `read_dac` again after each action and again after two seconds. Save the app's `log.txt` before relaunch. Compare any `codec DRC re-enabled` timestamps with the actions. If the firmware re-enables DRC, expect bit 29 clear again on the next poll. A run without a firmware event cannot confirm the trigger.
 6. Quit normally from OFF and verify `0xa0000000`. In three fresh OFF runs, verify a single app PID with `pidof tumblefly`, then send `kill -TERM PID`, `kill -INT PID` or `kill -HUP PID` to that process, one per run. Wait for the app to exit and check for `0xa0000000` each time. Preserve logs before launching again. Restore the owner's settings after testing.
+
+## Owner decision after device listening (2026-12-21, applied by Claude)
+
+The owner compared both states on the Brick and preferred the firmware compressor ("I could hear the punchy
+lines"). The default is now **DEVICE**: the preference is stored as `hw_compressor_off` (missing or unknown
+values select DEVICE), MANUAL and README describe OFF as the choice that matches exports, and the UI test
+covers missing, unknown and `off` values. With DEVICE at startup the register is never mapped.

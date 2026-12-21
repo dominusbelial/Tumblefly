@@ -5361,12 +5361,17 @@ volatile uint32_t *codec_map(void) { assert(fake_codec); return &dac; }
 
 static void compressor_test(UI *u, SDL_Renderer *r, SDL_Surface *s) {
     static UI check;
+    remove("settings.cfg");
     settings_load(&check);
-    assert(!check.prefs.hw_compressor_device);
+    assert(!check.prefs.hw_compressor_off);  // missing: DEVICE
     FILE *f=fopen("settings.cfg","w");
     assert(f && fputs("hw_compressor unknown\n",f)>=0 && !fclose(f));
     settings_load(&check);
-    assert(!check.prefs.hw_compressor_device);
+    assert(!check.prefs.hw_compressor_off);  // unknown: DEVICE
+    f=fopen("settings.cfg","w");
+    assert(f && fputs("hw_compressor off\n",f)>=0 && !fclose(f));
+    settings_load(&check);
+    assert(check.prefs.hw_compressor_off);
 
     u->item=DISPLAY_SIZE;
     ui_draw(u,r,0);
@@ -5383,6 +5388,7 @@ static void compressor_test(UI *u, SDL_Renderer *r, SDL_Surface *s) {
     codec_drc_close();
     fake_codec=true;
     dac=0xa0000000;
+    u->prefs.hw_compressor_off=true;
     codec_drc_open(false,SDL_GetTicks());
     press(u,DOWN);
     assert(u->item==HW_COMPRESSOR && dac==0x80000000);
@@ -5392,7 +5398,7 @@ static void compressor_test(UI *u, SDL_Renderer *r, SDL_Surface *s) {
     press(u,EDIT);
     assert(u->menu==PAGES && dac==0xa0000000);
     settings_load(&check);
-    assert(check.prefs.hw_compressor_device);
+    assert(!check.prefs.hw_compressor_off);
     ui_draw(u,r,0);
     assert(shown("DEVICE"));
     if (s) capture(u,s,r,"../compressor-device.bmp");
@@ -5404,7 +5410,8 @@ static void compressor_test(UI *u, SDL_Renderer *r, SDL_Surface *s) {
     press(u,CLEAR);
     press(u,EDIT);
     settings_load(&check);
-    assert(!check.prefs.hw_compressor_device && dac==0x80000000);
+    assert(check.prefs.hw_compressor_off && dac==0x80000000);
+    u->prefs.hw_compressor_off=false;  // back to the default for the tests that follow
     remove("settings.cfg");
 }
 

@@ -175,7 +175,7 @@ int run_app(const Song *song, Bank *bank, int demo_seconds, bool joystick, bool 
     }
     device=open_default_audio(0,&want,&have);
     if (!device) { ui_finish(&ui); goto fail; }
-    codec_drc_open(ui.prefs.hw_compressor_device,SDL_GetTicks());
+    codec_drc_open(!ui.prefs.hw_compressor_off,SDL_GetTicks());
     if (autosave) ui.active_file=EMPTY;
     input_sticks(&ui,map,joy,pad,"buttons.cfg");
     ui_layout(&ui,ren);

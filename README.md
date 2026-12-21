@@ -19,7 +19,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 ## What's new
 
-- On the Brick Pro, hear the dynamics of your WAV export during playback. [HW Compressor](docs/MANUAL.md#hardware-compressor) defaults to **OFF**. Choose **DEVICE** for the firmware sound.
+- On the Brick Pro, switch [HW Compressor](docs/MANUAL.md#hardware-compressor) to **OFF** to hear the dynamics of your WAV export during playback. The default, **DEVICE**, keeps the firmware's punchier sound.
 - [Play Zumba que zumba](#zumba-que-zumba) and write a harp line over three joropo starters.
 
 New in **[v0.11.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.11.0)**:

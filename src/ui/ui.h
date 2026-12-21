@@ -132,7 +132,7 @@ typedef struct {
 typedef struct {
     int gain, channel, grid, beats, threshold, seconds, bars, preview;
     int mode, db, duck, ui_scale, steer, view_mode, captions;
-    bool hw_compressor_device;
+    bool hw_compressor_off;  // false = DEVICE (stock firmware compressor, the default)
     ClickSettings click;
     int latency, mapping[2];
     char device[256];

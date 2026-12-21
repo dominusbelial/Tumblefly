@@ -97,14 +97,14 @@ exporting across pages. Tap **L/R** to change tabs or hold for effects.
 ### Hardware compressor
 
 On a Brick Pro with the stock compressor configured, open **Menu → System → HW Compressor**.
-Press **A** to switch between **OFF** (the default) and **DEVICE** (the device default).
+Press **A** to switch between **DEVICE** (the default, the firmware's own sound) and **OFF**.
 The hint bar shows the choice. It takes effect immediately and saves across songs in
 `settings.cfg` as `hw_compressor off` or `hw_compressor device`.
 
-**Why turn it off?** The stock firmware compresses the speaker and headphone output.
-With **OFF**, the dynamics you hear on the Brick match your WAV exports. **DEVICE**
-leaves compression up to the firmware. Neither choice changes your song’s mix
-settings or the exported audio.
+**DEVICE or OFF?** The stock firmware compresses the speaker and headphone output,
+which makes lines sound punchier on the Brick. **DEVICE** keeps that sound. With **OFF**,
+the dynamics you hear on the Brick match your WAV exports, which helps when you check a
+mix. Neither choice changes your song’s mix settings or the exported audio.
 
 ## Sound pack
 

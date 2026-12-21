@@ -3305,7 +3305,7 @@ static void hints(const UI *u, SDL_Renderer *r) {
         } else if (u->menu==PAGES && u->item==CAPTION_SETTING)
             hint_line(r,small,1,"A","TOGGLE CAPTIONS","Y","HELP",NULL);
         else if (u->menu==PAGES && u->item==HW_COMPRESSOR)
-            hint_line(r,small,1,"A","HW COMPRESSOR",u->prefs.hw_compressor_device ? "DEVICE" : "OFF","","Y","HELP",NULL);
+            hint_line(r,small,1,"A","HW COMPRESSOR",u->prefs.hw_compressor_off ? "OFF" : "DEVICE","","Y","HELP",NULL);
         else if (u->menu==PAGES && u->item==DISPLAY_SIZE)
             hint_line(r,small,1,"A","DISPLAY SIZE",scale_label[u->prefs.ui_scale],"","Y","HELP",NULL);
         else hint_line(r,small,1,"Y","HELP","MENU","CLOSE",NULL);

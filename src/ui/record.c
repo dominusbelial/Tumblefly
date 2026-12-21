@@ -14,7 +14,7 @@ void settings_load(UI *u) {
     int delays=0;
     while (fgets(line,sizeof line,f)) {
         line[strcspn(line,"\r\n")]=0;
-        if (!strncmp(line,"hw_compressor ",14)) p->hw_compressor_device=!strcmp(line+14,"device");
+        if (!strncmp(line,"hw_compressor ",14)) p->hw_compressor_off=!strcmp(line+14,"off");
         if (!strncmp(line,"ui_scale ",9))
             for (int i=0; i<UI_SCALES; i++) if (!strcmp(line+9,scale_label[i])) p->ui_scale=i;
         if (!strncmp(line,"device ",7) && strlen(line+7)<sizeof p->device) strcpy(p->device,line+7);
@@ -68,7 +68,7 @@ void settings_save(UI *u) {
         if (!p->captions && fprintf(f,"captions 0\n")<0) ok=false;
         if (p->view_mode && fprintf(f,"view_mode %d\n",p->view_mode)<0) ok=false;
         if (p->steer && fprintf(f,"steer 1\n")<0) ok=false;
-        if (fprintf(f,"hw_compressor %s\n",p->hw_compressor_device ? "device" : "off")<0) ok=false;
+        if (fprintf(f,"hw_compressor %s\n",p->hw_compressor_off ? "off" : "device")<0) ok=false;
         if (fprintf(f,"ui_scale %s\n",scale_label[p->ui_scale])<0) ok=false;
         for (int i=0; i<MIDI_PORTS; i++) {
             MidiDelay *a=u->midi.delay+i;
