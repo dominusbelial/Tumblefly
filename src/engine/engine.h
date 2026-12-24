@@ -135,6 +135,16 @@ enum { IMPACT_SPEED, BALL_HEIGHT, MAP_X, MAP_PARAMETER, CELL_DENSITY, CELL_CHANG
 enum { CHAIN_ENERGY, DISPLACEMENT, MAGNET_DISTANCE, BOB_SPEED, AVALANCHE, GRID_FILL,
        FORCE_SIGNALS, DUET_BASE=FORCE_BASE+TRACKS*FORCE_SIGNALS };
 enum { PREY, PREDATORS, NOVELTY, NOTE_DENSITY, DUET_SIGNALS, INPUTS=DUET_BASE+TRACKS*DUET_SIGNALS };
+// Each track's signals of one block lie side by side. New blocks go last:
+// saved routes hold these numbers.
+typedef struct { int base, count; } SignalBlock;
+enum { SIGNAL_BLOCKS=6 };
+extern const SignalBlock signal_block[SIGNAL_BLOCKS];
+static inline int signal_find(int from) {
+    int i=SIGNAL_BLOCKS-1;
+    while (i && from<signal_block[i].base) i--;
+    return i;
+}
 static inline int duet_base(int t) { return DUET_BASE+t*DUET_SIGNALS; }
 static inline int force_base(int t) { return FORCE_BASE+t*FORCE_SIGNALS; }
 static inline int model_base(int t) { return MODEL_BASE+t*MODEL_SIGNALS; }
@@ -953,6 +963,7 @@ void loop_region(const Instrument *a, const int *p, int frames, int *first, int 
 void loop_block(Engine *e, int t, float out[][2], int n);
 void generator_edit(Engine *e, int t, const Source *old, bool reseed);
 void generator_reset(Engine *e, int t);
+void signals_clear(Engine *e, int t);
 void clear_lanes(Voice lane[VOICES]);
 void generator_frame(Engine *e, bool boundary);
 void engine_record(Engine *e, int track, int length, unsigned id);

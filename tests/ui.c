@@ -5442,16 +5442,22 @@ static void simple_audit(SDL_Surface *s, SDL_Renderer *normal) {
         press(&u,CLEAR); press(&u,CLEAR);
         for (int type=0; type<SOURCES; type++) {
             u.song.source[0].param[SOURCE_TYPE]=type;
+            const ToolInfo *tool=tool_info+type;
+            assert(tool->code && tool->name && tool->about);
+            assert(!type || (tool->first>=N_SIDES && tool->end>tool->first && tool->end<=SETTINGS));
+            assert(!tool->tip || tool->action);
+            StickMap sticks=stick_map(&u,0,true,false);
+            for (int i=0; i<4; i++) assert(sticks.axis[i].name);
             press(&u,AUDITION);
             assert(u.picker==SOURCE_PICKER && pick_order[u.pick]==type);
             int start=u.pick;
-            unsigned seen=0;
+            uint64_t seen=0;
             for (int j=0; j<SOURCES; j++) {
-                seen|=1u<<pick_order[u.pick];
+                seen|=(uint64_t)1<<pick_order[u.pick];
                 ui_draw(&u,r,0);
                 press(&u,RIGHT);
             }
-            assert(seen==(1u<<SOURCES)-1 && u.pick==start);
+            assert(seen==((uint64_t)1<<SOURCES)-1 && u.pick==start);
             press(&u,CLEAR);
             choose(&u,SOUND); u.sound_row=PRESET;
             assert(u.screen==SOUND);

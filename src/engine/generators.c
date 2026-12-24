@@ -274,18 +274,25 @@ static void lfo(Engine *e, int i) {
     }
 }
 
+const SignalBlock signal_block[SIGNAL_BLOCKS]={
+    {LFOS,6}, {V5_INPUTS,SIGNALS}, {V6_INPUTS,MOTION_SIGNALS},
+    {MODEL_BASE,MODEL_SIGNALS}, {FORCE_BASE,FORCE_SIGNALS}, {DUET_BASE,DUET_SIGNALS}
+};
+
+void signals_clear(Engine *e, int t) {
+    for (int i=0; i<SIGNAL_BLOCKS; i++) {
+        const SignalBlock *b=signal_block+i;
+        memset(e->input+b->base+t*b->count,0,b->count*sizeof(float));
+    }
+}
+
 static void control(Engine *e) {
     if (e->parent) {
         // Hear incoming routes and LFOs in sync without sending the
         // candidate's modulation back into the rest of the song.
         int t=e->track;
         memcpy(e->input,e->parent->input,sizeof e->input);
-        memset(e->input+LFOS+6*t,0,6*sizeof(float));
-        memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
-        memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
-        memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
-        memset(e->input+force_base(t),0,FORCE_SIGNALS*sizeof(float));
-        memset(e->input+duet_base(t),0,DUET_SIGNALS*sizeof(float));
+        signals_clear(e,t);
     } else {
         memset(e->input,0,sizeof e->input);
         for (int i=0; i<LFOS; i++) lfo(e,i);

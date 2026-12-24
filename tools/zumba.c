@@ -118,7 +118,8 @@ static void line(int b, int t, const char *music, int unit, int level) {
             put(t,b*12+j,k,key,v,t==5 && k ? 4 : unit==2 ? 17 : 10);
             // Three short flurries in the final climb. Pick between grid notes.
             if (row==8 && !t && (b==0 || b==8 || b==13) && j>=8 && j<11) {
-                char between=(b==0 ? "efg" : b==8 ? "egA" : "Bge")[j-8];
+                static const char flurry[3][3]={{'e','f','g'},{'e','g','A'},{'B','g','e'}};
+                char between=flurry[b==0 ? 0 : b==8 ? 1 : 2][j-8];
                 attack(0,b*12+j,lane++%3,pitch(between,cycle[b]),65,5,3);
             }
         }

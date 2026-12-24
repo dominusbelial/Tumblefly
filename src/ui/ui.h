@@ -328,6 +328,13 @@ void loop_change(UI *u, int field, int delta, bool reset);
 enum { PICK_COLUMNS=4, PICK_PAGE=8, PICK_PAGES=(SOURCES+PICK_PAGE-1)/PICK_PAGE };
 extern const int cell_presets[6];
 extern const int pick_order[SOURCES];
+enum { WRITE_GROUP, CHAOS_GROUP, PHYSICS_GROUP, RHYTHM_GROUP, TEXTURE_GROUP };
+typedef struct {
+    const char *code, *name, *title; // SONG, elsewhere, and in full if longer
+    int group, first, end;           // Settings on the tool page, end excluded
+    const char *about, *action, *tip; // Picker line, X hint and X on the help page
+} ToolInfo;
+extern const ToolInfo tool_info[SOURCES];
 int midi_delay(const UI *u);
 void midi_adjust(UI *u, int delta);
 void settings_load(UI *u);

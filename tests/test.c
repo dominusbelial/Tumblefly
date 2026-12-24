@@ -7,6 +7,26 @@
 #include <stdlib.h>
 #include <string.h>
 
+// A rename may reach the card before the data does. Power lost in between
+// would replace the last good song with an empty file.
+static int flushed, unflushed;
+int __real_fsync(int fd);
+int __wrap_fsync(int fd) { flushed++; return __real_fsync(fd); }
+int __real_rename(const char *from, const char *to);
+int __wrap_rename(const char *from, const char *to) {
+    if (!flushed) unflushed++;
+    flushed=0;
+    return __real_rename(from,to);
+}
+static void durable_save(void) {
+    static Song s;
+    song_init(&s);
+    flushed=unflushed=0;
+    assert(song_save(&s,"build/durable.tfly") && !unflushed);
+    assert(!song_save(&s,"build/missing-folder/durable.tfly"));
+    remove("build/durable.tfly");
+}
+
 static void start(Engine *e, int bpm, int fx, int value) {
     static Song s;
     song_init(&s);
@@ -943,6 +963,7 @@ static void demo_golden(void) {
 }
 
 int main(void) {
+    durable_save();
     timing();
     envelopes();
     effects();

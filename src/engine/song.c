@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 
 const char *const type_name[TYPES]={"Sine","Pulse","Saw","Triangle","Noise","FM","Sample",
                                     "Pluck","Drum","Wavetable","Supersaw","Organ","Mallet","Granular",
@@ -293,12 +294,29 @@ static bool parse_record(Song *s, const char *key, const int *v, int n, int vers
     return true;
 }
 
-// The end sentinels freeze the widths of the original extensions.
-static const int setting[]={BALL_COUNT,MASSES,BIRTH_RATE,SETTINGS};
-static const int kind[]={BOUNCING_BALL,SPRING_CHAIN,PREDATOR_PREY,SOURCES};
-static const int signal[]={MODEL_BASE,FORCE_BASE,DUET_BASE,INPUTS};
-static const char *const tag[]={"#tf-model","#tf-force","#tf-duet"};
-static const char *const route[]={"#tf-model-mod","#tf-force-mod","#tf-duet-mod"};
+// Tools added since v7, one row for each pair of records. A row ends where the
+// next one starts, so a record keeps its width when a row is added before the
+// last one, which only marks the ends.
+typedef struct {
+    int setting, kind, signal;
+    const char *tag, *route;
+} Family;
+static const Family family[]={
+    {BALL_COUNT,BOUNCING_BALL,MODEL_BASE,"#tf-model","#tf-model-mod"},
+    {MASSES,SPRING_CHAIN,FORCE_BASE,"#tf-force","#tf-force-mod"},
+    {BIRTH_RATE,PREDATOR_PREY,DUET_BASE,"#tf-duet","#tf-duet-mod"},
+    {SETTINGS,SOURCES,INPUTS,NULL,NULL}
+};
+enum { FAMILIES=sizeof family/sizeof *family-1, MEMORY_FAMILY=2 };
+
+static int family_tag(const char *key) {
+    for (int i=0; i<FAMILIES; i++) if (!strcmp(key,family[i].tag)) return i;
+    return EMPTY;
+}
+static int family_route(const char *key) {
+    for (int i=0; i<FAMILIES; i++) if (!strcmp(key,family[i].route)) return i;
+    return EMPTY;
+}
 
 bool song_load(Song *s, const char *path, char *error, size_t size) {
     FILE *f = fopen(path,"rb");
@@ -385,7 +403,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     song_init(tmp);
     Arrangement *a=&tmp->arrangement;
     bool scoped=false;
-    unsigned offsets=0, rows=0, tuned=0, models[3][SCENES+1]={{0}}, model_mod=0;
+    unsigned offsets=0, rows=0, tuned=0, models[FAMILIES][SCENES+1]={{0}}, model_mod=0;
     int expected[SCENES+1][TRACKS]={{0}};
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
@@ -428,9 +446,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         bool offset=key && version>=7 && !strcmp(key,"#tf-offset");
         if (!offset && !row && !detail && !header && (!key || (*key=='#' && (version<7 || (strcmp(key,"#tf-orch") && strcmp(key,"#tf-keyboard") && strcmp(key,"#tf-piece") && strcmp(key,"#tf-amp") && strcmp(key,"#tf-chord") && strcmp(key,"#tf-harmony") && strcmp(key,"#tf-loop") &&
             strcmp(key,"#tf-rhythm") && strcmp(key,"#tf-feel") && strcmp(key,"#tf-fx") && strcmp(key,"#tf-dynamics") && strcmp(key,"#tf-well") && strcmp(key,"#tf-tuning") && strcmp(key,"#tf-midi") && strcmp(key,"#tf-clock") &&
-            strcmp(key,"#tf-strum") && strcmp(key,"#tf-courses") && strcmp(key,"#tf-perc") && strcmp(key,"#tf-strings") && strcmp(key,"#tf-shaker") && strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && strcmp(key,"#tf-model") && strcmp(key,"#tf-model-mod") &&
-            strcmp(key,"#tf-force") && strcmp(key,"#tf-force-mod") && strcmp(key,"#tf-duet") &&
-            strcmp(key,"#tf-duet-mod") && strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-trim") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
+            strcmp(key,"#tf-strum") && strcmp(key,"#tf-courses") && strcmp(key,"#tf-perc") && strcmp(key,"#tf-strings") && strcmp(key,"#tf-shaker") && strcmp(key,"#tf-step") && strcmp(key,"#tf-wave") && family_tag(key)==EMPTY && family_route(key)==EMPTY &&
+            strcmp(key,"#tf-memory") && strcmp(key,"#tf-detect") && strcmp(key,"#tf-arpeg") && strcmp(key,"#tf-sound") && strcmp(key,"#tf-trim") && strcmp(key,"#tf-pack") && strcmp(key,"#tf-map") && strcmp(key,"#tf-pad") && strcmp(key,"#tf-pad2") && strcmp(key,"#tf-pad-cc")))))) continue;
         if (detail && !(key=strtok_r(NULL," \t\r",&cursor))) goto bad;
         char *device=NULL;
         if (!detail && !strcmp(key,"#tf-midi")) {
@@ -610,28 +627,28 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
                 if ((unsigned)v[i]>65535 || (v[i]&255)==255) goto bad;
                 m->note[m->count++]=v[i];
             }
-        } else if (!strcmp(key,tag[0]) || !strcmp(key,tag[1]) || !strcmp(key,tag[2])) {
-            int family=!strcmp(key,tag[0]) ? 0 : !strcmp(key,tag[1]) ? 1 : 2;
-            int start=setting[family], end=setting[family+1];
-            int low=kind[family], high=kind[family+1];
-            if (n!=3+end-start+(family==2) || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
+        } else if (family_tag(key)!=EMPTY) {
+            int id=family_tag(key);
+            int start=family[id].setting, end=family[id+1].setting;
+            int low=family[id].kind, high=family[id+1].kind;
+            if (n!=3+end-start+(id==MEMORY_FAMILY) || v[0]<-1 || v[0]>=a->count || (v[0]>=0 && !order) ||
                 (unsigned)v[1]>=TRACKS || (v[2] && (v[2]<low || v[2]>=high)) ||
                 !valid(v+3,source_min+start,source_max+start,end-start)) goto bad;
             unsigned bit=1u<<v[1];
-            if (models[family][v[0]+1]&bit) goto bad;
-            models[family][v[0]+1]|=bit;
+            if (models[id][v[0]+1]&bit) goto bad;
+            models[id][v[0]+1]|=bit;
             Source *src=v[0]<0 ? tmp->source : a->scene[v[0]].state.source;
             int *p=src[v[1]].param;
             if (v[2] && p[SOURCE_TYPE]>=BOUNCING_BALL) goto bad;
             if (v[2]) p[SOURCE_TYPE]=v[2];
             memcpy(p+start,v+3,(end-start)*sizeof(int));
-            if (family==2) {
+            if (id==MEMORY_FAMILY) {
                 if (v[n-1]<0 || v[n-1]>p[LEARN_WINDOW]) goto bad;
                 expected[v[0]+1][v[1]]=v[n-1];
             }
-        } else if (!strcmp(key,route[0]) || !strcmp(key,route[1]) || !strcmp(key,route[2])) {
-            int family=!strcmp(key,route[0]) ? 0 : !strcmp(key,route[1]) ? 1 : 2;
-            if (n!=1+ROUTE_FIELDS || (unsigned)v[0]>=MODS || v[1]<signal[family] || v[1]>=signal[family+1] ||
+        } else if (family_route(key)!=EMPTY) {
+            int id=family_route(key);
+            if (n!=1+ROUTE_FIELDS || (unsigned)v[0]>=MODS || v[1]<family[id].signal || v[1]>=family[id+1].signal ||
                 !valid(v+1,route_min,route_max,ROUTE_FIELDS) || (model_mod&(1u<<v[0]))) goto bad;
             model_mod|=1u<<v[0];
             memcpy(tmp->mod[v[0]],v+1,sizeof tmp->mod[0]);
@@ -901,8 +918,11 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
     write_settings(f,s,"",-1);
     for (int i=0; i<LFOS; i++)
         fprintf(f,"lfo %d %d %d %d\n",i,s->lfo[i][0],s->lfo[i][1],s->lfo[i][2]);
-    for (int i=0; i<MODS; i++)
-        fprintf(f,"%s %d %d %d %d %d\n",s->mod[i][FROM]>=DUET_BASE ? route[2] : s->mod[i][FROM]>=FORCE_BASE ? route[1] : s->mod[i][FROM]>=MODEL_BASE ? route[0] : "mod",i,s->mod[i][0],s->mod[i][1],s->mod[i][2],s->mod[i][3]);
+    for (int i=0; i<MODS; i++) {
+        const char *key="mod";
+        for (int j=0; j<FAMILIES; j++) if (s->mod[i][FROM]>=family[j].signal) key=family[j].route;
+        fprintf(f,"%s %d %d %d %d %d\n",key,i,s->mod[i][0],s->mod[i][1],s->mod[i][2],s->mod[i][3]);
+    }
     for (int i=0; i<ROWS; i++)
         for (int j=0; j<TRACKS; j++)
             if (s->order[i][j]!=EMPTY) fprintf(f,"order %d %d %d\n",i,j,s->order[i][j]);
@@ -969,14 +989,14 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
             const Source *src=i<0 ? s->source : a->scene[i].state.source;
             const int *v=src[j].param;
             const Memory *m=&src[j].memory;
-            for (int family=0; family<3; family++) {
-                int start=setting[family], end=setting[family+1], type=v[SOURCE_TYPE];
-                if (type<kind[family] || type>=kind[family+1]) type=0;
-                if (!type && !(family==2 && m->count) &&
+            for (int k=0; k<FAMILIES; k++) {
+                int start=family[k].setting, end=family[k+1].setting, type=v[SOURCE_TYPE];
+                if (type<family[k].kind || type>=family[k+1].kind) type=0;
+                if (!type && !(k==MEMORY_FAMILY && m->count) &&
                     !memcmp(v+start,default_source.param+start,(end-start)*sizeof(int))) continue;
-                fprintf(f,"%s %d %d %d",tag[family],i,j,type);
-                for (int k=start; k<end; k++) fprintf(f," %d",v[k]);
-                if (family==2) fprintf(f," %d",m->count);
+                fprintf(f,"%s %d %d %d",family[k].tag,i,j,type);
+                for (int l=start; l<end; l++) fprintf(f," %d",v[l]);
+                if (k==MEMORY_FAMILY) fprintf(f," %d",m->count);
                 fputc('\n',f);
             }
             for (int k=0; k<m->count && k<MEMORY_NOTES; k+=32) {
@@ -1034,7 +1054,8 @@ bool song_save(const Song *s, const char *path) {
     if (snprintf(temp,sizeof temp,"%s.tmp",path)>=(int)sizeof temp) return false;
     FILE *f=fopen(temp,"w");
     if (!f) return false;
-    bool ok=write_song(s,f,true);
+    // Reach the card before the rename replaces the last good copy.
+    bool ok=write_song(s,f,true) && !fflush(f) && !fsync(fileno(f));
     if (fclose(f)==0 && ok && rename(temp,path)==0) return true;
     remove(temp);
     return false;

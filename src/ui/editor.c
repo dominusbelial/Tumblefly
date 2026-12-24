@@ -655,14 +655,10 @@ int tone_field(int type, int row) {
     return extra[type][row-2];
 }
 
-static const int first_field[]={0,N_SIDES,CHAOS,N_PLANETS,N_FLIES,RULE,N_BOBS,ARM_RATIO,DROP_RATE,N_BOIDS,N_RINGS,L_LENGTH,BALL_COUNT,MAP_R,CELL_RULE,MASSES,MAGNETS,GRID_SIZE,BIRTH_RATE,LEARN_MODE,SETTINGS};
-
 int source_rows(int type) {
     if (type==LOOP) return LOOP_LENGTH_ROW+BALL_COUNT-L_LENGTH;
     if (type==RINGS) return 8+2+RING_FIELDS;
-    if (type==LIFE) return 8+SCATTER-RULE;
-    if (type==AUTOMATON) return 8+ROW_LOW-CELL_RULE;
-    return type ? 8+first_field[type+1]-first_field[type] : 8;
+    return 8+tool_info[type].end-tool_info[type].first;
 }
 
 int source_field(const UI *u, int y) {
@@ -673,7 +669,7 @@ int source_field(const UI *u, int y) {
     if (y<3) return y;
     if (y<7) return EMPTY;
     if (type==RINGS && y>=9) return R_STEPS+ring_offset(u->song.source[u->track].param)+y-9;
-    return first_field[type]+y-7;
+    return tool_info[type].first+y-7;
 }
 
 static void record(UI *u) {
@@ -855,7 +851,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         int i=u->mod_column;
         if (y<MODS) {
             v=&u->song.mod[y][i]; min=route_min[i]; max=route_max[i]; def=0;
-            jump=i==AMOUNT ? 10 : i==FROM ? (*v>=DUET_BASE ? DUET_SIGNALS : *v>=FORCE_BASE ? FORCE_SIGNALS : *v>=MODEL_BASE ? MODEL_SIGNALS : *v>=V6_INPUTS ? MOTION_SIGNALS : *v>=V5_INPUTS ? SIGNALS : 6) : 2;
+            jump=i==AMOUNT ? 10 : i==FROM ? signal_block[signal_find(*v)].count : 2;
         } else {
             v=&u->song.lfo[y-MODS][i]; min=lfo_min[i]; max=lfo_max[i]; def=default_lfo[i];
             jump=i==HZ100 ? 100 : 4;
@@ -1445,14 +1441,6 @@ static void transport(UI *u) {
     send_command(u,(Command){.type=PLAY,.track=u->track,.row=tracker_transport(u) ? row(u) : 0,.phrase=phrase});
     controls(u);
 }
-
-const int pick_order[SOURCES]={
-    PHRASE_SOURCE,BUTTERFLY,DOUBLE_PENDULUM,TUMBLER,
-    PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
-    RAIN,SWARM,LIFE,AUTOMATON,
-    ORRERY,RINGS,FIREFLIES,SANDPILE,
-    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV
-};
 
 const ScaleGroup scale_groups[SCALE_GROUPS]={
     {3,{CHROMATIC,MAJOR,MINOR}},

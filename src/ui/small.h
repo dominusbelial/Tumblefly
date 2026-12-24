@@ -35,7 +35,7 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         if (muted) tint=MUTED;
         rect(r,x+11,y+10,45,31,tint);
         text(r,x+17,y+15,3,BG,"T%d",t+1);
-        text_fit(r,x+61,y+15,161,3,tint,ALIGN_LEFT,idle ? "EMPTY" : sources[type]);
+        text_fit(r,x+61,y+15,161,3,tint,ALIGN_LEFT,idle ? "EMPTY" : tool_info[type].name);
         const char *label=idle ? "X TOOL" : sound_label(u,a);
         int size=strlen(label)>8 ? 2 : 3;
         text(r,x+13,y+59,size,muted ? MUTED : TEXT,"%.*s",size==2 ? 12 : 8,label);
@@ -227,7 +227,7 @@ static void small_sample(const UI *u, SDL_Renderer *r) {
             small_tabs(r,modes,USE_MODES,a->mode,193);
             text(r,16,233,2,MUTED,"%s",tip[a->mode]);
             char value[32];
-            snprintf(value,sizeof value,"T%d %s",u->track+1,sources[u->song.source[u->track].param[SOURCE_TYPE]]);
+            snprintf(value,sizeof value,"T%d %s",u->track+1,tool_info[u->song.source[u->track].param[SOURCE_TYPE]].name);
             compact_row(r,259,42,3,a->use_row==USE_TRACK,"USE ON",value);
             if (a->mode==GRAINS_MODE) {
                 const char *names[]={"POSITION","SIZE MS","DENSITY"};
@@ -253,7 +253,7 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
     for (int j=0; j<PICK_PAGE && first+j<SOURCES; j++) {
         int x=12+j%4*156, y=79+j/4*153, type=pick_order[first+j];
         bool sel=first+j==u->pick;
-        int g=tool_group[type];
+        int g=tool_info[type].group;
         rect(r,x,y,149,145,sel ? MINT : LINE);
         rect(r,x+2,y+2,145,108,PANEL);
         if (!sel && grid) {
@@ -278,7 +278,7 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
             text(r,x+107,y+6,2,BG,"NOW");
         }
     }
-    centre(r,320,392,2,TEXT,description[u->pick]);
+    centre(r,320,392,2,TEXT,tool_info[pick_order[u->pick]].about);
 }
 
 static void small_scales(const UI *u, SDL_Renderer *r) {

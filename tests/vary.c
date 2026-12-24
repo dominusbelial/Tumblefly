@@ -390,8 +390,27 @@ static void isolated(void) {
     roundtrip();
 }
 
+// Every tool needs its own two settings. One left out must not turn the
+// track into another tool.
+static void tools_varied(void) {
+    for (int type=1; type<SOURCES; type++) {
+        int moved=0;
+        song_init(&base);
+        for (int t=0; t<TRACKS; t++) base.source[t].param[SOURCE_TYPE]=type;
+        for (int seed=1; seed<=8; seed++) {
+            song_vary(&base,&a,seed,1u<<V_TOOLS,V_WILD);
+            for (int t=0; t<TRACKS; t++) {
+                assert(a.source[t].param[SOURCE_TYPE]==type);
+                moved+=!!memcmp(a.source[t].param,base.source[t].param,sizeof a.source[t].param);
+            }
+        }
+        assert(moved);
+    }
+}
+
 int main(int argc, char **argv) {
     isolated();
+    tools_varied();
     sharing();
     musical();
     for (int i=1; i<argc; i++) {

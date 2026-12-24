@@ -239,12 +239,9 @@ static void grid(const UI *u, SDL_Renderer *r, unsigned pos) {
         text(r,small ? 12 : 38,columns,2,BLUE,"MIX");
         for (int t=0; t<TRACKS; t++) {
             int x=small ? 72+t*70 : 113+t*66;
-            static const char *const short_name[]={"PHR","TMB","BFL","ORR","FLY","LIF","PEN","DBL","RAN",
-                "SWM","RNG","LOP","BNC","LOG","AUT","SPR","MAG","SND","LV","MRK"};
-            _Static_assert(SDL_arraysize(short_name)==SOURCES,"Label every source on SONG");
             bool enabled=track_enabled(&u->song,t);
             text(r,x,small ? 89 : 120,2,u->track==t ? MINT : enabled ? MUTED : DIM,"%d %s",t+1,
-                 enabled ? short_name[u->song.source[t].param[SOURCE_TYPE]] : "OFF");
+                 enabled ? tool_info[u->song.source[t].param[SOURCE_TYPE]].code : "OFF");
             snprintf(s,sizeof s,"%03d",u->song.volume[t]);
             if (!enabled && !(cursor==2 && u->track==t)) text(r,x,small ? columns : 141,z,DIM,"%s",s);
             else grid_cell(r,small,x,small ? columns : 141,65,cursor==2 && u->track==t,s);
@@ -1011,15 +1008,8 @@ static void tool_row(SDL_Renderer *r, bool small, int y, bool active, const char
     }
 }
 
-static const char *const sources[]={"TRACKER","TUMBLER","BUTTERFLY","ORRERY","FIREFLIES","LIFE","PENDULUMS","DOUBLE","RAIN","SWARM","RINGS","LOOP","BOUNCE","LOGISTIC","AUTOMATON","SPRING","MAGNET","SANDPILE","PRED-PREY","MARKOV"};
 static const char *tool_name(int type) {
-    static const char *const full[SOURCES]={
-        [DOUBLE_PENDULUM]="DOUBLE PENDULUM", [SPRING_CHAIN]="SPRING CHAIN",
-        [MAGNET_PENDULUM]="MAGNET PENDULUM", [PREDATOR_PREY]="PREDATOR-PREY",
-        [MARKOV]="MARKOV LEARNER", [LOGISTIC]="LOGISTIC MAP",
-        [BOUNCING_BALL]="BOUNCING BALL", [AUTOMATON]="1D AUTOMATON"
-    };
-    return full[type] ? full[type] : sources[type];
+    return tool_info[type].title ? tool_info[type].title : tool_info[type].name;
 }
 
 static void source(const UI *u, SDL_Renderer *r) {
@@ -1118,7 +1108,7 @@ static void source(const UI *u, SDL_Renderer *r) {
         if (i==3) note_name(buf,sizeof buf,u->song.root);
         else if (i==4) snprintf(buf,sizeof buf,"%s",degree_mode(&u->song.tuning) ? tuning_name[u->song.tuning.id] : scale_info[u->song.scale].name);
         else if (i==5 || i==6) snprintf(buf,sizeof buf,"%d",i==5 ? u->song.seed : u->length);
-        else if (field==SOURCE_TYPE) snprintf(buf,sizeof buf,"%s",sources[v]);
+        else if (field==SOURCE_TYPE) snprintf(buf,sizeof buf,"%s",tool_info[v].name);
         else if (field==PATCH_ID) snprintf(buf,sizeof buf,"%02X %s",v,type_name[u->song.instrument[v].param[TYPE]]);
         else if (field==LOCK || field==BASS || field==TWIN || field==AUTO_SEED) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
         else if (field==TIMING) snprintf(buf,sizeof buf,"%s",timing[v]);
@@ -1666,44 +1656,21 @@ static void pattern(const UI *u, SDL_Renderer *r, int t, int x, int y, int accen
     if (p==EMPTY) text(r,x,y-36,3,MUTED,"NO NOTES");
 }
 
-enum { WRITE_GROUP, CHAOS_GROUP, PHYSICS_GROUP, RHYTHM_GROUP, TEXTURE_GROUP };
 static const char *const group_name[]={"WRITE","CHAOS","PHYSICS","RHYTHM","TEXTURE"};
 static const int group_ink[]={0x72dbed,0xff99c7,BLUE,0xb5eb77,0xc5a4ff};
-static const int tool_group[SOURCES]={
-    [PHRASE_SOURCE]=WRITE_GROUP, [LOOP]=WRITE_GROUP, [MARKOV]=WRITE_GROUP,
-    [BUTTERFLY]=CHAOS_GROUP, [DOUBLE_PENDULUM]=CHAOS_GROUP, [LOGISTIC]=CHAOS_GROUP,
-    [TUMBLER]=PHYSICS_GROUP, [PENDULUMS]=PHYSICS_GROUP, [BOUNCING_BALL]=PHYSICS_GROUP,
-    [SPRING_CHAIN]=PHYSICS_GROUP, [MAGNET_PENDULUM]=PHYSICS_GROUP, [PREDATOR_PREY]=PHYSICS_GROUP,
-    [RAIN]=TEXTURE_GROUP, [SWARM]=TEXTURE_GROUP, [LIFE]=TEXTURE_GROUP,
-    [AUTOMATON]=RHYTHM_GROUP, [ORRERY]=RHYTHM_GROUP, [RINGS]=RHYTHM_GROUP,
-    [FIREFLIES]=RHYTHM_GROUP, [SANDPILE]=RHYTHM_GROUP
-};
 
 // List distinct tags in the order they appear on this page.
 static void page_groups(int first, char label[64]) {
     unsigned seen=0;
     *label=0;
     for (int i=first; i<first+PICK_PAGE && i<SOURCES; i++) {
-        int g=tool_group[pick_order[i]];
+        int g=tool_info[pick_order[i]].group;
         if (seen&(1u<<g)) continue;
         size_t len=strlen(label);
         snprintf(label+len,64-len,"%s%s",seen ? " / " : "",group_name[g]);
         seen|=1u<<g;
     }
 }
-
-static const char *const description[SOURCES]={
-    "Notes you write or record", "Wandering melodies that never repeat",
-    "Wild, jerky phrases", "Bouncy, playful hits", "Slow phasing patterns",
-    "One knob from steady loops to chaos", "Falling notes accelerate into a roll",
-    "Plays a recording in time with the beat",
-    "Gentle ambient ripples", "Flowing, organic movement", "Evolving cellular patterns",
-    "Rows of cells grow into chords or drums",
-    "Interlocking polyrhythms", "Precise world and techno beats",
-    "A groove that forms by itself", "Grains spill into bursts of notes",
-    "Pluck a wave of rising and falling notes", "A wandering bob finds its final note",
-    "Two populations chase across octaves", "Learns your notes and plays an answer"
-};
 
 // The picker uses the same small drawings as PLAY. A short illustrative
 // loop also works with the transport stopped or audition disabled.
@@ -1797,7 +1764,7 @@ static void miniature(const UI *u, SDL_Renderer *r, int type, int x, int y, doub
 }
 
 static void pick_tile(const UI *u, SDL_Renderer *r, int i, bool active) {
-    int type=pick_order[i], g=tool_group[type];
+    int type=pick_order[i], g=tool_info[type].group;
     int x=22+i%4*248,y=100+i%PICK_PAGE/4*250;
     rect(r,x,y,236,234,active ? MINT : LINE);
     int edge=active ? 4 : 2;
@@ -1993,7 +1960,7 @@ static void picker(const UI *u, SDL_Renderer *r) {
     text(r,25,46,3,TEXT,"T%d TOOL",u->track+1);
     text(r,198,50,2,MINT,"%d/%d   %s",page+1,PICK_PAGES,groups);
     scrollbar(r,1008,100,484,page,1,PICK_PAGES);
-    const char *label=description[u->pick];
+    const char *label=tool_info[pick_order[u->pick]].about;
     int size=strlen(label)>41 ? 3 : 4;
     text(r,512-3*size*(int)strlen(label),630,size,TEXT,"%s",label);
 }
@@ -2079,7 +2046,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     if (mute) {
         rect(r,x,y,236,258,selected ? MINT : 0x414650);
         rect(r,x+4,y+4,228,250,selected ? 0x2d313a : 0x20242b);
-        text(r,x+12,y+20,3,0xabb0ba,"T%d %s",t+1,sources[type]);
+        text(r,x+12,y+20,3,0xabb0ba,"T%d %s",t+1,tool_info[type].name);
         const char *label=sound_label(u,&u->song.instrument[simple_patch(&u->song,t)]);
         text(r,x+16,y+61,strlen(label)>11 ? 2 : 3,0x939aa6,"%s",label);
         text(r,x+60,y+142,4,0xbfc5cf,"MUTED");
@@ -2105,7 +2072,7 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
     rect(r,x+4,y+4,228,250,selected ? 0x203149 : PANEL);
     rect(r,x+13,y+13,45,35,accent);
     text(r,x+19,y+20,3,BG,"T%d",t+1);
-    text(r,x+65,y+20,3,accent,"%s",sources[type]);
+    text(r,x+65,y+20,3,accent,"%s",tool_info[type].name);
     const Instrument *a=&u->song.instrument[simple_patch(&u->song,t)];
     const char *label=sound_label(u,a);
     text(r,x+16,y+61,strlen(label)>11 ? 2 : 3,TEXT,"%s",label);
@@ -2190,7 +2157,7 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
         const Instrument *a=&s->instrument[selected_instrument(u)];
         char voice[24];
         if (u->step_sound) snprintf(voice,sizeof voice,"STEP INST %02X",selected_instrument(u));
-        const char *track=u->step_sound ? voice : sources[type];
+        const char *track=u->step_sound ? voice : tool_info[type].name;
         if (small) {
             text(r,16,68,3,accents[u->track],"T%d / %s",u->track+1,track);
             if (type!=LOOP) text(r,620-18*(int)strlen(type_name[a->param[TYPE]]),68,3,MUTED,"%s",type_name[a->param[TYPE]]);
@@ -2639,7 +2606,7 @@ static void use_panel(const UI *u, SDL_Renderer *r) {
     bool track=a->use_row==USE_TRACK;
     rect(r,28,462,968,68,track ? MINT : PANEL);
     text(r,52,482,4,track ? BG : TEXT,"USE ON TRACK %d",u->track+1);
-    text(r,638,486,3,track ? BG : BLUE,"%s",sources[u->song.source[u->track].param[SOURCE_TYPE]]);
+    text(r,638,486,3,track ? BG : BLUE,"%s",tool_info[u->song.source[u->track].param[SOURCE_TYPE]].name);
     if (a->mode==GRAINS_MODE) {
         const char *labels[]={"POSITION","SIZE MS","DENSITY"};
         int values[]={a->position,a->size,a->density};
@@ -3031,13 +2998,8 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         else a=NULL;
         edit=!a;
         if (edit) a="EDIT";
-        if (type==DOUBLE_PENDULUM) x="KICK";
-        if (type==RINGS) x="PATTERN";
-        if (type==AUTOMATON) x=source_field(u,row)==CELL_SEED ? "SEED" : "RULE";
-        if (type==MARKOV) x="FORGET";
-        if (type==LOOP) x="SAMPLE";
-        if (type==RAIN || type==LIFE) x="DRAW";
-        if (type==FIREFLIES) x="SCATTER";
+        if (tool_info[type].action) x=tool_info[type].action;
+        if (type==AUTOMATON && source_field(u,row)==CELL_SEED) x="SEED";
         if (type==LOOP) { select="SELECT+A"; what="TEMPO"; }
         else if (type) { select="SELECT+DOWN"; what="REC TOOL"; }
         break;
@@ -3839,11 +3801,11 @@ static void rhythm_page(const UI *u, SDL_Renderer *r) {
     bool small=small_ui(u);
     if (small) {
         text(r,15,51,3,MINT,"SONG");
-        text(r,328,51,3,BLUE,"T%d %s",t+1,sources[s->source[t].param[SOURCE_TYPE]]);
+        text(r,328,51,3,BLUE,"T%d %s",t+1,tool_info[s->source[t].param[SOURCE_TYPE]].name);
     } else {
         text(r,28,46,3,TEXT,"RHYTHM");
         text(r,38,96,3,MINT,"SONG");
-        text(r,534,96,3,BLUE,"TRACK %d   %s",t+1,sources[s->source[t].param[SOURCE_TYPE]]);
+        text(r,534,96,3,BLUE,"TRACK %d   %s",t+1,tool_info[s->source[t].param[SOURCE_TYPE]].name);
     }
     const char *label[]={"METER","GROUPS","SWING","SWING GRID","DOWNBEAT","BACKBEAT","OFFBEAT","METRONOME",
                          "SPEED","SWING","TIMING","VELOCITY"};
@@ -4873,13 +4835,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     char heading[64];
     snprintf(heading,sizeof heading,"%s%s",u->controls_help ? "" : "HELP / ",title);
     text_fit(r,x,14*z,(small ? 370 : 655)-x,z+1,MINT,ALIGN_LEFT,heading);
-    static const char *const tips[SOURCES]={
-        [LIFE]="DRAW / SELECT+A TO RESEED", [RAIN]="DRAW / A TO PLACE A STONE",
-        [FIREFLIES]="SCATTER PHASES", [DOUBLE_PENDULUM]="KICK THE MOVING PENDULUM",
-        [RINGS]="CONFIRM NEXT RING PATTERN", [AUTOMATON]="NEXT RULE OR SAVE SEED ROW",
-        [MARKOV]="CONFIRM CLEARING LEARNED NOTES"
-    };
-    const char *tip=tips[u->song.source[u->track].param[SOURCE_TYPE]];
+    const char *tip=tool_info[u->song.source[u->track].param[SOURCE_TYPE]].tip;
     for (int i=0; i<10; i++) {
         HelpRow row=lines[i];
         if (lines==amp && i==9 && amp_count(&u->song)>AMP_BUDGET)

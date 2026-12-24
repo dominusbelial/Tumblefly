@@ -23,7 +23,7 @@ test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test r
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
-	$(CC) $(CFLAGS) $(WARN) -o build/tests tests/test.c $(ENGINE) -pthread -lm
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=fsync,--wrap=rename -o build/tests tests/test.c $(ENGINE) -pthread -lm
 	./build/tests
 	$(CC) $(CFLAGS) $(WARN) -o build/view-test tests/view.c src/ui/view.c -lm
 	./build/view-test
@@ -89,8 +89,17 @@ transfer-test:
 # GCC 10 libasan can crash before main with a randomized PIE load address.
 # Keep release builds PIE. The sanitizer targets share a fixed test image.
 SANFLAGS = -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie
-sanitize:
+sanitize: fuzz-test
 	$(MAKE) test CFLAGS="$(SANFLAGS)"
+
+# Damaged songs and live edits with a fixed seed, about a minute.
+FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start
+FUZZ_ROUNDS ?= 90
+.PHONY: fuzz-test
+fuzz-test:
+	mkdir -p build
+	$(CC) $(SANFLAGS) $(WARN) -o build/fuzz tests/fuzz.c $(ENGINE) -lm
+	./build/fuzz build/fuzz.tfly 73 $(FUZZ_ROUNDS) $(FUZZ_SONGS:%=app/songs/%.tfly)
 
 .PHONY: sanitize-ui
 sanitize-ui:
@@ -155,6 +164,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/fuzz build/fuzz.tfly
 	$(RM) build/codec-drc-test build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/extras-listen build/llanos.tfly
 	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
 	$(RM) build/vertige build/vertige-test build/vertige-budget-aarch64 build/vertige.events build/vertige*.tfly

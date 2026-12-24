@@ -172,6 +172,7 @@ static void tool(Source *src, Arpeggiator *arp, Roll r) {
     }
     else if (type) for (int i=0; i<2; i++) {
         int k=field[type][i], lo=source_min[k], hi=source_max[k];
+        if (!k) continue; // Never vary the type of a tool missing above
         if (k==GENERATION) lo=p[k]; // Life and automaton may slow, never speed up
         if (k==CELL_RATE) hi=p[k];
         if (k==PLAY_DENSITY || k==L_CHANCE) {

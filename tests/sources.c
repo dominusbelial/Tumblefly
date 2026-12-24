@@ -1085,7 +1085,36 @@ static void model_files(int family) {
     printf("%s scene and inactive settings round trip, seeded master and %d stems passed\n",name,stems);
 }
 
+// Saved songs hold these numbers and record widths. Append, never insert.
+_Static_assert(LOOP==11 && BOUNCING_BALL==12 && SPRING_CHAIN==15 && PREDATOR_PREY==18 && MARKOV==19,"Saved tools");
+_Static_assert(V5_INPUTS==50 && V6_INPUTS==226 && MODEL_BASE==362 && FORCE_BASE==410 &&
+               DUET_BASE==458 && DUET_BASE+TRACKS*DUET_SIGNALS==490,"Saved signals");
+_Static_assert(R_STEPS==64 && L_LENGTH==92 && BALL_COUNT==103 && MASSES==130 && BIRTH_RATE==145 &&
+               PAUSE_BEATS==155,"Saved settings");
+
+// The blocks cover every signal once, and a track clears only its own.
+static void signal_blocks(void) {
+    static unsigned char owner[INPUTS];
+    int at=LFOS;
+    for (int i=0; i<SIGNAL_BLOCKS; i++) {
+        const SignalBlock *b=signal_block+i;
+        assert(b->base==at);
+        at+=TRACKS*b->count;
+        for (int j=b->base; j<at; j++) {
+            assert(signal_find(j)==i);
+            owner[j]=1+(j-b->base)/b->count;
+        }
+    }
+    assert(at==INPUTS && !signal_find(0));
+    for (int t=0; t<TRACKS; t++) {
+        for (int j=0; j<INPUTS; j++) e.input[j]=1;
+        signals_clear(&e,t);
+        for (int j=0; j<INPUTS; j++) assert(e.input[j]==(owner[j]!=t+1));
+    }
+}
+
 int main(void) {
+    signal_blocks();
     duets();
     for (int type=BOUNCING_BALL; type<SOURCES; type++) {
         repeat(type,0);

@@ -761,12 +761,7 @@ void engine_tracks(Engine *e) {
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
         if (e->arpeggios&(1<<t)) arpeg_reset(e,t);
-        memset(e->input+LFOS+6*t,0,6*sizeof(float));
-        memset(e->input+signal_base(t),0,SIGNALS*sizeof(float));
-        memset(e->input+motion_base(t),0,MOTION_SIGNALS*sizeof(float));
-        memset(e->input+model_base(t),0,MODEL_SIGNALS*sizeof(float));
-        memset(e->input+force_base(t),0,FORCE_SIGNALS*sizeof(float));
-        memset(e->input+duet_base(t),0,DUET_SIGNALS*sizeof(float));
+        signals_clear(e,t);
         // Preserve the shared bus destinations on track zero.
         memset(e->mod[t],0,MOD_TIME*sizeof(float));
         memset(e->mod[t]+MOD_BRIGHT,0,(DESTS-MOD_BRIGHT)*sizeof(float));
