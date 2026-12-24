@@ -386,6 +386,7 @@ static void song_path(char path[64], int file) {
     else if (file==TUTORIAL3_FILE) strcpy(path,"songs/tutorial3.tfly");
     else if (file==TUTORIAL4_FILE) strcpy(path,"songs/tutorial4.tfly");
     else if (file==BATTLE_FILE) strcpy(path,"songs/battle.tfly");
+    else if (file==MACHINES_FILE) strcpy(path,"songs/machines.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -418,6 +419,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
     if (file==TUTORIAL4_FILE) return "TUTORIAL 4";
     if (file==BATTLE_FILE) return "BATTLE";
+    if (file==MACHINES_FILE) return "MACHINES";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
@@ -2739,6 +2741,23 @@ static void hear_next(UI *u) {
     ui_message(u,sets[i].name);
 }
 
+// The next set of teeth, the next table or a new seedling. All three are
+// ordinary settings, so undo takes them back.
+static void machine_next(UI *u) {
+    static const int teeth[][WHEELS]={{3,5,7,8},{3,4,5,7},{4,6,9,16},{5,7,9,11},{3,4,8,16},{7,8,11,13}};
+    int *p=u->song.source[u->track].param, i=0, n=SDL_arraysize(teeth);
+    if (p[SOURCE_TYPE]==GEARS) {
+        while (i<n && memcmp(p+GEAR_TEETH,teeth[i],sizeof *teeth)) i++;
+        memcpy(p+GEAR_TEETH,teeth[i>=n-1 ? 0 : i+1],sizeof *teeth);
+        ui_message(u,"Next set of teeth");
+    } else {
+        int k=p[SOURCE_TYPE]==PINBALL ? PIN_TABLE : PLANT_SEED;
+        p[k]=(p[k]+1)%(source_max[k]+1);
+        ui_message(u,k==PIN_TABLE ? "Next table" : "New seedling");
+    }
+    send_command(u,(Command){.type=SYNC});
+}
+
 static void scatter_flies(UI *u) {
     int *v=&u->song.source[u->track].param[SCATTER];
     *v=(*v+1)&65535;
@@ -3062,6 +3081,7 @@ static void vary_action(UI *u, int action) {
     else if (u->active_file==TUTORIAL3_FILE) strcpy(title,"Rime Meridian");
     else if (u->active_file==TUTORIAL4_FILE) strcpy(title,"Slip Angle Wide");
     else if (u->active_file==BATTLE_FILE) strcpy(title,"Proving Ground");
+    else if (u->active_file==MACHINES_FILE) strcpy(title,"Greenhouse Clock");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
@@ -3643,6 +3663,8 @@ void ui_action(UI *u, int action, bool down) {
         d->prompt=ASK_FORGET;
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==BATTLE)
         hear_next(u);
+    else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]>=GEARS)
+        machine_next(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==AUTOMATON) {
         if (source_field(u,u->cursor[SOURCE])==CELL_SEED) d->prompt=ASK_SEED;
         else cell_action(u);

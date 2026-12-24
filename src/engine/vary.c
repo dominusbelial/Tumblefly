@@ -162,7 +162,8 @@ static void tool(Source *src, Arpeggiator *arp, Roll r) {
         [AUTOMATON]={CELL_RULE,CELL_RATE}, [SPRING_CHAIN]={SPRING_TENSION,PROBE_POS},
         [MAGNET_PENDULUM]={MAGNET_PULL,MAGNET_DRAG}, [SANDPILE]={DROP_POS,GRAIN_MAP},
         [PREDATOR_PREY]={BIRTH_RATE,BALANCE}, [MARKOV]={TEMPERATURE,PLAY_DENSITY},
-        [BATTLE]={FIGHT_RANGE,FIGHT_HOLD}
+        [BATTLE]={FIGHT_RANGE,FIGHT_HOLD}, [GEARS]={GEAR_NOTE+2,GEAR_NOTE+3},
+        [PINBALL]={PIN_SLOPE,PIN_KICK}, [PLANT]={PLANT_TURN,PLANT_CHANGE}
     };
     int *p=src->param, type=p[SOURCE_TYPE];
     if (arp->mode) arp->gate=vary(&r,arp->gate,5*r.size,1,100);

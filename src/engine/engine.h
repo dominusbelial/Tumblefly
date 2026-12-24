@@ -62,7 +62,8 @@ extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
-       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE, SOURCES };
+       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE,
+       GEARS, PINBALL, PLANT, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -92,7 +93,15 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        BIRTH_RATE, PREDATION, CHASE_BARS, BALANCE, CHASE_NOISE,
        LEARN_MODE, CHAIN_ORDER, TEMPERATURE, LEARN_WINDOW, PLAY_DENSITY, PAUSE_BEATS,
        HEAR_KIND, FIGHT_CLOCK=HEAR_KIND+9, FIGHT_END, FIGHT_SNAP, FIGHT_GRID, FIGHT_GAP, FIGHT_HOLD,
-       FIGHT_PITCH, FIGHT_RANGE, FIGHT_OCTAVE, FIGHT_FAR, FIGHT_WIDTH, FIGHT_FEEL, FIGHT_FLOOR, FIGHT_ACCENT, SETTINGS };
+       FIGHT_PITCH, FIGHT_RANGE, FIGHT_OCTAVE, FIGHT_FAR, FIGHT_WIDTH, FIGHT_FEEL, FIGHT_FLOOR, FIGHT_ACCENT,
+       GEAR_WHEELS, GEAR_TEETH, GEAR_NOTE=GEAR_TEETH+4, GEAR_RATE=GEAR_NOTE+4, GEAR_OCTAVE, GEAR_HOLD, GEAR_ACCENT, GEAR_DRUMS,
+       PIN_BUMPERS, PIN_TABLE, PIN_SLOPE, PIN_KICK, PIN_SKILL, PIN_GRID, PIN_NEXT, PIN_LONGEST, PIN_RANGE, PIN_OCTAVE, PIN_CALL,
+       PLANT_RULE, PLANT_ORDER, PLANT_GROW, PLANT_THEN, PLANT_STAY, PLANT_TURN, PLANT_LIFT, PLANT_CHANGE,
+       PLANT_RATE, PLANT_OCTAVE, PLANT_HOLD, PLANT_SEED, SETTINGS };
+enum { WHEELS=4, BUMPERS=8, PLANT_STEMS=64, PLANT_RULES=5 };
+enum { NEXT_BEAT, NEXT_BAR, NEXT_TWO_BARS };
+enum { CALL_OFF, CALL_LAUNCH, CALL_DRAIN, CALL_BOTH };
+enum { GROWN_HOLD, GROWN_PRUNE, GROWN_AGAIN };
 // What can happen in a recorded match. Song files hold these numbers.
 enum { SHOT_BURST, MISSILE_LAUNCH, MISSILE_HIT, BLAST_SMALL, BLAST_MIDDLE, BLAST_LARGE,
        STATION_HIT, STATION_LOST, GATE_JUMP, BATTLE_KINDS };
@@ -135,6 +144,7 @@ typedef struct {
 } Meter;
 extern const Meter meters[METERS];
 extern const int speed_quarters[RATES];
+extern const int grid_units[FIGHT_GRIDS]; // One line of each grid
 typedef struct { int meter, group, swing, eighth, down, back, off, click; } Rhythm;
 typedef struct { int speed, swing, timing, velocity; } Feel; // -1 inherits song swing
 
@@ -157,17 +167,20 @@ enum { IMPACT_SPEED, BALL_HEIGHT, MAP_X, MAP_PARAMETER, CELL_DENSITY, CELL_CHANG
 enum { CHAIN_ENERGY, DISPLACEMENT, MAGNET_DISTANCE, BOB_SPEED, AVALANCHE, GRID_FILL,
        FORCE_SIGNALS, DUET_BASE=FORCE_BASE+TRACKS*FORCE_SIGNALS };
 enum { PREY, PREDATORS, NOVELTY, NOTE_DENSITY, DUET_SIGNALS, BATTLE_BASE=DUET_BASE+TRACKS*DUET_SIGNALS };
-enum { FIGHT_HEAT, FIGHT_BLOW, BATTLE_SIGNALS, INPUTS=BATTLE_BASE+TRACKS*BATTLE_SIGNALS };
+enum { FIGHT_HEAT, FIGHT_BLOW, BATTLE_SIGNALS, MACHINE_BASE=BATTLE_BASE+TRACKS*BATTLE_SIGNALS };
+enum { GEAR_CYCLE, GEAR_MEET, PIN_HEIGHT, PIN_RUSH, PLANT_GROWN, PLANT_REACH,
+       MACHINE_SIGNALS, INPUTS=MACHINE_BASE+TRACKS*MACHINE_SIGNALS };
 // Each track's signals of one block lie side by side. New blocks go last:
 // saved routes hold these numbers.
 typedef struct { int base, count; } SignalBlock;
-enum { SIGNAL_BLOCKS=7 };
+enum { SIGNAL_BLOCKS=8 };
 extern const SignalBlock signal_block[SIGNAL_BLOCKS];
 static inline int signal_find(int from) {
     int i=SIGNAL_BLOCKS-1;
     while (i && from<signal_block[i].base) i--;
     return i;
 }
+static inline int machine_base(int t) { return MACHINE_BASE+t*MACHINE_SIGNALS; }
 static inline int battle_base(int t) { return BATTLE_BASE+t*BATTLE_SIGNALS; }
 static inline int duet_base(int t) { return DUET_BASE+t*DUET_SIGNALS; }
 static inline int force_base(int t) { return FORCE_BASE+t*FORCE_SIGNALS; }
@@ -517,6 +530,15 @@ typedef struct { double x,y,z; } Lorenz;
 typedef struct { double a,b,u,v; } DoubleBob;
 typedef struct { float x,y,vx,vy; } Boid;
 typedef struct { double x,y,vx,vy; } MagnetBob;
+// The table of a PINBALL track. Bumpers are sorted from low to high notes.
+enum { PIN_WALLS=9, PIN_SLINGS=7 }; // The last two walls are slingshots
+typedef struct { float x[BUMPERS], y[BUMPERS]; int count; } PinTable;
+#define PIN_LENGTH 1.5
+#define PIN_BALL .03
+#define PIN_BUMPER .055
+// One stem is one step of the phrase. Parents always come first.
+typedef struct { int8_t parent, turn, depth, motif, rank; bool silent; } Stem;
+typedef struct { Stem stem[PLANT_STEMS]; int count, deepest; } Plant;
 typedef struct { float x,y; double r; } Ripple;
 typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
 typedef struct {
@@ -546,6 +568,13 @@ typedef struct {
         } chase;
         Prediction prediction;
         struct { double ms; float heat, blow, flash[BATTLE_KINDS]; int last, sent; bool over; } fight;
+        struct { int tooth[WHEELS], held; float turn[WHEELS]; int push; } gears;
+        struct {
+            float x, y, flip[2], flash[BUMPERS], sling[2], trail[24][2];
+            int ball, hits, head, count;
+            bool live, played, tilt;
+        } pin;
+        struct { float flash[PLANT_STEMS], grown, bend, cut; int now, crop, stage; } plant;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -557,6 +586,8 @@ typedef struct {
     uint64_t period, divisor, pulse, next, interval;
 } Planet;
 typedef struct { int wall, octave, patch, level; } WallHit;
+// The next line of a tool with a grid of its own, see grid_seek.
+typedef struct { int64_t line; uint64_t last, due; int unit; Rhythm rhythm; Feel feel; } GridClock;
 typedef struct {
     Scene scene;
     Planet planet[BOBS];
@@ -564,6 +595,7 @@ typedef struct {
     double wait;
     unsigned arrivals;
     float rate, energy, heading, spread;
+    GridClock grid;
     uint8_t reached[DROPS];
     double phase[FLIES], detune[FLIES];
     uint64_t last_clock;
@@ -585,6 +617,16 @@ typedef struct {
             unsigned origin;
             bool throwing;
         } fight;
+        struct { int64_t tooth, slip[WHEELS]; int held, wound, push, way; } gears;
+        struct {
+            PinTable table;
+            double x, y, vx, vy, flip[2], reach[2];
+            uint64_t launch, due, start; // Master tempo units
+            uint64_t rest[BUMPERS+2]; // Frames
+            int still, hold[2];
+            bool seen[2], ready, player, touched;
+        } pin;
+        struct { Plant plant; int64_t age, stay; } growth;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];
@@ -1023,6 +1065,14 @@ void arrangement_start(Engine *e, int slot);
 void arrangement_tick(Engine *e);
 void apply_variation(Engine *e);
 uint64_t arrangement_frames(const Song *s, int *bars, bool whole);
+int gear_cycle(const int *p);
+int gear_meeting(const int *p, const int tooth[WHEELS]);
+double gear_bars(const Song *s, int t, int teeth);
+void pin_table(const Song *s, int t, PinTable *out);
+void pin_flipper(int side, double lift, double ends[4]);
+extern const double pin_wall[PIN_WALLS][4];
+void plant_build(const Song *s, int t, int crop, Plant *out);
+int plant_lines(const Song *s, int t, int stems);
 void battle_seek(Engine *e, int slot);
 void battle_wrap(Engine *e);
 void restart_tracks(Engine *e);

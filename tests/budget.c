@@ -395,7 +395,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<22; trial++) {
+    for (int trial=0; trial<23; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -540,6 +540,13 @@ int main(void) {
                     p[FIGHT_SNAP]=t%2 ? 100 : 40; p[FIGHT_CLOCK]=t/2%2; p[FIGHT_FAR]=FAR_BOTH;
                     s.mod[t][FROM]=battle_base(t)+t%2;
                 }
+                if (pass==21) {
+                    p[SOURCE_TYPE]=GEARS+t%3;
+                    p[GEAR_RATE]=p[PLANT_RATE]=GRID_32; p[GEAR_TEETH+t%4]=16;
+                    p[PIN_BUMPERS]=BUMPERS; p[PIN_KICK]=p[PIN_SLOPE]=100; p[PIN_GRID]=t%2 ? FREE : THIRTY_SECOND;
+                    p[PLANT_RULE]=t%PLANT_RULES; p[PLANT_ORDER]=4; p[PLANT_GROW]=1; p[PLANT_THEN]=GROWN_AGAIN; p[PLANT_STAY]=0;
+                    s.mod[t][FROM]=machine_base(t)+2*(t%3)+t/3%2;
+                }
                 if (pass==18) {
                     p[SOURCE_TYPE]=SPRING_CHAIN+t%3;
                     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[PLUCK_RATE]=5;
@@ -653,7 +660,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass==20) printf("Battle + ");
+        if (pass==21) printf("Machines + ");
+        else if (pass==20) printf("Battle + ");
         else if (pass==19) printf("Dialogue + ");
         else if (pass==18) printf("Forces + ");
         else if (pass==17) printf("Models + ");

@@ -134,6 +134,7 @@ static void sources(int side) {
             bank.slot[0]=(Sample){RATE,2,RATE,clip};
         }
         if (type==BATTLE) battle_list(&song);
+        if (type==PLANT) song.source[0].param[PLANT_GROW]=1;
         if (type==MARKOV) {
             song.source[0].param[LEARN_MODE]=IMPROVISE;
             song.source[0].param[TEMPERATURE]=0;
@@ -248,7 +249,7 @@ static void legacy_moves(void) {
 }
 
 static void gestures(void) {
-    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE};
+    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE,GEARS,PLANT};
     for (unsigned j=0; j<sizeof tool/sizeof *tool; j++) {
         song_init(&song);
         song.enabled=1;

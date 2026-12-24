@@ -12,6 +12,26 @@ static inline uint32_t random_word(uint32_t *seed) {
 // Notes above this stream carry their own place: pan and darkness.
 enum { PLACED=256 };
 static inline int place(int pan, int dark) { return PLACED+(pan+100)*128+dark; }
+void grid_seek(Engine *e, int t, int unit);
+bool grid_moved(const Engine *e, int t, int unit);
+void grid_next(Engine *e, int t);
+uint64_t grid_after(const Engine *e, int t, uint64_t at, int unit);
+void gears_reset(Engine *e, int t);
+void gears_edit(Engine *e, int t, const Source *old);
+void gears_control(Engine *e, int t);
+void gears_hits(Engine *e, int t);
+void pinball_reset(Engine *e, int t);
+void pinball_edit(Engine *e, int t, const Source *old, bool reseed);
+void pinball_control(Engine *e, int t);
+void pinball_hits(Engine *e, int t);
+void plant_reset(Engine *e, int t);
+void plant_edit(Engine *e, int t, const Source *old, bool reseed);
+void plant_control(Engine *e, int t);
+void plant_hits(Engine *e, int t);
+// A soft fall of a light after a note.
+static inline void dim_light(float *x, float rate) {
+    if (*x>0) { *x-=rate*CONTROL/RATE; if (*x<.001f) *x=0; }
+}
 void battle_reset(Engine *e, int t);
 void battle_edit(Engine *e, int t);
 void battle_control(Engine *e, int t);

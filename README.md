@@ -9,16 +9,17 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 ## Features
 
 - [Sequencer and arrangement](#sequencer-and-arrangement) · Six lanes per track, shared phrases, conditional hits, scene cues and tempo ramps.
-- [Generative tools](#generative-tools) · Steer 19 note generators, record their output or vary a part by seed.
+- [Generative tools](#generative-tools) · Steer 22 note generators, record their output or vary a part by seed.
 - [Instruments and kits](#instruments) · Play 20 engines, edit factory sounds, slice recordings and save your own patches.
 - [Amp and effects](#amp-and-effects) · Shape each track with a stereo amp and mix with delay, reverb, ducking, EQ and compression.
 - [Tunings and scales](#tunings-and-scales) · Combine 22 scales with chords, arpeggios, historical tunings and imported Scala tables.
-- [Songs and tutorials](#songs) · Explore 27 built-in songs, including three full productions with timed playing tips.
+- [Songs and tutorials](#songs) · Explore 28 built-in songs, including three full productions with timed playing tips.
 - [Performance and recording](#performance-and-recording) · Play pads or MIDI, loop audio, watch the mix and export WAVs and stems.
 - [Transfer and platforms](#wi-fi-file-transfer) · Exchange files over Wi-Fi and use the same song files on handheld and desktop.
 
 ## What's new
 
+- [Build a clock, a table or a plant](#build-a-clock-a-table-or-a-plant) with three new tools. **Gears** plays exact polyrhythms with meshing wheels, **Pinball** turns bumpers into notes and **Growing Plant** branches a small phrase into a long one. Load **MACHINES** to hear all three.
 - [Let a battle play the music](#let-a-battle-play) with the new tool **Battle**. Every shot, missile and blast of a recorded space match becomes a note in your key, in time with your beat. Load **BATTLE** to hear it.
 - [Play Slip Angle Wide](#tutorial-song) as TUTORIAL 4: the same song as TUTORIAL with hats, keys, lead and bow spread across the stereo field. Kick and bass stay centred, so it still sounds full on the Brick's speaker.
 - On the Brick Pro, switch [HW Compressor](docs/MANUAL.md#hardware-compressor) to **OFF** to hear the dynamics of your WAV export during playback. The default, **DEVICE**, keeps the firmware's punchier sound.
@@ -106,34 +107,35 @@ For captioned songs, switch on **Menu → System → Captions** and tap **L** fr
 
 | Load Song | File | Style | What to listen for | Length | Pack needed | Right from 16 | Left from DEMO |
 | --- | --- | --- | --- | ---: | --- | ---: | ---: |
-| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 28 | 0 |
-| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 27 |
-| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 26 |
-| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 25 |
-| [TUTORIAL 4](#tutorial-song) | [tutorial4.tfly](app/songs/tutorial4.tfly) | Techno, stereo mix | Slip Angle Wide places hats, keys, lead and bow across the stereo field around a centred kick and bass | 2:56.182 | No | 4 | 24 |
-| [BATTLE](#let-a-battle-play) | [battle.tfly](app/songs/battle.tfly) | Cinematic electronica | Proving Ground lets one invented space battle play four tracks over a pad, bass and kit | 1:04.000 | No | 5 | 23 |
-| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 6 | 22 |
-| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 7 | 21 |
-| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 8 | 20 |
-| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 9 | 19 |
-| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 10 | 18 |
-| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 11 | 17 |
-| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 12 | 16 |
-| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 13 | 15 |
-| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 14 | 14 |
-| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 15 | 13 |
-| [GOLDBERG VAR. 1](#goldberg-var-1) | [goldberg-1.tfly](app/songs/goldberg-1.tfly) | Baroque variation | Two hands trade running sixteenths on one harpsichord | 1:40.000 | No | 16 | 12 |
-| [COURANTE](#courante) | [courante.tfly](app/songs/courante.tfly) | Baroque dance | Bach’s cello line on 11-string guitar with open basses | 1:50.667 | No | 17 | 11 |
-| [ZUMBA QUE ZUMBA](#zumba-que-zumba) | [zumba.tfly](app/songs/zumba.tfly) | Joropo llanero | Harp runs, low snapped strings and a bandola reply | 2:07.429 | No | 18 | 10 |
-| SEIS DERECHO | [seis-derecho.tfly](app/songs/seis-derecho.tfly) | Joropo starter | D major, stops on 1 and 4 | 0:04.000 | No | 19 | 9 |
-| GABAN | [gaban.tfly](app/songs/gaban.tfly) | Joropo starter | D minor, stops on 3 and 6 | 0:04.615 | No | 20 | 8 |
-| ZUMBA START | [zumba-start.tfly](app/songs/zumba-start.tfly) | Joropo starter | The full 16-bar cycle with room for your tune | 0:13.714 | No | 21 | 7 |
-| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 22 | 6 |
-| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 23 | 5 |
-| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 24 | 4 |
-| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 25 | 3 |
-| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 26 | 2 |
-| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 27 | 1 |
+| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 29 | 0 |
+| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 28 |
+| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 27 |
+| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 26 |
+| [TUTORIAL 4](#tutorial-song) | [tutorial4.tfly](app/songs/tutorial4.tfly) | Techno, stereo mix | Slip Angle Wide places hats, keys, lead and bow across the stereo field around a centred kick and bass | 2:56.182 | No | 4 | 25 |
+| [BATTLE](#let-a-battle-play) | [battle.tfly](app/songs/battle.tfly) | Cinematic electronica | Proving Ground lets one invented space battle play four tracks over a pad, bass and kit | 1:04.000 | No | 5 | 24 |
+| [MACHINES](#build-a-clock-a-table-or-a-plant) | [machines.tfly](app/songs/machines.tfly) | Clockwork miniature | Greenhouse Clock plays a train of wheels, a kit of gears, a pinball table and a growing fern over a pad and bass | 1:32.889 | No | 6 | 23 |
+| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 7 | 22 |
+| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 8 | 21 |
+| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 9 | 20 |
+| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 10 | 19 |
+| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 11 | 18 |
+| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 12 | 17 |
+| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 13 | 16 |
+| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 14 | 15 |
+| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 15 | 14 |
+| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 16 | 13 |
+| [GOLDBERG VAR. 1](#goldberg-var-1) | [goldberg-1.tfly](app/songs/goldberg-1.tfly) | Baroque variation | Two hands trade running sixteenths on one harpsichord | 1:40.000 | No | 17 | 12 |
+| [COURANTE](#courante) | [courante.tfly](app/songs/courante.tfly) | Baroque dance | Bach’s cello line on 11-string guitar with open basses | 1:50.667 | No | 18 | 11 |
+| [ZUMBA QUE ZUMBA](#zumba-que-zumba) | [zumba.tfly](app/songs/zumba.tfly) | Joropo llanero | Harp runs, low snapped strings and a bandola reply | 2:07.429 | No | 19 | 10 |
+| SEIS DERECHO | [seis-derecho.tfly](app/songs/seis-derecho.tfly) | Joropo starter | D major, stops on 1 and 4 | 0:04.000 | No | 20 | 9 |
+| GABAN | [gaban.tfly](app/songs/gaban.tfly) | Joropo starter | D minor, stops on 3 and 6 | 0:04.615 | No | 21 | 8 |
+| ZUMBA START | [zumba-start.tfly](app/songs/zumba-start.tfly) | Joropo starter | The full 16-bar cycle with room for your tune | 0:13.714 | No | 22 | 7 |
+| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 23 | 6 |
+| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 24 | 5 |
+| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 25 | 4 |
+| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 26 | 3 |
+| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 27 | 2 |
+| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 28 | 1 |
 | Test only | [owner-4tools.tfly](tests/fixtures/owner-4tools.tfly) | Generative stress test | Eight enabled tracks despite the filename | 0:02.143 | No | — | — |
 | Test only | [prism-drift.tfly](tests/fixtures/prism-drift.tfly) | Original demo | Butterfly and Tumbler with two Tracker parts | 0:17.143 | No | — | — |
 
@@ -304,7 +306,7 @@ Press **X** on ARRANGE to capture a scene and **Select + A** to repeat its lette
 
 ### Explore the new tools
 
-Press **X** on PLAY. **L/R** changes page, **X** toggles preview and **A** accepts. Choose Tracker, Loop or one of the [19 note generators](docs/MANUAL.md#explore-the-new-tools). Try DIALOGUE and set T2 to Learn+Play to hear a reply to your own phrase.
+Press **X** on PLAY. **L/R** changes page, **X** toggles preview and **A** accepts. Choose Tracker, Loop or one of the [22 note generators](docs/MANUAL.md#explore-the-new-tools). Try DIALOGUE and set T2 to Learn+Play to hear a reply to your own phrase.
 
 ### Let a battle play
 
@@ -315,6 +317,30 @@ Load **BATTLE**, five steps right of 16, and open TOOL on T1 to T4. All four tra
 - **Try it.** On T2 press **X** to hear the next group of events, set Grid to 1/8T, or pull Snap to 0% for the true timing. In Steer flick a stick up for one big blow. Press **Menu + Left** to undo.
 
 To use a match of your own on a computer, see [Convert a match](docs/MANUAL.md#convert-a-match).
+
+### Build a clock, a table or a plant
+
+Load **MACHINES**, six steps right of 16, and open TOOL on T1 to T4. T1 and T2 are Gears, T3 is Pinball and T4 is Growing Plant.
+
+**Gears**
+
+- **How it works.** Two to four wheels mesh. Each has 3 to 16 teeth and one marked tooth, and a wheel sounds when its mark passes the top. Teeth in contact move at the same speed, so a wheel with 5 teeth plays every fifth step for ever. TOOL shows after how many bars all marks meet again.
+- **How it sounds.** Like several clocks in one room: a pattern that never quite repeats, held together by one pulse. When wheels meet the chord is louder than the single notes.
+- **Try it.** Press **X** for other teeth, or set Wheels to 2 with 3 and 4 teeth for a plain three against four. In Steer push sideways to hold one wheel, let go and hear the gap it leaves. Set Play By to Drum Lanes on a kit.
+
+**Pinball**
+
+- **How it works.** A ball falls through a small table made from a seed. Bumpers are the notes of your scale, higher ones higher up. The two slingshots above the flippers are loud root notes. When the ball drains the line ends, and the next ball starts on a beat. The table plays itself until you touch a stick.
+- **How it sounds.** Quick clusters between bumpers, then a gap while the ball falls and one hit from below. It is lively and uneven, but it sits on your grid and always comes home to the root.
+- **Try it.** Turn Skill down to 0% for short lines with many starts, or up to 100% for long ones. Press **X** for the next table. In Steer push a stick up for the flipper on its side.
+
+**Growing Plant**
+
+- **How it works.** A rule replaces every bud by a small branch that looks like the whole plant. Read from left to right each stem is one step of the phrase. Branches repeat the same idea a little higher and with small changes. The plant starts as a few stems and grows over some bars. Then it stays, is pruned or starts again from a new seed.
+- **How it sounds.** A few notes with long rests that fill up into a flowing arpeggio of related figures. It is a melody that grows, not a random one.
+- **Try it.** Set Rule to Willow for falling lines with rests, or Grows In to 16 bars for a slow build. In Steer push sideways to bend the intervals and flick up to prune.
+
+[Every setting of the three tools](docs/MANUAL.md#build-a-clock-a-table-or-a-plant)
 
 ### Play and record a tool
 

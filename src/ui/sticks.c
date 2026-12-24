@@ -178,7 +178,10 @@ static const StickMap steer_maps[SOURCES]={
     [SANDPILE]=BOTH(P("DROP X"),P("DROP Y")),
     [PREDATOR_PREY]=BOTH(F("ADD POP"),F("ADD POP")),
     [MARKOV]=BOTH(F("SURPRISE"),F("SURPRISE")),
-    [BATTLE]=BOTH(P("AIM"),F("BIG BLOW"))
+    [BATTLE]=BOTH(P("AIM"),F("BIG BLOW")),
+    [GEARS]=BOTH(P("HOLD"),F("PUSH")),
+    [PINBALL]={"STEER",{P("FLIP L/R"),P("LEFT FLIP"),P("FLIP L/R"),P("RIGHT FLIP")}},
+    [PLANT]=BOTH(P("BEND"),F("PRUNE"))
 };
 #undef BOTH
 #undef F
@@ -240,6 +243,7 @@ void stick_readout(const UI *u, char out[32]) {
         const char *name=a->name;
         if (p[SOURCE_TYPE]==PREDATOR_PREY) name=x>0 ? "ADD PREY" : "ADD PREDATOR";
         if (p[SOURCE_TYPE]==BOUNCING_BALL && x>0) name="DOWN TO THROW";
+        if (p[SOURCE_TYPE]==GEARS && x<0) name="REVERSE";
         snprintf(out,32,"%s",name);
     } else if (a->unit==PAD_R) {
         int r=p[MAP_R];
@@ -261,5 +265,9 @@ void stick_readout(const UI *u, char out[32]) {
     } else if (a->unit==PAD_RATE || a->unit==PAD_GATE) {
         const Arpeggiator *arp=u->song.arpeg+t;
         snprintf(out,32,"%s  GATE %d%%",arpeg_rates[arpeg_rate(arp,v)],arpeg_gate(arp,v));
+    } else if (p[SOURCE_TYPE]==GEARS && a->unit==PAD_PERCENT) {
+        int n=p[GEAR_WHEELS], wheel=(int)((.5f+.5f*f)*n);
+        if (fabsf(f)>.2f) snprintf(out,32,"HOLD WHEEL %d",1+(wheel<n ? wheel : n-1));
+        else snprintf(out,32,"SIDE TO HOLD");
     } else snprintf(out,32,"%s %+ld%s",a->name,lroundf(f*a->max),a->unit==PAD_PERCENT ? "%" : "");
 }

@@ -11,6 +11,9 @@ const Meter meters[METERS]={
     {"12/8",{"3+3+3+3"},12,2,1,{585}}
 };
 const int speed_quarters[RATES]={4,1,2,6,8,16};
+const int grid_units[FIGHT_GRIDS]={
+    4*STEP_UNITS, 2*STEP_UNITS, 4*STEP_UNITS/3, STEP_UNITS, 2*STEP_UNITS/3, STEP_UNITS/2
+};
 
 bool group_start(const Song *s, int step) {
     const Meter *m=&meters[s->rhythm.meter];
@@ -68,6 +71,7 @@ static bool clocked(const Engine *e, int t) {
     case RAIN: return p[RAIN_GRID]!=FREE;
     case DOUBLE_PENDULUM: return false;
     case BATTLE: return p[FIGHT_SNAP]!=0;
+    case PINBALL: return p[PIN_GRID]!=FREE;
     case ORRERY: return p[RATIO_SET]!=GOLDEN;
     default: return true;
     }
@@ -90,6 +94,47 @@ int accent_step(const Engine *e, int t) {
         local=local-offset+straight;
     }
     return (local*4/rate)/STEP_UNITS%bar_steps(s);
+}
+
+// Tools with their own grid keep the next line and its moment. Lines count
+// from the start of the scene, so a track that joins late falls into place.
+static uint64_t grid_now(const Engine *e, int t) {
+    return e->tempo_clock-(e->pending&(1<<t) ? e->clock : 0);
+}
+
+void grid_seek(Engine *e, int t, int unit) {
+    GridClock *c=&e->generator[t].grid;
+    const Song *s=&e->song;
+    uint64_t now=grid_now(e,t);
+    int64_t local=now*track_rate(s,t)/4-4*STEP_UNITS;
+    c->unit=unit;
+    c->rhythm=s->rhythm;
+    c->feel=s->feel[t];
+    c->line=local>0 ? local/unit : 0;
+    while ((c->due=track_deadline(s,t,c->line*unit))<now) c->line++;
+    c->last=now;
+    e->next_orbit=0;
+}
+
+bool grid_moved(const Engine *e, int t, int unit) {
+    const GridClock *c=&e->generator[t].grid;
+    const Rhythm *a=&c->rhythm, *b=&e->song.rhythm;
+    return c->unit!=unit || c->feel.speed!=e->song.feel[t].speed || c->feel.swing!=e->song.feel[t].swing ||
+           a->meter!=b->meter || a->swing!=b->swing || a->eighth!=b->eighth;
+}
+
+void grid_next(Engine *e, int t) {
+    GridClock *c=&e->generator[t].grid;
+    c->last=c->due;
+    c->due=track_deadline(&e->song,t,++c->line*c->unit);
+}
+
+// The first line of a grid at or after a moment, in master tempo units.
+uint64_t grid_after(const Engine *e, int t, uint64_t at, int unit) {
+    int64_t local=at*track_rate(&e->song,t)/4-4*STEP_UNITS, line=local>0 ? local/unit : 0;
+    uint64_t due;
+    while ((due=track_deadline(&e->song,t,line*unit))<at) line++;
+    return due;
 }
 
 static uint64_t edge_time(const Engine *e, int t, uint64_t local) {

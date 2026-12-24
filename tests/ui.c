@@ -311,7 +311,8 @@ static int tool_parameter(int type, int row) {
                           {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP},
                           {MASSES,SPRING_TENSION,PLUCK_RATE},{MAGNETS,MAGNET_PULL,MAGNET_DRAG},
                           {GRID_SIZE,GRAIN_RATE,GRAIN_CAP},{BIRTH_RATE,CHASE_BARS,BALANCE},
-                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY},{FIGHT_PITCH,FIGHT_GRID,FIGHT_GAP}};
+                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY},{FIGHT_PITCH,FIGHT_GRID,FIGHT_GAP},
+                          {GEAR_WHEELS,GEAR_RATE,GEAR_ACCENT},{PIN_BUMPERS,PIN_KICK,PIN_SKILL},{PLANT_RULE,PLANT_GROW,PLANT_TURN}};
     return fields[type][row];
 }
 
@@ -1269,8 +1270,8 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
-    assert(u.pick==11); press(&u,R); assert(pick_order[u.pick]==MARKOV);
-    press(&u,RIGHT); assert(u.pick==SOURCES-1);
+    assert(u.pick==11); press(&u,R); assert(pick_order[u.pick]==PINBALL);
+    press(&u,DOWN); assert(u.pick==SOURCES-1);
     press(&u,RIGHT); assert(u.pick==0);
     press(&u,CLEAR);
     choose(&u,REMOVE_TRACK);
@@ -1290,9 +1291,10 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,AUDITION);
     press(&u,RIGHT); press(&u,RIGHT); assert(u.pick==11);
     press(&u,DOWN); assert(u.pick==15);
-    press(&u,DOWN); assert(pick_order[u.pick]==MARKOV);
+    press(&u,DOWN); assert(pick_order[u.pick]==PINBALL);
+    press(&u,DOWN); assert(pick_order[u.pick]==PLANT);
     press(&u,DOWN); assert(u.pick==3);
-    press(&u,UP); assert(pick_order[u.pick]==MARKOV);
+    press(&u,UP); assert(pick_order[u.pick]==PLANT);
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
@@ -1316,10 +1318,10 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,EDIT); press(&u,UP); press(&u,CLEAR);
     assert(!u.picker && !memcmp(&u.song,&song,sizeof song));
     play_blocks(&u,&e,1);
-    for (int i=SWARM; i<SOURCES; i++) chord(&u,EDIT,RIGHT);
+    // Drain the 16-command queue on the way.
+    for (int i=SWARM; i<SOURCES; i++) { chord(&u,EDIT,RIGHT); play_blocks(&u,&e,1); }
     assert(!u.picker && u.song.source[0].param[SOURCE_TYPE]==PHRASE_SOURCE);
-    play_blocks(&u,&e,1); // Drain the 16-command queue between sweeps.
-    for (int i=SOURCES; i>LOOP; i--) chord(&u,EDIT,LEFT);
+    for (int i=SOURCES; i>LOOP; i--) { chord(&u,EDIT,LEFT); play_blocks(&u,&e,1); }
     assert(u.song.source[0].param[SOURCE_TYPE]==LOOP); chord(&u,EDIT,LEFT);
     assert(u.song.source[0].param[SOURCE_TYPE]==RINGS);
     play_blocks(&u,&e,1);
@@ -4735,7 +4737,7 @@ static void dialogue_song(SDL_Surface *surface, SDL_Renderer *r) {
     capture(&u,surface,r,"../dialogue-play.bmp");
     press(&u,AUDITION);
     assert(pick_order[u.pick]==PREDATOR_PREY);
-    press(&u,RIGHT);
+    press(&u,RIGHT); press(&u,RIGHT); // Past PINBALL
     assert(pick_order[u.pick]==MARKOV);
     play_blocks(&u,&e,1);
     assert(e.audition && u.live.scene[0].type==MARKOV);
@@ -5610,10 +5612,10 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
         u.screen=HOME;
         tap(&u,AUDITION);
         assert(u.picker==SOURCE_PICKER);
-        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE"};
+        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE / RHYTHM / TEXTURE"};
         const char *tags[]={"WRITE","CHAOS","CHAOS","PHYSICS","PHYSICS","CHAOS","PHYSICS","WRITE",
             "TEXTURE","TEXTURE","TEXTURE","RHYTHM","RHYTHM","RHYTHM","RHYTHM","RHYTHM",
-            "PHYSICS","PHYSICS","PHYSICS","WRITE","WRITE"};
+            "PHYSICS","PHYSICS","PHYSICS","PHYSICS","WRITE","WRITE","RHYTHM","TEXTURE"};
         for (int i=0; i<SOURCES; i++) {
             u.pick=i;
             if (!small && !(i%PICK_PAGE)) {
@@ -6165,7 +6167,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
         fprintf(list,"| %s / %s | %s / %s |\n",m.axis[0].name,m.axis[1].name,m.axis[2].name,m.axis[3].name);
         assert(!strcmp(m.mode,"STEER"));
         assert(m.axis[1].flick==(j==BOUNCING_BALL || j==SPRING_CHAIN ||
-               j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV || j==BATTLE));
+               j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV || j==BATTLE || j==GEARS || j==PLANT));
         for (int k=0; k<4; k++) {
             assert(m.axis[k].name && m.axis[k].min<=m.axis[k].max);
             u.sticks.word[0]=pad_set(PAD_STEER,k,-52);
@@ -7032,7 +7034,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
     for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
-        assert(u.choice==songs[i].file && file_index(u.choice)==16+10+i); // +2: TUTORIAL 4 and BATTLE are listed after TUTORIAL 3
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+11+i); // +3: TUTORIAL 4, BATTLE and MACHINES are listed after TUTORIAL 3
         snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
         capture(&u,surface,r,path);
         assert(shown(songs[i].label));
@@ -7155,8 +7157,9 @@ static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(shown("TUTORIAL 4"));
     capture(&u,surface,r,"../tutorial4-load.bmp");
     press(&u,RIGHT); assert(u.choice==BATTLE_FILE);
+    press(&u,RIGHT); assert(u.choice==MACHINES_FILE);
     press(&u,RIGHT); assert(u.choice==KIT_FILE);
-    press(&u,LEFT); press(&u,LEFT); assert(u.choice==TUTORIAL4_FILE);
+    press(&u,LEFT); press(&u,LEFT); press(&u,LEFT); assert(u.choice==TUTORIAL4_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL4_FILE && song_bars(&u.song)==92);
     ui_finish(&u);
@@ -7215,7 +7218,7 @@ static void battle_test(SDL_Surface *surface, SDL_Renderer *normal) {
         assert(shown("SHOT BURSTS") && shown("HEAR"));
         int *p=u.song.source[1].param;
         Source before=u.song.source[1];
-        for (int f=HEAR_KIND; f<SETTINGS; f++) {
+        for (int f=HEAR_KIND; f<GEAR_WHEELS; f++) {
             tool_field(&u,f);
             int old=p[f];
             chord(&u,EDIT,old==source_max[f] ? LEFT : RIGHT);
@@ -7274,6 +7277,136 @@ static void battle_test(SDL_Surface *surface, SDL_Renderer *normal) {
     remove("settings.cfg");
     assert(!chdir("../.."));
     puts("Battle song, both layouts, every setting, X groups, undo and the missing list passed");
+}
+
+// The example song with the three tools of TF75: pictures while they play in
+// both layouts, every setting by hand and back, X, undo and Randomise.
+static void machines_test(SDL_Surface *surface, SDL_Renderer *normal) {
+    static Song song;
+    static UI u;
+    static Engine e;
+    memset(&q,0,sizeof q);
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE-file_index(MACHINES_FILE); i++) press(&u,LEFT);
+    assert(u.choice==MACHINES_FILE);
+    ui_draw(&u,normal,0);
+    assert(shown("MACHINES"));
+    capture(&u,surface,normal,"../machines-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==MACHINES_FILE && u.song.arrangement.length==5);
+    play_blocks(&u,&e,1);
+    song=u.song;
+    const struct { int track, first, end; const char *name, *shown, *help; } tool[]={
+        {0,GEAR_WHEELS,PIN_BUMPERS,"gears","MEET EVERY 15 BARS","NEXT SET OF TEETH"},
+        {2,PIN_BUMPERS,PLANT_RULE,"pinball","STICKS UP ARE FLIPPERS","NEXT TABLE"},
+        {3,PLANT_RULE,SETTINGS,"plant","STEMS IN","NEW SEEDLING"}
+    };
+    for (int small=0; small<2; small++) {
+        SDL_Surface *s=small ? small_surface : surface;
+        SDL_Renderer *r=small ? small_renderer : normal;
+        const char *size=small ? "small-" : "";
+        char path[64];
+        u.prefs.ui_scale=small ? UI_SMALL : UI_NORMAL;
+        ui_layout(&u,r);
+        press(&u,START);
+        // Into the scene where all of them play, a minute from the start.
+        assert(play_blocks(&u,&e,11300)>.01f);
+        const Scene *live=u.live.scene;
+        u.track=0;
+        // Wait for a note of every tool, so the picture shows lit parts.
+        for (int i=0; i<2000 && !(live[0].glow[0]>.5f && live[2].pin.live && live[2].pin.count==24); i++) play_blocks(&u,&e,1);
+        assert(live[0].glow[0]>.5f && live[2].pin.live);
+        u.message_until=0;
+        snprintf(path,sizeof path,"../%smachines-play.bmp",size);
+        capture(&u,s,r,path);
+        for (int i=0; i<3; i++) {
+            u.screen=HOME;
+            u.track=tool[i].track;
+            choose(&u,SOURCE);
+            assert(u.screen==SOURCE);
+            tool_field(&u,tool[i].first);
+            const Scene *a=live+tool[i].track;
+            for (int j=0; j<3000; j++) {
+                float lit=0;
+                for (int k=0; k<BUMPERS; k++) lit=fmaxf(lit,i==0 ? a->glow[k%WHEELS] : i==1 ? a->pin.flash[k] : a->plant.flash[k]);
+                if (lit>.7f) break;
+                assert(j<2999);
+                play_blocks(&u,&e,1);
+            }
+            u.message_until=0;
+            snprintf(path,sizeof path,"../%s%s-source.bmp",size,tool[i].name);
+            capture(&u,s,r,path);
+            bool found=false;
+            for (int j=0; j<label_count; j++) found|=strstr(labels[j].label,tool[i].shown)!=NULL;
+            assert(found);
+            int t=tool[i].track, *p=u.song.source[t].param;
+            for (int f=tool[i].first; f<tool[i].end; f++) {
+                tool_field(&u,f);
+                int old=p[f];
+                chord(&u,EDIT,old==source_max[f] ? LEFT : RIGHT);
+                assert(p[f]!=old);
+                play_blocks(&u,&e,1);
+                assert(e.song.source[t].param[f]==p[f]);
+                chord(&u,MENU,LEFT);
+                assert(p[f]==old);
+                play_blocks(&u,&e,1);
+            }
+            u.message_until=0;
+            snprintf(path,sizeof path,"../%s%s-source-low.bmp",size,tool[i].name);
+            capture(&u,s,r,path);
+            Source before=u.song.source[t];
+            press(&u,AUDITION);
+            assert(memcmp(&before,u.song.source+t,sizeof before));
+            play_blocks(&u,&e,1);
+            assert(!memcmp(p,e.song.source[t].param,SETTINGS*sizeof *p));
+            chord(&u,MENU,LEFT);
+            assert(!memcmp(&before,u.song.source+t,sizeof before));
+            play_blocks(&u,&e,1);
+            press(&u,HELP);
+            snprintf(path,sizeof path,"../%s%s-help.bmp",size,tool[i].name);
+            capture(&u,s,r,path);
+            found=false;
+            for (int j=0; j<label_count; j++) found|=strstr(labels[j].label,tool[i].help)!=NULL;
+            assert(found);
+            press(&u,CLEAR);
+            u.screen=HOME;
+            press(&u,AUDITION);
+            assert(u.picker==SOURCE_PICKER && pick_order[u.pick]==GEARS+i);
+            play_blocks(&u,&e,20);
+            if (!i) {
+                freeze_ticks=true;
+                snprintf(path,sizeof path,"../%smachines-picker.bmp",size);
+                capture(&u,s,r,path);
+                freeze_ticks=false;
+            }
+            press(&u,CLEAR);
+            play_blocks(&u,&e,1);
+        }
+        u.screen=HOME;
+        press(&u,START); play_blocks(&u,&e,1);
+    }
+    // Fifty rolls of the whole song stay in range and never touch a clock.
+    static const int rate[]={GEAR_RATE,PIN_GRID,PLANT_RATE};
+    for (int j=0; j<50; j++) {
+        simple_randomise(&u);
+        for (int i=0; i<3; i++) {
+            const int *p=u.song.source[tool[i].track].param, *q=song.source[tool[i].track].param;
+            for (int f=GEAR_WHEELS; f<SETTINGS; f++) assert(p[f]>=source_min[f] && p[f]<=source_max[f]);
+            assert(p[rate[i]]==q[rate[i]] && p[SOURCE_TYPE]==GEARS+i);
+        }
+        play_blocks(&u,&e,1);
+    }
+    ui_layout(&u,normal);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Machines song, both layouts, every setting, X, undo and Randomise passed");
 }
 
 static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
@@ -7440,6 +7573,7 @@ int main(void) {
     metal_test(s,r);
     tutorial4_test(s,r);
     battle_test(s,r);
+    machines_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);

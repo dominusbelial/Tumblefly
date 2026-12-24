@@ -65,6 +65,9 @@ void orrery_hits(Engine *e) {
         Generator *g=&e->generator[t];
         if (g->scene.type==PENDULUMS) wave_hits(e,t);
         if (g->scene.type==BATTLE) battle_hits(e,t);
+        else if (g->scene.type==GEARS) gears_hits(e,t);
+        else if (g->scene.type==PINBALL) pinball_hits(e,t);
+        else if (g->scene.type==PLANT) plant_hits(e,t);
         if (g->scene.type!=ORRERY) continue;
         const int *p=e->song.source[t].param;
         bool free_rate=p[RATIO_SET]==GOLDEN;

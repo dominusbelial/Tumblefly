@@ -9,9 +9,6 @@
 
 enum { PER_MS=RATE/1000, SCAN=512, WARM_MS=20000 };
 #define NUDGE .25 // Keeps whole milliseconds off the exact middle of two lines
-static const int grid_units[FIGHT_GRIDS]={
-    4*STEP_UNITS, 2*STEP_UNITS, 4*STEP_UNITS/3, STEP_UNITS, 2*STEP_UNITS/3, STEP_UNITS/2
-};
 // How much a kind matters when several fall into one gap, how long it rings
 // (sixteenths) and how much it adds to the heat of the fight.
 static const struct { uint8_t rank, length, heat; } trait[BATTLE_KINDS]={

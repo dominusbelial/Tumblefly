@@ -277,7 +277,7 @@ static void lfo(Engine *e, int i) {
 const SignalBlock signal_block[SIGNAL_BLOCKS]={
     {LFOS,6}, {V5_INPUTS,SIGNALS}, {V6_INPUTS,MOTION_SIGNALS},
     {MODEL_BASE,MODEL_SIGNALS}, {FORCE_BASE,FORCE_SIGNALS}, {DUET_BASE,DUET_SIGNALS},
-    {BATTLE_BASE,BATTLE_SIGNALS}
+    {BATTLE_BASE,BATTLE_SIGNALS}, {MACHINE_BASE,MACHINE_SIGNALS}
 };
 
 void signals_clear(Engine *e, int t) {

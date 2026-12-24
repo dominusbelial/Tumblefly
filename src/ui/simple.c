@@ -310,6 +310,21 @@ void simple_randomise(UI *u) {
         } else if (type==MARKOV) {
             p[CHAIN_ORDER]=3-p[CHAIN_ORDER];
             p[TEMPERATURE]=20+roll%56; p[PLAY_DENSITY]=65+roll/11%36;
+        } else if (type==GEARS) {
+            // Teeth and notes, never the clock. Wheels keep different sizes.
+            int size=3+roll%3;
+            for (int i=0; i<WHEELS; i++) {
+                p[GEAR_TEETH+i]=size;
+                size+=1+roll/(5+4*i)%3;
+                p[GEAR_NOTE+i]=(WHEELS-1-i)*2+roll/(7+3*i)%3;
+            }
+            p[GEAR_WHEELS]=3+roll/13%2;
+        } else if (type==PINBALL) {
+            p[PIN_TABLE]=(p[PIN_TABLE]+1+roll%99)%100; p[PIN_BUMPERS]=4+roll/7%5;
+            p[PIN_SLOPE]=35+roll/11%41; p[PIN_KICK]=45+roll/17%51; p[PIN_SKILL]=60+roll/19%36;
+        } else if (type==PLANT) {
+            p[PLANT_SEED]=(p[PLANT_SEED]+1+roll%99)%100; p[PLANT_RULE]=(p[PLANT_RULE]+1+roll/5%4)%PLANT_RULES;
+            p[PLANT_TURN]=1+roll/7%3; p[PLANT_LIFT]=1+roll/11%4; p[PLANT_CHANGE]=10+roll/13%41;
         } else if (type==BATTLE) {
             // The kinds decide the role of the track, so they stay. A track
             // that booms on the root keeps doing so.
@@ -333,8 +348,9 @@ void simple_randomise(UI *u) {
         int patch=main_sound(s,t);
         if (patch==EMPTY) continue;
         int wave=s->instrument[patch].param[TYPE];
-        if (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM || wave==MEMBRANE ||
-                      preset_category(&s->instrument[patch])>=CAT_808)) {
+        bool kit=type==GEARS && p[GEAR_DRUMS];
+        if (kit || (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM || wave==MEMBRANE ||
+                      preset_category(&s->instrument[patch])>=CAT_808))) {
             // Vary the room send slightly without replacing a kit or recording.
             int *room=&s->send[t][1], step=1+s->seed/(t+1)%5;
             bool increase=*room<step || (*room+step<=100 && (s->seed&(1<<t)));

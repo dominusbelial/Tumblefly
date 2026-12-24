@@ -44,8 +44,14 @@ const ToolInfo tool_info[SOURCES]={
         "Two populations chase across octaves",NULL,NULL},
     [MARKOV]={"MRK","MARKOV","MARKOV LEARNER",WRITE_GROUP,LEARN_MODE,HEAR_KIND,
         "Learns your notes and plays an answer","FORGET","CONFIRM CLEARING LEARNED NOTES"},
-    [BATTLE]={"BTL","BATTLE",NULL,WRITE_GROUP,HEAR_KIND,SETTINGS,
-        "A recorded space battle plays the notes","HEAR","NEXT GROUP OF EVENTS TO HEAR"}
+    [BATTLE]={"BTL","BATTLE",NULL,WRITE_GROUP,HEAR_KIND,GEAR_WHEELS,
+        "A recorded space battle plays the notes","HEAR","NEXT GROUP OF EVENTS TO HEAR"},
+    [GEARS]={"GRS","GEARS",NULL,RHYTHM_GROUP,GEAR_WHEELS,PIN_BUMPERS,
+        "Meshing wheels drift apart and meet","TEETH","NEXT SET OF TEETH"},
+    [PINBALL]={"PIN","PINBALL",NULL,PHYSICS_GROUP,PIN_BUMPERS,PLANT_RULE,
+        "Bumpers sing and the drain ends the line","TABLE","NEXT TABLE"},
+    [PLANT]={"PLT","PLANT","GROWING PLANT",TEXTURE_GROUP,PLANT_RULE,SETTINGS,
+        "One small phrase branches into many","SEED","NEW SEEDLING"}
 };
 
 const int pick_order[SOURCES]={
@@ -53,6 +59,6 @@ const int pick_order[SOURCES]={
     PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
     RAIN,SWARM,LIFE,AUTOMATON,
     ORRERY,RINGS,FIREFLIES,SANDPILE,
-    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,
-    BATTLE
+    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,PINBALL,
+    MARKOV,BATTLE,GEARS,PLANT
 };

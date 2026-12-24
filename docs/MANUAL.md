@@ -22,7 +22,7 @@ a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
 notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
 wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**),
 two chasing populations (**Predator-Prey**), replies to your playing
-(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -388,7 +388,7 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | --- | --- | --- |
 | 1/3 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
 | 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
-| 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | Battle |
+| 3/3 · Physics, Write, Rhythm, Texture | Spring Chain, Magnet Pendulum, Predator-Prey, Pinball | Markov Learner, Battle, Gears, Growing Plant |
 
 **X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted tool
@@ -431,7 +431,9 @@ release interval, or the grid, grain drops and burst size.
 On Dialogue it changes population rates, balance, cycle and noise, plus
 Markov order, temperature and density. It keeps the learned notes and mode.
 On Battle it changes pitch source, range, grid, gap and length. The kinds a
-track hears stay, and so does a track that plays the root.
+track hears stay, and so does a track that plays the root. On Gears it changes
+teeth and notes, on Pinball the table, its bumpers and the ball, and on Growing Plant
+the seedling, rule and intervals. None of the three changes its grid.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on each tab shows the smoothed percentage of
@@ -504,6 +506,9 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Predator-Prey | Birth Rate, Cycle, Prey Balance | |
 | Markov Learner | Mode, Temperature, Density | Confirm clearing learned notes |
 | Battle | Pitch, Grid, Gap | Next group of events to hear |
+| Gears | Wheels, One Tooth, Meeting Accent | Next set of teeth |
+| Pinball | Bumpers, Bumper Kick, Skill | Next table |
+| Growing Plant | Rule, Grows In, Turn | New seedling |
 | Loop | Sample and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase. The [song list](../README.md#songs)
@@ -886,6 +891,12 @@ invented match. T1 takes the big blasts, T2 the fire, T3 the missiles and T4
 the hits on a station. The pad, bass and kit are ordinary Tracker parts. See
 [Let a battle play](#let-a-battle-play).
 
+Press **Right** six times from 16 for **MACHINES**.
+[Greenhouse Clock](../app/songs/machines.tfly) runs for 40 bars. T1 is a train of
+four wheels on marimba, T2 a second train that plays a kit, T3 a pinball table and
+T4 a fern that grows for eight bars. The pad and bass are ordinary Tracker parts. See
+[Build a clock, a table or a plant](#build-a-clock-a-table-or-a-plant).
+
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
 **Menu → System → Captions** toggles all three with **A**. This preference
@@ -1254,7 +1265,7 @@ Ticks move proportionally, and the next pair still starts on time.
 An unmatched last eighth in 7/8 stays straight. Each track can use the
 song amount, turn it off or set its own percentage. Tracker, Butterfly
 melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, Spring Chain plucks,
-Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, tempo-locked Orrery crossings and
+Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, Gears, quantised Pinball hits, Growing Plant, tempo-locked Orrery crossings and
 quantised events follow swing. Orrery’s own crossing swing is applied
 first. Rain quantises the drops and lets the ripples travel freely.
 Free hits, wing changes and Golden orbits keep their own attack times.
@@ -1754,11 +1765,14 @@ gate. LOOP plays audio and has no arpeggiator.
 | Predator-Prey | ADD POP / ADD POP | ADD POP / ADD POP | Flick right or up for prey, left or down for predators. |
 | Markov Learner | SURPRISE / SURPRISE | SURPRISE / SURPRISE | Flick for one local bar at maximum temperature. Play needs a learned phrase. |
 | Battle | AIM / BIG BLOW | AIM / BIG BLOW | Flick up or down for one large blast on the next grid line. Push left or right to move the fire across the stereo field. |
+| Gears | HOLD / PUSH | HOLD / PUSH | Push sideways to hold a wheel, the first at the left and the last at the right. Flick up for one bar at double speed or down for one bar backwards. |
+| Pinball | FLIP L/R / LEFT FLIP | FLIP L/R / RIGHT FLIP | Up is the flipper on the side of the stick. Left and right work both flippers from one stick. |
+| Growing Plant | BEND / PRUNE | BEND / PRUNE | Push sideways to widen or turn round the intervals. Flick up or down to cut the plant back. |
 
-From Bouncing Ball through Battle the pads share an action. An active
-right pad wins. **CENTRE TO REARM** means the flick has fired. Release
+From Bouncing Ball through Growing Plant the pads share an action, except on
+Pinball, where each has its own flipper. Otherwise an active right pad wins. **CENTRE TO REARM** means the flick has fired. Release
 both steering axes fully before throwing, plucking, nudging, adding a
-population, triggering Surprise or another blow. Release a latch first.
+population, triggering Surprise, another blow, a push or a cut. Release a latch first.
 
 **Tracker** samples the pads at each local step. A scale shift starts
 from the nearest scale note. Octave spans ±2 tuning periods on all
@@ -1922,7 +1936,7 @@ note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
 **Record a tool.** On Bouncing Ball, Logistic Map, 1D Automaton,
-Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner or Battle,
+Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner, Battle, Gears, Pinball or Growing Plant,
 choose **Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Tool first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
@@ -2703,6 +2717,88 @@ dropped. The list holds numbers only, no names of players, ships or places.
 
 No match at hand? `python3 tools/fake_battle.py FOLDER --seed 5` invents one
 with a cut list in `FOLDER/cuts.txt`.
+
+### Build a clock, a table or a plant
+
+Notes of all three tools use the song scale, or its chord with
+[Chord follow](#make-a-chord-progression). They follow swing, track speed, scenes
+and tempo, and the same song always plays the same notes. The mixer, MIDI Out,
+[arpeggiator](#arpeggiator), Rec Steps and Record Notes work as with the other tools.
+
+#### Gears
+
+Every tooth is one step of the grid, and a wheel sounds when its gold tooth stands
+under the pointer. **MEET EVERY** is the time after which all of them sound
+together again, **NEXT IN** the time that is left. Holding a wheel can move the
+marks so far apart that this can never happen. **NEVER ALL TOGETHER** says so
+until the teeth change or playback starts again. The accent then still marks
+smaller meetings.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Wheels | 2–4 | Number of wheels in the train |
+| Wheel 1–4 Teeth | 3–16 | Steps between two notes of this wheel. **X** steps through six sets |
+| Wheel 1–4 Note | 0–24 | Scale or chord step of this wheel |
+| One Tooth | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 | The grid that one tooth stands for |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–16/16 | Length of a note |
+| Meeting Accent | 0–100% | How much louder wheels are that sound together |
+| Play By | Notes, Drum Lanes | Drum Lanes gives each wheel its own instrument of the track's kit |
+
+Changing the teeth, the wheels or the grid lines all marks up again where they
+would be if the song had started that way. The [modulation](#modulation-and-step-effects)
+signal **CYCLE** rises once from meeting to meeting and **MEETING** is high while
+the marks stand close together.
+
+#### Pinball
+
+The ball moves in real time, so tempo changes the grid but not the fall. Track
+speed does both. A bumper sounds at most 16 times a second. A hit is louder when
+the ball is faster, and slingshots are always loud.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Bumpers | 3–8 | Number of bumpers and so of different notes |
+| Table | 0–99 | Where the bumpers stand, together with the song seed. **X** is the next table |
+| Slope | 0–100% | How steep the table is. Steeper is faster |
+| Bumper Kick | 0–100% | How hard bumpers and slingshots throw the ball back |
+| Skill | 0–100% | How often the robot saves the ball |
+| Quantise | Free, 1/16, 1/32 | Hits wait for the next line of the grid |
+| Next Ball | Beat, Bar, 2 Bars | Where the next ball starts, after at least half a beat of rest |
+| Longest Ball | 1–16 bars | After this the flippers go limp and **TILT** lights until the ball is gone |
+| Range | 3–24 | Scale steps from the lowest to the highest bumper |
+| Octave | −3 to +3 | Moves the whole track |
+| Calls | Off, Start, End, Both | A root an octave up when a ball starts and an octave down when it drains |
+
+**PLAYS** shows who has the flippers. The first push takes them from the robot. It
+takes them back when a whole ball goes by without a touch. A ball that comes to rest gets a
+small knock. The signals are **BALL Y**, the height of the ball, and **BALL SPEED**.
+
+#### Growing Plant
+
+The row of boxes under the picture is the phrase: one box for each stem, lower
+boxes further out in the branches, thin lines for rests. The phrase is filled up to a
+whole number of bars, or to an even part of one if it is short.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Rule | Fern, Bush, Vine, Reed, Willow | How a bud branches. Reed and Willow have rests |
+| Branching | 2–4 | How often the rule is used. More is a longer phrase, up to 64 stems |
+| Grows In | 1–32 bars | Time from seedling to full size |
+| Then | Hold, Prune, Start Again | What happens after full size |
+| Stays For | 0–16 bars | How long it stays full before that |
+| Turn | 0–4 steps | Interval of one bend in a branch |
+| Branch Lift | 0–7 steps | How much higher each level of branches is |
+| Small Changes | 0–100% | How many stems are one step away from the shared figure |
+| Note Rate | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 | Time for one stem |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–16/16 | Length of a note |
+| Seedling | 0–99 | The figure and its changes. **X** is the next one |
+
+Pruning keeps the oldest third. It happens at the start of a phrase, or right away
+with the stick. Start Again sows a different seedling every time, always in the same order. A
+branch is a little softer than the stem it grows from. The signals are **GROWTH**
+and **REACH**, the height of the stem that sounds.
 
 ### Explore the new tools
 
@@ -3736,6 +3832,24 @@ strength 1–127, side 0–127 (64 is the middle) and distance 0–127 (0 is nea
 Times never decrease. The fullest list takes about 58 KB. A song with a
 damaged or incomplete list does not load.
 
+In v7 and v8, `#tf-machine scene track type` takes the 37 integers below, with type
+21 for Gears, 22 for Pinball, 23 for Growing Plant or 0 for inactive settings. Older
+readers see Tracker and lose the record on resave.
+
+| Fields in order | Ranges | Defaults |
+| --- | --- | --- |
+| Gears: wheels, teeth of four wheels, notes of four wheels | 2–4, each 3–16, each 0–24 | `4 3 5 7 8 7 4 2 0` |
+| Gears: one tooth, octave, length in sixteenths, accent %, drum lanes | 0–5 (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), −3–3, 1–16, 0–100, 0/1 | `3 0 2 60 0` |
+| Pinball: bumpers, table, slope %, kick %, skill % | 3–8, 0–99, 0–100, 0–100, 0–100 | `7 0 50 70 85` |
+| Pinball: quantise, next ball, longest in bars, range, octave, calls | 0–2 (free, 1/16, 1/32), 0–2 (beat, bar, two bars), 1–16, 3–24, −3–3, 0–3 (off, start, end, both) | `1 0 4 10 0 3` |
+| Plant: rule, branching, grows in bars, then, stays in bars | 0–4 (fern, bush, vine, reed, willow), 2–4, 1–32, 0–2 (hold, prune, again), 0–16 | `0 3 4 1 4` |
+| Plant: turn, lift, changes %, rate, octave, length, seedling | 0–4, 0–7, 0–100, 0–5 as above, −3–3, 1–16, 0–99 | `2 2 25 3 0 2 0` |
+
+`#tf-machine-mod` uses the fields of `mod` for inputs 506–553. Add offsets 0–5 to
+`506 + 6*t` for zero-based track `t` to get the cycle and the meeting of Gears, the
+height and speed of the ball, and the growth and reach of the plant. All are 0–1 and
+zero while another tool plays.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -3853,6 +3967,11 @@ Angle checks on it and requires a wide but mono-safe master.
 writes the song. `make battle-test` checks regeneration, the converter, timing
 from every scene and row, stick, accent and format. To measure any song use
 `build/battle-test --measure SONG`.
+
+[`tools/machines.c`](../tools/machines.c) builds Greenhouse Clock. `make machines-song`
+writes it. `make machines-test` checks regeneration, the exact ratios of the wheels, a
+hundred pinball tables, every plant, the sticks, eleven minutes of each tool at the
+limits of its settings, the song format and the loudness of the example.
 
 [`tools/tutorial3.c`](../tools/tutorial3.c) builds Rime Meridian.
 `make tutorial3-test` checks regeneration, the grid, caption timing,
