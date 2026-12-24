@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine.h"
+#include "tools.h"
 #include <math.h>
 
 // Seek by musical time. Lanes can be edited during playback and the
@@ -119,6 +119,19 @@ bool pad_flick(Engine *e, int t, bool push, bool release) {
     if (push) g->pushed=true;
     else if (release) g->pushed=false;
     return fire;
+}
+
+// Where the thumb is now, without the glide. The right stick wins. Returns
+// zero if neither steers.
+unsigned stick_target(const Engine *e, int t, float *x, float *y) {
+    unsigned v=e->pad[t].target;
+    *x=*y=0;
+    if (!(v&PAD_STEER)) return 0;
+    if (arpeg_enabled(&e->song,t)) v&=0x3fff;
+    int i=pad_axis(v,2) || pad_axis(v,3) ? 2 : 0;
+    *x=pad_axis(v,i)/(float)PAD_RANGE;
+    *y=pad_axis(v,i+1)/(float)PAD_RANGE;
+    return *x || *y;
 }
 
 static float approach(float value, float target) {

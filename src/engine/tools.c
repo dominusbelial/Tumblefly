@@ -68,6 +68,9 @@ void orrery_hits(Engine *e) {
         else if (g->scene.type==GEARS) gears_hits(e,t);
         else if (g->scene.type==PINBALL) pinball_hits(e,t);
         else if (g->scene.type==PLANT) plant_hits(e,t);
+        else if (g->scene.type==MARBLES) marbles_hits(e,t);
+        else if (g->scene.type==BILLIARDS) billiards_hits(e,t);
+        else if (g->scene.type==DRUM_SKIN) skin_hits(e,t);
         if (g->scene.type!=ORRERY) continue;
         const int *p=e->song.source[t].param;
         bool free_rate=p[RATIO_SET]==GOLDEN;

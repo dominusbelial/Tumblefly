@@ -50,8 +50,14 @@ const ToolInfo tool_info[SOURCES]={
         "Meshing wheels drift apart and meet","TEETH","NEXT SET OF TEETH"},
     [PINBALL]={"PIN","PINBALL",NULL,PHYSICS_GROUP,PIN_BUMPERS,PLANT_RULE,
         "Bumpers sing and the drain ends the line","TABLE","NEXT TABLE"},
-    [PLANT]={"PLT","PLANT","GROWING PLANT",TEXTURE_GROUP,PLANT_RULE,SETTINGS,
-        "One small phrase branches into many","SEED","NEW SEEDLING"}
+    [PLANT]={"PLT","PLANT","GROWING PLANT",TEXTURE_GROUP,PLANT_RULE,RUN_ROWS,
+        "One small phrase branches into many","SEED","NEW SEEDLING"},
+    [MARBLES]={"MRB","MARBLES","MARBLE RUN",RHYTHM_GROUP,RUN_ROWS,CUE_BALLS,
+        "Falling marbles flip switches in a strict cycle","SWITCHES","NEXT SETTING OF THE SWITCHES"},
+    [BILLIARDS]={"BIL","BILLIARDS",NULL,PHYSICS_GROUP,CUE_BALLS,SKIN_FROM,
+        "One break and every collision is a note","BREAK","NEXT BREAK"},
+    [DRUM_SKIN]={"SKN","DRUM SKIN",NULL,PHYSICS_GROUP,SKIN_FROM,SETTINGS,
+        "Waves on a skin sound at the markers","PLACES","NEXT PLACES OF THE MARKERS"}
 };
 
 const int pick_order[SOURCES]={
@@ -60,5 +66,6 @@ const int pick_order[SOURCES]={
     RAIN,SWARM,LIFE,AUTOMATON,
     ORRERY,RINGS,FIREFLIES,SANDPILE,
     SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,PINBALL,
-    MARKOV,BATTLE,GEARS,PLANT
+    MARKOV,BATTLE,GEARS,PLANT,
+    BILLIARDS,DRUM_SKIN,MARBLES
 };

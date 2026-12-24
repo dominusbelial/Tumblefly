@@ -387,6 +387,7 @@ static void song_path(char path[64], int file) {
     else if (file==TUTORIAL4_FILE) strcpy(path,"songs/tutorial4.tfly");
     else if (file==BATTLE_FILE) strcpy(path,"songs/battle.tfly");
     else if (file==MACHINES_FILE) strcpy(path,"songs/machines.tfly");
+    else if (file==GAMES_FILE) strcpy(path,"songs/games.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -420,6 +421,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL4_FILE) return "TUTORIAL 4";
     if (file==BATTLE_FILE) return "BATTLE";
     if (file==MACHINES_FILE) return "MACHINES";
+    if (file==GAMES_FILE) return "GAMES";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
@@ -2741,7 +2743,7 @@ static void hear_next(UI *u) {
     ui_message(u,sets[i].name);
 }
 
-// The next set of teeth, the next table or a new seedling. All three are
+// The next set of teeth, table, seedling, switches, break or markers. All are
 // ordinary settings, so undo takes them back.
 static void machine_next(UI *u) {
     static const int teeth[][WHEELS]={{3,5,7,8},{3,4,5,7},{4,6,9,16},{5,7,9,11},{3,4,8,16},{7,8,11,13}};
@@ -2751,9 +2753,14 @@ static void machine_next(UI *u) {
         memcpy(p+GEAR_TEETH,teeth[i>=n-1 ? 0 : i+1],sizeof *teeth);
         ui_message(u,"Next set of teeth");
     } else {
-        int k=p[SOURCE_TYPE]==PINBALL ? PIN_TABLE : PLANT_SEED;
-        p[k]=(p[k]+1)%(source_max[k]+1);
-        ui_message(u,k==PIN_TABLE ? "Next table" : "New seedling");
+        static const struct { int field; const char *text; } next[]={
+            {PIN_TABLE,"Next table"}, {PLANT_SEED,"New seedling"}, {RUN_START,"Next switches"},
+            {CUE_SHOT,"Next break"}, {SKIN_LAYOUT,"Next places"}
+        };
+        i=p[SOURCE_TYPE]-PINBALL;
+        int *v=p+next[i].field;
+        *v=(*v+1)%(source_max[next[i].field]+1);
+        ui_message(u,next[i].text);
     }
     send_command(u,(Command){.type=SYNC});
 }
@@ -3082,6 +3089,7 @@ static void vary_action(UI *u, int action) {
     else if (u->active_file==TUTORIAL4_FILE) strcpy(title,"Slip Angle Wide");
     else if (u->active_file==BATTLE_FILE) strcpy(title,"Proving Ground");
     else if (u->active_file==MACHINES_FILE) strcpy(title,"Greenhouse Clock");
+    else if (u->active_file==GAMES_FILE) strcpy(title,"Back Room");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {

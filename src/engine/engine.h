@@ -63,7 +63,7 @@ int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
        SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE,
-       GEARS, PINBALL, PLANT, SOURCES };
+       GEARS, PINBALL, PLANT, MARBLES, BILLIARDS, DRUM_SKIN, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -97,11 +97,22 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        GEAR_WHEELS, GEAR_TEETH, GEAR_NOTE=GEAR_TEETH+4, GEAR_RATE=GEAR_NOTE+4, GEAR_OCTAVE, GEAR_HOLD, GEAR_ACCENT, GEAR_DRUMS,
        PIN_BUMPERS, PIN_TABLE, PIN_SLOPE, PIN_KICK, PIN_SKILL, PIN_GRID, PIN_NEXT, PIN_LONGEST, PIN_RANGE, PIN_OCTAVE, PIN_CALL,
        PLANT_RULE, PLANT_ORDER, PLANT_GROW, PLANT_THEN, PLANT_STAY, PLANT_TURN, PLANT_LIFT, PLANT_CHANGE,
-       PLANT_RATE, PLANT_OCTAVE, PLANT_HOLD, PLANT_SEED, SETTINGS };
+       PLANT_RATE, PLANT_OCTAVE, PLANT_HOLD, PLANT_SEED,
+       RUN_ROWS, RUN_START, RUN_AFTER, RUN_RATE, RUN_EVERY, RUN_CHUTE, RUN_NOTES, RUN_SPREAD, RUN_OCTAVE, RUN_HOLD, RUN_ACCENT,
+       CUE_BALLS, CUE_LAYOUT, CUE_SHOT, CUE_CHANGE, CUE_AIM, CUE_POWER, CUE_ROLL, CUE_RAILS, CUE_GRID, CUE_NEXT, CUE_RANGE, CUE_OCTAVE, CUE_HOLD,
+       SKIN_FROM, SKIN_EVERY, SKIN_FORCE, SKIN_SPOT, SKIN_WANDER, SKIN_CROSS, SKIN_RING, SKIN_MARKS, SKIN_LAYOUT, SKIN_HEAR,
+       SKIN_GRID, SKIN_SPREAD, SKIN_OCTAVE, SKIN_HOLD, SETTINGS };
 enum { WHEELS=4, BUMPERS=8, PLANT_STEMS=64, PLANT_RULES=5 };
 enum { NEXT_BEAT, NEXT_BAR, NEXT_TWO_BARS };
 enum { CALL_OFF, CALL_LAUNCH, CALL_DRAIN, CALL_BOTH };
 enum { GROWN_HOLD, GROWN_PRUNE, GROWN_AGAIN };
+enum { RUN_ROWS_MAX=6, SWITCHES=RUN_ROWS_MAX*(RUN_ROWS_MAX+1)/2, MARBLES_MAX=48 };
+enum { RUN_ACROSS, RUN_MIDDLE, RUN_DRUMS };
+enum { CUE_MAX=10 };
+enum { RACK_TRIANGLE, RACK_RING, RACK_SCATTERED };
+enum { NEXT_ONE_BAR, NEXT_2_BARS, NEXT_4_BARS };
+enum { MARKS=6, SKIN_SIZE=17, SKIN_CLOCK=0 }; // Other strikers are track numbers from 1
+enum { MARKS_LINE, MARKS_RING, MARKS_SPIRAL, MARKS_SCATTERED };
 // What can happen in a recorded match. Song files hold these numbers.
 enum { SHOT_BURST, MISSILE_LAUNCH, MISSILE_HIT, BLAST_SMALL, BLAST_MIDDLE, BLAST_LARGE,
        STATION_HIT, STATION_LOST, GATE_JUMP, BATTLE_KINDS };
@@ -169,17 +180,20 @@ enum { CHAIN_ENERGY, DISPLACEMENT, MAGNET_DISTANCE, BOB_SPEED, AVALANCHE, GRID_F
 enum { PREY, PREDATORS, NOVELTY, NOTE_DENSITY, DUET_SIGNALS, BATTLE_BASE=DUET_BASE+TRACKS*DUET_SIGNALS };
 enum { FIGHT_HEAT, FIGHT_BLOW, BATTLE_SIGNALS, MACHINE_BASE=BATTLE_BASE+TRACKS*BATTLE_SIGNALS };
 enum { GEAR_CYCLE, GEAR_MEET, PIN_HEIGHT, PIN_RUSH, PLANT_GROWN, PLANT_REACH,
-       MACHINE_SIGNALS, INPUTS=MACHINE_BASE+TRACKS*MACHINE_SIGNALS };
+       MACHINE_SIGNALS, GAME_BASE=MACHINE_BASE+TRACKS*MACHINE_SIGNALS };
+enum { RUN_CYCLE, RUN_EXIT, CUE_ENERGY, CUE_ROLLING, SKIN_ENERGY, SKIN_CENTRE,
+       GAME_SIGNALS, INPUTS=GAME_BASE+TRACKS*GAME_SIGNALS };
 // Each track's signals of one block lie side by side. New blocks go last:
 // saved routes hold these numbers.
 typedef struct { int base, count; } SignalBlock;
-enum { SIGNAL_BLOCKS=8 };
+enum { SIGNAL_BLOCKS=9 };
 extern const SignalBlock signal_block[SIGNAL_BLOCKS];
 static inline int signal_find(int from) {
     int i=SIGNAL_BLOCKS-1;
     while (i && from<signal_block[i].base) i--;
     return i;
 }
+static inline int game_base(int t) { return GAME_BASE+t*GAME_SIGNALS; }
 static inline int machine_base(int t) { return MACHINE_BASE+t*MACHINE_SIGNALS; }
 static inline int battle_base(int t) { return BATTLE_BASE+t*BATTLE_SIGNALS; }
 static inline int duet_base(int t) { return DUET_BASE+t*DUET_SIGNALS; }
@@ -539,6 +553,10 @@ typedef struct { float x[BUMPERS], y[BUMPERS]; int count; } PinTable;
 // One stem is one step of the phrase. Parents always come first.
 typedef struct { int8_t parent, turn, depth, motif, rank; bool silent; } Stem;
 typedef struct { Stem stem[PLANT_STEMS]; int count, deepest; } Plant;
+// A marble between two rows: the row it left, its place in the next row and
+// the way it took. Past the last row it rolls down the chute of exit `col`.
+typedef struct { int8_t row, col, side; } Marble;
+#define CUE_RADIUS .045
 typedef struct { float x,y; double r; } Ripple;
 typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
 typedef struct {
@@ -575,6 +593,23 @@ typedef struct {
             bool live, played, tilt;
         } pin;
         struct { float flash[PLANT_STEMS], grown, bend, cut; int now, crop, stage; } plant;
+        struct {
+            uint32_t set; // One bit for each switch, 1 is right
+            int count, number, exit;
+            float part, light[SWITCHES], drop;
+            Marble marble[MARBLES_MAX];
+        } run;
+        struct {
+            float x[CUE_MAX], y[CUE_MAX], vx[CUE_MAX], vy[CUE_MAX], aim, power;
+            int count, number, moving;
+            bool rolling, racked, armed;
+        } cue;
+        struct {
+            int8_t height[SKIN_SIZE*SKIN_SIZE];
+            float x, y, light, energy;
+            int strikes;
+            bool held;
+        } skin;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -627,6 +662,32 @@ typedef struct {
             bool seen[2], ready, player, touched;
         } pin;
         struct { Plant plant; int64_t age, stay; } growth;
+        struct {
+            struct { int64_t start; int8_t col, side; } marble[MARBLES_MAX];
+            uint32_t set;
+            uint8_t passed[SWITCHES];
+            int64_t dropped;
+            int number;
+            bool extra;
+        } run;
+        struct {
+            double x[CUE_MAX], y[CUE_MAX], vx[CUE_MAX], vy[CUE_MAX];
+            uint64_t launch, due; // Master tempo units
+            uint64_t rest[CUE_MAX]; // Frames
+            double line; // From the cue ball to its target
+            float aim, power, reach;
+            int number;
+            bool ready, armed;
+        } cue;
+        struct {
+            // Height and speed with a still border all round.
+            float u[SKIN_SIZE+2][SKIN_SIZE+2], v[SKIN_SIZE+2][SKIN_SIZE+2];
+            float mark[MARKS][2], rising[MARKS];
+            uint64_t due, rest[MARKS];
+            unsigned seen;
+            int settle;
+            bool moving;
+        } skin;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];
@@ -940,6 +1001,8 @@ typedef struct Engine {
     const Bank *bank;
     AmpState amp[TRACKS];
     unsigned steals;
+    // The latest attack of each track, for tools that listen to another one.
+    struct { uint64_t frame; unsigned count; int level; } struck[TRACKS];
     Voice voice[TRACKS][VOICES];
     bool upstroke[TRACKS];
     double last_pitch[TRACKS][INSTRUMENTS];
@@ -1073,6 +1136,14 @@ void pin_flipper(int side, double lift, double ends[4]);
 extern const double pin_wall[PIN_WALLS][4];
 void plant_build(const Song *s, int t, int crop, Plant *out);
 int plant_lines(const Song *s, int t, int stems);
+int marble_period(const int *p);
+uint32_t marble_ways(const Song *s, int t);
+double marble_bars(const Song *s, int t);
+int marble_note(const Song *s, int t, int exit);
+int cue_note(const Song *s, int t, int ball, int balls);
+double cue_rack(const Song *s, int t, int turn, double x[CUE_MAX], double y[CUE_MAX]);
+void skin_marks(const Song *s, int t, float mark[MARKS][2]);
+int skin_note(const Song *s, int t, int mark);
 void battle_seek(Engine *e, int slot);
 void battle_wrap(Engine *e);
 void restart_tracks(Engine *e);

@@ -388,9 +388,9 @@ normal = {
     "keys": "a4d816727810ab6684ee47e5f855d4b6da972fe26b29dea93d48278fb16d528a",
     "help-keys": "23f68b376ca3f36b06f71a6955f7a32edf16bd36d72c32a6935b0184f519cf20",
     "help-more": "3e13b29f2504585d34364895621a0109c501679790a7d919b277a87e9d190f61",
-    "tools-1": "57569519d17b116402c971f152e4826db8370dd2b874c221ee5ddaf82565f035",
-    "tools-2": "5e9d69c4fb4826e7915f0ce6be2ec9b6db77e1409dbfeff7975f9cd11c817a0c",
-    "tools-3": "66cc778d37dfd4d412524bbc7a3b147ad8a98b7ed2c43a8ed4ac3e93905005c7",
+    "tools-1": "ec006cef3511df4be54450bf7a162e075486bfcdd8e47c54597fafe76b885f61",
+    "tools-2": "b42e1f2428804f6c05eecd623f8104f16ecde343cd7c5a48ec7d9f3f105eb4b6",
+    "tools-3": "cfcd89f9f05bfc3cf4aa3506dac3d8171446b68f375386c9c048e751db53e194",
     "small-tab-play": "0b8b0eda6c3abef0d575bc71e869cd2b7549ab1cfb614a4509c50051cc89f92e",
     "small-help-play": "553f66ced83e350a42e9d71b788e1ae5e26b9e0cfd8136c58d9606af3be7b3d3",
     "small-tab-sound": "aecbc131abc8b4fb46fce2fa5ea12b90523e303864954f94f19761deb53ba2f9",
@@ -416,9 +416,9 @@ normal = {
     "small-keys": "cd2143be71fbbfa5859acbe3ba0536be3120bc47a5ef128622cc71bb6b451e02",
     "small-help-keys": "8d09d234ed11b32d21301e78137fdb4affd244989de4f72676a11167790e217f",
     "small-help-more": "46c8b9e51defc421831e4055d7bc869a347070a2f851455c9456a99fbf9d1412",
-    "small-tools-1": "6ed41adf043a0f26c43550f776399e7efc6db670805bc83ef76052243d3cea06",
-    "small-tools-2": "cc1ae36523cee294fedc177f7d5fafba7a3f5582b1ab4a6ae92f96326e6666d3",
-    "small-tools-3": "cb5ebf1e2633825e906f29d941ba069e137e3549426d5b254d6d5abf008ac12c",
+    "small-tools-1": "7330e0c00a0bff375148c4b154fd96d2f3f7c9487989d48f47890481c658c199",
+    "small-tools-2": "5ea5d26e311751ffed8ac45df93c44ddd3a41ed53aea1b4aa765dbf19f67681c",
+    "small-tools-3": "145fb2ad3ff600c10a743fb555c309eabee07f901c943c580e2a0fbe3d870107",
     "small-play-1": "1ad64db736bedbb6eed725fafcb56262aaea1e660b2aebf447b71885b146c2dd",
     "small-play-2": "878cf5496c8e63f8744560838b66f0a3f43b1d75dbbdc052103afc09500ce215",
     "tab-view": "96e4044c4a84eb93d0be77dd0fa595a79f6cc4682816162868bbfebad94febdd",
@@ -453,7 +453,7 @@ confirmations = tuple("confirm-" + name for name in (
 status = ("play-loop", "header-worst", "categories-19")
 pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arrange", "tab-sequence",
          "tab-chain", "tab-phrase", "tab-mods", "tab-fx", "tab-view", "menu-export", "quit",
-         "stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "battle-load", "battle-play", "battle-source", "battle-source-low", "battle-picker", "battle-help", "battle-silent", "battle-silent-play", "machines-load", "machines-play", "machines-picker", "gears-source", "gears-source-low", "gears-help", "pinball-source", "pinball-source-low", "pinball-help", "plant-source", "plant-source-low", "plant-help", "predator", "markov", "sound-predator", "sound-markov",
+         "stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "battle-load", "battle-play", "battle-source", "battle-source-low", "battle-picker", "battle-help", "battle-silent", "battle-silent-play", "machines-load", "machines-play", "machines-picker", "gears-source", "gears-source-low", "gears-help", "pinball-source", "pinball-source-low", "pinball-help", "plant-source", "plant-source-low", "plant-help", "games-load", "games-play", "games-picker", "marbles-source", "marbles-source-low", "marbles-help", "billiards-source", "billiards-source-low", "billiards-help", "skin-source", "skin-source-low", "skin-help", "predator", "markov", "sound-predator", "sound-markov",
              "dialogue-help", "dialogue-mods", "forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
              "forces-picker-2", "forces-picker-3", "sound-spring", "sound-magnet", "sound-sandpile",
              "models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
@@ -495,7 +495,7 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "sound-orrery", "sound-fireflies", "sound-life", "patch-sample", "patch-pluck", "patch-drum", "patch-wavetable", "patch-supersaw",
              "patch-organ", "patch-mallet", "patch-granular", "three", "remove", "muted", "off-song", "off-source", "eight", "eight-song", "eight-fx", "rec", "input", "no-input", "keys", "slices", "midi", "play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
              "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-more", "progress")
-pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3")
+pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3", "tools-4")
 pages += ('vary-track', 'vary-scene', 'vary-sound', 'vary-tool', 'vary-phrase', 'vary-chain', 'vary-share', 'vary-full', 'vary-part-help')
 pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-seeds", "vary-tracks", "vary-queued")
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")

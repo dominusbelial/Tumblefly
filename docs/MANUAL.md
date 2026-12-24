@@ -22,7 +22,7 @@ a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
 notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
 wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**),
 two chasing populations (**Predator-Prey**), replies to your playing
-(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**), marbles that flip switches ([**Marble Run**](#drop-marbles-break-a-rack-strike-a-skin)), a break on a table (**Billiards**), waves on a drum (**Drum Skin**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -273,8 +273,8 @@ what the track plays. The **engine** is the synth type inside a sound.
 For example, Tumbler can play Oak Pluck using the Pluck engine.
 A **preset** is a ready-made sound. **Instrument** on a tracker step
 selects a numbered sound in the song. Compact tiles shorten some tool
-names. For example, Double means Double Pendulum and Pred-Prey means
-Predator-Prey. The TOOL title and picker show the full names.
+names. For example, Double means Double Pendulum, Pred-Prey means
+Predator-Prey and Marbles means Marble Run. The TOOL title and picker show the full names.
 
 | Tab | What you can do |
 | --- | --- |
@@ -386,9 +386,10 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 
 | Page and groups | Top row | Bottom row |
 | --- | --- | --- |
-| 1/3 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
-| 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
-| 3/3 · Physics, Write, Rhythm, Texture | Spring Chain, Magnet Pendulum, Predator-Prey, Pinball | Markov Learner, Battle, Gears, Growing Plant |
+| 1/4 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
+| 2/4 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
+| 3/4 · Physics, Write, Rhythm, Texture | Spring Chain, Magnet Pendulum, Predator-Prey, Pinball | Markov Learner, Battle, Gears, Growing Plant |
+| 4/4 · Physics, Rhythm | Billiards, Drum Skin, Marble Run | |
 
 **X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted tool
@@ -433,7 +434,10 @@ Markov order, temperature and density. It keeps the learned notes and mode.
 On Battle it changes pitch source, range, grid, gap and length. The kinds a
 track hears stay, and so does a track that plays the root. On Gears it changes
 teeth and notes, on Pinball the table, its bumpers and the ball, and on Growing Plant
-the seedling, rule and intervals. None of the three changes its grid.
+the seedling, rule and intervals. On Marble Run it changes switches, rows, chutes and
+intervals, on Billiards the break, its set up, balls and power, and on Drum Skin the
+markers, the place of the strikes and the ring. None of the six changes its grid, and
+a skin keeps its striker.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on each tab shows the smoothed percentage of
@@ -509,6 +513,9 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Gears | Wheels, One Tooth, Meeting Accent | Next set of teeth |
 | Pinball | Bumpers, Bumper Kick, Skill | Next table |
 | Growing Plant | Rule, Grows In, Turn | New seedling |
+| Marble Run | Rows, Chutes, Spread | Next setting of the switches |
+| Billiards | Balls, Power, Roll | Next break |
+| Drum Skin | Crosses In, Off Centre, Ring | Next places of the markers |
 | Loop | Sample and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase. The [song list](../README.md#songs)
@@ -897,6 +904,12 @@ four wheels on marimba, T2 a second train that plays a kit, T3 a pinball table a
 T4 a fern that grows for eight bars. The pad and bass are ordinary Tracker parts. See
 [Build a clock, a table or a plant](#build-a-clock-a-table-or-a-plant).
 
+Press **Right** seven times from 16 for **GAMES**.
+[Back Room](../app/songs/games.tfly) runs for 40 bars. T1 is a marble run on marimba,
+T3 a billiard table on glass and T4 a drum skin on a harp, struck by the kit on T2.
+The pad and bass are ordinary Tracker parts. See
+[Drop marbles, break a rack, strike a skin](#drop-marbles-break-a-rack-strike-a-skin).
+
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
 **Menu → System → Captions** toggles all three with **A**. This preference
@@ -1265,7 +1278,7 @@ Ticks move proportionally, and the next pair still starts on time.
 An unmatched last eighth in 7/8 stays straight. Each track can use the
 song amount, turn it off or set its own percentage. Tracker, Butterfly
 melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, Spring Chain plucks,
-Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, Gears, quantised Pinball hits, Growing Plant, tempo-locked Orrery crossings and
+Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, Gears, quantised Pinball hits, Growing Plant, Marble Run, quantised notes of Billiards and Drum Skin, tempo-locked Orrery crossings and
 quantised events follow swing. Orrery’s own crossing swing is applied
 first. Rain quantises the drops and lets the ripples travel freely.
 Free hits, wing changes and Golden orbits keep their own attack times.
@@ -1768,11 +1781,14 @@ gate. LOOP plays audio and has no arpeggiator.
 | Gears | HOLD / PUSH | HOLD / PUSH | Push sideways to hold a wheel, the first at the left and the last at the right. Flick up for one bar at double speed or down for one bar backwards. |
 | Pinball | FLIP L/R / LEFT FLIP | FLIP L/R / RIGHT FLIP | Up is the flipper on the side of the stick. Left and right work both flippers from one stick. |
 | Growing Plant | BEND / PRUNE | BEND / PRUNE | Push sideways to widen or turn round the intervals. Flick up or down to cut the plant back. |
+| Marble Run | FLIP / DROP | FLIP / DROP | Flick up to drop one more marble. Down flips the first switch, left or right the one on that side below it. |
+| Billiards | AIM / POWER | AIM / POWER | Push sideways to turn the next break by up to 45 degrees, up or down for more or less strength. It stays set until the break. |
+| Drum Skin | HIT X / HIT Y | HIT X / HIT Y | Push to strike the skin at that place. Hold, and the clock or the other track strikes there too. |
 
-From Bouncing Ball through Growing Plant the pads share an action, except on
+From Bouncing Ball through Drum Skin the pads share an action, except on
 Pinball, where each has its own flipper. Otherwise an active right pad wins. **CENTRE TO REARM** means the flick has fired. Release
 both steering axes fully before throwing, plucking, nudging, adding a
-population, triggering Surprise, another blow, a push or a cut. Release a latch first.
+population, triggering Surprise, another blow, a push, a cut or another marble. Release a latch first.
 
 **Tracker** samples the pads at each local step. A scale shift starts
 from the nearest scale note. Octave spans ±2 tuning periods on all
@@ -1936,8 +1952,8 @@ note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
 **Record a tool.** On Bouncing Ball, Logistic Map, 1D Automaton,
-Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner, Battle, Gears, Pinball or Growing Plant,
-choose **Menu → Record Notes** to capture hits as you play and steer.
+Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner, Battle, Gears, Pinball, Growing Plant,
+Marble Run, Billiards or Drum Skin, choose **Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Tool first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
 of one local sixteenth. Choose Tracker to hear the take. For a fixed number
@@ -2799,6 +2815,91 @@ Pruning keeps the oldest third. It happens at the start of a phrase, or right aw
 with the stick. Start Again sows a different seedling every time, always in the same order. A
 branch is a little softer than the stem it grows from. The signals are **GROWTH**
 and **REACH**, the height of the stem that sounds.
+
+### Drop marbles, break a rack, strike a skin
+
+Notes of these three tools use the song scale, or its chord with
+[Chord follow](#make-a-chord-progression). They follow swing, track speed, scenes
+and tempo, and the same song always plays the same notes. The mixer, MIDI Out,
+[arpeggiator](#arpeggiator), Rec Steps and Record Notes work as with the other tools.
+
+#### Marble Run
+
+A marble falls one row on each line of the grid. Where it leaves decides the note.
+**BACK IN** is the time until all switches point the way they did at the start, and
+**MARBLE** counts up to it. It takes 2 marbles for one row, 4 for two and so on up to
+64 for six, times Flips After. In one round the exits of four rows get 1, 4, 6, 4 and
+1 marbles.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Rows | 2–6 | Rows of switches. There is one more exit than rows |
+| Switches | 0–99 | Which way the switches point at the start. 0 is all left. **X** is the next one |
+| Flips After | 1–4 marbles | How many marbles pass before a switch flips |
+| One Row | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 | Time for one row, which is one line |
+| Drop Every | 1–8 lines | Time between two marbles |
+| Chutes | 0–3 | Extra lines for each exit further right, so that marbles can overtake each other |
+| Notes | Across, From Middle, Drum Lanes | Low to high from left to right, or the root in the middle and rare notes further out, or the instruments of a kit |
+| Spread | 1–4 steps | Scale steps from one exit to the next |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–16/16 | Length of a note |
+| Rare Accent | 0–100% | How much softer the busy exits are than the rare ones |
+
+A start in the middle of a song puts every switch and marble where it would have been.
+A push of the stick changes the switches for good, until playback starts again. The
+[modulation](#modulation-and-step-effects) signal **MARBLES** rises once from round to
+round and **EXIT** says how far right the last marble left.
+
+#### Billiards
+
+The balls roll in real time, so tempo changes the grid but not the roll. The cue ball
+is the lowest note. When two balls meet, the one that was slower gives the note.
+Cushions count too. **BREAK** shows the number of the break.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Balls | 3–10 | Number of balls with the cue ball, and so of different notes |
+| Set Up | Triangle, Ring, Scattered | Where the balls lie before a break |
+| Break | 0–99 | One of a hundred tables, together with the song seed. **X** is the next one |
+| Next One Is | The Same, A New One | Whether every break repeats the first |
+| Aim | −45 to +45 degrees | Turns the cue away from the nearest ball of the rack |
+| Power | 0–100% | How hard the break is |
+| Roll | 0–100% | How far the balls roll before they rest |
+| Cushions | 0–100% | How much speed a ball keeps at the cushion |
+| Quantise | Free, 1/16, 1/32 | Hits wait for the next line of the grid |
+| Breaks On | Bar, 2 Bars, 4 Bars | Where a break may start, once all balls rest |
+| Range | 3–24 | Scale steps from the lowest to the highest ball |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–16/16 | Length of a note |
+
+The signals are **ENERGY**, how fast the balls are together, and **ROLLING**, the share
+of them that still move.
+
+#### Drum Skin
+
+The skin is a wave equation on a grid of 17 by 17 cells with a fixed rim. Its waves
+can only die away, whatever you set. Tempo and track speed change the waves with the
+beat.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Struck By | Clock, T1–T8 | Each note of that track is a strike, louder notes strike harder. A muted track still strikes. **OWN = CLOCK** means that a track cannot strike itself |
+| Strike Every | 1/16–32/16 | Time between two strikes of the clock |
+| Force | 10–100% | How hard the strikes are |
+| Off Centre | 0–100% | How far from the middle they land |
+| Wander | 0–100% | How far they stray from that place |
+| Crosses In | 2/16–32/16 | Time for a wave from rim to rim |
+| Ring | 0–100% | How long waves last |
+| Markers | 2–6 | Number of markers and so of different notes |
+| Places | Line, Ring, Spiral, Scattered | Where they stand. **X** is the next one |
+| Hearing | 0–100% | How faint a wave a marker still hears. More is more notes |
+| Quantise | Free, 1/16, 1/32 | Notes wait for the next line of the grid |
+| Spread | 1–4 steps | Scale steps from one marker to the next |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–16/16 | Length of a note |
+
+The signals are **SKIN**, the strength of all waves, and **CENTRE**, the height of the
+skin in the middle.
 
 ### Explore the new tools
 
@@ -3850,6 +3951,24 @@ readers see Tracker and lose the record on resave.
 height and speed of the ball, and the growth and reach of the plant. All are 0–1 and
 zero while another tool plays.
 
+In v7 and v8, `#tf-game scene track type` takes the 38 integers below, with type 24 for
+Marble Run, 25 for Billiards, 26 for Drum Skin or 0 for inactive settings. Older readers
+see Tracker and lose the record on resave.
+
+| Fields in order | Ranges | Defaults |
+| --- | --- | --- |
+| Marbles: rows, switches, flips after, one row, drop every, chutes | 2–6, 0–99, 1–4, 0–5 (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), 1–8, 0–3 | `4 0 1 3 2 1` |
+| Marbles: notes, spread, octave, length in sixteenths, rare accent % | 0–2 (across, from middle, drum lanes), 1–4, −3–3, 1–16, 0–100 | `1 2 0 2 50` |
+| Billiards: balls, set up, break, next one, aim in degrees, power %, roll %, cushions % | 3–10, 0–2 (triangle, ring, scattered), 0–99, 0–1 (same, new), −45–45, 0–100, 0–100, 0–100 | `8 0 0 0 0 85 70 70` |
+| Billiards: quantise, breaks on, range, octave, length | 0–2 (free, 1/16, 1/32), 0–2 (1, 2, 4 bars), 3–24, −3–3, 1–16 | `1 0 10 0 2` |
+| Skin: struck by, strike every, force %, off centre %, wander %, crosses in, ring % | 0–8 (0 is the clock), 1–32, 10–100, 0–100, 0–100, 2–32, 0–100 | `0 8 80 60 30 8 50` |
+| Skin: markers, places, hearing %, quantise, spread, octave, length | 2–6, 0–3 (line, ring, spiral, scattered), 0–100, 0–2 as above, 1–4, −3–3, 1–16 | `5 2 50 1 2 0 2` |
+
+`#tf-game-mod` uses the fields of `mod` for inputs 554–601. Add offsets 0–5 to
+`554 + 6*t` for zero-based track `t` to get the round and the last exit of the marbles,
+the energy and the share of rolling balls, and the strength and the middle of the skin.
+All are zero while another tool plays.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -3972,6 +4091,11 @@ from every scene and row, stick, accent and format. To measure any song use
 writes it. `make machines-test` checks regeneration, the exact ratios of the wheels, a
 hundred pinball tables, every plant, the sticks, eleven minutes of each tool at the
 limits of its settings, the song format and the loudness of the example.
+
+[`tools/games.c`](../tools/games.c) builds Back Room. `make games-song` writes it.
+`make games-test` checks regeneration, the marble run against plain counting, a
+hundred billiard tables, the energy of the skin at the corners of its settings, the
+sticks, eleven minutes of each tool, the song format and the loudness of the example.
 
 [`tools/tutorial3.c`](../tools/tutorial3.c) builds Rime Meridian.
 `make tutorial3-test` checks regeneration, the grid, caption timing,

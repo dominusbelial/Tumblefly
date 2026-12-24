@@ -284,6 +284,7 @@ static void preserve(Engine *e) {
     memcpy(o->bus.mute,e->bus.mute,sizeof o->bus.mute);
     memcpy(o->bus.send,e->bus.send,sizeof o->bus.send);
     memcpy(o->generator,e->generator,sizeof o->generator);
+    memcpy(o->struck,e->struck,sizeof o->struck);
     memcpy(o->lfo,e->lfo,sizeof o->lfo);
     memcpy(o->input,e->input,sizeof o->input);
     memcpy(o->mod,e->mod,sizeof o->mod);

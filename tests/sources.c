@@ -147,7 +147,7 @@ static void repeat(int type, int mode) {
     p[RAIN_GRID]=p[FLOCK_GRID]=mode%3; p[DROP_RATE]=33; p[N_BOIDS]=48; p[FLOCK_SPEED]=90;
     p[N_RINGS]=LOOPS;
     const int signal[]={IN_PHASE,ENERGY,RIPPLE_ENERGY,COMPACTNESS,HIT_DENSITY};
-    song.mod[0][FROM]=type>=GEARS ? machine_base(0)+2*(type-GEARS) : type==BATTLE ? battle_base(0)+FIGHT_HEAT : type>=PREDATOR_PREY ? duet_base(0)+2*(type-PREDATOR_PREY) :
+    song.mod[0][FROM]=type>=MARBLES ? game_base(0)+2*(type-MARBLES) : type>=GEARS ? machine_base(0)+2*(type-GEARS) : type==BATTLE ? battle_base(0)+FIGHT_HEAT : type>=PREDATOR_PREY ? duet_base(0)+2*(type-PREDATOR_PREY) :
                       type>=SPRING_CHAIN ? force_base(0)+2*(type-SPRING_CHAIN) :
                       type>=BOUNCING_BALL ? model_base(0)+2*(type-BOUNCING_BALL) :
                       type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
@@ -162,7 +162,8 @@ static void repeat(int type, int mode) {
         const Step *f=&logbook[i].step;
         assert(f->note==snap_note(&song,f->note) && f->instrument==7);
         assert(f->level>0 && f->level<=100 && f->fx==GATE);
-        int hold=type==BATTLE ? p[FIGHT_HOLD] : type==GEARS ? p[GEAR_HOLD] : type==PLANT ? p[PLANT_HOLD] : 1;
+        int hold=type==BATTLE ? p[FIGHT_HOLD] : type==GEARS ? p[GEAR_HOLD] : type==PLANT ? p[PLANT_HOLD] :
+                 type==MARBLES ? p[RUN_HOLD] : type==BILLIARDS ? p[CUE_HOLD] : type==DRUM_SKIN ? p[SKIN_HOLD] : 1;
         assert(type==BATTLE ? f->value>0 && f->value<=hold*TICKS && f->value%TICKS==0 : f->value==hold*TICKS);
         if (type==FIREFLIES && p[FLASH_GRID]) {
             unsigned units=RATE*15*p[FLASH_GRID];
@@ -638,6 +639,7 @@ static void format(void) {
         "#tf-duet-mod 0 457 0 0 100", "#tf-duet-mod 0 490 0 0 100",
         "#tf-battle-mod 0 489 0 0 100", "#tf-battle-mod 0 506 0 0 100", "#tf-battle -1 0 23",
         "#tf-machine-mod 0 505 0 0 100", "#tf-machine-mod 0 554 0 0 100", "#tf-machine -1 0 37", "#tf-machine 0 0 36",
+        "#tf-game-mod 0 553 0 0 100", "#tf-game-mod 0 602 0 0 100", "#tf-game -1 0 38", "#tf-game 0 0 37",
         "#tf-memory -1 0 0 127", "#tf-duet -1 0 17 50 50 8 50 0 0 2 50 64 100 2 0",
         "#tf-force-mod 0 409 0 0 100", "#tf-force-mod 0 458 0 0 100", "#tf-force -1 0 15",
         "#tf-force -1 0 14 10 42 45 30 2 50 3 60 30 2 8 2 0 3 0",
@@ -684,6 +686,7 @@ static void model_run(int type) {
     p[BIRTH_RATE]=100; p[PREDATION]=1; p[CHASE_BARS]=4; p[CHASE_NOISE]=100;
     p[FIGHT_GRID]=GRID_32; p[FIGHT_GAP]=1; p[FIGHT_CLOCK]=FIGHT_TEMPO; p[FIGHT_ACCENT]=100;
     p[GEAR_RATE]=p[PLANT_RATE]=GRID_32; p[PLANT_ORDER]=4; p[PLANT_GROW]=1;
+    p[RUN_RATE]=GRID_32; p[RUN_EVERY]=1; p[CUE_BALLS]=CUE_MAX; p[CUE_POWER]=100; p[SKIN_EVERY]=1; p[SKIN_HEAR]=p[SKIN_RING]=100; p[SKIN_MARKS]=MARKS;
     song.bpm=300;
     song.feel[0].speed=QUAD_RATE;
     song.instrument[7]=default_instrument;
@@ -717,6 +720,11 @@ static void model_run(int type) {
             assert(a>=0 && a<=1 && fpclassify(a)!=FP_SUBNORMAL);
             if (a) seen|=1u<<(MODEL_SIGNALS+FORCE_SIGNALS+DUET_SIGNALS+BATTLE_SIGNALS+j);
         }
+        for (int j=0; j<GAME_SIGNALS; j++) {
+            float a=e.input[game_base(0)+j];
+            assert(a>=0 && a<=1 && fpclassify(a)!=FP_SUBNORMAL);
+            if (a) seen|=1u<<(MODEL_SIGNALS+FORCE_SIGNALS+DUET_SIGNALS+BATTLE_SIGNALS+MACHINE_SIGNALS+j);
+        }
         if (type==BATTLE) assert(events<=2 && s->fight.ms>=0 && s->fight.ms<=song.battle.length);
         if (type==PREDATOR_PREY) {
             assert(s->chase.x>=.025 && s->chase.x<=6 && s->chase.y>=.025 && s->chase.y<=6);
@@ -747,7 +755,7 @@ static void model_run(int type) {
             assert(sum==s->pile.grains && events<=p[GRAIN_CAP]);
         }
     }
-    unsigned limit=type==GEARS ? 4*32 : type==PINBALL ? 64 : type==PLANT ? 32 : type==PREDATOR_PREY || type==BATTLE ? 160 : type==MARKOV ? 80 : type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
+    unsigned limit=type==GEARS ? 4*32 : type==PINBALL ? 64 : type==PLANT ? 32 : type==MARBLES ? 7*32 : type==BILLIARDS ? CUE_MAX*16 : type==DRUM_SKIN ? MARKS*16 : type==PREDATOR_PREY || type==BATTLE ? 160 : type==MARKOV ? 80 : type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
                    type==SPRING_CHAIN || type==MAGNET_PENDULUM ? 24 : 80*VOICES;
     assert(seen==(3u<<(2*(type-BOUNCING_BALL))) && e.serial && e.serial<=600*limit);
     printf("Model %d: 600s at 300 BPM x4, %llu notes, signals and finite PCM passed\n",
@@ -1108,12 +1116,13 @@ static void model_files(int family) {
 
 // Saved songs hold these numbers and record widths. Append, never insert.
 _Static_assert(LOOP==11 && BOUNCING_BALL==12 && SPRING_CHAIN==15 && PREDATOR_PREY==18 && MARKOV==19 &&
-               BATTLE==20 && GEARS==21 && PINBALL==22 && PLANT==23,"Saved tools");
+               BATTLE==20 && GEARS==21 && PINBALL==22 && PLANT==23 && MARBLES==24 && BILLIARDS==25 && DRUM_SKIN==26,"Saved tools");
 _Static_assert(V5_INPUTS==50 && V6_INPUTS==226 && MODEL_BASE==362 && FORCE_BASE==410 &&
-               DUET_BASE==458 && BATTLE_BASE==490 && MACHINE_BASE==506 && INPUTS==554,"Saved signals");
+               DUET_BASE==458 && BATTLE_BASE==490 && MACHINE_BASE==506 && GAME_BASE==554 && INPUTS==602,"Saved signals");
 _Static_assert(R_STEPS==64 && L_LENGTH==92 && BALL_COUNT==103 && MASSES==130 && BIRTH_RATE==145 &&
                PAUSE_BEATS==155 && HEAR_KIND==156 && FIGHT_CLOCK==165 && FIGHT_ACCENT==178 &&
-               GEAR_WHEELS==179 && GEAR_DRUMS==192 && PIN_BUMPERS==193 && PIN_CALL==203 && PLANT_RULE==204 && PLANT_SEED==215,"Saved settings");
+               GEAR_WHEELS==179 && GEAR_DRUMS==192 && PIN_BUMPERS==193 && PIN_CALL==203 && PLANT_RULE==204 && PLANT_SEED==215 &&
+               RUN_ROWS==216 && RUN_ACCENT==226 && CUE_BALLS==227 && CUE_HOLD==239 && SKIN_FROM==240 && SKIN_HOLD==253,"Saved settings");
 
 // The blocks cover every signal once, and a track clears only its own.
 static void signal_blocks(void) {

@@ -72,6 +72,8 @@ static bool clocked(const Engine *e, int t) {
     case DOUBLE_PENDULUM: return false;
     case BATTLE: return p[FIGHT_SNAP]!=0;
     case PINBALL: return p[PIN_GRID]!=FREE;
+    case BILLIARDS: return p[CUE_GRID]!=FREE;
+    case DRUM_SKIN: return p[SKIN_GRID]!=FREE;
     case ORRERY: return p[RATIO_SET]!=GOLDEN;
     default: return true;
     }
@@ -135,6 +137,32 @@ uint64_t grid_after(const Engine *e, int t, uint64_t at, int unit) {
     uint64_t due;
     while ((due=track_deadline(&e->song,t,line*unit))<at) line++;
     return due;
+}
+
+// Keep a hit for the next line of 1/16 or 1/32. A part that is hit twice
+// before the line sounds once, as loud as the harder hit. Returns true if
+// the tool plays free of the grid and the hit has to sound now.
+bool grid_hit(Engine *e, int t, int part, int level, int grid, uint64_t *due) {
+    Generator *g=e->generator+t;
+    if (grid==FREE) return true;
+    int at=0;
+    while (at<g->pending && g->hit[at].wall!=part) at++;
+    if (at==VOICES) {
+        // Full: the quietest one gives way.
+        at=0;
+        for (int i=1; i<VOICES; i++) if (g->hit[i].level<g->hit[at].level) at=i;
+        if (g->hit[at].level>=level) return false;
+    } else if (at<g->pending) {
+        if (g->hit[at].level>=level) return false;
+    } else if (!g->pending++) {
+        // A line inside the present sample is now, not a whole line later.
+        uint64_t now=e->tempo_clock, from=now>=(unsigned)e->bpm ? now-e->bpm+1 : 0;
+        *due=grid_after(e,t,from,grid==THIRTY_SECOND ? STEP_UNITS/2 : STEP_UNITS);
+        if (*due<now) *due=now;
+        if (*due<e->next_orbit) e->next_orbit=*due;
+    }
+    g->hit[at]=(WallHit){part,0,0,level};
+    return false;
 }
 
 static uint64_t edge_time(const Engine *e, int t, uint64_t local) {

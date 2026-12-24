@@ -16,6 +16,8 @@ void grid_seek(Engine *e, int t, int unit);
 bool grid_moved(const Engine *e, int t, int unit);
 void grid_next(Engine *e, int t);
 uint64_t grid_after(const Engine *e, int t, uint64_t at, int unit);
+bool grid_hit(Engine *e, int t, int part, int level, int grid, uint64_t *due);
+unsigned stick_target(const Engine *e, int t, float *x, float *y);
 void gears_reset(Engine *e, int t);
 void gears_edit(Engine *e, int t, const Source *old);
 void gears_control(Engine *e, int t);
@@ -28,6 +30,18 @@ void plant_reset(Engine *e, int t);
 void plant_edit(Engine *e, int t, const Source *old, bool reseed);
 void plant_control(Engine *e, int t);
 void plant_hits(Engine *e, int t);
+void marbles_reset(Engine *e, int t);
+void marbles_edit(Engine *e, int t, const Source *old, bool reseed);
+void marbles_control(Engine *e, int t);
+void marbles_hits(Engine *e, int t);
+void billiards_reset(Engine *e, int t);
+void billiards_edit(Engine *e, int t, const Source *old, bool reseed);
+void billiards_control(Engine *e, int t);
+void billiards_hits(Engine *e, int t);
+void skin_reset(Engine *e, int t);
+void skin_edit(Engine *e, int t, const Source *old, bool reseed);
+void skin_control(Engine *e, int t);
+void skin_hits(Engine *e, int t);
 // A soft fall of a light after a note.
 static inline void dim_light(float *x, float rate) {
     if (*x>0) { *x-=rate*CONTROL/RATE; if (*x<.001f) *x=0; }

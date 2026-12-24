@@ -135,6 +135,8 @@ static void sources(int side) {
         }
         if (type==BATTLE) battle_list(&song);
         if (type==PLANT) song.source[0].param[PLANT_GROW]=1;
+        // The stick aims the next break, so this one has to end soon.
+        if (type==BILLIARDS) song.source[0].param[CUE_ROLL]=0;
         if (type==MARKOV) {
             song.source[0].param[LEARN_MODE]=IMPROVISE;
             song.source[0].param[TEMPERATURE]=0;
@@ -249,7 +251,7 @@ static void legacy_moves(void) {
 }
 
 static void gestures(void) {
-    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE,GEARS,PLANT};
+    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE,GEARS,PLANT,MARBLES};
     for (unsigned j=0; j<sizeof tool/sizeof *tool; j++) {
         song_init(&song);
         song.enabled=1;

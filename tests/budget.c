@@ -395,7 +395,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<23; trial++) {
+    for (int trial=0; trial<24; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -547,6 +547,14 @@ int main(void) {
                     p[PLANT_RULE]=t%PLANT_RULES; p[PLANT_ORDER]=4; p[PLANT_GROW]=1; p[PLANT_THEN]=GROWN_AGAIN; p[PLANT_STAY]=0;
                     s.mod[t][FROM]=machine_base(t)+2*(t%3)+t/3%2;
                 }
+                if (pass==22) {
+                    p[SOURCE_TYPE]=MARBLES+t%3;
+                    p[RUN_ROWS]=RUN_ROWS_MAX; p[RUN_RATE]=GRID_32; p[RUN_EVERY]=1; p[RUN_CHUTE]=t%4;
+                    p[CUE_BALLS]=CUE_MAX; p[CUE_POWER]=100; p[CUE_ROLL]=60; p[CUE_LAYOUT]=t%3; p[CUE_CHANGE]=1; p[CUE_GRID]=t%2 ? FREE : THIRTY_SECOND;
+                    p[SKIN_EVERY]=1; p[SKIN_MARKS]=MARKS; p[SKIN_RING]=p[SKIN_HEAR]=100; p[SKIN_CROSS]=3; p[SKIN_GRID]=t%2 ? FREE : THIRTY_SECOND;
+                    if (t==5) p[SKIN_FROM]=1;
+                    s.mod[t][FROM]=game_base(t)+2*(t%3)+t/3%2;
+                }
                 if (pass==18) {
                     p[SOURCE_TYPE]=SPRING_CHAIN+t%3;
                     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[PLUCK_RATE]=5;
@@ -660,7 +668,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass==21) printf("Machines + ");
+        if (pass==22) printf("Games + ");
+        else if (pass==21) printf("Machines + ");
         else if (pass==20) printf("Battle + ");
         else if (pass==19) printf("Dialogue + ");
         else if (pass==18) printf("Forces + ");

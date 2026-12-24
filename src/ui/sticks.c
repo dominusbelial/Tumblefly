@@ -181,7 +181,10 @@ static const StickMap steer_maps[SOURCES]={
     [BATTLE]=BOTH(P("AIM"),F("BIG BLOW")),
     [GEARS]=BOTH(P("HOLD"),F("PUSH")),
     [PINBALL]={"STEER",{P("FLIP L/R"),P("LEFT FLIP"),P("FLIP L/R"),P("RIGHT FLIP")}},
-    [PLANT]=BOTH(P("BEND"),F("PRUNE"))
+    [PLANT]=BOTH(P("BEND"),F("PRUNE")),
+    [MARBLES]=BOTH(F("FLIP"),F("DROP")),
+    [BILLIARDS]=BOTH(P("AIM"),P("POWER")),
+    [DRUM_SKIN]=BOTH(P("HIT X"),P("HIT Y"))
 };
 #undef BOTH
 #undef F
@@ -244,6 +247,7 @@ void stick_readout(const UI *u, char out[32]) {
         if (p[SOURCE_TYPE]==PREDATOR_PREY) name=x>0 ? "ADD PREY" : "ADD PREDATOR";
         if (p[SOURCE_TYPE]==BOUNCING_BALL && x>0) name="DOWN TO THROW";
         if (p[SOURCE_TYPE]==GEARS && x<0) name="REVERSE";
+        if (p[SOURCE_TYPE]==MARBLES) name=i&1 ? x>0 ? "DROP A MARBLE" : "FLIP FIRST SWITCH" : x>0 ? "FLIP RIGHT SWITCH" : "FLIP LEFT SWITCH";
         snprintf(out,32,"%s",name);
     } else if (a->unit==PAD_R) {
         int r=p[MAP_R];

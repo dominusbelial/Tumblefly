@@ -325,6 +325,16 @@ void simple_randomise(UI *u) {
         } else if (type==PLANT) {
             p[PLANT_SEED]=(p[PLANT_SEED]+1+roll%99)%100; p[PLANT_RULE]=(p[PLANT_RULE]+1+roll/5%4)%PLANT_RULES;
             p[PLANT_TURN]=1+roll/7%3; p[PLANT_LIFT]=1+roll/11%4; p[PLANT_CHANGE]=10+roll/13%41;
+        } else if (type==MARBLES) {
+            p[RUN_START]=(p[RUN_START]+1+roll%99)%100; p[RUN_ROWS]=3+roll/7%3;
+            p[RUN_CHUTE]=1+roll/11%3; p[RUN_SPREAD]=1+roll/13%3; p[RUN_ACCENT]=30+roll/17%61;
+        } else if (type==BILLIARDS) {
+            p[CUE_SHOT]=(p[CUE_SHOT]+1+roll%99)%100; p[CUE_LAYOUT]=roll/5%3; p[CUE_BALLS]=6+roll/7%5;
+            p[CUE_POWER]=65+roll/11%36; p[CUE_ROLL]=50+roll/13%41;
+        } else if (type==DRUM_SKIN) {
+            // Who strikes and how often belongs to the song.
+            p[SKIN_LAYOUT]=(p[SKIN_LAYOUT]+1+roll%3)%4; p[SKIN_MARKS]=4+roll/5%3; p[SKIN_SPOT]=20+roll/7%71;
+            p[SKIN_WANDER]=roll/11%61; p[SKIN_RING]=30+roll/13%41; p[SKIN_SPREAD]=1+roll/17%3;
         } else if (type==BATTLE) {
             // The kinds decide the role of the track, so they stay. A track
             // that booms on the root keeps doing so.
@@ -348,7 +358,7 @@ void simple_randomise(UI *u) {
         int patch=main_sound(s,t);
         if (patch==EMPTY) continue;
         int wave=s->instrument[patch].param[TYPE];
-        bool kit=type==GEARS && p[GEAR_DRUMS];
+        bool kit=(type==GEARS && p[GEAR_DRUMS]) || (type==MARBLES && p[RUN_NOTES]==RUN_DRUMS);
         if (kit || (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM || wave==MEMBRANE ||
                       preset_category(&s->instrument[patch])>=CAT_808))) {
             // Vary the room send slightly without replacing a kit or recording.

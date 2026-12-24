@@ -167,7 +167,10 @@ void model_reset(Engine *e, int t) {
     Generator *g=e->generator+t;
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
-    if (s->type==PLANT) plant_reset(e,t);
+    if (s->type==DRUM_SKIN) skin_reset(e,t);
+    else if (s->type==BILLIARDS) billiards_reset(e,t);
+    else if (s->type==MARBLES) marbles_reset(e,t);
+    else if (s->type==PLANT) plant_reset(e,t);
     else if (s->type==PINBALL) pinball_reset(e,t);
     else if (s->type==GEARS) gears_reset(e,t);
     else if (s->type==BATTLE) battle_reset(e,t);
@@ -199,7 +202,10 @@ void model_reset(Engine *e, int t) {
 
 void model_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=e->song.source[t].param, *q=old->param;
-    if (p[SOURCE_TYPE]==PLANT) plant_edit(e,t,old,reseed);
+    if (p[SOURCE_TYPE]==DRUM_SKIN) skin_edit(e,t,old,reseed);
+    else if (p[SOURCE_TYPE]==BILLIARDS) billiards_edit(e,t,old,reseed);
+    else if (p[SOURCE_TYPE]==MARBLES) marbles_edit(e,t,old,reseed);
+    else if (p[SOURCE_TYPE]==PLANT) plant_edit(e,t,old,reseed);
     else if (p[SOURCE_TYPE]==PINBALL) pinball_edit(e,t,old,reseed);
     else if (p[SOURCE_TYPE]==GEARS) gears_edit(e,t,old);
     else if (p[SOURCE_TYPE]==BATTLE) battle_edit(e,t);
@@ -222,6 +228,9 @@ void model_edit(Engine *e, int t, const Source *old, bool reseed) {
 void model_control(Engine *e, int t) {
     Scene *s=&e->generator[t].scene;
     const int *p=e->song.source[t].param;
+    if (s->type==DRUM_SKIN) { skin_control(e,t); return; }
+    if (s->type==BILLIARDS) { billiards_control(e,t); return; }
+    if (s->type==MARBLES) { marbles_control(e,t); return; }
     if (s->type==PLANT) { plant_control(e,t); return; }
     if (s->type==PINBALL) { pinball_control(e,t); return; }
     if (s->type==GEARS) { gears_control(e,t); return; }

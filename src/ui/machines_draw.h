@@ -330,4 +330,3 @@ static void machine_miniature(const UI *u, SDL_Renderer *r, int type, int t, con
         growing(u,r,t,p,live ? live : &demo,x,y,false);
     }
 }
-#undef TURN

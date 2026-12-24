@@ -172,6 +172,14 @@ static int wave_slot(Engine *e, const Voice *v) {
 
 static void attack(Engine *e, int t, Voice *v, int note, int inst, int level, int stream, int gesture, int index) {
     e->bus.master.attacks|=1u<<t;
+    // A chord is one blow with the force of its loudest note.
+    if (e->struck[t].count && e->struck[t].frame==e->frame) {
+        if (level>e->struck[t].level) e->struck[t].level=level;
+    } else {
+        e->struck[t].frame=e->frame;
+        e->struck[t].count++;
+        e->struck[t].level=level;
+    }
     Piece piece=e->song.instrument[inst].piece;
     if (piece.choke) for (int k=0; k<VOICES; k++) {
         Voice *other=&e->voice[t][k];
@@ -799,6 +807,7 @@ void engine_play_slot(Engine *e, int row, int track, int loop_phrase, int slot) 
     e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
+    memset(e->struck,0,sizeof e->struck);
     if (!e->arranged) {
         e->fight_units=(int64_t)e->first_step*STEP_UNITS;
         e->fight_frames=e->fight_units/(double)e->bpm;
