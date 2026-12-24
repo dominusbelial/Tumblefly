@@ -385,6 +385,7 @@ static void song_path(char path[64], int file) {
     else if (file==TUTORIAL2_FILE) strcpy(path,"songs/tutorial2.tfly");
     else if (file==TUTORIAL3_FILE) strcpy(path,"songs/tutorial3.tfly");
     else if (file==TUTORIAL4_FILE) strcpy(path,"songs/tutorial4.tfly");
+    else if (file==BATTLE_FILE) strcpy(path,"songs/battle.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -416,6 +417,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==TUTORIAL2_FILE) return "TUTORIAL 2";
     if (file==TUTORIAL3_FILE) return "TUTORIAL 3";
     if (file==TUTORIAL4_FILE) return "TUTORIAL 4";
+    if (file==BATTLE_FILE) return "BATTLE";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
@@ -2718,6 +2720,25 @@ static void cell_action(UI *u) {
     send_command(u,(Command){.type=SYNC});
 }
 
+// Step through useful groups of kinds. Any other mix starts over with
+// every kind.
+static void hear_next(UI *u) {
+    static const struct { int mask; const char *name; } sets[]={
+        {(1<<BATTLE_KINDS)-1,"Hears everything"}, {1<<SHOT_BURST,"Hears shots"},
+        {1<<MISSILE_LAUNCH|1<<MISSILE_HIT,"Hears missiles"},
+        {1<<BLAST_SMALL|1<<BLAST_MIDDLE|1<<BLAST_LARGE,"Hears blasts"},
+        {1<<BLAST_MIDDLE|1<<BLAST_LARGE|1<<STATION_LOST,"Hears big blows"},
+        {1<<STATION_HIT|1<<STATION_LOST|1<<GATE_JUMP,"Hears stations and gates"}
+    };
+    int *hear=u->song.source[u->track].param+HEAR_KIND, mask=0, i=0;
+    for (int k=0; k<BATTLE_KINDS; k++) if (hear[k]) mask|=1<<k;
+    while (i<(int)SDL_arraysize(sets) && sets[i].mask!=mask) i++;
+    i=i>=(int)SDL_arraysize(sets)-1 ? 0 : i+1;
+    for (int k=0; k<BATTLE_KINDS; k++) hear[k]=sets[i].mask>>k&1;
+    send_command(u,(Command){.type=SYNC});
+    ui_message(u,sets[i].name);
+}
+
 static void scatter_flies(UI *u) {
     int *v=&u->song.source[u->track].param[SCATTER];
     *v=(*v+1)&65535;
@@ -3040,6 +3061,7 @@ static void vary_action(UI *u, int action) {
     } else if (u->active_file==TUTORIAL_FILE) strcpy(title,"Slip Angle");
     else if (u->active_file==TUTORIAL3_FILE) strcpy(title,"Rime Meridian");
     else if (u->active_file==TUTORIAL4_FILE) strcpy(title,"Slip Angle Wide");
+    else if (u->active_file==BATTLE_FILE) strcpy(title,"Proving Ground");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
@@ -3619,6 +3641,8 @@ void ui_action(UI *u, int action, bool down) {
         u->pick_tap=true;
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==MARKOV)
         d->prompt=ASK_FORGET;
+    else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==BATTLE)
+        hear_next(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==AUTOMATON) {
         if (source_field(u,u->cursor[SOURCE])==CELL_SEED) d->prompt=ASK_SEED;
         else cell_action(u);

@@ -22,8 +22,10 @@ static void format(void) {
     assert(sizeof(Piece)==3 && sizeof(Amp)==9 && sizeof(Chord)==3 && sizeof(Orchestra)==8);
     // Preserve the pre-capacity allowance outside chain and phrase storage.
     size_t legacy=LEGACY_IDS*STEPS*(sizeof(int)+VOICES*(FIELDS*sizeof(int)+sizeof(StepRule)));
+    // BATTLE adds one event list for the song and its settings in every scene.
+    size_t battle=sizeof(Battle)+(SCENES+1)*TRACKS*(SETTINGS-HEAR_KIND)*sizeof(int);
     assert(sizeof s-sizeof s.chain-sizeof s.phrase-sizeof s.rule-sizeof s.strum+legacy <
-           1088544+(SCENES+1)*INSTRUMENTS*(sizeof(Orchestra)+4));
+           1088544+(SCENES+1)*INSTRUMENTS*(sizeof(Orchestra)+4)+battle);
     assert(song_load(&s,"app/songs/kit-demo.tfly",error,sizeof error));
     assert(!song_needs_pack(&s) && s.arrangement.length==14);
     assert(song_save(&s,"build/kit-roundtrip.tfly"));

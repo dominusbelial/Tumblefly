@@ -19,7 +19,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 
 ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
 
-test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test
+test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test battle-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -93,7 +93,7 @@ sanitize: fuzz-test
 	$(MAKE) test CFLAGS="$(SANFLAGS)"
 
 # Damaged songs and live edits with a fixed seed, about a minute.
-FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start
+FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start battle
 FUZZ_ROUNDS ?= 90
 .PHONY: fuzz-test
 fuzz-test:
@@ -132,7 +132,7 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/battle.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -DCODEC_DRC_TEST -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/codec_drc.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
@@ -152,6 +152,7 @@ ui-test: readme-check
 	cmp app/songs/tutorial2.tfly build/ui-fixture/songs/tutorial2.tfly
 	cmp app/songs/tutorial3.tfly build/ui-fixture/songs/tutorial3.tfly
 	cmp app/songs/tutorial4.tfly build/ui-fixture/songs/tutorial4.tfly
+	cmp app/songs/battle.tfly build/ui-fixture/songs/battle.tfly
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/audio-test
@@ -164,6 +165,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) build/compose-battle build/battle-test build/battle/song.tfly build/battle/fake-cuts.txt build/battle/out.tfly
 	$(RM) build/fuzz build/fuzz.tfly
 	$(RM) build/codec-drc-test build/llanos-test build/llanos-budget build/llanos-budget-aarch64 build/llanos-listen build/extras-listen build/llanos.tfly
 	$(RM) build/kellner build/kellner-test build/kellner-budget-aarch64 build/kellner.events build/kellner*.tfly
@@ -227,6 +229,24 @@ tutorial4-test:
 	cmp app/songs/tutorial4.tfly build/tutorial4.tfly
 	$(CC) $(CFLAGS) $(WARN) -DTUTORIAL_TEST -DTUTORIAL_WIDE -DTUTORIAL_PATH='"app/songs/tutorial4.tfly"' -o build/tutorial4-test tests/tutorial.c $(ENGINE) -lm
 	./build/tutorial4-test
+
+# The match of the example is invented by a seeded script.
+.PHONY: battle-song battle-build battle-test
+battle-build:
+	mkdir -p build/battle
+	$(CC) $(CFLAGS) $(WARN) -o build/compose-battle tools/battle.c $(ENGINE) -lm
+	./build/compose-battle
+	python3 tools/fake_battle.py build/battle/fake
+	python3 tools/battle2tfly.py build/battle/fake --cuts build/battle/fake/cuts.txt --length 60 --into build/battle/song.tfly -o build/battle/out.tfly
+
+battle-song: battle-build
+	cp build/battle/out.tfly app/songs/battle.tfly
+
+battle-test: battle-build
+	cmp app/songs/battle.tfly build/battle/out.tfly
+	python3 tests/battle.py
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=generate_note -o build/battle-test tests/battle.c $(ENGINE) -lm
+	./build/battle-test app/songs/battle.tfly
 
 .PHONY: vary vary-gates
 vary: build/vary

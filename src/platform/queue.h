@@ -188,6 +188,7 @@ static inline void sync_song(Song *dst, const Song *src, uint64_t mask) {
     else {
         memcpy(dst,src,offsetof(Song,phrase));
         memcpy(dst->instrument,src->instrument,sizeof dst->instrument);
+        if (dst->battle.id!=src->battle.id) dst->battle=src->battle; // Only a load changes it
         for (int i=0; mask; i+=PAGE_PHRASES,mask>>=1) if (mask&1) {
             memcpy(dst->phrase+i,src->phrase+i,PAGE_PHRASES*sizeof dst->phrase[0]);
             memcpy(dst->rule+i,src->rule+i,PAGE_PHRASES*sizeof dst->rule[0]);

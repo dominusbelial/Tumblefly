@@ -66,7 +66,8 @@ const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
     [BALL_COUNT]=1,50,1,0,0,-100,2,-4, 0,0,0,0,
     [MAP_R]=2800,0,1,0,1,0, [CELL_RULE]=0,8,0,1,0,0,0, 0,0,
     [MASSES]=6,1,1,0,0,0, [MAGNETS]=3,1,1,1, [GRID_SIZE]=6,0,0,1,0,
-    [BIRTH_RATE]=1,1,4,0,0, [LEARN_MODE]=LISTEN,1,0,16,0,1};
+    [BIRTH_RATE]=1,1,4,0,0, [LEARN_MODE]=LISTEN,1,0,16,0,1,
+    [HEAR_KIND]=0,0,0,0,0,0,0,0,0, FIGHT_SECONDS,FIGHT_STOP,0,GRID_4,1,1, PITCH_FIGURE,1,-3,FAR_OFF,0,0,1,0};
 const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
                                 45,30,2,4,100,1,1,
     PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
@@ -77,7 +78,8 @@ const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1
     [MAP_R]=4000,2,4,MAP_BOTH,99,1, [CELL_RULE]=255,32,2,VOICES,1,CELL_PREVIOUS,1, 65535,65535,
     [MASSES]=MAX_MASSES,100,100,100,5,100, [MAGNETS]=MAX_MAGNETS,100,100,8,
     [GRID_SIZE]=MAX_GRID,2,GRAIN_STICK,VOICES,GRAIN_DRUMS,
-    [BIRTH_RATE]=100,100,32,100,100, [LEARN_MODE]=RESPOND,2,100,MEMORY_NOTES,100,8};
+    [BIRTH_RATE]=100,100,32,100,100, [LEARN_MODE]=RESPOND,2,100,MEMORY_NOTES,100,8,
+    [HEAR_KIND]=1,1,1,1,1,1,1,1,1, FIGHT_TEMPO,FIGHT_REPEAT,100,GRID_32,16,32, PITCH_ROOT,24,3,FAR_BOTH,100,100,127,100};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
     3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
     [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
@@ -86,7 +88,8 @@ const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,10
     [BALL_COUNT]=2,76,3,1,DROP_BEAT,0,3,0, 0,2,4,7,
     [MAP_R]=3820,2,2,MAP_MELODY,60,0, [CELL_RULE]=30,16,1,3,1,CELL_RANDOM,0, 256,0,
     [MASSES]=10,42,45,30,2,50, [MAGNETS]=3,60,10,2, [GRID_SIZE]=8,2,GRAIN_CENTRE,3,GRAIN_ROWS,
-    [BIRTH_RATE]=50,50,8,50,0, [LEARN_MODE]=LISTEN,2,50,64,100,2},
+    [BIRTH_RATE]=50,50,8,50,0, [LEARN_MODE]=LISTEN,2,50,64,100,2,
+    [HEAR_KIND]=1,1,1,1,1,1,1,1,1, FIGHT_SECONDS,FIGHT_REPEAT,100,GRID_16,2,4, PITCH_FIGURE,10,0,FAR_FILTER,70,70,1,0},
     .stone={34,92,82,44,71,23,105,54}};
 
 void pond_layout(Source *src) {
@@ -305,6 +308,7 @@ static const Family family[]={
     {BALL_COUNT,BOUNCING_BALL,MODEL_BASE,"#tf-model","#tf-model-mod"},
     {MASSES,SPRING_CHAIN,FORCE_BASE,"#tf-force","#tf-force-mod"},
     {BIRTH_RATE,PREDATOR_PREY,DUET_BASE,"#tf-duet","#tf-duet-mod"},
+    {HEAR_KIND,BATTLE,BATTLE_BASE,"#tf-battle","#tf-battle-mod"},
     {SETTINGS,SOURCES,INPUTS,NULL,NULL}
 };
 enum { FAMILIES=sizeof family/sizeof *family-1, MEMORY_FAMILY=2 };
@@ -395,6 +399,66 @@ static bool read_vary(Song *s, char *line, bool prior, bool scope) {
     return true;
 }
 
+// The event list is one block: a header and lines of packed events. Older
+// builds skip both as comments. Each word is 5 hex digits of milliseconds,
+// 1 of kind and 2 each of strength, side and depth.
+static bool hex(const char *text, int n, unsigned *out) {
+    for (*out=0; n--; text++) {
+        int c=*text, x=c>='0' && c<='9' ? c-'0' : c>='a' && c<='f' ? c-'a'+10 : -1;
+        if (x<0) return false;
+        *out=*out<<4 | x;
+    }
+    return true;
+}
+
+static bool read_battle(Battle *b, int *filled, char *line, bool header) {
+    char *word=strtok_r(line," \t\r",&line);
+    int v[3]={0};
+    for (int i=0; i<(header ? 3 : 1); i++) {
+        if (!word || strlen(word)>7 || word[strspn(word,"0123456789")]) return false;
+        v[i]=atoi(word);
+        word=strtok_r(NULL," \t\r",&line);
+    }
+    if (header) {
+        if (word || b->count || v[0]<1 || v[0]>BATTLE_EVENTS || v[1]<1000 || v[1]>BATTLE_LONGEST ||
+            v[2]<40 || v[2]>300) return false;
+        b->count=v[0]; b->length=v[1]; b->bpm=v[2];
+        return true;
+    }
+    if (!word || v[0]!=*filled) return false;
+    for (int n=0; word; word=strtok_r(NULL," \t\r",&line)) {
+        unsigned time, kind, strength, side, depth;
+        if (++n>BATTLE_LINE || *filled>=b->count || strlen(word)!=12 || !hex(word,5,&time) || !hex(word+5,1,&kind) ||
+            !hex(word+6,2,&strength) || !hex(word+8,2,&side) || !hex(word+10,2,&depth)) return false;
+        if (time>=(unsigned)b->length || kind>=BATTLE_KINDS || !strength || strength>127 || side>127 || depth>127 ||
+            (*filled && time<b->event[*filled-1].time)) return false;
+        b->event[(*filled)++]=(BattleEvent){time,kind,strength,side,depth};
+    }
+    return true;
+}
+
+static uint32_t battle_hash(const Battle *b) {
+    uint32_t h=2166136261u, head[3]={b->count,b->length,b->bpm};
+    for (int i=0; i<3; i++) h=(h^head[i])*16777619u;
+    for (int i=0; i<b->count; i++) {
+        const BattleEvent *v=b->event+i;
+        h=(h^v->time)*16777619u;
+        h=(h^((uint32_t)v->kind<<24 | v->strength<<16 | v->side<<8 | v->depth))*16777619u;
+    }
+    return h ? h : 1;
+}
+
+static void write_battle(FILE *f, const Battle *b) {
+    if (!b->count) return;
+    fprintf(f,"#tf-fight %d %d %d",b->count,b->length,b->bpm);
+    for (int i=0; i<b->count; i++) {
+        const BattleEvent *v=b->event+i;
+        if (!(i%BATTLE_LINE)) fprintf(f,"\n#tf-fight-hits %d",i);
+        fprintf(f," %05x%x%02x%02x%02x",(unsigned)v->time,(unsigned)v->kind,(unsigned)v->strength,(unsigned)v->side,(unsigned)v->depth);
+    }
+    fputc('\n',f);
+}
+
 // The transfer worker validates a private, already opened file. Consume the
 // stream and allow validation without a second copy of the decoded song.
 bool song_read(Song *s, FILE *f, char *error, size_t size) {
@@ -409,7 +473,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     bool clock=false, cc=false;
     bool fx=false, dynamics=false, scene_mix=false, scene_key=false, order=false;
     uint64_t orchestras[SCENES+1]={0}, patches=0, sounds[SCENES+1]={0}, trims[SCENES+1]={0};
-    int line=0, version=0;
+    int line=0, version=0, hits=0;
     bool have_key=false, mix=false, end=false, enabled=false;
     bool instruments[INSTRUMENTS]={0};
     unsigned tracks=4;
@@ -429,6 +493,11 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         if (key && version>=7 && (scope || prior || !strcmp(key,"#tf-vary"))) {
             if (end || scoped || !read_vary(tmp,cursor,prior,scope)) goto bad;
             scoped=scope;
+            continue;
+        }
+        bool fight=key && !strcmp(key,"#tf-fight");
+        if (key && version>=7 && (fight || !strcmp(key,"#tf-fight-hits"))) {
+            if (end || !read_battle(&tmp->battle,&hits,cursor,fight)) goto bad;
             continue;
         }
         if (key && version>=7 && !strcmp(key,"#tf-caption")) {
@@ -759,7 +828,8 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
             if (!strcmp(key,"key")) have_key=true;
         }
     }
-    if (tmp->prior_count && !scoped) goto bad;
+    if ((tmp->prior_count && !scoped) || hits!=tmp->battle.count) goto bad;
+    if (hits) tmp->battle.id=battle_hash(&tmp->battle);
     if ((part && !order) || (version>=2 && !have_key) || !mix || !end || ferror(f)) goto bad;
     for (int i=-1; i<a->count; i++) {
         const Source *src=i<0 ? tmp->source : a->scene[i].state.source;
@@ -1020,6 +1090,7 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
         if (t->id==SCALA) for (int j=1; j<=t->n; j++) fprintf(f," %d",(int)(t->cents[j]*1000+.5));
         fputc('\n',f);
     }
+    write_battle(f,&s->battle);
     if (metadata && *s->title) for (int j=0; j<=s->prior_count; j++) {
         bool last=j==s->prior_count;
         const Variation *v=last ? &s->vary : &s->prior[j];

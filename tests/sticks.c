@@ -113,6 +113,8 @@ static void takes(void) {
     puts("Single lane, full FX pass, 49 points, bit-exact playback, transactional rejection passed");
 }
 
+#include "battle_list.h"
+
 static void sources(int side) {
     for (int type=0; type<SOURCES; type++) {
         song_init(&song);
@@ -131,6 +133,7 @@ static void sources(int side) {
             for (int j=0; j<2*RATE; j++) clip[j]=16000*sin(j*.000002*j);
             bank.slot[0]=(Sample){RATE,2,RATE,clip};
         }
+        if (type==BATTLE) battle_list(&song);
         if (type==MARKOV) {
             song.source[0].param[LEARN_MODE]=IMPROVISE;
             song.source[0].param[TEMPERATURE]=0;
@@ -245,11 +248,12 @@ static void legacy_moves(void) {
 }
 
 static void gestures(void) {
-    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV};
+    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE};
     for (unsigned j=0; j<sizeof tool/sizeof *tool; j++) {
         song_init(&song);
         song.enabled=1;
         song.source[0].param[SOURCE_TYPE]=tool[j];
+        if (tool[j]==BATTLE) battle_list(&song);
         start(&e,&song);
         for (int side=0; side<2; side++) {
             unsigned hit=side ? xy(0,0,32,-60,PAD_STEER) : xy(32,-60,0,0,PAD_STEER);

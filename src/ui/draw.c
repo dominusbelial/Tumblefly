@@ -789,6 +789,7 @@ static void clip_wave(const UI *u, SDL_Renderer *r, int t, const Scene *live, in
 #include "duet_draw.h"
 #include "forces_draw.h"
 #include "models_draw.h"
+#include "battle_draw.h"
 
 static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool full) {
     const int *p=u->song.source[t].param;
@@ -810,6 +811,7 @@ static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool
     else if (p[SOURCE_TYPE]==SWARM) birds(u,r,t,s,cx,cy,full);
     else if (p[SOURCE_TYPE]==PREDATOR_PREY) populations(r,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]==MARKOV) piano_roll(r,u->song.source+t,s,cx,cy,full,0);
+    else if (p[SOURCE_TYPE]==BATTLE) fight(u,r,p,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]>=BOUNCING_BALL) model_scene(r,p[SOURCE_TYPE],p,s,cx,cy,full);
     else loops(r,p,s,cx,cy,full);
 }
@@ -823,8 +825,13 @@ static void source_value(char *buf, size_t size, int field, int value) {
     const char *division[]={"1/4","1/8","1/16"}, *sync[]={"NOW","BEAT","BAR"};
     const char *mode[]={"MELODY","RHYTHM","BOTH"}, *seed[]={"SINGLE","RANDOM","PREVIOUS"};
     const char *pluck[]={"MANUAL","BAR","1/2","1/4","1/8","1/16"};
+    const char *meet[]={"1/4","1/8","1/8T","1/16","1/16T","1/32"}, *aim[]={"FIGURE","LEFT-RIGHT","STRENGTH","ROOT"};
+    const char *distance[]={"NOTHING","OCTAVE","FILTER","BOTH"};
     const char *drop[]={"CENTRE","RANDOM","STICK"}, *mapping[]={"ROWS","COLUMNS","DRUM LANES"};
-    const char *name=field==LEARN_MODE ? learn_modes[value] : field==PLUCK_RATE ? pluck[value] : field==GRAIN_RATE ? division[value] :
+    const char *name=field>=HEAR_KIND && field<FIGHT_CLOCK ? (value ? "ON" : "OFF") :
+        field==FIGHT_CLOCK ? (value ? "TEMPO" : "SECONDS") : field==FIGHT_END ? (value ? "REPEAT" : "STOP") :
+        field==FIGHT_GRID ? meet[value] : field==FIGHT_PITCH ? aim[value] : field==FIGHT_FAR ? distance[value] :
+        field==LEARN_MODE ? learn_modes[value] : field==PLUCK_RATE ? pluck[value] : field==GRAIN_RATE ? division[value] :
         field==DROP_POS ? drop[value] : field==GRAIN_MAP ? mapping[value] : field==REDROP ? sync[value] : field==HEIGHT_SYNC ? (value ? "1/16" : "100 MS") :
         field==MAP_MODE ? mode[value] : field==MAP_PERIOD ? (value ? "ON" : "OFF") :
         field==MAP_RATE || field==CELL_RATE ? division[value] : field==CELL_SEED ? seed[value] :
@@ -836,6 +843,8 @@ static void source_value(char *buf, size_t size, int field, int value) {
         (field==FLASH_GRID || field==RAIN_GRID || field==FLOCK_GRID) ? grid[value] : NULL;
     if (name) snprintf(buf,size,"%s",name);
     else if (field==GRID_SIZE) snprintf(buf,size,"%d X %d",value,value);
+    else if (field==FIGHT_HOLD || field==FIGHT_GAP) snprintf(buf,size,field==FIGHT_HOLD ? "%d/16" : "%d LINE%s",value,value==1 ? "" : "S");
+    else if (field==FIGHT_OCTAVE) snprintf(buf,size,"%+d",value);
     else if (field==PAUSE_BEATS) snprintf(buf,size,"%d BEAT%s",value,value==1 ? "" : "S");
     else if (field==RELEASE_BARS || field==CHASE_BARS) snprintf(buf,size,"%d BAR%s",value,value==1 ? "" : "S");
     else if (field==MAP_R) snprintf(buf,size,"%.3f",value*.001);
@@ -846,6 +855,7 @@ static void source_value(char *buf, size_t size, int field, int value) {
     else if (field==DENSITY || field==FILL || field==FREQ_SPREAD || field==COUPLING ||
              field==SWING || field==ECCENTRICITY || field==AMPLITUDE || field==WAVE_DAMP ||
              field==SPRING_TENSION || field==SPRING_DAMP || field==PLUCK_POS || field==PROBE_POS ||
+             field==FIGHT_SNAP || field==FIGHT_WIDTH || field==FIGHT_FEEL || field==FIGHT_ACCENT ||
              field==MAGNET_PULL || field==MAGNET_DRAG || field==BIRTH_RATE || field==PREDATION ||
              field==BALANCE || field==CHASE_NOISE || field==PLAY_DENSITY || field==TEMPERATURE ||
              field==FRICTION || field==WATER_DAMP || field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) snprintf(buf,size,"%d%%",value);
@@ -1032,7 +1042,11 @@ static void source(const UI *u, SDL_Renderer *r) {
         [MAGNETS]="MAGNETS","STRENGTH","FRICTION","RELEASE AFTER",
         [GRID_SIZE]="GRID","DROP RATE","DROP POSITION","MAX NOTES","PLAY BY",
         [BIRTH_RATE]="BIRTH RATE","PREDATION","CYCLE","PREY BALANCE","NOISE",
-        [LEARN_MODE]="MODE","ORDER","TEMPERATURE","LEARN WINDOW","DENSITY","PAUSE"};
+        [LEARN_MODE]="MODE","ORDER","TEMPERATURE","LEARN WINDOW","DENSITY","PAUSE",
+        [HEAR_KIND]="SHOT BURSTS","LAUNCHES","MISSILE HITS","SMALL BLASTS","MID BLASTS","LARGE BLASTS",
+        "STATION HITS","STATION LOST","GATE JUMPS",
+        "CLOCK","AT THE END","SNAP","GRID","GAP","LONGEST","PITCH","RANGE","OCTAVE","DISTANCE","WIDTH",
+        "FEEL","WEAKEST","ACCENT"};
     const char *global[]={"SONG ROOT","SONG SCALE","SONG SEED","REC STEPS"};
     const char *timing[]={"FREE","1/16","1/32"}, *rate[]={"1/4","1/8","1/16"};
     const int *p=u->song.source[u->track].param;
@@ -1147,7 +1161,10 @@ static void matrix(const UI *u, SDL_Renderer *r) {
         if (row==i || !(i%2)) rect(r,small ? 9 : 26,y-(small ? 5 : 8),small ? 620 : 972,small ? 24 : 37,row==i ? LINE : PANEL);
         text(r,small ? 14 : 50,y,small ? 2 : 3,m[AMOUNT] ? BLUE : MUTED,"%d",i+1);
         if (src<LFOS) snprintf(buf,sizeof buf,"LFO %d",src+1);
-        else if (src>=DUET_BASE) {
+        else if (src>=BATTLE_BASE) {
+            int id=src-BATTLE_BASE;
+            snprintf(buf,sizeof buf,"T%d %s",1+id/BATTLE_SIGNALS,id%BATTLE_SIGNALS ? "BLOW" : "FIGHT");
+        } else if (src>=DUET_BASE) {
             const char *signal[]={"PREY","PREDATORS","NOVELTY","DENSITY"};
             int id=src-DUET_BASE;
             snprintf(buf,sizeof buf,"T%d %s",1+id/DUET_SIGNALS,signal[id%DUET_SIGNALS]);
@@ -1744,6 +1761,9 @@ static void miniature(const UI *u, SDL_Renderer *r, int type, int x, int y, doub
     case MARKOV:
         piano_roll(r,NULL,live && s->prediction.count ? s : NULL,x,y,false,time);
         break;
+    case BATTLE:
+        fight(live ? u : NULL,r,p,live ? s : NULL,x,y,false,time);
+        break;
     case BOUNCING_BALL: case LOGISTIC: case AUTOMATON:
     case SPRING_CHAIN: case MAGNET_PENDULUM: case SANDPILE:
         if (live) model_scene(r,type,p,s,x,y,false);
@@ -2086,7 +2106,8 @@ static void tile(const UI *u, SDL_Renderer *r, int pos, int t) {
         text(r,x+39,cy-10,3,GOLD,missing_pack ? "NO PACK" : folder ? "NO INSTR" : "NO SAMPLE");
     }
     int role=type==LOOP ? ROLE_OFF : u->song.harmony[t].role;
-    const char *state=live.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] : type==MARKOV ? markov_status(p) : "ON";
+    const char *state=live.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] : type==MARKOV ? markov_status(p) :
+        type==BATTLE && !u->song.battle.count ? "SILENT" : "ON";
     text(r,x+16,y+222,strlen(state)>4 ? 2 : 3,TEXT,"%s",state);
     int badge=strlen(state)>2 ? 96 : 56;
     stick_badge(u,r,t,x+badge,y+219);
@@ -2895,8 +2916,9 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             // Share the interval before FORCES among the new songs and DIALOGUE.
             if ((u->choice>=CALLS_FILE && u->choice<TUTORIAL4_FILE) || u->choice==DIALOGUE_FILE)
                 pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(TUTORIAL4_FILE-CALLS_FILE+1);
-            // TUTORIAL 4 sits between TUTORIAL 3 and the kit.
+            // TUTORIAL 4 and BATTLE sit between TUTORIAL 3 and the kit.
             if (u->choice==TUTORIAL4_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+TUTORIAL2_FILE/4;
+            if (u->choice==BATTLE_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+3*TUTORIAL2_FILE/8;
             if (u->choice==BACH_FILE || u->choice==WTC_FILE)
                 pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }

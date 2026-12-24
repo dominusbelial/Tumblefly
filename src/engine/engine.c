@@ -63,13 +63,13 @@ static void coefficients(Engine *e, int t, Voice *v, bool init) {
     const int *p=v->patch.param;
     const float *m=e->mod[t];
     static const float zero[DESTS]={0};
-    bool plain=v->stream<0 && !memcmp(m,zero,sizeof zero);
+    bool plain=(v->stream<0 || v->stream>=PLACED) && !memcmp(m,zero,sizeof zero);
     bool tangent=v->patch.piece.variant>=TANGENT;
     if (tangent) v->keyboard.pressure=clamp(m[MOD_BRIGHT],v->patch.piece.variant==BEBUNG ? .55f : 0,1);
     bool bite=p[TYPE]==ENSEMBLE && p[BITE] && !v->patch.orch.model;
     if (!init && plain && v->steady && !bite && !tangent) return;
     float oct=m[MOD_CUTOFF]*5, index=p[INDEX]+100*m[MOD_INDEX];
-    if (v->stream>=0 && e->generator[t].scene.type==BUTTERFLY) {
+    if ((unsigned)v->stream<2 && e->generator[t].scene.type==BUTTERFLY) {
         Lorenz l=e->generator[t].scene.orbit[v->stream];
         oct+=2.661f*clamp(l.y/27,-1,1);
         index+=40*(clamp(l.z/50,0,1)-0.5f);
@@ -231,7 +231,11 @@ static void attack(Engine *e, int t, Voice *v, int note, int inst, int level, in
         v->restart=96;
         v->residual[0]=l; v->residual[1]=r;
     }
-    if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
+    if (stream>=PLACED) {
+        int dark=(stream-PLACED)%128;
+        v->pan=(stream-PLACED)/128-100;
+        if (dark) v->patch.param[CUTOFF]=clamp(v->patch.param[CUTOFF]*exp2f(-dark*(1/42.f)),120,20000);
+    } else if (stream>=0 && e->generator[t].scene.twin) v->pan=stream ? 70 : -70;
     if (v->patch.param[TYPE]==SAMPLE) sample_start(e->bank,v);
     tune(e,t,v);
     if (v->patch.orch.model) {
@@ -783,6 +787,7 @@ void engine_play_slot(Engine *e, int row, int track, int loop_phrase, int slot) 
     if (e->looper) looper_transport(e->looper,true);
     e->playing=true;
     e->bpm=e->song.bpm;
+    e->frame=0;
     if (loop_phrase==EMPTY && e->song.arrangement.length) {
         arrangement_start(e,slot);
         row=e->scene_row;
@@ -794,6 +799,10 @@ void engine_play_slot(Engine *e, int row, int track, int loop_phrase, int slot) 
     e->first_step=e->song_step+1;
     e->move=0;
     e->frame=e->serial=e->tempo_clock=0;
+    if (!e->arranged) {
+        e->fight_units=(int64_t)e->first_step*STEP_UNITS;
+        e->fight_frames=e->fight_units/(double)e->bpm;
+    }
     if (e->midi) memset(e->midi->released,0,sizeof e->midi->released);
     update_chord(e);
     e->next_orbit=e->next_free=e->next_track=e->next_note=UINT64_MAX;
@@ -1303,6 +1312,7 @@ static void tick(Engine *e) {
         if (++e->step==STEPS) {
             e->step=0;
             if (e->loop_phrase==EMPTY) advance_order(&e->song,&e->row,&e->chain_row);
+            if (!e->row && !e->chain_row && e->tempo_clock>=TICK_UNITS && !e->arranged && !e->borrowed) battle_wrap(e);
         }
         e->bar_step=e->tempo_clock/STEP_UNITS%bar_steps(&e->song);
         if (!e->bar_step) update_chord(e);
@@ -1721,6 +1731,7 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
         // isolated loop whose link may already have been removed.
         memcpy(&a->song,&e->song,offsetof(Song,phrase));
         memcpy(a->song.instrument,e->song.instrument,sizeof a->song.instrument);
+        if (a->song.battle.id!=e->song.battle.id) a->song.battle=e->song.battle;
         bool used[PHRASES]={0};
         if ((unsigned)e->loop_phrase<PHRASES) used[e->loop_phrase]=true;
         for (int i=0; i<ROWS; i++) {
@@ -1751,6 +1762,9 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     a->clock=e->clock;
     a->frame=e->frame;
     a->tempo_clock=e->tempo_clock;
+    a->fight_units=e->fight_units;
+    a->fight_frames=e->fight_frames;
+    a->fight_origin=e->fight_origin;
     a->chord=e->chord;
     a->next_free=a->next_orbit=a->next_track=a->next_note=UINT64_MAX;
     a->first_step=e->first_step;
@@ -1835,6 +1849,9 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
     a->bpm=e->bpm;
     a->chord=e->chord;
     a->bar_step=e->bar_step;
+    a->fight_units=e->fight_units;
+    a->fight_frames=e->fight_frames;
+    a->fight_origin=e->fight_origin;
     memset(out,0,n*sizeof *out);
     while (n) {
         if (boundary || a->tempo_clock>=a->next_track) tick_tracks(a,boundary);

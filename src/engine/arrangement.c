@@ -84,16 +84,19 @@ static int tempo(int from, int to, int length, uint64_t tick) {
 
 // Share the player's integer tick schedule and carry sub-frame overshoot
 // across tempo and meter changes. A held scene gets one bar offline.
-uint64_t arrangement_frames(const Song *s, int *bars, bool whole) {
+static uint64_t scene_frames(const Song *s, int from, int scenes, int *bars, uint64_t *units) {
     const Arrangement *a=&s->arrangement;
-    int from=s->bpm, count=0;
+    bool whole=scenes!=EMPTY;
+    int count=0;
     uint64_t frames=0, carry=0;
-    for (int i=0; whole ? i<a->length : count<*bars; i++) {
+    *units=0;
+    for (int i=0; whole ? i<scenes : count<*bars; i++) {
         const SongScene *c=&a->scene[a->order[i%a->length]];
         int n=c->bars ? c->bars : 1, length=ramp_ticks(c,n);
         if (!whole && n>*bars-count) n=*bars-count;
         count+=n;
         int end=n*ticks(c);
+        *units+=(uint64_t)end*TICK_UNITS;
         for (int j=0; j<end;) {
             int bpm=tempo(from,c->state.bpm,length,j);
             int step=j<length ? 1 : end-j;
@@ -107,6 +110,35 @@ uint64_t arrangement_frames(const Song *s, int *bars, bool whole) {
     }
     *bars=count;
     return frames;
+}
+
+uint64_t arrangement_frames(const Song *s, int *bars, bool whole) {
+    uint64_t units;
+    return scene_frames(s,s->bpm,whole ? s->arrangement.length : EMPTY,bars,&units);
+}
+
+// A battle runs on through scenes played in order. Anywhere else in the
+// song it continues from the second at which a full play reaches the slot.
+void battle_seek(Engine *e, int slot) {
+    if (!e->song.battle.count) return;
+    int bars;
+    uint64_t units;
+    e->fight_frames=(double)scene_frames(&e->song,e->original.bpm,slot,&bars,&units)-e->frame;
+    e->fight_units=units;
+    e->fight_origin++;
+}
+
+// The tracker order starts again. Without any order there is nothing to loop
+// and the battle runs on.
+void battle_wrap(Engine *e) {
+    if (!e->song.battle.count) return;
+    bool order=false;
+    for (int i=0; i<ROWS && !order; i++) for (int t=0; t<TRACKS; t++)
+        order|=track_enabled(&e->song,t) && e->song.order[i][t]!=EMPTY;
+    if (!order) return;
+    e->fight_units=(int64_t)e->clock-(int64_t)e->tempo_clock;
+    e->fight_frames=e->clock/(double)e->bpm-e->frame;
+    e->fight_origin++;
 }
 
 static SongScene *current(Engine *e) {
@@ -140,6 +172,7 @@ void arrangement_start(Engine *e, int slot) {
     scene_capture(&e->original,&e->song);
     const Arrangement *a=&e->song.arrangement;
     if ((unsigned)slot>=(unsigned)a->length) slot=0;
+    battle_seek(e,slot);
     // Direct audition resolves Previous just like a stopped editor.
     for (int i=slot-1; i>=0 && !a->scene[a->order[slot]].sounds; i--) {
         int id=a->order[i];
@@ -198,6 +231,7 @@ static void preserve(Engine *e) {
     memcpy((char *)&o->song+start,(char *)&e->song+start,offsetof(Song,phrase)-start);
     memcpy(o->amp,e->amp,sizeof o->amp);
     memcpy(o->song.instrument,e->song.instrument,sizeof o->song.instrument);
+    if (o->song.battle.id!=e->song.battle.id) o->song.battle=e->song.battle;
     // A fade keeps the outgoing letter's modulation until its tail ends.
     if (e->arranged) for (int i=0; i<MODS; i++)
         o->song.mod[i][AMOUNT]=scene_depth(current(e),e->song.mod[i],i);
@@ -322,6 +356,7 @@ static void switch_scene(Engine *e, int slot) {
     int fade=old && old->transition==SCENE_FADE && e->outgoing ? old->fade : 0;
     bool interrupted=e->tempo_clock<e->fade_units;
     if (fade) preserve(e);
+    int from=e->arranged ? e->slot : ORDER_SLOTS;
     memset(e->amp,0,sizeof e->amp);
     if (!fade || interrupted) for (int t=0; t<TRACKS; t++) {
         memcpy(e->bus.previous[t],e->stem[t],sizeof e->stem[t]);
@@ -335,6 +370,8 @@ static void switch_scene(Engine *e, int slot) {
         e->arranged=true;
     }
     if (e->variation) replace_music(e,true);
+    if (slot!=from+1) battle_seek(e,slot);
+    else e->fight_units+=e->tempo_clock-carry;
     enter(e,slot);
     int bars=current(e)->bars;
     if (!bars && e->offline) bars=1;

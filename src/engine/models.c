@@ -167,7 +167,8 @@ void model_reset(Engine *e, int t) {
     Generator *g=e->generator+t;
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
-    if (s->type>=PREDATOR_PREY) duet_reset(e,t);
+    if (s->type==BATTLE) battle_reset(e,t);
+    else if (s->type>=PREDATOR_PREY) duet_reset(e,t);
     else if (s->type>=SPRING_CHAIN) force_reset(e,t);
     else if (s->type==BOUNCING_BALL) {
         g->last_clock=p[HEIGHT_SYNC] ? e->tempo_clock : e->frame;
@@ -195,7 +196,8 @@ void model_reset(Engine *e, int t) {
 
 void model_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=e->song.source[t].param, *q=old->param;
-    if (reseed || (p[SOURCE_TYPE]==SPRING_CHAIN && p[MASSES]!=q[MASSES]) ||
+    if (p[SOURCE_TYPE]==BATTLE) battle_edit(e,t);
+    else if (reseed || (p[SOURCE_TYPE]==SPRING_CHAIN && p[MASSES]!=q[MASSES]) ||
         (p[SOURCE_TYPE]==MAGNET_PENDULUM && p[MAGNETS]!=q[MAGNETS]) ||
         (p[SOURCE_TYPE]==SANDPILE && p[GRID_SIZE]!=q[GRID_SIZE]) ||
         (p[SOURCE_TYPE]==BOUNCING_BALL &&
@@ -214,6 +216,7 @@ void model_edit(Engine *e, int t, const Source *old, bool reseed) {
 void model_control(Engine *e, int t) {
     Scene *s=&e->generator[t].scene;
     const int *p=e->song.source[t].param;
+    if (s->type==BATTLE) { battle_control(e,t); return; }
     if (s->type>=PREDATOR_PREY) { duet_control(e,t); return; }
     if (s->type>=SPRING_CHAIN) { force_control(e,t); return; }
     float *out=e->input+model_base(t);
@@ -236,6 +239,7 @@ void model_control(Engine *e, int t) {
 void model_step(Engine *e, int t) {
     Generator *g=e->generator+t;
     const int *p=e->song.source[t].param;
+    if (g->scene.type==BATTLE) return; // Its own deadlines, see battle_hits
     if (g->scene.type>=PREDATOR_PREY) { duet_step(e,t); return; }
     if (g->scene.type>=SPRING_CHAIN) { force_step(e,t); return; }
     uint64_t step=local_step(e,t);

@@ -351,7 +351,8 @@ int main(int argc, char **argv) {
         printf("%s",name[j]);
         for (int k=0; k<lengths[j]; k++) {
             printf(" %d",table[j][k]);
-            assert(table[j][k] || (j==3 && k==TEMPO) || (j==4 && k==ON_FILL));
+            // BATTLE is newer than the lesson and has a song of its own.
+            assert(table[j][k] || (j==1 && k==BATTLE) || (j==3 && k==TEMPO) || (j==4 && k==ON_FILL));
         }
         puts("");
     }

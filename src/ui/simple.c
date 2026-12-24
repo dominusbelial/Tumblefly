@@ -310,6 +310,14 @@ void simple_randomise(UI *u) {
         } else if (type==MARKOV) {
             p[CHAIN_ORDER]=3-p[CHAIN_ORDER];
             p[TEMPERATURE]=20+roll%56; p[PLAY_DENSITY]=65+roll/11%36;
+        } else if (type==BATTLE) {
+            // The kinds decide the role of the track, so they stay. A track
+            // that booms on the root keeps doing so.
+            if (p[FIGHT_PITCH]!=PITCH_ROOT) {
+                p[FIGHT_PITCH]=roll%3; p[FIGHT_RANGE]=5+roll/7%11;
+                p[FIGHT_GRID]=GRID_8+roll/11%4;
+            }
+            p[FIGHT_GAP]=1+roll/13%3; p[FIGHT_HOLD]=1+(p[FIGHT_HOLD]+roll/17%5)%6;
         } else if (type==SANDPILE) {
             p[GRID_SIZE]=6+(p[GRID_SIZE]-6+1+roll%6)%7; p[GRAIN_RATE]=1+roll/7%2;
             p[DROP_POS]=roll/3%2; p[GRAIN_CAP]=1+roll/19%4;

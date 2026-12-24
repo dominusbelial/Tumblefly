@@ -395,7 +395,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<21; trial++) {
+    for (int trial=0; trial<22; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -533,6 +533,13 @@ int main(void) {
                         learn_note(s.source+t,(i*i+7*i)%25,1,64+i%64);
                     s.mod[t][FROM]=duet_base(t)+2*(t%2)+t/2%2;
                 }
+                if (pass==20) {
+                    p[SOURCE_TYPE]=BATTLE;
+                    for (int k=0; k<BATTLE_KINDS; k++) p[HEAR_KIND+k]=1;
+                    p[FIGHT_GRID]=GRID_32; p[FIGHT_GAP]=1; p[FIGHT_HOLD]=16; p[FIGHT_ACCENT]=100;
+                    p[FIGHT_SNAP]=t%2 ? 100 : 40; p[FIGHT_CLOCK]=t/2%2; p[FIGHT_FAR]=FAR_BOTH;
+                    s.mod[t][FROM]=battle_base(t)+t%2;
+                }
                 if (pass==18) {
                     p[SOURCE_TYPE]=SPRING_CHAIN+t%3;
                     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[PLUCK_RATE]=5;
@@ -541,6 +548,12 @@ int main(void) {
                     s.mod[t][FROM]=force_base(t)+2*(t%3)+t%2;
                 }
                 s.mod[t][TARGET]=t; s.mod[t][DEST]=MOD_PAN; s.mod[t][AMOUNT]=40;
+            }
+            if (pass==20) {
+                // The fullest list at the converter's own limit, 72 events a second.
+                s.battle=(Battle){.count=BATTLE_EVENTS,.length=57000,.bpm=120,.id=1};
+                for (int i=0; i<BATTLE_EVENTS; i++)
+                    s.battle.event[i]=(BattleEvent){i*57000ll/BATTLE_EVENTS,i%BATTLE_KINDS,1+37*i%127,53*i%128,29*i%128};
             }
         } else if (pass>=13) {
             // Identical 32-lane Tracker workload, with and without rolls.
@@ -640,7 +653,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass==19) printf("Dialogue + ");
+        if (pass==20) printf("Battle + ");
+        else if (pass==19) printf("Dialogue + ");
         else if (pass==18) printf("Forces + ");
         else if (pass==17) printf("Models + ");
         else if (pass>=13) {

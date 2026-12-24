@@ -42,8 +42,10 @@ const ToolInfo tool_info[SOURCES]={
         "Grains spill into bursts of notes",NULL,NULL},
     [PREDATOR_PREY]={"LV","PRED-PREY","PREDATOR-PREY",PHYSICS_GROUP,BIRTH_RATE,LEARN_MODE,
         "Two populations chase across octaves",NULL,NULL},
-    [MARKOV]={"MRK","MARKOV","MARKOV LEARNER",WRITE_GROUP,LEARN_MODE,SETTINGS,
-        "Learns your notes and plays an answer","FORGET","CONFIRM CLEARING LEARNED NOTES"}
+    [MARKOV]={"MRK","MARKOV","MARKOV LEARNER",WRITE_GROUP,LEARN_MODE,HEAR_KIND,
+        "Learns your notes and plays an answer","FORGET","CONFIRM CLEARING LEARNED NOTES"},
+    [BATTLE]={"BTL","BATTLE",NULL,WRITE_GROUP,HEAR_KIND,SETTINGS,
+        "A recorded space battle plays the notes","HEAR","NEXT GROUP OF EVENTS TO HEAR"}
 };
 
 const int pick_order[SOURCES]={
@@ -51,5 +53,6 @@ const int pick_order[SOURCES]={
     PENDULUMS,LOGISTIC,BOUNCING_BALL,LOOP,
     RAIN,SWARM,LIFE,AUTOMATON,
     ORRERY,RINGS,FIREFLIES,SANDPILE,
-    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV
+    SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,
+    BATTLE
 };

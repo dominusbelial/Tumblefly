@@ -67,6 +67,7 @@ static bool clocked(const Engine *e, int t) {
     case SWARM: return p[FLOCK_GRID]!=FREE;
     case RAIN: return p[RAIN_GRID]!=FREE;
     case DOUBLE_PENDULUM: return false;
+    case BATTLE: return p[FIGHT_SNAP]!=0;
     case ORRERY: return p[RATIO_SET]!=GOLDEN;
     default: return true;
     }

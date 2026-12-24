@@ -42,7 +42,8 @@ static void small_play(const UI *u, SDL_Renderer *r) {
         if (strlen(label)>12) text(r,x+13,y+78,2,TEXT,"%s",label+12);
         const char *status=muted ? "MUTED" : idle ? "IDLE" : missing ? pack ? "NO PACK" : *a->folder ? "NO INSTR" : "NO SAMPLE" :
             fx.solo&bit ? "SOLO" : arpeg_enabled(&u->song,t) ? "ARPEG" : role ? role_name[role] :
-            type==MARKOV ? markov_status(u->song.source[t].param) : "ON";
+            type==MARKOV ? markov_status(u->song.source[t].param) :
+            type==BATTLE && !u->song.battle.count ? "SILENT" : "ON";
         text(r,x+13,y+102,strlen(status)>8 ? 2 : 3,missing ? GOLD : tint,"%s",status);
         draw[i]=!muted && !idle && !missing;
         if (draw[i]) {

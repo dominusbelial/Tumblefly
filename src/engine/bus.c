@@ -331,6 +331,24 @@ static void pump_block(Engine *e, float stem[][CONTROL][2], Engine *o, float old
     }
 }
 
+// A big blow pushes every other track down at once and lets it swell back.
+// Fill the gain ramp. Kept out of line like accent_track, so that songs
+// without an accent run the same mixing loop as before.
+static __attribute__((noinline)) void accent_block(Bus *b, float *gain, int n) {
+    for (int i=0; i<n; i++) {
+        if (b->accent_hold) {
+            b->accent_hold--;
+            b->accent+=(b->accent_depth-b->accent)*(1/60.f);
+        } else b->accent-=b->accent*(1/7200.f);
+        if (!b->accent_hold && b->accent<.0005f) b->accent=0;
+        gain[i]=1-b->accent;
+    }
+}
+
+static __attribute__((noinline)) void accent_track(float (*a)[2], const float *gain, int n) {
+    for (int i=0; i<n; i++) for (int c=0; c<2; c++) a[i][c]*=gain[i];
+}
+
 // Inputs span at most one control interval. Accumulate in track order
 // and still run time-dependent FX in frame order. Keep the final dry
 // frame for stem export and the track-removal fade.
@@ -381,7 +399,12 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
     else b->master.pump=0;
     int mask=fx[DUCK_KEY] && fx[DUCK_AMOUNT] ? fx[DUCK_MASK] : 0;
     int key=mask ? fx[DUCK_KEY]-1 : EMPTY;
-    float duck[CONTROL];
+    float duck[CONTROL], dip[CONTROL];
+    unsigned dipped=0;
+    if (b->accent_hold || b->accent) {
+        accent_block(b,dip,n);
+        dipped=~b->accent_mask;
+    }
     if (key==TRACKS) duck_block(e,NULL,duck,n);
     // Mix an audible key first, once, to detect the actual blended signal.
     // Without ducking even the original summation order is unchanged.
@@ -416,6 +439,10 @@ void bus_block(Engine *e, float stem[][CONTROL][2], float *out, int n) {
         if (targets&bit) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
             a[i][c]*=pump[i];
             if (previous) old[t][i][c]*=pump[i];
+        }
+        if (dipped&bit) {
+            accent_track(a,dip,n);
+            if (previous) accent_track(old[t],dip,n);
         }
         if (o) for (int i=0; i<n; i++) for (int c=0; c<2; c++) {
             float x=short_tail ? a[i][c] : a[i][c]*gain[i];

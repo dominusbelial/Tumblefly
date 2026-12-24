@@ -64,6 +64,7 @@ void orrery_hits(Engine *e) {
     for (int t=0; t<TRACKS; t++) {
         Generator *g=&e->generator[t];
         if (g->scene.type==PENDULUMS) wave_hits(e,t);
+        if (g->scene.type==BATTLE) battle_hits(e,t);
         if (g->scene.type!=ORRERY) continue;
         const int *p=e->song.source[t].param;
         bool free_rate=p[RATIO_SET]==GOLDEN;

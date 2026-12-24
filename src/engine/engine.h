@@ -62,7 +62,7 @@ extern const Scale chord_tones[QUALITIES];
 int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
-       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, SOURCES };
+       SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -90,7 +90,29 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        MAGNETS, MAGNET_PULL, MAGNET_DRAG, RELEASE_BARS,
        GRID_SIZE, GRAIN_RATE, DROP_POS, GRAIN_CAP, GRAIN_MAP,
        BIRTH_RATE, PREDATION, CHASE_BARS, BALANCE, CHASE_NOISE,
-       LEARN_MODE, CHAIN_ORDER, TEMPERATURE, LEARN_WINDOW, PLAY_DENSITY, PAUSE_BEATS, SETTINGS };
+       LEARN_MODE, CHAIN_ORDER, TEMPERATURE, LEARN_WINDOW, PLAY_DENSITY, PAUSE_BEATS,
+       HEAR_KIND, FIGHT_CLOCK=HEAR_KIND+9, FIGHT_END, FIGHT_SNAP, FIGHT_GRID, FIGHT_GAP, FIGHT_HOLD,
+       FIGHT_PITCH, FIGHT_RANGE, FIGHT_OCTAVE, FIGHT_FAR, FIGHT_WIDTH, FIGHT_FEEL, FIGHT_FLOOR, FIGHT_ACCENT, SETTINGS };
+// What can happen in a recorded match. Song files hold these numbers.
+enum { SHOT_BURST, MISSILE_LAUNCH, MISSILE_HIT, BLAST_SMALL, BLAST_MIDDLE, BLAST_LARGE,
+       STATION_HIT, STATION_LOST, GATE_JUMP, BATTLE_KINDS };
+_Static_assert(FIGHT_CLOCK-HEAR_KIND==BATTLE_KINDS,"one switch for each kind");
+enum { FIGHT_SECONDS, FIGHT_TEMPO };
+enum { FIGHT_STOP, FIGHT_REPEAT };
+enum { GRID_4, GRID_8, GRID_8T, GRID_16, GRID_16T, GRID_32, FIGHT_GRIDS };
+enum { PITCH_FIGURE, PITCH_SIDE, PITCH_POWER, PITCH_ROOT, FIGHT_PITCHES };
+enum { FAR_OFF, FAR_OCTAVE, FAR_FILTER, FAR_BOTH };
+enum { BATTLE_EVENTS=4096, BATTLE_LONGEST=0xfffff, BATTLE_LINE=18 };
+// Times are milliseconds. Side runs from 0 (left) over 64 to 127 (right),
+// depth from 0 (near) to 127 (far). The list is sorted and never edited.
+typedef struct { uint32_t time; uint8_t kind, strength, side, depth; } BattleEvent;
+typedef struct {
+    int count, length, bpm;
+    uint32_t id; // Hash of the list, zero without one. Not stored.
+    BattleEvent event[BATTLE_EVENTS];
+} Battle;
+int battle_find(const Battle *b, double ms);
+static inline bool big_blow(int kind) { return kind>=BLAST_MIDDLE && kind<=STATION_LOST; }
 enum { LISTEN, IMPROVISE, RESPOND };
 enum { MEMORY_NOTES=256, PLOT_POINTS=96, ROLL_NOTES=16 };
 enum { MAX_MASSES=24, MAX_MAGNETS=5, BOB_TRAIL=64, MAX_GRID=12, GRID_CELLS=MAX_GRID*MAX_GRID };
@@ -134,17 +156,19 @@ enum { IMPACT_SPEED, BALL_HEIGHT, MAP_X, MAP_PARAMETER, CELL_DENSITY, CELL_CHANG
        MODEL_SIGNALS, FORCE_BASE=MODEL_BASE+TRACKS*MODEL_SIGNALS };
 enum { CHAIN_ENERGY, DISPLACEMENT, MAGNET_DISTANCE, BOB_SPEED, AVALANCHE, GRID_FILL,
        FORCE_SIGNALS, DUET_BASE=FORCE_BASE+TRACKS*FORCE_SIGNALS };
-enum { PREY, PREDATORS, NOVELTY, NOTE_DENSITY, DUET_SIGNALS, INPUTS=DUET_BASE+TRACKS*DUET_SIGNALS };
+enum { PREY, PREDATORS, NOVELTY, NOTE_DENSITY, DUET_SIGNALS, BATTLE_BASE=DUET_BASE+TRACKS*DUET_SIGNALS };
+enum { FIGHT_HEAT, FIGHT_BLOW, BATTLE_SIGNALS, INPUTS=BATTLE_BASE+TRACKS*BATTLE_SIGNALS };
 // Each track's signals of one block lie side by side. New blocks go last:
 // saved routes hold these numbers.
 typedef struct { int base, count; } SignalBlock;
-enum { SIGNAL_BLOCKS=6 };
+enum { SIGNAL_BLOCKS=7 };
 extern const SignalBlock signal_block[SIGNAL_BLOCKS];
 static inline int signal_find(int from) {
     int i=SIGNAL_BLOCKS-1;
     while (i && from<signal_block[i].base) i--;
     return i;
 }
+static inline int battle_base(int t) { return BATTLE_BASE+t*BATTLE_SIGNALS; }
 static inline int duet_base(int t) { return DUET_BASE+t*DUET_SIGNALS; }
 static inline int force_base(int t) { return FORCE_BASE+t*FORCE_SIGNALS; }
 static inline int model_base(int t) { return MODEL_BASE+t*MODEL_SIGNALS; }
@@ -383,6 +407,7 @@ typedef struct {
     StepRule rule[PHRASES][STEPS][VOICES];
     uint8_t strum[PHRASES][STEPS];
     Instrument instrument[INSTRUMENTS];
+    Battle battle;
     Arrangement arrangement;
 } Song;
 enum { STRUM_SHAPES=8 };
@@ -520,6 +545,7 @@ typedef struct {
             int head, count;
         } chase;
         Prediction prediction;
+        struct { double ms; float heat, blow, flash[BATTLE_KINDS]; int last, sent; bool over; } fight;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -551,6 +577,14 @@ typedef struct {
             int rest, reply;
             bool waiting;
         } learner;
+        struct {
+            int64_t group, played;
+            uint64_t due, thrown; // Master tempo units
+            double ms;
+            int event, line, bpm, grid, gap, rate, meter, cursor;
+            unsigned origin;
+            bool throwing;
+        } fight;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];
@@ -740,6 +774,9 @@ typedef struct {
     float residual[2];
     int fade, echo_left, room_left;
     int source_fade[TRACKS];
+    float accent, accent_depth; // A blow ducks every track outside its mask
+    int accent_hold;
+    unsigned accent_mask;
     float previous[TRACKS][2];
     float mute[TRACKS], mix[4], held[2], last[2], seam[2], lp, hp;
     int return_hold[2];
@@ -876,6 +913,10 @@ typedef struct Engine {
     int bpm, row, chain_row, step, tick, loop_phrase, track, scene_row;
     unsigned clock;
     uint64_t frame, serial, tempo_clock;
+    // Song position of the running clocks, so a battle can start in the middle.
+    int64_t fight_units;
+    double fight_frames;
+    unsigned fight_origin;
     uint64_t next_orbit, next_free, next_track, next_note;
     uint64_t next_repeat;
     int stroke_due;
@@ -982,6 +1023,8 @@ void arrangement_start(Engine *e, int slot);
 void arrangement_tick(Engine *e);
 void apply_variation(Engine *e);
 uint64_t arrangement_frames(const Song *s, int *bars, bool whole);
+void battle_seek(Engine *e, int slot);
+void battle_wrap(Engine *e);
 void restart_tracks(Engine *e);
 uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned trigger);
 void note_on(Engine *e, int track, int note, int instrument, int level);

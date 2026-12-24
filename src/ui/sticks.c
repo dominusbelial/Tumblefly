@@ -177,7 +177,8 @@ static const StickMap steer_maps[SOURCES]={
     [MAGNET_PENDULUM]=BOTH(F("NUDGE"),F("NUDGE")),
     [SANDPILE]=BOTH(P("DROP X"),P("DROP Y")),
     [PREDATOR_PREY]=BOTH(F("ADD POP"),F("ADD POP")),
-    [MARKOV]=BOTH(F("SURPRISE"),F("SURPRISE"))
+    [MARKOV]=BOTH(F("SURPRISE"),F("SURPRISE")),
+    [BATTLE]=BOTH(P("AIM"),F("BIG BLOW"))
 };
 #undef BOTH
 #undef F

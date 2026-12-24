@@ -22,7 +22,7 @@ a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
 notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
 wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**),
 two chasing populations (**Predator-Prey**), replies to your playing
-(**Markov Learner**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -388,7 +388,7 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | --- | --- | --- |
 | 1/3 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
 | 2/3 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
-| 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | — |
+| 3/3 · Physics, Write | Spring Chain, Magnet Pendulum, Predator-Prey, Markov Learner | Battle |
 
 **X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted tool
@@ -430,6 +430,8 @@ On Forces it changes the string and its plucks, the magnetic field and
 release interval, or the grid, grain drops and burst size.
 On Dialogue it changes population rates, balance, cycle and noise, plus
 Markov order, temperature and density. It keeps the learned notes and mode.
+On Battle it changes pitch source, range, grid, gap and length. The kinds a
+track hears stay, and so does a track that plays the root.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on each tab shows the smoothed percentage of
@@ -501,6 +503,7 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Sandpile | Grid, Drop Rate, Max Notes | |
 | Predator-Prey | Birth Rate, Cycle, Prey Balance | |
 | Markov Learner | Mode, Temperature, Density | Confirm clearing learned notes |
+| Battle | Pitch, Grid, Gap | Next group of events to hear |
 | Loop | Sample and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase. The [song list](../README.md#songs)
@@ -877,6 +880,12 @@ TUTORIAL 4, or open SOUND on a track to see its Pan. Summed to mono it
 loses almost nothing, so it still sounds full on the Brick's speaker.
 All four lessons work without the optional sound pack.
 
+Press **Right** five times from 16 for **BATTLE**.
+[Proving Ground](../app/songs/battle.tfly) is a minute of music played by an
+invented match. T1 takes the big blasts, T2 the fire, T3 the missiles and T4
+the hits on a station. The pad, bass and kit are ordinary Tracker parts. See
+[Let a battle play](#let-a-battle-play).
+
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
 **Menu → System → Captions** toggles all three with **A**. This preference
@@ -1245,7 +1254,7 @@ Ticks move proportionally, and the next pair still starts on time.
 An unmatched last eighth in 7/8 stays straight. Each track can use the
 song amount, turn it off or set its own percentage. Tracker, Butterfly
 melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, Spring Chain plucks,
-Sandpile drops, Predator-Prey, Markov Learner, tempo-locked Orrery crossings and
+Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, tempo-locked Orrery crossings and
 quantised events follow swing. Orrery’s own crossing swing is applied
 first. Rain quantises the drops and lets the ripples travel freely.
 Free hits, wing changes and Golden orbits keep their own attack times.
@@ -1744,11 +1753,12 @@ gate. LOOP plays audio and has no arpeggiator.
 | Sandpile | DROP X / DROP Y | DROP X / DROP Y | Add four grains each local step. Stick mode follows the selected drop rate. |
 | Predator-Prey | ADD POP / ADD POP | ADD POP / ADD POP | Flick right or up for prey, left or down for predators. |
 | Markov Learner | SURPRISE / SURPRISE | SURPRISE / SURPRISE | Flick for one local bar at maximum temperature. Play needs a learned phrase. |
+| Battle | AIM / BIG BLOW | AIM / BIG BLOW | Flick up or down for one large blast on the next grid line. Push left or right to move the fire across the stereo field. |
 
-From Bouncing Ball through Markov the pads share an action. An active
+From Bouncing Ball through Battle the pads share an action. An active
 right pad wins. **CENTRE TO REARM** means the flick has fired. Release
 both steering axes fully before throwing, plucking, nudging, adding a
-population or triggering Surprise again. Release a latch first.
+population, triggering Surprise or another blow. Release a latch first.
 
 **Tracker** samples the pads at each local step. A scale shift starts
 from the nearest scale note. Octave spans ±2 tuning periods on all
@@ -1912,7 +1922,7 @@ note releases, including pedal holds. Repeated patterns are copied for the
 edited occurrence. A full six-lane pattern can skip notes, reported on completion.
 
 **Record a tool.** On Bouncing Ball, Logistic Map, 1D Automaton,
-Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey or Markov Learner,
+Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner or Battle,
 choose **Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Tool first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
@@ -2628,6 +2638,71 @@ order. Entering a pitched note on PHRASE also enables its track.
 - On Phrase, **Select + up/down** switches among six note lanes. Blue squares show
   other populated lanes. Set Phrase Lock on TOOL for in-key playback without
   rewriting the stored notes.
+
+### Let a battle play
+
+**Battle** plays the event list of a recorded space match. A song carries at
+most one list, and every Battle track can listen to it. A song without a list
+shows **NO BATTLE IN THIS SONG** and the track stays silent.
+
+The picture shows the match falling towards the line where it sounds. Across
+is left to right, colour is the kind, size is strength and closeness. Kinds
+this track does not hear are grey. The line and the lamp below light up with
+every note. **FIGHT** is the slow intensity, **BLOW** the last big hit. Both
+are also [modulation](#modulation-and-step-effects) signals.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Shot Bursts, Launches, Missile Hits, Small, Mid and Large Blasts, Station Hits, Station Lost, Gate Jumps | On, Off | The kinds this track hears. **X** steps through everything, shots, missiles, blasts, big blows, and stations with gates |
+| Clock | Seconds, Tempo | Seconds keeps the match in real time at any BPM. Tempo stretches it with the song |
+| At The End | Stop, Repeat | Stay silent after the match or start it again |
+| Snap | 0–100% | 0% is the true moment, 100% the nearest grid line |
+| Grid | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 | The lines notes move to, following swing and track speed |
+| Gap | 1–16 lines | The smallest distance between two notes. The strongest event of each gap plays |
+| Longest | 1/16–32/16 | The longest note. Shots are short, big blasts ring |
+| Pitch | Figure, Left-Right, Strength, Root | Figure repeats a seeded pattern with the bar. Left-Right and Strength follow the event, stronger is lower. Root stays on the root, with some fifths for small events |
+| Range | 1–24 | Number of scale or chord notes in use |
+| Octave | −3 to +3 | Moves the whole track |
+| Distance | Nothing, Octave, Filter, Both | Far events play an octave higher, darker, or both |
+| Width | 0–100% | How far left and right the notes go. Mid and large blasts and blows to a station stay in the middle |
+| Feel | 0–100% | How much strength changes the level |
+| Weakest | 1–127 | Ignore events below this strength |
+| Accent | 0–100% | How far a big blow of this track pushes the other tracks down for a moment |
+
+Notes use the song scale, or its chord with [Chord follow](#make-a-chord-progression).
+Loops, scenes, tempo changes and a start in the middle always find the same
+place in the match, and an export equals playback. With an
+[arpeggiator](#arpeggiator) set to Tool, the arpeggio keeps the pitches but not
+the place of each event.
+
+#### Convert a match
+
+This needs a computer with Python 3 and a match exported by AllegianceCore: a
+folder with `battle.json`, `events.json`, `shots.ndjson.gz`, `missiles.ndjson.gz`
+and `explosions.ndjson.gz`. Save a song with one or more Battle tracks, then put
+the list into a copy of it:
+
+```sh
+python3 tools/battle2tfly.py EXPORT --from 142 --to 202 --into song.tfly -o new.tfly
+python3 tools/battle2tfly.py EXPORT --cuts cuts.txt --into song.tfly -o trailer.tfly
+```
+
+Without a cut list the listener stands back from the middle of the busiest
+place. A cut list has one line for each shot of a film, so the sound follows
+the camera:
+
+```text
+song second 41.0 to 54.0 = match second 242.0 to 255.0, sector NAME, listener at 0 300 2500 looking at 0 0 0
+```
+
+End a line with `moving to X Y Z looking at X Y Z` for a travelling camera, or
+write `listener path FILE` and give seven numbers a line: match second, place
+and the point it looks at. The script joins the single shots of a burst, keeps
+at most eight events a second of each kind (`--each`) and prints what it
+dropped. The list holds numbers only, no names of players, ships or places.
+
+No match at hand? `python3 tools/fake_battle.py FOLDER --seed 5` invents one
+with a cut list in `FOLDER/cuts.txt`.
 
 ### Explore the new tools
 
@@ -3638,6 +3713,29 @@ novelty (one minus the learned probability of the selected pitch) and
 density (fraction of the last 16 local steps played). All are 0–1.
 Inactive signals are zero.
 
+In v7 and v8, `#tf-battle scene track type` takes the 23 integers below, with
+type 20 for Battle or 0 for inactive settings. Older readers see Tracker and
+lose the record on resave.
+
+| Fields in order | Ranges | Defaults |
+| --- | --- | --- |
+| Nine switches: shot burst, launch, missile hit, small, middle and large blast, station hit, station lost, gate jump | each 0/1 | `1 1 1 1 1 1 1 1 1` |
+| Clock, end, snap %, grid, gap, longest in sixteenths | 0/1 (seconds, tempo), 0/1 (stop, repeat), 0–100, 0–5 (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), 1–16, 1–32 | `0 1 100 3 2 4` |
+| Pitch, range, octave, distance, width %, feel %, weakest, accent % | 0–3 (figure, left-right, strength, root), 1–24, −3–3, 0–3 (nothing, octave, filter, both), 0–100, 0–100, 1–127, 0–100 | `0 10 0 2 70 70 1 0` |
+
+`#tf-battle-mod` uses the fields of `mod` for inputs 490–505. For zero-based
+track `t`, `490 + 2*t` is the intensity of the fight and the next one the last
+blow. Both are 0–1 and zero without a list.
+
+One list belongs to the whole song. `#tf-fight count length bpm` holds 1–4096
+events, the milliseconds until it repeats (1000–1048575) and the tempo at which
+the Tempo clock runs in real time (40–300). `#tf-fight-hits index` lines follow
+with up to 18 words each, starting at that event. A word is 12 lowercase hex
+digits: five for milliseconds, one for the kind (0–8 as above), two each for
+strength 1–127, side 0–127 (64 is the middle) and distance 0–127 (0 is near).
+Times never decrease. The fullest list takes about 58 KB. A song with a
+damaged or incomplete list does not load.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -3748,6 +3846,13 @@ Fill. It writes `build/tutorial2.wav` and eight 24-bit track files.
 [`tools/tutorial4.c`](../tools/tutorial4.c) builds Slip Angle Wide from the Slip Angle
 score with a stereo placement. `make tutorial4-test` checks regeneration, runs the Slip
 Angle checks on it and requires a wide but mono-safe master.
+
+[`tools/battle.c`](../tools/battle.c) builds Proving Ground without its match,
+[`tools/fake_battle.py`](../tools/fake_battle.py) invents the match from a seed and
+[`tools/battle2tfly.py`](../tools/battle2tfly.py) puts it in. `make battle-song`
+writes the song. `make battle-test` checks regeneration, the converter, timing
+from every scene and row, stick, accent and format. To measure any song use
+`build/battle-test --measure SONG`.
 
 [`tools/tutorial3.c`](../tools/tutorial3.c) builds Rime Meridian.
 `make tutorial3-test` checks regeneration, the grid, caption timing,

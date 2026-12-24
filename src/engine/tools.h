@@ -9,6 +9,13 @@ static inline uint32_t random_word(uint32_t *seed) {
     return *seed=x;
 }
 
+// Notes above this stream carry their own place: pan and darkness.
+enum { PLACED=256 };
+static inline int place(int pan, int dark) { return PLACED+(pan+100)*128+dark; }
+void battle_reset(Engine *e, int t);
+void battle_edit(Engine *e, int t);
+void battle_control(Engine *e, int t);
+void battle_hits(Engine *e, int t);
 void duet_reset(Engine *e, int t);
 void duet_control(Engine *e, int t);
 void duet_step(Engine *e, int t);

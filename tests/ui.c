@@ -311,7 +311,7 @@ static int tool_parameter(int type, int row) {
                           {MAP_R,MAP_RATE,MAP_RANGE},{CELL_RULE,CELL_RATE,CELL_CAP},
                           {MASSES,SPRING_TENSION,PLUCK_RATE},{MAGNETS,MAGNET_PULL,MAGNET_DRAG},
                           {GRID_SIZE,GRAIN_RATE,GRAIN_CAP},{BIRTH_RATE,CHASE_BARS,BALANCE},
-                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY}};
+                          {LEARN_MODE,TEMPERATURE,PLAY_DENSITY},{FIGHT_PITCH,FIGHT_GRID,FIGHT_GAP}};
     return fields[type][row];
 }
 
@@ -1269,7 +1269,8 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,MENU); play_blocks(&u,&e,1);
     assert(!u.picker && !u.menu && !e.audition && !memcmp(&song,&e.song,sizeof song));
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
-    assert(u.pick==11); press(&u,R); assert(u.pick==SOURCES-1);
+    assert(u.pick==11); press(&u,R); assert(pick_order[u.pick]==MARKOV);
+    press(&u,RIGHT); assert(u.pick==SOURCES-1);
     press(&u,RIGHT); assert(u.pick==0);
     press(&u,CLEAR);
     choose(&u,REMOVE_TRACK);
@@ -5612,7 +5613,7 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
         const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE"};
         const char *tags[]={"WRITE","CHAOS","CHAOS","PHYSICS","PHYSICS","CHAOS","PHYSICS","WRITE",
             "TEXTURE","TEXTURE","TEXTURE","RHYTHM","RHYTHM","RHYTHM","RHYTHM","RHYTHM",
-            "PHYSICS","PHYSICS","PHYSICS","WRITE"};
+            "PHYSICS","PHYSICS","PHYSICS","WRITE","WRITE"};
         for (int i=0; i<SOURCES; i++) {
             u.pick=i;
             if (!small && !(i%PICK_PAGE)) {
@@ -6164,7 +6165,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
         fprintf(list,"| %s / %s | %s / %s |\n",m.axis[0].name,m.axis[1].name,m.axis[2].name,m.axis[3].name);
         assert(!strcmp(m.mode,"STEER"));
         assert(m.axis[1].flick==(j==BOUNCING_BALL || j==SPRING_CHAIN ||
-               j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV));
+               j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV || j==BATTLE));
         for (int k=0; k<4; k++) {
             assert(m.axis[k].name && m.axis[k].min<=m.axis[k].max);
             u.sticks.word[0]=pad_set(PAD_STEER,k,-52);
@@ -7031,7 +7032,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
     for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
-        assert(u.choice==songs[i].file && file_index(u.choice)==16+9+i); // +1: TUTORIAL 4 is listed after TUTORIAL 3
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+10+i); // +2: TUTORIAL 4 and BATTLE are listed after TUTORIAL 3
         snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
         capture(&u,surface,r,path);
         assert(shown(songs[i].label));
@@ -7153,13 +7154,126 @@ static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
     ui_draw(&u,r,0);
     assert(shown("TUTORIAL 4"));
     capture(&u,surface,r,"../tutorial4-load.bmp");
+    press(&u,RIGHT); assert(u.choice==BATTLE_FILE);
     press(&u,RIGHT); assert(u.choice==KIT_FILE);
-    press(&u,LEFT); assert(u.choice==TUTORIAL4_FILE);
+    press(&u,LEFT); press(&u,LEFT); assert(u.choice==TUTORIAL4_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL4_FILE && song_bars(&u.song)==92);
     ui_finish(&u);
     remove("settings.cfg");
     assert(!chdir("../.."));
+}
+
+// The example song, every picture of its tool in both layouts, the X groups,
+// its settings and the line that explains a missing battle.
+static void battle_test(SDL_Surface *surface, SDL_Renderer *normal) {
+    static Song song;
+    static UI u;
+    static Engine e;
+    memset(&q,0,sizeof q);
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE-file_index(BATTLE_FILE); i++) press(&u,LEFT);
+    assert(u.choice==BATTLE_FILE);
+    ui_draw(&u,normal,0);
+    assert(shown("BATTLE"));
+    capture(&u,surface,normal,"../battle-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==BATTLE_FILE && u.song.arrangement.length==6 && u.song.battle.count);
+    play_blocks(&u,&e,1);
+    assert(e.song.battle.id==u.song.battle.id && !memcmp(&e.song.battle,&u.song.battle,sizeof(Battle)));
+    for (int small=0; small<2; small++) {
+        press(&u,START);
+        // Into the first skirmish, about ten seconds.
+        assert(play_blocks(&u,&e,1900)>.01f);
+        ui_update(&u);
+        SDL_Surface *s=small ? small_surface : surface;
+        SDL_Renderer *r=small ? small_renderer : normal;
+        const char *name[][2]={{"../battle-play.bmp","../small-battle-play.bmp"},{"../battle-source.bmp","../small-battle-source.bmp"},
+            {"../battle-source-low.bmp","../small-battle-source-low.bmp"},{"../battle-picker.bmp","../small-battle-picker.bmp"},
+            {"../battle-silent.bmp","../small-battle-silent.bmp"},{"../battle-silent-play.bmp","../small-battle-silent-play.bmp"},
+            {"../battle-help.bmp","../small-battle-help.bmp"}};
+        u.prefs.ui_scale=small ? UI_SMALL : UI_NORMAL;
+        ui_layout(&u,r);
+        u.message_until=0;
+        while (u.track!=1) press(&u,u.track<1 ? RIGHT : LEFT);
+        // Wait for a shot, so the picture shows a lit note.
+        for (int i=0; i<400 && u.live.scene[1].fight.flash[SHOT_BURST]<.7f; i++) play_blocks(&u,&e,1);
+        assert(u.live.scene[1].fight.flash[SHOT_BURST]>=.7f && u.live.scene[1].fight.heat>0);
+        capture(&u,s,r,name[0][small]);
+        choose(&u,SOURCE);
+        assert(u.screen==SOURCE);
+        tool_field(&u,HEAR_KIND);
+        for (int i=0; i<400 && u.live.scene[1].fight.flash[SHOT_BURST]<.7f; i++) play_blocks(&u,&e,1);
+        u.message_until=0;
+        capture(&u,s,r,name[1][small]);
+        assert(shown("SHOT BURSTS") && shown("HEAR"));
+        int *p=u.song.source[1].param;
+        Source before=u.song.source[1];
+        for (int f=HEAR_KIND; f<SETTINGS; f++) {
+            tool_field(&u,f);
+            int old=p[f];
+            chord(&u,EDIT,old==source_max[f] ? LEFT : RIGHT);
+            assert(p[f]!=old);
+            play_blocks(&u,&e,1);
+            assert(e.song.source[1].param[f]==p[f]);
+            chord(&u,MENU,LEFT);
+            assert(p[f]==old);
+            play_blocks(&u,&e,1);
+        }
+        u.message_until=0;
+        capture(&u,s,r,name[2][small]);
+        // X walks through six groups and comes back to shots only. Undo too.
+        int sets[6];
+        for (int i=0; i<6; i++) {
+            press(&u,AUDITION);
+            sets[i]=0;
+            for (int k=0; k<BATTLE_KINDS; k++) sets[i]|=p[HEAR_KIND+k]<<k;
+            for (int j=0; j<i; j++) assert(sets[j]!=sets[i]);
+            play_blocks(&u,&e,1);
+        }
+        assert(sets[5]==1<<SHOT_BURST && !memcmp(&before,&u.song.source[1],sizeof before));
+        chord(&u,MENU,LEFT);
+        assert(memcmp(&before,&u.song.source[1],sizeof before));
+        chord(&u,MENU,RIGHT);
+        assert(!memcmp(&before,&u.song.source[1],sizeof before));
+        play_blocks(&u,&e,1);
+        press(&u,HELP);
+        capture(&u,s,r,name[6][small]);
+        assert(shown("NEXT GROUP OF EVENTS TO HEAR"));
+        press(&u,CLEAR);
+        u.screen=HOME;
+        press(&u,AUDITION);
+        assert(u.picker==SOURCE_PICKER && pick_order[u.pick]==BATTLE);
+        play_blocks(&u,&e,20);
+        freeze_ticks=true;
+        capture(&u,s,r,name[3][small]);
+        freeze_ticks=false;
+        press(&u,CLEAR);
+        play_blocks(&u,&e,1);
+        // Without a list the track is silent and says so on both pages.
+        static Battle saved;
+        saved=u.song.battle;
+        u.song.battle=(Battle){0};
+        capture(&u,s,r,name[5][small]);
+        assert(shown("NO BATTLE") && shown("SILENT"));
+        u.screen=SOURCE;
+        capture(&u,s,r,name[4][small]);
+        assert(shown("NO BATTLE IN THIS SONG"));
+        u.song.battle=saved;
+        u.screen=HOME;
+        press(&u,START); play_blocks(&u,&e,1);
+    }
+    ui_layout(&u,normal);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Battle song, both layouts, every setting, X groups, undo and the missing list passed");
 }
 
 static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
@@ -7325,6 +7439,7 @@ int main(void) {
     bach_test(s,r);
     metal_test(s,r);
     tutorial4_test(s,r);
+    battle_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);
