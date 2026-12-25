@@ -94,9 +94,8 @@ static int *tool(int t, int type, const char *name, int db, int follow) {
     return p;
 }
 
-static void begin(const char *title, int bpm, int n, int per_chord, int seed) {
+static void begin(int bpm, int n, int per_chord, int seed) {
     song_init(&s);
-    snprintf(s.title,sizeof s.title,"%s",title);
     memset(busy,0,sizeof busy);
     instruments=0;
     s.bpm=bpm; s.root=62; s.scale=MINOR; s.seed=seed;
@@ -143,7 +142,7 @@ static void hall(int size, int delay) {
 // ---- Menu: far away, then the whole fleet, then far away again ---------------------------------
 
 static void menu(void) {
-    begin("ALDERAN MENU",65,32,1,1001);
+    begin(65,32,1,1001);
     int boom=sound("808 kick",0,0), timp=sound("Timpani Soft",0,2), wash_l=sound("Rain crash",-55,2), wash_r=sound("Dusk crash",55,2);
     for (int b=0; b<32; b++) {
         int full=b>=16 && b<24;
@@ -209,7 +208,7 @@ static void menu(void) {
 // ---- Hangar: a workshop that never stops -------------------------------------------------------
 
 static void hangar(void) {
-    begin("READY ROOM",98,40,2,1002);
+    begin(98,40,2,1002);
     int kick=sound("Dust kick",0,1), hat=sound("Dust hat",30,-2), rim=sound("Stick rim",-28,-3), tap=sound("Log tap",42,-3);
     for (int b=0; b<40; b++) {
         if (b<8) { if (b>=4) put(DRUMS_T,16*b,kick,60,60,2); continue; }
@@ -271,7 +270,7 @@ static void hangar(void) {
 // ---- Patrol: nobody there yet ------------------------------------------------------------------
 
 static void patrol(void) {
-    begin("LONG WATCH",65,32,1,1003);
+    begin(65,32,1,1003);
     int boom=sound("808 kick",0,0), far=sound("808 tom",-40,0);
     for (int b=0; b<32; b++) {
         if (!(b%2)) put(DRUMS_T,16*b,boom,60,b<8 ? 40 : 56,6);
@@ -318,7 +317,7 @@ static void patrol(void) {
 // ---- Battle: the same music at twice the speed -------------------------------------------------
 
 static void battle(void) {
-    begin("CONTACT",130,64,2,1004);
+    begin(130,64,2,1004);
     int kick=sound("Clay kick",0,1), hat=sound("Shut hat",-40,0), open=sound("Open hat",40,0), clap=sound("Hand clap",12,-1);
     int *p=edit(kick);
     p[CUTOFF]=6500; p[SWEEP]=74; p[CLICK]=29; p[DRIVE]=62; p[BODY]=94; p[LENGTH]=58;

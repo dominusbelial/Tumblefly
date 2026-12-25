@@ -7174,7 +7174,7 @@ static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
         assert(shown(game[i]));
     }
     press(&u,EDIT); press(&u,EDIT);
-    assert(u.file==GAME_BATTLE_FILE && !strcmp(u.song.title,"CONTACT"));
+    assert(u.file==GAME_BATTLE_FILE && u.song.bpm==130 && !*u.song.title);
     choose(&u,LOAD_SONG);
     for (int i=0; i<NEW_FILE && u.choice!=GAME_BATTLE_FILE; i++) press(&u,RIGHT);
     press(&u,RIGHT); assert(u.choice==KIT_FILE);

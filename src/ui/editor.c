@@ -3102,6 +3102,10 @@ static void vary_action(UI *u, int action) {
     else if (u->active_file==MACHINES_FILE) strcpy(title,"Greenhouse Clock");
     else if (u->active_file==GAMES_FILE) strcpy(title,"Back Room");
     else if (u->active_file==NATURE_FILE) strcpy(title,"Storm Tide");
+    else if (u->active_file==GAME_MENU_FILE) strcpy(title,"Alderan Menu");
+    else if (u->active_file==GAME_HANGAR_FILE) strcpy(title,"Ready Room");
+    else if (u->active_file==GAME_PATROL_FILE) strcpy(title,"Long Watch");
+    else if (u->active_file==GAME_BATTLE_FILE) strcpy(title,"Contact");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
