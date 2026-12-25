@@ -389,6 +389,10 @@ static void song_path(char path[64], int file) {
     else if (file==MACHINES_FILE) strcpy(path,"songs/machines.tfly");
     else if (file==GAMES_FILE) strcpy(path,"songs/games.tfly");
     else if (file==NATURE_FILE) strcpy(path,"songs/nature.tfly");
+    else if (file==GAME_MENU_FILE) strcpy(path,"songs/game-menu.tfly");
+    else if (file==GAME_HANGAR_FILE) strcpy(path,"songs/game-hangar.tfly");
+    else if (file==GAME_PATROL_FILE) strcpy(path,"songs/game-patrol.tfly");
+    else if (file==GAME_BATTLE_FILE) strcpy(path,"songs/game-battle.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -424,6 +428,10 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==MACHINES_FILE) return "MACHINES";
     if (file==GAMES_FILE) return "GAMES";
     if (file==NATURE_FILE) return "NATURE";
+    if (file==GAME_MENU_FILE) return "ALDERAN MENU";
+    if (file==GAME_HANGAR_FILE) return "READY ROOM";
+    if (file==GAME_PATROL_FILE) return "LONG WATCH";
+    if (file==GAME_BATTLE_FILE) return "CONTACT";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";

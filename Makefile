@@ -19,7 +19,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 
 ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
 
-test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test battle-test machines-test games-test nature-test
+test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test battle-test machines-test games-test nature-test gamemusic-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -93,7 +93,7 @@ sanitize: fuzz-test
 	$(MAKE) test CFLAGS="$(SANFLAGS)"
 
 # Damaged songs and live edits with a fixed seed, about a minute.
-FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start battle machines games nature
+FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start battle machines games nature game-menu game-hangar game-patrol game-battle
 FUZZ_ROUNDS ?= 90
 .PHONY: fuzz-test
 fuzz-test:
@@ -132,7 +132,7 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/battle.tfly app/songs/machines.tfly app/songs/games.tfly app/songs/nature.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/battle.tfly app/songs/machines.tfly app/songs/games.tfly app/songs/nature.tfly app/songs/game-menu.tfly app/songs/game-hangar.tfly app/songs/game-patrol.tfly app/songs/game-battle.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -DCODEC_DRC_TEST -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/codec_drc.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
@@ -156,6 +156,7 @@ ui-test: readme-check
 	cmp app/songs/machines.tfly build/ui-fixture/songs/machines.tfly
 	cmp app/songs/games.tfly build/ui-fixture/songs/games.tfly
 	cmp app/songs/nature.tfly build/ui-fixture/songs/nature.tfly
+	for name in menu hangar patrol battle; do cmp app/songs/game-$$name.tfly build/ui-fixture/songs/game-$$name.tfly || exit 1; done
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
 	./build/audio-test
@@ -168,6 +169,7 @@ endif
 # Keep songs and user samples across rebuilds.
 .PHONY: clean
 clean:
+	$(RM) -r build/gamemusic build/gamemusic-songs
 	$(RM) build/compose-nature build/nature-test build/nature.tfly
 	$(RM) build/compose-games build/games-test build/games.tfly
 	$(RM) build/compose-machines build/machines-test build/machines.tfly
@@ -295,6 +297,19 @@ nature-test: nature-build
 	cmp app/songs/nature.tfly build/nature.tfly
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=generate_note -o build/nature-test tests/nature.c $(ENGINE) -lm
 	./build/nature-test app/songs/nature.tfly
+
+# The songs of the game AllegianceCore, without the parts that were recorded from another instrument.
+.PHONY: gamemusic-songs gamemusic-build gamemusic-test
+gamemusic-build:
+	mkdir -p build/gamemusic-songs
+	$(CC) $(CFLAGS) $(WARN) -o build/gamemusic tools/gamemusic.c $(ENGINE) -lm
+	./build/gamemusic - build/gamemusic-songs
+
+gamemusic-songs: gamemusic-build
+	for name in menu hangar patrol battle; do cp build/gamemusic-songs/$$name.tfly app/songs/game-$$name.tfly || exit 1; done
+
+gamemusic-test: gamemusic-build
+	for name in menu hangar patrol battle; do cmp app/songs/game-$$name.tfly build/gamemusic-songs/$$name.tfly || exit 1; done
 
 .PHONY: vary vary-gates
 vary: build/vary

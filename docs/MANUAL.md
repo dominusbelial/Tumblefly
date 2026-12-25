@@ -552,8 +552,8 @@ File operations are available through the menu.
 
 ### Baroque preludes
 
-In **Menu → Load Song**, move right ten times from 16 for
-[BACH](../app/songs/bach.tfly) or eleven for [BACH WTC](../app/songs/bach-wtc.tfly).
+In **Menu → Load Song**, move right fourteen times from 16 for
+[BACH](../app/songs/bach.tfly) or fifteen for [BACH WTC](../app/songs/bach-wtc.tfly).
 Press **A** twice, then **Start**. Turn on **Captions** in the menu to
 follow the changes of register. Both songs use Werckmeister III with A4
 at 415 Hz. They need no sound pack. Save your edits to a numbered slot.
@@ -569,7 +569,7 @@ See [the score credits](../CREDITS) and [the playing guide](#baroque-keyboards).
 
 ### Bright Calls
 
-Open **Menu → Load Song**. Move right twelve times from slot 16, one
+Open **Menu → Load Song**. Move right sixteen times from slot 16, one
 past BACH WTC. Load [BRIGHT CALLS](../app/songs/bright-calls.tfly) with
 **A** twice. Turn on captions and press **Start**. Leave two seconds
 for the pickup. Both nine-bar scenes play the opening of Brandenburg
@@ -585,7 +585,7 @@ editing a phrase changes both performances.
 
 ### Winter
 
-Choose **Menu → Load Song**, go **Right** thirteen times from 16 and press
+Choose **Menu → Load Song**, go **Right** seventeen times from 16 and press
 **A** twice. Turn on **Captions**, press **Start** and tap **L** from
 PLAY to follow the concerto in VIEW. Save a numbered copy before editing.
 All three movements share Vallotti, reference C, A4 at 415 Hz.
@@ -624,7 +624,7 @@ See the [edition and editorial notes](../CREDITS).
 
 ### Kellner Fantasia
 
-From slot 16 in **Menu → Load Song**, go **Right** fourteen times, then
+From slot 16 in **Menu → Load Song**, go **Right** eighteen times, then
 press **A** twice and **Start**. With Captions on, tap **L** for VIEW.
 [Kellner’s Fantasia in D](../app/songs/kellner.tfly) uses two tracks for
 one lute. In PHRASE, each lane follows one course. Try shortening a GAT
@@ -648,7 +648,7 @@ semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
 
 ### Le Vertigo
 
-In **Menu → Load Song**, go **Right** fifteen times from 16 or **Left**
+In **Menu → Load Song**, go **Right** nineteen times from 16 or **Left**
 sixteen times from DEMO. Choose LE VERTIGO and press **A** twice, then
 **Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
 to follow the stops in VIEW. Save edits to a numbered slot.
@@ -675,7 +675,7 @@ titles this piece *Le Vertigo*.
 
 ### Rameau Prelude
 
-Open **Menu → Load Song**, go **Right** sixteen times from 16 or **Left**
+Open **Menu → Load Song**, go **Right** twenty times from 16 or **Left**
 fifteen times from DEMO, and press **A** twice. Start playback with
 **Start**. Switch on **Menu → System → Captions** and tap **L** from
 PLAY for both lines. Save a numbered copy to edit.
@@ -713,7 +713,7 @@ the same single stop with 5 dB less trim for the final chord.
 
 ### Bach Fugue
 
-Choose **Menu → Load Song**, move **Right** seventeen times from 16 and press
+Choose **Menu → Load Song**, move **Right** twenty-one times from 16 and press
 **A** twice. [BACH FUGUE](../app/songs/bach-fugue.tfly) plays the complete
 Allegro fugue from Bach’s Toccata in E minor, BWV 914. Turn on
 **Menu → System → Captions**, press **Start** and tap **L** on PLAY
@@ -749,7 +749,7 @@ slot. [Entry times](reports/TF-M62-LISTEN.md) · [Score credits](../CREDITS)
 
 ### Horn Rondo
 
-Choose **Menu → Load Song** and press **Right** eighteen times from 16. Press **A**
+Choose **Menu → Load Song** and press **Right** twenty-two times from 16. Press **A**
 twice and **Start**. Switch on Captions and tap **L** from PLAY for both lines.
 The first five eighths leave room for the pickup. Each bar has two groups
 of three eighths. At 168 BPM the dotted quarter moves at 112.
@@ -769,7 +769,7 @@ at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
 
 ### Goldberg Var. 1
 
-Choose **Menu → Load Song** and go **Right** nineteen times from 16
+Choose **Menu → Load Song** and go **Right** twenty-three times from 16
 or **Left** twelve times from DEMO. Press **A** twice and **Start**.
 Enable **Captions** and tap **L** from PLAY to see the cues. The [song](../app/songs/goldberg-1.tfly)
 contains just Variation 1 of Bach’s Goldberg Variations, BWV 988.
@@ -796,7 +796,7 @@ the transcription against playback. After `./build.sh desktop`, run
 
 ### Courante
 
-Go **Right** twenty times from 16 or **Left** eleven times from DEMO
+Go **Right** twenty-four times from 16 or **Left** eleven times from DEMO
 to **COURANTE**. Press **A** twice,
 then **Start**. Tap **L** from PLAY with captions on to follow the voices.
 ARRANGE A and B play bars 1–16, C and D play bars 17–32. Each scene starts
@@ -849,7 +849,7 @@ numbered slot to keep your changes. [Start a joropo](TUTORIAL.md#start-a-joropo)
 
 ### KIT DEMO
 
-From 16 press **Right** nine times, then **A** twice and **Start**.
+From 16 press **Right** thirteen times, then **A** twice and **Start**.
 [KIT DEMO](../app/songs/kit-demo.tfly) needs no sound pack. Scenes A–G
 play the feet, two snares, toms, hats, rides, crashes and effects.
 H–K pair four Pluck sounds with their amps. L repeats two bars of the
@@ -922,6 +922,15 @@ a slower one in the bass, T3 plays slime paths on marimba and T4 lightning on gl
 The kit and the pad are ordinary Tracker parts. The tide of T5 also opens the filter of
 the pad. See
 [Call a bolt, move a moon, feed the paths](#call-a-bolt-move-a-moon-feed-the-paths).
+
+Press **Right** nine to twelve times from 16 for the four songs of the game
+AllegianceCore. They share one melody and loop without an end.
+[Alderan Menu](../app/songs/game-menu.tfly) and
+[Ready Room](../app/songs/game-hangar.tfly) play in its menu and hangar,
+[Long Watch](../app/songs/game-patrol.tfly) and
+[Contact](../app/songs/game-battle.tfly) in flight. The last two have the same
+length, chords and tune, one at 65 BPM and one at 130. All but Contact need the
+optional sound pack. In the game a recorded second instrument plays along.
 
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
@@ -4224,6 +4233,11 @@ sticks, eleven minutes of each tool, the song format and the loudness of the exa
 `make nature-test` checks regeneration, four thousand bolts, the return stroke on the
 beat, the water against the formula of two moons, paths that settle, the sticks, eleven
 minutes of each tool, the song format and the loudness of the example.
+
+[`tools/gamemusic.c`](../tools/gamemusic.c) builds the four songs of AllegianceCore.
+`make gamemusic-songs` writes them and `make gamemusic-test` checks regeneration. With a
+sound pack it also renders them, and [`tools/gamemusic_mix.c`](../tools/gamemusic_mix.c)
+adds a second instrument and closes the loop.
 
 [`tools/tutorial3.c`](../tools/tutorial3.c) builds Rime Meridian.
 `make tutorial3-test` checks regeneration, the grid, caption timing,

@@ -4,7 +4,7 @@
 // same length, chords and tune, so a game can fade from one to the other at any time.
 // Each song also gives a list of notes for a second instrument, mixed in by tools/gamemusic_mix.c.
 // Build: gcc -O3 -std=c11 -Wall -Wextra -ffp-contract=off -o build/gamemusic tools/gamemusic.c src/engine/*.c -lm
-// Run:   build/gamemusic PACK_DIR OUT_DIR [menu|hangar|patrol|battle]
+// Run:   build/gamemusic PACK_DIR OUT_DIR [menu|hangar|patrol|battle]. With - as PACK_DIR it only writes the songs.
 #include "../src/engine/presets.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -412,10 +412,11 @@ static void battle(void) {
 
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*make)(void); } song[]={{"menu",menu},{"hangar",hangar},{"patrol",patrol},{"battle",battle}};
-    if (argc<3) { fprintf(stderr,"Usage: gamemusic PACK_DIR OUT_DIR [song]\n"); return 2; }
+    if (argc<3) { fprintf(stderr,"Usage: gamemusic PACK_DIR|- OUT_DIR [song]\n"); return 2; }
     Bank bank={0};
+    bool render=strcmp(argv[1],"-");
     song_init(&s);
-    if (!bank_scan(&bank,"app/samples",&s,false) || !pack_load(&bank,argv[1])) { fprintf(stderr,"Need app/samples and the sound pack in %s/soundpack\n",argv[1]); return 1; }
+    if (render && (!bank_scan(&bank,"app/samples",&s,false) || !pack_load(&bank,argv[1]))) { fprintf(stderr,"Need app/samples and the sound pack in %s/soundpack\n",argv[1]); return 1; }
     for (int i=0; i<4; i++) if (argc<4 || !strcmp(argv[3],song[i].name)) {
         char path[4096], error[128]="";
         snprintf(path,sizeof path,"%s/%s.notes",argv[2],song[i].name);
@@ -425,6 +426,7 @@ int main(int argc, char **argv) {
         fclose(second);
         snprintf(path,sizeof path,"%s/%s.tfly",argv[2],song[i].name);
         if (!song_save(&s,path) || !song_load(&s,path,error,sizeof error)) { fprintf(stderr,"Cannot write %s: %s\n",path,error); return 1; }
+        if (!render) continue;
         snprintf(path,sizeof path,"%s/%s.raw.wav",argv[2],song[i].name);
         Plan plan;
         Engine *e=malloc(sizeof *e);

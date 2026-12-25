@@ -2990,12 +2990,13 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             // Share the interval before FORCES among the new songs and DIALOGUE.
             if ((u->choice>=CALLS_FILE && u->choice<TUTORIAL4_FILE) || u->choice==DIALOGUE_FILE)
                 pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(TUTORIAL4_FILE-CALLS_FILE+1);
-            // TUTORIAL 4, BATTLE, MACHINES, GAMES and NATURE sit between TUTORIAL 3 and the kit.
+            // TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE and the game songs sit between TUTORIAL 3 and the kit.
             if (u->choice==TUTORIAL4_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+TUTORIAL2_FILE/4;
             if (u->choice==BATTLE_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+3*TUTORIAL2_FILE/8;
             if (u->choice==MACHINES_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+7*TUTORIAL2_FILE/16;
             if (u->choice==GAMES_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+15*TUTORIAL2_FILE/32;
-            if (u->choice==NATURE_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+31*TUTORIAL2_FILE/64;
+            if (u->choice>=NATURE_FILE && u->choice<NEW_FILE)
+                pos=TUTORIAL2_FILE*(6*last+1)/2+31*TUTORIAL2_FILE/64+(u->choice-NATURE_FILE)*TUTORIAL2_FILE/(64*(NEW_FILE-NATURE_FILE));
             if (u->choice==BACH_FILE || u->choice==WTC_FILE)
                 pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }

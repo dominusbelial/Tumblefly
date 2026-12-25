@@ -7041,7 +7041,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
     for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
-        assert(u.choice==songs[i].file && file_index(u.choice)==16+13+i); // +5: TUTORIAL 4, BATTLE, MACHINES, GAMES and NATURE are listed after TUTORIAL 3
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+17+i); // +9: TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE and the four game songs are listed after TUTORIAL 3
         snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
         capture(&u,surface,r,path);
         assert(shown(songs[i].label));
@@ -7167,8 +7167,18 @@ static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
     press(&u,RIGHT); assert(u.choice==MACHINES_FILE);
     press(&u,RIGHT); assert(u.choice==GAMES_FILE);
     press(&u,RIGHT); assert(u.choice==NATURE_FILE);
+    static const char *const game[]={"ALDERAN MENU","READY ROOM","LONG WATCH","CONTACT"};
+    for (int i=0; i<4; i++) {
+        press(&u,RIGHT); assert(u.choice==GAME_MENU_FILE+i);
+        ui_draw(&u,r,0);
+        assert(shown(game[i]));
+    }
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==GAME_BATTLE_FILE && !strcmp(u.song.title,"CONTACT"));
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE && u.choice!=GAME_BATTLE_FILE; i++) press(&u,RIGHT);
     press(&u,RIGHT); assert(u.choice==KIT_FILE);
-    for (int i=0; i<5; i++) press(&u,LEFT);
+    for (int i=0; i<9; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL4_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL4_FILE && song_bars(&u.song)==92);
