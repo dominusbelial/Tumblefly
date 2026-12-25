@@ -335,6 +335,16 @@ void simple_randomise(UI *u) {
             // Who strikes and how often belongs to the song.
             p[SKIN_LAYOUT]=(p[SKIN_LAYOUT]+1+roll%3)%4; p[SKIN_MARKS]=4+roll/5%3; p[SKIN_SPOT]=20+roll/7%71;
             p[SKIN_WANDER]=roll/11%61; p[SKIN_RING]=30+roll/13%41; p[SKIN_SPREAD]=1+roll/17%3;
+        } else if (type==LIGHTNING) {
+            p[BOLT_SKY]=(p[BOLT_SKY]+1+roll%99)%100; p[BOLT_STEPS]=8+roll/5%7; p[BOLT_FORKS]=1+roll/7%5;
+            p[BOLT_JAG]=15+roll/11%61; p[BOLT_RANGE]=10+roll/13%10; p[BOLT_AGAIN]=roll/17%3;
+        } else if (type==TIDES) {
+            // The moons keep their rounds, so the length of a tide stays.
+            p[TIDE_PHASE]=(p[TIDE_PHASE]+1+roll%15)%16; p[TIDE_PULL]=35+roll/5%61; p[TIDE_MARKS]=5+roll/7%5;
+            p[TIDE_SPREAD]=1+roll/11%3; p[TIDE_WIND]=roll/13%51;
+        } else if (type==SLIME) {
+            p[SLIME_PLACES]=(p[SLIME_PLACES]+1+roll%99)%100; p[SLIME_SPOTS]=5+roll/7%4; p[SLIME_COUNT]=2+roll/11%5;
+            p[SLIME_FOLLOW]=40+roll/13%51; p[SLIME_SPREAD]=1+roll/17%3;
         } else if (type==BATTLE) {
             // The kinds decide the role of the track, so they stay. A track
             // that booms on the root keeps doing so.
@@ -358,7 +368,7 @@ void simple_randomise(UI *u) {
         int patch=main_sound(s,t);
         if (patch==EMPTY) continue;
         int wave=s->instrument[patch].param[TYPE];
-        bool kit=(type==GEARS && p[GEAR_DRUMS]) || (type==MARBLES && p[RUN_NOTES]==RUN_DRUMS);
+        bool kit=(type==GEARS && p[GEAR_DRUMS]) || (type==MARBLES && p[RUN_NOTES]==RUN_DRUMS) || (type==SLIME && p[SLIME_NOTES]);
         if (kit || (!type && (uses_sample(wave) || wave==NOISE || wave==DRUM || wave==MEMBRANE ||
                       preset_category(&s->instrument[patch])>=CAT_808))) {
             // Vary the room send slightly without replacing a kit or recording.

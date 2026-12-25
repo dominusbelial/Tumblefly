@@ -22,7 +22,7 @@ a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
 notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
 wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**),
 two chasing populations (**Predator-Prey**), replies to your playing
-(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**), marbles that flip switches ([**Marble Run**](#drop-marbles-break-a-rack-strike-a-skin)), a break on a table (**Billiards**), waves on a drum (**Drum Skin**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**), marbles that flip switches ([**Marble Run**](#drop-marbles-break-a-rack-strike-a-skin)), a break on a table (**Billiards**), waves on a drum (**Drum Skin**), a bolt that runs into the bar ([**Lightning**](#call-a-bolt-move-a-moon-feed-the-paths)), water under two moons (**Tides**), foragers that settle on a path (**Slime Paths**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -274,7 +274,7 @@ For example, Tumbler can play Oak Pluck using the Pluck engine.
 A **preset** is a ready-made sound. **Instrument** on a tracker step
 selects a numbered sound in the song. Compact tiles shorten some tool
 names. For example, Double means Double Pendulum, Pred-Prey means
-Predator-Prey and Marbles means Marble Run. The TOOL title and picker show the full names.
+Predator-Prey, Marbles means Marble Run and Slime means Slime Paths. The TOOL title and picker show the full names.
 
 | Tab | What you can do |
 | --- | --- |
@@ -389,7 +389,7 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | 1/4 · Write, Chaos, Physics | Tracker, Butterfly, Double Pendulum, Tumbler | Pendulums, Logistic Map, Bouncing Ball, Loop |
 | 2/4 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
 | 3/4 · Physics, Write, Rhythm, Texture | Spring Chain, Magnet Pendulum, Predator-Prey, Pinball | Markov Learner, Battle, Gears, Growing Plant |
-| 4/4 · Physics, Rhythm | Billiards, Drum Skin, Marble Run | |
+| 4/4 · Physics, Rhythm, Texture | Billiards, Drum Skin, Marble Run, Lightning | Tides, Slime Paths |
 
 **X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted tool
@@ -436,8 +436,11 @@ track hears stay, and so does a track that plays the root. On Gears it changes
 teeth and notes, on Pinball the table, its bumpers and the ball, and on Growing Plant
 the seedling, rule and intervals. On Marble Run it changes switches, rows, chutes and
 intervals, on Billiards the break, its set up, balls and power, and on Drum Skin the
-markers, the place of the strikes and the ring. None of the six changes its grid, and
-a skin keeps its striker.
+markers, the place of the strikes and the ring. On Lightning it changes the sky, steps,
+branches, shape, range and flicker, on Tides the pull and place of moon 2, the marks,
+intervals and wind, and on Slime Paths the places, spots, foragers, trail and intervals.
+None of the nine changes its grid. A skin keeps its striker, a cloud its charging time and
+the moons their rounds.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on each tab shows the smoothed percentage of
@@ -516,6 +519,9 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Marble Run | Rows, Chutes, Spread | Next setting of the switches |
 | Billiards | Balls, Power, Roll | Next break |
 | Drum Skin | Crosses In, Off Centre, Ring | Next places of the markers |
+| Lightning | Charges In, Steps, Branches | Next sky with other bolts |
+| Tides | Moon 1 Round, Moon 2 Round, Marks | Moon 2 moves a sixteenth of its round ahead |
+| Slime Paths | Food Spots, Foragers, Follow Trail | Next places of the food |
 | Loop | Sample and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase. The [song list](../README.md#songs)
@@ -546,8 +552,8 @@ File operations are available through the menu.
 
 ### Baroque preludes
 
-In **Menu → Load Song**, move right five times from 16 for
-[BACH](../app/songs/bach.tfly) or six for [BACH WTC](../app/songs/bach-wtc.tfly).
+In **Menu → Load Song**, move right ten times from 16 for
+[BACH](../app/songs/bach.tfly) or eleven for [BACH WTC](../app/songs/bach-wtc.tfly).
 Press **A** twice, then **Start**. Turn on **Captions** in the menu to
 follow the changes of register. Both songs use Werckmeister III with A4
 at 415 Hz. They need no sound pack. Save your edits to a numbered slot.
@@ -563,7 +569,7 @@ See [the score credits](../CREDITS) and [the playing guide](#baroque-keyboards).
 
 ### Bright Calls
 
-Open **Menu → Load Song**. Move right seven times from slot 16, one
+Open **Menu → Load Song**. Move right twelve times from slot 16, one
 past BACH WTC. Load [BRIGHT CALLS](../app/songs/bright-calls.tfly) with
 **A** twice. Turn on captions and press **Start**. Leave two seconds
 for the pickup. Both nine-bar scenes play the opening of Brandenburg
@@ -579,7 +585,7 @@ editing a phrase changes both performances.
 
 ### Winter
 
-Choose **Menu → Load Song**, go **Right** eight times from 16 and press
+Choose **Menu → Load Song**, go **Right** thirteen times from 16 and press
 **A** twice. Turn on **Captions**, press **Start** and tap **L** from
 PLAY to follow the concerto in VIEW. Save a numbered copy before editing.
 All three movements share Vallotti, reference C, A4 at 415 Hz.
@@ -618,7 +624,7 @@ See the [edition and editorial notes](../CREDITS).
 
 ### Kellner Fantasia
 
-From slot 16 in **Menu → Load Song**, go **Right** nine times, then
+From slot 16 in **Menu → Load Song**, go **Right** fourteen times, then
 press **A** twice and **Start**. With Captions on, tap **L** for VIEW.
 [Kellner’s Fantasia in D](../app/songs/kellner.tfly) uses two tracks for
 one lute. In PHRASE, each lane follows one course. Try shortening a GAT
@@ -642,7 +648,7 @@ semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
 
 ### Le Vertigo
 
-In **Menu → Load Song**, go **Right** ten times from 16 or **Left**
+In **Menu → Load Song**, go **Right** fifteen times from 16 or **Left**
 sixteen times from DEMO. Choose LE VERTIGO and press **A** twice, then
 **Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
 to follow the stops in VIEW. Save edits to a numbered slot.
@@ -669,7 +675,7 @@ titles this piece *Le Vertigo*.
 
 ### Rameau Prelude
 
-Open **Menu → Load Song**, go **Right** eleven times from 16 or **Left**
+Open **Menu → Load Song**, go **Right** sixteen times from 16 or **Left**
 fifteen times from DEMO, and press **A** twice. Start playback with
 **Start**. Switch on **Menu → System → Captions** and tap **L** from
 PLAY for both lines. Save a numbered copy to edit.
@@ -707,7 +713,7 @@ the same single stop with 5 dB less trim for the final chord.
 
 ### Bach Fugue
 
-Choose **Menu → Load Song**, move **Right** twelve times from 16 and press
+Choose **Menu → Load Song**, move **Right** seventeen times from 16 and press
 **A** twice. [BACH FUGUE](../app/songs/bach-fugue.tfly) plays the complete
 Allegro fugue from Bach’s Toccata in E minor, BWV 914. Turn on
 **Menu → System → Captions**, press **Start** and tap **L** on PLAY
@@ -743,7 +749,7 @@ slot. [Entry times](reports/TF-M62-LISTEN.md) · [Score credits](../CREDITS)
 
 ### Horn Rondo
 
-Choose **Menu → Load Song** and press **Right** thirteen times from 16. Press **A**
+Choose **Menu → Load Song** and press **Right** eighteen times from 16. Press **A**
 twice and **Start**. Switch on Captions and tap **L** from PLAY for both lines.
 The first five eighths leave room for the pickup. Each bar has two groups
 of three eighths. At 168 BPM the dotted quarter moves at 112.
@@ -763,7 +769,7 @@ at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
 
 ### Goldberg Var. 1
 
-Choose **Menu → Load Song** and go **Right** fourteen times from 16
+Choose **Menu → Load Song** and go **Right** nineteen times from 16
 or **Left** twelve times from DEMO. Press **A** twice and **Start**.
 Enable **Captions** and tap **L** from PLAY to see the cues. The [song](../app/songs/goldberg-1.tfly)
 contains just Variation 1 of Bach’s Goldberg Variations, BWV 988.
@@ -790,7 +796,7 @@ the transcription against playback. After `./build.sh desktop`, run
 
 ### Courante
 
-Go **Right** fifteen times from 16 or **Left** eleven times from DEMO
+Go **Right** twenty times from 16 or **Left** eleven times from DEMO
 to **COURANTE**. Press **A** twice,
 then **Start**. Tap **L** from PLAY with captions on to follow the voices.
 ARRANGE A and B play bars 1–16, C and D play bars 17–32. Each scene starts
@@ -843,7 +849,7 @@ numbered slot to keep your changes. [Start a joropo](TUTORIAL.md#start-a-joropo)
 
 ### KIT DEMO
 
-From 16 press **Right** four times, then **A** twice and **Start**.
+From 16 press **Right** nine times, then **A** twice and **Start**.
 [KIT DEMO](../app/songs/kit-demo.tfly) needs no sound pack. Scenes A–G
 play the feet, two snares, toms, hats, rides, crashes and effects.
 H–K pair four Pluck sounds with their amps. L repeats two bars of the
@@ -909,6 +915,13 @@ Press **Right** seven times from 16 for **GAMES**.
 T3 a billiard table on glass and T4 a drum skin on a harp, struck by the kit on T2.
 The pad and bass are ordinary Tracker parts. See
 [Drop marbles, break a rack, strike a skin](#drop-marbles-break-a-rack-strike-a-skin).
+
+Press **Right** eight times from 16 for **NATURE**.
+[Storm Tide](../app/songs/nature.tfly) runs for 40 bars. T1 is a tide on a harp and T5
+a slower one in the bass, T3 plays slime paths on marimba and T4 lightning on glass.
+The kit and the pad are ordinary Tracker parts. The tide of T5 also opens the filter of
+the pad. See
+[Call a bolt, move a moon, feed the paths](#call-a-bolt-move-a-moon-feed-the-paths).
 
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
@@ -1278,7 +1291,7 @@ Ticks move proportionally, and the next pair still starts on time.
 An unmatched last eighth in 7/8 stays straight. Each track can use the
 song amount, turn it off or set its own percentage. Tracker, Butterfly
 melodies, Life, Rings, Pendulums, Logistic Map, 1D Automaton, Spring Chain plucks,
-Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, Gears, quantised Pinball hits, Growing Plant, Marble Run, quantised notes of Billiards and Drum Skin, tempo-locked Orrery crossings and
+Sandpile drops, Predator-Prey, Markov Learner, snapped Battle notes, Gears, quantised Pinball hits, Growing Plant, Marble Run, quantised notes of Billiards and Drum Skin, Lightning, Tides, Slime Paths, tempo-locked Orrery crossings and
 quantised events follow swing. Orrery’s own crossing swing is applied
 first. Rain quantises the drops and lets the ripples travel freely.
 Free hits, wing changes and Golden orbits keep their own attack times.
@@ -1784,11 +1797,14 @@ gate. LOOP plays audio and has no arpeggiator.
 | Marble Run | FLIP / DROP | FLIP / DROP | Flick up to drop one more marble. Down flips the first switch, left or right the one on that side below it. |
 | Billiards | AIM / POWER | AIM / POWER | Push sideways to turn the next break by up to 45 degrees, up or down for more or less strength. It stays set until the break. |
 | Drum Skin | HIT X / HIT Y | HIT X / HIT Y | Push to strike the skin at that place. Hold, and the clock or the other track strikes there too. |
+| Lightning | CALL BOLT / CALL BOLT | CALL BOLT / CALL BOLT | Flick any way to call the bolt at once. A cloud that is not full yet gives a softer one. |
+| Tides | MOON 2 / MOON 1 | MOON 2 / MOON 1 | Push sideways to carry moon 2 along, up or down for moon 1. A full push is half a round a second. Both stay where you let go. |
+| Slime Paths | FOOD X / FOOD Y | FOOD X / FOOD Y | Push to take a spot of the busiest path and carry it there. Let go and it stays. |
 
-From Bouncing Ball through Drum Skin the pads share an action, except on
+From Bouncing Ball through Slime Paths the pads share an action, except on
 Pinball, where each has its own flipper. Otherwise an active right pad wins. **CENTRE TO REARM** means the flick has fired. Release
 both steering axes fully before throwing, plucking, nudging, adding a
-population, triggering Surprise, another blow, a push, a cut or another marble. Release a latch first.
+population, triggering Surprise, another blow, a push, a cut, another marble or another bolt. Release a latch first.
 
 **Tracker** samples the pads at each local step. A scale shift starts
 from the nearest scale note. Octave spans ±2 tuning periods on all
@@ -1953,7 +1969,8 @@ edited occurrence. A full six-lane pattern can skip notes, reported on completio
 
 **Record a tool.** On Bouncing Ball, Logistic Map, 1D Automaton,
 Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner, Battle, Gears, Pinball, Growing Plant,
-Marble Run, Billiards or Drum Skin, choose **Menu → Record Notes** to capture hits as you play and steer.
+Marble Run, Billiards, Drum Skin, Lightning, Tides or Slime Paths, choose
+**Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Tool first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
 of one local sixteenth. Choose Tracker to hear the take. For a fixed number
@@ -2900,6 +2917,94 @@ beat.
 
 The signals are **SKIN**, the strength of all waves, and **CENTRE**, the height of the
 skin in the middle.
+
+### Call a bolt, move a moon, feed the paths
+
+Notes of these three tools use the song scale, or its chord with
+[Chord follow](#make-a-chord-progression). They follow swing, track speed, scenes
+and tempo, and the same song always plays the same notes. The mixer, MIDI Out,
+[arpeggiator](#arpeggiator), Rec Steps and Record Notes work as with the other tools.
+
+#### Lightning
+
+The cloud is full when playback starts, so the first bolt comes on the first beat that
+fits. The run gets louder on its way down. A branch starts one line after the run has
+passed, is never louder than Branch Level of the run and ends before the ground answers.
+**CHARGE** shows how full the cloud is.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Sky | 0–99 | One of a hundred skies, together with the song seed. Each has its own row of bolts. **X** is the next one |
+| Charges In | 1–32 beats | Shortest time from one return stroke to the next. The bolt then waits for Strikes On |
+| Uneven | 0–100% | How much that time changes from bolt to bolt, by up to three quarters |
+| Strikes On | Beat, Bar, 2 Bars | Where the return stroke lands |
+| One Step | 1/8, 1/8T, 1/16, 1/16T, 1/32 | Time for one step of the run, which is one line |
+| Steps | 4–16 | Steps from the cloud to the ground |
+| Branches | 0–6 | Branches of two to four notes each |
+| Branch Level | 0–100% | How loud they are against the run. At 0% you only see them |
+| Jagged | 0–100% | How far the path kinks. A kink to the right lifts the note, one to the left lowers it |
+| Return Stroke | Off, Root, Octave, Chord | What the ground answers |
+| Flicker | 0–3 | Softer repeats of the answer, two lines apart |
+| Range | 3–28 steps | Scale steps from the ground to the cloud |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–8/16 | Length of a note of the run |
+| Return Length | 1/16–32/16 | Length of the answer |
+
+A line plays at most three notes, and no more than 32 lines sound in a second. The
+[modulation](#modulation-and-step-effects) signal **CHARGE** climbs from 0 to 1 and drops
+while the bolt runs. **FLASH** jumps up with the return stroke and fades.
+
+#### Tides
+
+The water is the sum of two sine waves, so a start in the middle of a song puts it exactly
+where it would have been. With an equal start both moons lift it from the middle of the
+pole. **SPRING EVERY** is the time from one spring tide to the next. For rounds of 4 and
+5 bars it is 20 bars.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Moon 1 Round, Moon 2 Round | 1–32 bars | Time for one tide of each moon. Close numbers give long waits between spring tides |
+| Moon 2 Pull | 0–100% | How strong the second moon is. At 0% every tide is the same |
+| Moon 2 Ahead | 0/16–15/16 | How far moon 2 is ahead at the start of the song. **X** moves it on |
+| Wind | 0–100% | Two small, quick waves on top, placed by the song seed. At 0% the seed has no effect |
+| Marks | 3–12 | Number of marks and so of different notes |
+| Top Mark | 40–100% | How far out the outer marks are. The higher, the rarer |
+| Plays | Both Ways, Rising, Falling | Which passes sound |
+| Quantise | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 | Notes wait for the next line of the grid |
+| Spread | 1–4 steps | Scale steps from one mark to the next |
+| Speed Accent | 0–100% | How much softer slow water is than fast water |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–32/16 | Length of a note |
+
+One line plays at most four marks, those furthest in the direction of the water first. Two equal moons on opposite sides
+with a full pull hold the water still, and the track is silent. The signals are **WATER**,
+the height from 0 to 1, and **CURRENT**, how fast it moves either way. They make a slow
+sweep for a filter that is always in step with the notes.
+
+#### Slime Paths
+
+Up to 16 foragers walk on a grid of 16 by 10 cells, one cell a line. A forager never turns
+straight back, so what settles is a round and not a trill. **BUSIEST** names the two notes
+of the path that is used most and **SETTLED** the share of all traffic on the few best paths.
+
+| Row on TOOL | Range | What it does |
+| --- | --- | --- |
+| Places | 0–99 | Where the food lies at the start, together with the song seed. **X** is the next one |
+| Food Spots | 3–8 | Number of spots and so of different notes |
+| Foragers | 1–16 | How many walk at once. More is denser |
+| One Cell | 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 | Time for one cell, which is one line |
+| Follow Trail | 0–100% | How much a used path attracts. At 0% they wander for ever |
+| Trail Lasts | 1–32 bars | How long a trail lasts that nobody uses |
+| Food Moves | Never, 1–32 bars | One spot moves to another place on the bar |
+| Play By | Notes, Drum Lanes | Scale steps, or the instruments of a kit |
+| Spread | 1–4 steps | Scale steps from one spot to the next |
+| Busy Accent | 0–100% | How much softer a rare path is than the busiest one |
+| Octave | −3 to +3 | Moves the whole track |
+| Length | 1/16–16/16 | Length of a note |
+
+A line plays at most four spots, the busiest first, and no more than 32 lines sound in a
+second. Playback always begins with an empty dish, also in the middle of a song. The
+signals are **SETTLED** and **PLACE**, how far right the last note lies.
 
 ### Explore the new tools
 
@@ -3969,6 +4074,24 @@ see Tracker and lose the record on resave.
 the energy and the share of rolling balls, and the strength and the middle of the skin.
 All are zero while another tool plays.
 
+In v7 and v8, `#tf-nature scene track type` takes the 40 integers below, with type 27 for
+Lightning, 28 for Tides, 29 for Slime Paths or 0 for inactive settings. Older readers
+see Tracker and lose the record on resave.
+
+| Fields in order | Ranges | Defaults |
+| --- | --- | --- |
+| Lightning: sky, charges in, uneven %, strikes on, one step, steps, branches | 0–99, 1–32, 0–100, 0–2 (beat, bar, 2 bars), 1–5 (1/8, 1/8T, 1/16, 1/16T, 1/32), 4–16, 0–6 | `0 8 0 1 5 10 3` |
+| Lightning: branch level %, jagged %, return stroke, flicker, range, octave, length, return length | 0–100, 0–100, 0–3 (off, root, octave, chord), 0–3, 3–28, −3–3, 1–8, 1–32 | `45 40 3 1 15 0 1 8` |
+| Tides: moon 1, moon 2 in bars, pull %, ahead in sixteenths, wind %, marks, top mark % | 1–32, 1–32, 0–100, 0–15, 0–100, 3–12, 40–100 | `4 5 60 0 20 7 90` |
+| Tides: plays, quantise, spread, speed accent %, octave, length | 0–2 (both ways, rising, falling), 0–5 (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), 1–4, 0–100, −3–3, 1–32 | `0 3 2 50 -1 12` |
+| Slime: places, food spots, foragers, one cell, follow trail %, trail lasts, food moves | 0–99, 3–8, 1–16, 0–5 as above, 0–100, 1–32, 0–32 (0 is never) | `0 6 4 3 60 4 8` |
+| Slime: play by, spread, busy accent %, octave, length | 0–1 (notes, drum lanes), 1–4, 0–100, −3–3, 1–16 | `0 2 70 0 2` |
+
+`#tf-nature-mod` uses the fields of `mod` for inputs 602–649. Add offsets 0–5 to
+`602 + 6*t` for zero-based track `t` to get the charge and the flash of the lightning, the
+height and the speed of the water, and how settled the paths are and the place of the last
+spot. All are zero while another tool plays.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -4096,6 +4219,11 @@ limits of its settings, the song format and the loudness of the example.
 `make games-test` checks regeneration, the marble run against plain counting, a
 hundred billiard tables, the energy of the skin at the corners of its settings, the
 sticks, eleven minutes of each tool, the song format and the loudness of the example.
+
+[`tools/nature.c`](../tools/nature.c) builds Storm Tide. `make nature-song` writes it.
+`make nature-test` checks regeneration, four thousand bolts, the return stroke on the
+beat, the water against the formula of two moons, paths that settle, the sticks, eleven
+minutes of each tool, the song format and the loudness of the example.
 
 [`tools/tutorial3.c`](../tools/tutorial3.c) builds Rime Meridian.
 `make tutorial3-test` checks regeneration, the grid, caption timing,

@@ -42,6 +42,18 @@ void skin_reset(Engine *e, int t);
 void skin_edit(Engine *e, int t, const Source *old, bool reseed);
 void skin_control(Engine *e, int t);
 void skin_hits(Engine *e, int t);
+void lightning_reset(Engine *e, int t);
+void lightning_edit(Engine *e, int t, const Source *old, bool reseed);
+void lightning_control(Engine *e, int t);
+void lightning_hits(Engine *e, int t);
+void tides_reset(Engine *e, int t);
+void tides_edit(Engine *e, int t, const Source *old, bool reseed);
+void tides_control(Engine *e, int t);
+void tides_hits(Engine *e, int t);
+void slime_reset(Engine *e, int t);
+void slime_edit(Engine *e, int t, const Source *old, bool reseed);
+void slime_control(Engine *e, int t);
+void slime_hits(Engine *e, int t);
 // A soft fall of a light after a note.
 static inline void dim_light(float *x, float rate) {
     if (*x>0) { *x-=rate*CONTROL/RATE; if (*x<.001f) *x=0; }

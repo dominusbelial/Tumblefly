@@ -792,6 +792,7 @@ static void clip_wave(const UI *u, SDL_Renderer *r, int t, const Scene *live, in
 #include "battle_draw.h"
 #include "machines_draw.h"
 #include "games_draw.h"
+#include "nature_draw.h"
 
 static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool full) {
     const int *p=u->song.source[t].param;
@@ -814,6 +815,7 @@ static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool
     else if (p[SOURCE_TYPE]==PREDATOR_PREY) populations(r,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]==MARKOV) piano_roll(r,u->song.source+t,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]==BATTLE) fight(u,r,p,s,cx,cy,full,0);
+    else if (p[SOURCE_TYPE]>=LIGHTNING) nature_scene(u,r,t,s,cx,cy,full);
     else if (p[SOURCE_TYPE]>=MARBLES) game_scene(u,r,t,s,cx,cy,full);
     else if (p[SOURCE_TYPE]>=GEARS) machine_scene(u,r,t,s,cx,cy,full);
     else if (p[SOURCE_TYPE]>=BOUNCING_BALL) model_scene(r,p[SOURCE_TYPE],p,s,cx,cy,full);
@@ -834,14 +836,17 @@ static void source_value(char *buf, size_t size, int field, int value) {
     const char *later[]={"BEAT","BAR","2 BARS"}, *call[]={"OFF","START","END","BOTH"}, *then[]={"HOLD","PRUNE","START AGAIN"};
     const char *line[]={"FREE","1/16","1/32"};
     const char *exits[]={"ACROSS","FROM MIDDLE","DRUM LANES"}, *rack[]={"TRIANGLE","RING","SCATTERED"}, *bars[]={"BAR","2 BARS","4 BARS"};
+    const char *answer[]={"OFF","ROOT","OCTAVE","CHORD"}, *way[]={"BOTH WAYS","RISING","FALLING"};
     const char *drop[]={"CENTRE","RANDOM","STICK"}, *mapping[]={"ROWS","COLUMNS","DRUM LANES"};
     const char *name=field>=HEAR_KIND && field<FIGHT_CLOCK ? (value ? "ON" : "OFF") :
         field==FIGHT_CLOCK ? (value ? "TEMPO" : "SECONDS") : field==FIGHT_END ? (value ? "REPEAT" : "STOP") :
-        field==FIGHT_GRID || field==GEAR_RATE || field==PLANT_RATE || field==RUN_RATE ? meet[value] : field==FIGHT_PITCH ? aim[value] : field==FIGHT_FAR ? distance[value] :
-        field==GEAR_DRUMS ? (value ? "DRUM LANES" : "NOTES") : field==PIN_NEXT ? later[value] : field==PIN_CALL ? call[value] :
+        field==FIGHT_GRID || field==GEAR_RATE || field==PLANT_RATE || field==RUN_RATE ||
+        field==BOLT_RATE || field==TIDE_GRID || field==SLIME_RATE ? meet[value] : field==FIGHT_PITCH ? aim[value] : field==FIGHT_FAR ? distance[value] :
+        field==GEAR_DRUMS || field==SLIME_NOTES ? (value ? "DRUM LANES" : "NOTES") : field==PIN_NEXT || field==BOLT_ON ? later[value] : field==PIN_CALL ? call[value] :
         field==PIN_GRID || field==CUE_GRID || field==SKIN_GRID ? line[value] :
         field==RUN_NOTES ? exits[value] : field==CUE_LAYOUT ? rack[value] : field==CUE_NEXT ? bars[value] :
         field==CUE_CHANGE ? (value ? "A NEW ONE" : "THE SAME") : field==SKIN_LAYOUT ? mark_layout[value] : field==SKIN_FROM && !value ? "CLOCK" :
+        field==BOLT_RETURN ? answer[value] : field==TIDE_WAY ? way[value] : field==SLIME_MOVE && !value ? "NEVER" :
         field==PLANT_RULE ? plant_name[value] : field==PLANT_THEN ? then[value] :
         field==LEARN_MODE ? learn_modes[value] : field==PLUCK_RATE ? pluck[value] : field==GRAIN_RATE ? division[value] :
         field==DROP_POS ? drop[value] : field==GRAIN_MAP ? mapping[value] : field==REDROP ? sync[value] : field==HEIGHT_SYNC ? (value ? "1/16" : "100 MS") :
@@ -860,14 +865,19 @@ static void source_value(char *buf, size_t size, int field, int value) {
     else if (field==RUN_EVERY) snprintf(buf,size,"%d LINE%s",value,value==1 ? "" : "S");
     else if (field==RUN_AFTER) snprintf(buf,size,"%d MARBLE%s",value,value==1 ? "" : "S");
     else if (field==GEAR_HOLD || field==PLANT_HOLD || field==RUN_HOLD || field==CUE_HOLD || field==SKIN_HOLD ||
-             field==SKIN_EVERY || field==SKIN_CROSS) snprintf(buf,size,"%d/16",value);
-    else if (field==PIN_TABLE || field==PLANT_SEED || field==RUN_START || field==CUE_SHOT) snprintf(buf,size,"%02d",value);
-    else if (field==PLANT_TURN || field==PLANT_LIFT || field==RUN_SPREAD || field==SKIN_SPREAD) snprintf(buf,size,"%d STEP%s",value,value==1 ? "" : "S");
+             field==SKIN_EVERY || field==SKIN_CROSS || field==BOLT_HOLD || field==BOLT_RING || field==TIDE_HOLD || field==SLIME_HOLD ||
+             field==TIDE_PHASE) snprintf(buf,size,"%d/16",value);
+    else if (field==PIN_TABLE || field==PLANT_SEED || field==RUN_START || field==CUE_SHOT ||
+             field==BOLT_SKY || field==SLIME_PLACES) snprintf(buf,size,"%02d",value);
+    else if (field==PLANT_TURN || field==PLANT_LIFT || field==RUN_SPREAD || field==SKIN_SPREAD ||
+             field==TIDE_SPREAD || field==SLIME_SPREAD || field==BOLT_RANGE) snprintf(buf,size,"%d STEP%s",value,value==1 ? "" : "S");
     else if (field==FIGHT_HOLD || field==FIGHT_GAP) snprintf(buf,size,field==FIGHT_HOLD ? "%d/16" : "%d LINE%s",value,value==1 ? "" : "S");
     else if (field==FIGHT_OCTAVE || field==GEAR_OCTAVE || field==PIN_OCTAVE || field==PLANT_OCTAVE ||
-             field==RUN_OCTAVE || field==CUE_OCTAVE || field==SKIN_OCTAVE) snprintf(buf,size,"%+d",value);
-    else if (field==PAUSE_BEATS) snprintf(buf,size,"%d BEAT%s",value,value==1 ? "" : "S");
-    else if (field==RELEASE_BARS || field==CHASE_BARS || field==PIN_LONGEST || field==PLANT_GROW || field==PLANT_STAY) snprintf(buf,size,"%d BAR%s",value,value==1 ? "" : "S");
+             field==RUN_OCTAVE || field==CUE_OCTAVE || field==SKIN_OCTAVE ||
+             field==BOLT_OCTAVE || field==TIDE_OCTAVE || field==SLIME_OCTAVE) snprintf(buf,size,"%+d",value);
+    else if (field==PAUSE_BEATS || field==BOLT_BUILD) snprintf(buf,size,"%d BEAT%s",value,value==1 ? "" : "S");
+    else if (field==RELEASE_BARS || field==CHASE_BARS || field==PIN_LONGEST || field==PLANT_GROW || field==PLANT_STAY ||
+             field==TIDE_MOON1 || field==TIDE_MOON2 || field==SLIME_FADE || field==SLIME_MOVE) snprintf(buf,size,"%d BAR%s",value,value==1 ? "" : "S");
     else if (field==MAP_R) snprintf(buf,size,"%.3f",value*.001);
     else if (field==RESTITUTION) snprintf(buf,size,"%.2f",value*.01);
     else if (field==CYCLE) snprintf(buf,size,"%d BARS",8<<value);
@@ -880,6 +890,8 @@ static void source_value(char *buf, size_t size, int field, int value) {
              field==GEAR_ACCENT || field==PIN_SLOPE || field==PIN_KICK || field==PIN_SKILL || field==PLANT_CHANGE ||
              field==RUN_ACCENT || field==CUE_POWER || field==CUE_ROLL || field==CUE_RAILS || field==SKIN_FORCE || field==SKIN_SPOT ||
              field==SKIN_WANDER || field==SKIN_RING || field==SKIN_HEAR ||
+             field==BOLT_UNEVEN || field==BOLT_ECHO || field==BOLT_JAG || field==TIDE_PULL || field==TIDE_WIND || field==TIDE_REACH ||
+             field==TIDE_ACCENT || field==SLIME_FOLLOW || field==SLIME_ACCENT ||
              field==MAGNET_PULL || field==MAGNET_DRAG || field==BIRTH_RATE || field==PREDATION ||
              field==BALANCE || field==CHASE_NOISE || field==PLAY_DENSITY || field==TEMPERATURE ||
              field==FRICTION || field==WATER_DAMP || field==COHESION || field==FLOCK_SPEED || field==PROBABILITY) snprintf(buf,size,"%d%%",value);
@@ -1079,7 +1091,13 @@ static void source(const UI *u, SDL_Renderer *r) {
         [RUN_ROWS]="ROWS","SWITCHES","FLIPS AFTER","ONE ROW","DROP EVERY","CHUTES","NOTES","SPREAD","OCTAVE","LENGTH","RARE ACCENT",
         [CUE_BALLS]="BALLS","SET UP","BREAK","NEXT ONE IS","AIM","POWER","ROLL","CUSHIONS","QUANTISE","BREAKS ON","RANGE","OCTAVE","LENGTH",
         [SKIN_FROM]="STRUCK BY","STRIKE EVERY","FORCE","OFF CENTRE","WANDER","CROSSES IN","RING","MARKERS","PLACES","HEARING",
-        "QUANTISE","SPREAD","OCTAVE","LENGTH"};
+        "QUANTISE","SPREAD","OCTAVE","LENGTH",
+        [BOLT_SKY]="SKY","CHARGES IN","UNEVEN","STRIKES ON","ONE STEP","STEPS","BRANCHES","BRANCH LEVEL","JAGGED","RETURN STROKE","FLICKER",
+        "RANGE","OCTAVE","LENGTH","RETURN LENGTH",
+        [TIDE_MOON1]="MOON 1 ROUND","MOON 2 ROUND","MOON 2 PULL","MOON 2 AHEAD","WIND","MARKS","TOP MARK","PLAYS","QUANTISE","SPREAD","SPEED ACCENT",
+        "OCTAVE","LENGTH",
+        [SLIME_PLACES]="PLACES","FOOD SPOTS","FORAGERS","ONE CELL","FOLLOW TRAIL","TRAIL LASTS","FOOD MOVES","PLAY BY","SPREAD",
+        "BUSY ACCENT","OCTAVE","LENGTH"};
     const char *global[]={"SONG ROOT","SONG SCALE","SONG SEED","REC STEPS"};
     const char *timing[]={"FREE","1/16","1/32"}, *rate[]={"1/4","1/8","1/16"};
     const int *p=u->song.source[u->track].param;
@@ -1196,7 +1214,11 @@ static void matrix(const UI *u, SDL_Renderer *r) {
         if (row==i || !(i%2)) rect(r,small ? 9 : 26,y-(small ? 5 : 8),small ? 620 : 972,small ? 24 : 37,row==i ? LINE : PANEL);
         text(r,small ? 14 : 50,y,small ? 2 : 3,m[AMOUNT] ? BLUE : MUTED,"%d",i+1);
         if (src<LFOS) snprintf(buf,sizeof buf,"LFO %d",src+1);
-        else if (src>=GAME_BASE) {
+        else if (src>=NATURE_BASE) {
+            const char *signal[]={"CHARGE","FLASH","WATER","CURRENT","SETTLED","PLACE"};
+            int id=src-NATURE_BASE;
+            snprintf(buf,sizeof buf,"T%d %s",1+id/NATURE_SIGNALS,signal[id%NATURE_SIGNALS]);
+        } else if (src>=GAME_BASE) {
             const char *signal[]={"MARBLES","EXIT","ENERGY","ROLLING","SKIN","CENTRE"};
             int id=src-GAME_BASE;
             snprintf(buf,sizeof buf,"T%d %s",1+id/GAME_SIGNALS,signal[id%GAME_SIGNALS]);
@@ -1812,6 +1834,9 @@ static void miniature(const UI *u, SDL_Renderer *r, int type, int x, int y, doub
         break;
     case MARBLES: case BILLIARDS: case DRUM_SKIN:
         game_miniature(u,r,type,t,live ? s : NULL,x,y,time);
+        break;
+    case LIGHTNING: case TIDES: case SLIME:
+        nature_miniature(u,r,type,t,live ? s : NULL,x,y,time);
         break;
     case BOUNCING_BALL: case LOGISTIC: case AUTOMATON:
     case SPRING_CHAIN: case MAGNET_PENDULUM: case SANDPILE:
@@ -2965,11 +2990,12 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             // Share the interval before FORCES among the new songs and DIALOGUE.
             if ((u->choice>=CALLS_FILE && u->choice<TUTORIAL4_FILE) || u->choice==DIALOGUE_FILE)
                 pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(TUTORIAL4_FILE-CALLS_FILE+1);
-            // TUTORIAL 4, BATTLE, MACHINES and GAMES sit between TUTORIAL 3 and the kit.
+            // TUTORIAL 4, BATTLE, MACHINES, GAMES and NATURE sit between TUTORIAL 3 and the kit.
             if (u->choice==TUTORIAL4_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+TUTORIAL2_FILE/4;
             if (u->choice==BATTLE_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+3*TUTORIAL2_FILE/8;
             if (u->choice==MACHINES_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+7*TUTORIAL2_FILE/16;
             if (u->choice==GAMES_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+15*TUTORIAL2_FILE/32;
+            if (u->choice==NATURE_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+31*TUTORIAL2_FILE/64;
             if (u->choice==BACH_FILE || u->choice==WTC_FILE)
                 pos=TUTORIAL2_FILE*(3*last+1)+TUTORIAL2_FILE*(u->choice-KIT_FILE)/3;
         }

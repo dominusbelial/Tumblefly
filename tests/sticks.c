@@ -251,7 +251,7 @@ static void legacy_moves(void) {
 }
 
 static void gestures(void) {
-    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE,GEARS,PLANT,MARBLES};
+    const int tool[]={BOUNCING_BALL,SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,MARKOV,BATTLE,GEARS,PLANT,MARBLES,LIGHTNING};
     for (unsigned j=0; j<sizeof tool/sizeof *tool; j++) {
         song_init(&song);
         song.enabled=1;

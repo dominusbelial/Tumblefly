@@ -395,7 +395,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<24; trial++) {
+    for (int trial=0; trial<25; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -555,6 +555,13 @@ int main(void) {
                     if (t==5) p[SKIN_FROM]=1;
                     s.mod[t][FROM]=game_base(t)+2*(t%3)+t/3%2;
                 }
+                if (pass==23) {
+                    p[SOURCE_TYPE]=LIGHTNING+t%3;
+                    p[BOLT_BUILD]=1; p[BOLT_ON]=NEXT_BEAT; p[BOLT_RATE]=GRID_32; p[BOLT_STEPS]=8; p[BOLT_FORKS]=BOLT_FORKS_MAX; p[BOLT_AGAIN]=3; p[BOLT_ECHO]=100;
+                    p[TIDE_MOON1]=1; p[TIDE_MOON2]=2; p[TIDE_PULL]=p[TIDE_WIND]=100; p[TIDE_MARKS]=TIDE_MARKS_MAX; p[TIDE_GRID]=GRID_32;
+                    p[SLIME_SPOTS]=SLIME_SPOTS_MAX; p[SLIME_COUNT]=SLIME_MAX; p[SLIME_RATE]=GRID_32; p[SLIME_MOVE]=1;
+                    s.mod[t][FROM]=nature_base(t)+2*(t%3)+t/3%2;
+                }
                 if (pass==18) {
                     p[SOURCE_TYPE]=SPRING_CHAIN+t%3;
                     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[PLUCK_RATE]=5;
@@ -668,7 +675,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass==22) printf("Games + ");
+        if (pass==23) printf("Nature + ");
+        else if (pass==22) printf("Games + ");
         else if (pass==21) printf("Machines + ");
         else if (pass==20) printf("Battle + ");
         else if (pass==19) printf("Dialogue + ");

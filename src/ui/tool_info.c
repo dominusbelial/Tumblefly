@@ -56,8 +56,14 @@ const ToolInfo tool_info[SOURCES]={
         "Falling marbles flip switches in a strict cycle","SWITCHES","NEXT SETTING OF THE SWITCHES"},
     [BILLIARDS]={"BIL","BILLIARDS",NULL,PHYSICS_GROUP,CUE_BALLS,SKIN_FROM,
         "One break and every collision is a note","BREAK","NEXT BREAK"},
-    [DRUM_SKIN]={"SKN","DRUM SKIN",NULL,PHYSICS_GROUP,SKIN_FROM,SETTINGS,
-        "Waves on a skin sound at the markers","PLACES","NEXT PLACES OF THE MARKERS"}
+    [DRUM_SKIN]={"SKN","DRUM SKIN",NULL,PHYSICS_GROUP,SKIN_FROM,BOLT_SKY,
+        "Waves on a skin sound at the markers","PLACES","NEXT PLACES OF THE MARKERS"},
+    [LIGHTNING]={"LTN","LIGHTNING",NULL,PHYSICS_GROUP,BOLT_SKY,TIDE_MOON1,
+        "Charge builds up until a bolt runs to the ground","SKY","NEXT SKY WITH OTHER BOLTS"},
+    [TIDES]={"TID","TIDES",NULL,TEXTURE_GROUP,TIDE_MOON1,SLIME_PLACES,
+        "Two moons lift the water past the marks","MOON","MOVE MOON 2 AHEAD"},
+    [SLIME]={"SLM","SLIME","SLIME PATHS",TEXTURE_GROUP,SLIME_PLACES,SETTINGS,
+        "Foragers find the paths and the melody settles","PLACES","NEXT PLACES OF THE FOOD"}
 };
 
 const int pick_order[SOURCES]={
@@ -67,5 +73,6 @@ const int pick_order[SOURCES]={
     ORRERY,RINGS,FIREFLIES,SANDPILE,
     SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,PINBALL,
     MARKOV,BATTLE,GEARS,PLANT,
-    BILLIARDS,DRUM_SKIN,MARBLES
+    BILLIARDS,DRUM_SKIN,MARBLES,LIGHTNING,
+    TIDES,SLIME
 };

@@ -440,7 +440,7 @@ static void tracks(void) {
 // then at random and changed while it plays.
 static void long_run(int type) {
     int from=type==GEARS ? GEAR_WHEELS : type==PINBALL ? PIN_BUMPERS : PLANT_RULE;
-    int to=type==GEARS ? PIN_BUMPERS : type==PINBALL ? PLANT_RULE : SETTINGS;
+    int to=type==GEARS ? PIN_BUMPERS : type==PINBALL ? PLANT_RULE : PLANT_SEED+1;
     int busiest=0, total=0;
     uint32_t luck=type;
     for (int mode=0; mode<3; mode++) {

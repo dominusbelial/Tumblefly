@@ -9,16 +9,17 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 ## Features
 
 - [Sequencer and arrangement](#sequencer-and-arrangement) · Six lanes per track, shared phrases, conditional hits, scene cues and tempo ramps.
-- [Generative tools](#generative-tools) · Steer 25 note generators, record their output or vary a part by seed.
+- [Generative tools](#generative-tools) · Steer 28 note generators, record their output or vary a part by seed.
 - [Instruments and kits](#instruments) · Play 20 engines, edit factory sounds, slice recordings and save your own patches.
 - [Amp and effects](#amp-and-effects) · Shape each track with a stereo amp and mix with delay, reverb, ducking, EQ and compression.
 - [Tunings and scales](#tunings-and-scales) · Combine 22 scales with chords, arpeggios, historical tunings and imported Scala tables.
-- [Songs and tutorials](#songs) · Explore 28 built-in songs, including three full productions with timed playing tips.
+- [Songs and tutorials](#songs) · Explore 31 built-in songs, including three full productions with timed playing tips.
 - [Performance and recording](#performance-and-recording) · Play pads or MIDI, loop audio, watch the mix and export WAVs and stems.
 - [Transfer and platforms](#wi-fi-file-transfer) · Exchange files over Wi-Fi and use the same song files on handheld and desktop.
 
 ## What's new
 
+- [Call a bolt, move a moon, feed the paths](#call-a-bolt-move-a-moon-feed-the-paths) with three new tools. **Lightning** runs down into the bar as one fast figure, **Tides** plays the marks that two moons let the water reach and **Slime Paths** finds a melody that settles until its food moves. Load **NATURE** to hear all three.
 - [Drop marbles, break a rack, strike a skin](#drop-marbles-break-a-rack-strike-a-skin) with three new tools. **Marble Run** plays a strict pattern that comes back, **Billiards** turns one break into notes until the balls rest and **Drum Skin** lets a beat send waves across markers. Load **GAMES** to hear all three.
 - [Build a clock, a table or a plant](#build-a-clock-a-table-or-a-plant) with three new tools. **Gears** plays exact polyrhythms with meshing wheels, **Pinball** turns bumpers into notes and **Growing Plant** branches a small phrase into a long one. Load **MACHINES** to hear all three.
 - [Let a battle play the music](#let-a-battle-play) with the new tool **Battle**. Every shot, missile and blast of a recorded space match becomes a note in your key, in time with your beat. Load **BATTLE** to hear it.
@@ -108,36 +109,37 @@ For captioned songs, switch on **Menu → System → Captions** and tap **L** fr
 
 | Load Song | File | Style | What to listen for | Length | Pack needed | Right from 16 | Left from DEMO |
 | --- | --- | --- | --- | ---: | --- | ---: | ---: |
-| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 30 | 0 |
-| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 29 |
-| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 28 |
-| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 27 |
-| [TUTORIAL 4](#tutorial-song) | [tutorial4.tfly](app/songs/tutorial4.tfly) | Techno, stereo mix | Slip Angle Wide places hats, keys, lead and bow across the stereo field around a centred kick and bass | 2:56.182 | No | 4 | 26 |
-| [BATTLE](#let-a-battle-play) | [battle.tfly](app/songs/battle.tfly) | Cinematic electronica | Proving Ground lets one invented space battle play four tracks over a pad, bass and kit | 1:04.000 | No | 5 | 25 |
-| [MACHINES](#build-a-clock-a-table-or-a-plant) | [machines.tfly](app/songs/machines.tfly) | Clockwork miniature | Greenhouse Clock plays a train of wheels, a kit of gears, a pinball table and a growing fern over a pad and bass | 1:32.889 | No | 6 | 24 |
-| [GAMES](#drop-marbles-break-a-rack-strike-a-skin) | [games.tfly](app/songs/games.tfly) | Late-night groove | Back Room plays a marble run, breaks on a billiard table and a skin struck by the drums over a pad and bass | 1:36.000 | No | 7 | 23 |
-| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 8 | 22 |
-| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 9 | 21 |
-| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 10 | 20 |
-| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 11 | 19 |
-| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 12 | 18 |
-| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 13 | 17 |
-| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 14 | 16 |
-| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 15 | 15 |
-| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 16 | 14 |
-| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 17 | 13 |
-| [GOLDBERG VAR. 1](#goldberg-var-1) | [goldberg-1.tfly](app/songs/goldberg-1.tfly) | Baroque variation | Two hands trade running sixteenths on one harpsichord | 1:40.000 | No | 18 | 12 |
-| [COURANTE](#courante) | [courante.tfly](app/songs/courante.tfly) | Baroque dance | Bach’s cello line on 11-string guitar with open basses | 1:50.667 | No | 19 | 11 |
-| [ZUMBA QUE ZUMBA](#zumba-que-zumba) | [zumba.tfly](app/songs/zumba.tfly) | Joropo llanero | Harp runs, low snapped strings and a bandola reply | 2:07.429 | No | 20 | 10 |
-| SEIS DERECHO | [seis-derecho.tfly](app/songs/seis-derecho.tfly) | Joropo starter | D major, stops on 1 and 4 | 0:04.000 | No | 21 | 9 |
-| GABAN | [gaban.tfly](app/songs/gaban.tfly) | Joropo starter | D minor, stops on 3 and 6 | 0:04.615 | No | 22 | 8 |
-| ZUMBA START | [zumba-start.tfly](app/songs/zumba-start.tfly) | Joropo starter | The full 16-bar cycle with room for your tune | 0:13.714 | No | 23 | 7 |
-| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 24 | 6 |
-| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 25 | 5 |
-| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 26 | 4 |
-| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 27 | 3 |
-| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 28 | 2 |
-| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 29 | 1 |
+| DEMO | [demo.tfly](app/songs/demo.tfly) | Generative loop | Two Butterfly tracks over Tumbler on first launch | 0:02.143 | No | 31 | 0 |
+| [TUTORIAL](#tutorial-song) | [tutorial.tfly](app/songs/tutorial.tfly) | Techno | Slip Angle builds an eight-track arrangement over 92 bars | 2:56.182 | No | 1 | 30 |
+| [TUTORIAL 2](#tutorial-song) | [tutorial2.tfly](app/songs/tutorial2.tfly) | Dub techno | Low Water teaches space, dynamics and a live Fill | 3:15.770 | No | 2 | 29 |
+| [TUTORIAL 3](#tutorial-song) | [tutorial3.tfly](app/songs/tutorial3.tfly) | Melodic black metal | Rime Meridian builds from clean guitar in 7/8 to a blast beat | 3:25.576 | No | 3 | 28 |
+| [TUTORIAL 4](#tutorial-song) | [tutorial4.tfly](app/songs/tutorial4.tfly) | Techno, stereo mix | Slip Angle Wide places hats, keys, lead and bow across the stereo field around a centred kick and bass | 2:56.182 | No | 4 | 27 |
+| [BATTLE](#let-a-battle-play) | [battle.tfly](app/songs/battle.tfly) | Cinematic electronica | Proving Ground lets one invented space battle play four tracks over a pad, bass and kit | 1:04.000 | No | 5 | 26 |
+| [MACHINES](#build-a-clock-a-table-or-a-plant) | [machines.tfly](app/songs/machines.tfly) | Clockwork miniature | Greenhouse Clock plays a train of wheels, a kit of gears, a pinball table and a growing fern over a pad and bass | 1:32.889 | No | 6 | 25 |
+| [GAMES](#drop-marbles-break-a-rack-strike-a-skin) | [games.tfly](app/songs/games.tfly) | Late-night groove | Back Room plays a marble run, breaks on a billiard table and a skin struck by the drums over a pad and bass | 1:40.000 | No | 7 | 24 |
+| [NATURE](#call-a-bolt-move-a-moon-feed-the-paths) | [nature.tfly](app/songs/nature.tfly) | Slow weather | Storm Tide lets two moons play a harp and a bass, foragers find a melody on marimba and a bolt run into the bar | 1:48.348 | No | 8 | 23 |
+| [KIT DEMO](#kit-demo) | [kit-demo.tfly](app/songs/kit-demo.tfly) | Metal and rock | Drum articulations, isolated amp pairs and full band | 1:36.873 | No | 9 | 22 |
+| [BACH](#bach-on-the-baroque-keyboards) | [bach.tfly](app/songs/bach.tfly) | Baroque suite prelude | Harpsichord registers and a clavichord comparison in A minor | 3:54.004 | No | 10 | 21 |
+| [BACH WTC](#bach-on-the-baroque-keyboards) | [bach-wtc.tfly](app/songs/bach-wtc.tfly) | Baroque prelude | Two independent lines and held notes in D minor | 1:42.473 | No | 11 | 20 |
+| [BRIGHT CALLS](#bright-calls) | [bright-calls.tfly](app/songs/bright-calls.tfly) | Baroque concerto | Opening tutti with harpsichord, then theorbo | 0:45.538 | No | 12 | 19 |
+| [WINTER](#winter) | [winter.tfly](app/songs/winter.tfly) | Baroque concerto | Vivaldi’s three movements, from shivering strings to the storm | 8:22.737 | No | 13 | 18 |
+| [KELLNER FANTASIA](#kellner-fantasia) | [kellner.tfly](app/songs/kellner.tfly) | Solo Baroque lute | A rising D chord, repeated chords and a bell-like Vivace | 2:42.619 | No | 14 | 17 |
+| [LE VERTIGO](#le-vertigo) | [le-vertigo.tfly](app/songs/le-vertigo.tfly) | Baroque rondeau | Royer’s climbing scales and hammered harpsichord chords | 4:32.402 | No | 15 | 16 |
+| [RAMEAU PRELUDE](#rameau-prelude) | [rameau.tfly](app/songs/rameau.tfly) | French Baroque prelude | Free chord spreads give way to four steady groups of three | 1:45.200 | No | 16 | 15 |
+| [BACH FUGUE](#bach-fugue) | [bach-fugue.tfly](app/songs/bach-fugue.tfly) | Three-voice fugue | Follow one subject from the middle to the top and down to the bass | 2:28.000 | No | 17 | 14 |
+| [HORN RONDO](#horn-rondo) | [horn-rondo.tfly](app/songs/horn-rondo.tfly) | Classical concerto | Mozart’s hunting call and the oboes’ reply | 3:44.714 | No | 18 | 13 |
+| [GOLDBERG VAR. 1](#goldberg-var-1) | [goldberg-1.tfly](app/songs/goldberg-1.tfly) | Baroque variation | Two hands trade running sixteenths on one harpsichord | 1:40.000 | No | 19 | 12 |
+| [COURANTE](#courante) | [courante.tfly](app/songs/courante.tfly) | Baroque dance | Bach’s cello line on 11-string guitar with open basses | 1:50.667 | No | 20 | 11 |
+| [ZUMBA QUE ZUMBA](#zumba-que-zumba) | [zumba.tfly](app/songs/zumba.tfly) | Joropo llanero | Harp runs, low snapped strings and a bandola reply | 2:07.429 | No | 21 | 10 |
+| SEIS DERECHO | [seis-derecho.tfly](app/songs/seis-derecho.tfly) | Joropo starter | D major, stops on 1 and 4 | 0:04.000 | No | 22 | 9 |
+| GABAN | [gaban.tfly](app/songs/gaban.tfly) | Joropo starter | D minor, stops on 3 and 6 | 0:04.615 | No | 23 | 8 |
+| ZUMBA START | [zumba-start.tfly](app/songs/zumba-start.tfly) | Joropo starter | The full 16-bar cycle with room for your tune | 0:13.714 | No | 24 | 7 |
+| DIALOGUE | [dialogue.tfly](app/songs/dialogue.tfly) | Call and response | Predator-Prey and Markov Learner with a 32-note example | 0:25.714 | No | 25 | 6 |
+| FORCES | [forces.tfly](app/songs/forces.tfly) | Physics improvisation | Spring Chain plucks, Magnet Pendulum bells and Sandpile bursts | 0:27.692 | No | 26 | 5 |
+| MODELS | [models.tfly](app/songs/models.tfly) | Pentatonic miniature | Bouncing Ball on marimba, Logistic Map on keys and 1D Automaton on pluck | 0:25.714 | No | 27 | 4 |
+| MOTION | [motion.tfly](app/songs/motion.tfly) | Polyrhythm | Pendulums and Double Pendulum against Rain, Swarm and Rings | 0:30.000 | No | 28 | 3 |
+| TOOLS | [tools.tfly](app/songs/tools.tfly) | Generative counterpoint | Orrery, Fireflies and Life over Butterfly bass | 0:30.000 | No | 29 | 2 |
+| SOUNDS | [sounds.tfly](app/songs/sounds.tfly) | Downtempo tracker | Koto and Hill bell trade phrases over a layered drum part | 0:18.113 | No | 30 | 1 |
 | Test only | [owner-4tools.tfly](tests/fixtures/owner-4tools.tfly) | Generative stress test | Eight enabled tracks despite the filename | 0:02.143 | No | — | — |
 | Test only | [prism-drift.tfly](tests/fixtures/prism-drift.tfly) | Original demo | Butterfly and Tumbler with two Tracker parts | 0:17.143 | No | — | — |
 
@@ -149,51 +151,51 @@ From 16 go **Right** one to three times for the lessons in order. Follow the sce
 
 ### KIT DEMO
 
-From 16 go **Right** four times. Scenes A–G isolate the kit, H–K pair guitars and amps, L plays the metal band, M switches to rock and N solos five sounds. [Scene and pad map](docs/MANUAL.md#kit-demo)
+From 16 go **Right** nine times. Scenes A–G isolate the kit, H–K pair guitars and amps, L plays the metal band, M switches to rock and N solos five sounds. [Scene and pad map](docs/MANUAL.md#kit-demo)
 
 <a id="bach-on-the-baroque-keyboards"></a>
 
 ### Baroque preludes
 
-From slot 16 go **Right** five times for BACH or six for BACH WTC. Compare the octave register in scene H of the suite prelude with the four-bar clavichord ending in L. Both songs use Werckmeister III at 415 Hz. [Listening guide](docs/MANUAL.md#bach-on-the-baroque-keyboards) · [Score credits](CREDITS)
+From slot 16 go **Right** ten times for BACH or eleven for BACH WTC. Compare the octave register in scene H of the suite prelude with the four-bar clavichord ending in L. Both songs use Werckmeister III at 415 Hz. [Listening guide](docs/MANUAL.md#bach-on-the-baroque-keyboards) · [Score credits](CREDITS)
 
 ### Bright Calls
 
-From slot 16 press **Right** seven times. Listen for the trumpet over recorder and oboe. In scene B the same eight chains repeat with Theorbo on T8, an editorial substitute for the keyboard. Both scenes use Vallotti at 415 Hz. [Score credits](CREDITS)
+From slot 16 press **Right** twelve times. Listen for the trumpet over recorder and oboe. In scene B the same eight chains repeat with Theorbo on T8, an editorial substitute for the keyboard. Both scenes use Vallotti at 415 Hz. [Score credits](CREDITS)
 
 ### Winter
 
-From slot 16 press **Right** eight times, once past BRIGHT CALLS. Vivaldi’s complete F minor concerto RV 297 plays through scenes A–O in Vallotti at 415 Hz. Jump to E for the Largo’s pizzicato rain or G for the first steps on ice. [Scene and track guide](docs/MANUAL.md#winter) · [Score credits](CREDITS)
+From slot 16 press **Right** thirteen times, once past BRIGHT CALLS. Vivaldi’s complete F minor concerto RV 297 plays through scenes A–O in Vallotti at 415 Hz. Jump to E for the Largo’s pizzicato rain or G for the first steps on ice. [Scene and track guide](docs/MANUAL.md#winter) · [Score credits](CREDITS)
 
 WINTER, LE VERTIGO, BACH FUGUE and HORN RONDO need the expanded song capacity. Version 0.10.0 rejects phrase or chain IDs of 128 and above.
 
 ### Kellner Fantasia
 
-From slot 16 press **Right** nine times, once past WINTER. David Kellner’s D major Fantasia opens with a single chord spread over six courses. Follow the melody on T1 and mute T2 to hear where the deep bass strings drop out. Cue C for the Adagio or E for the Vivace. [Tablature and track guide](docs/MANUAL.md#kellner-fantasia) · [Score credits](CREDITS)
+From slot 16 press **Right** fourteen times, once past WINTER. David Kellner’s D major Fantasia opens with a single chord spread over six courses. Follow the melody on T1 and mute T2 to hear where the deep bass strings drop out. Cue C for the Adagio or E for the Vivace. [Tablature and track guide](docs/MANUAL.md#kellner-fantasia) · [Score credits](CREDITS)
 
 ### Le Vertigo
 
-From 16 go **Right** ten times. Follow Royer’s G minor rondeau on two harpsichord tracks in Vallotti at 415 Hz. Compare the hammered chords in D with the muted answer in G and the octave-bright finish in P. The 1746 print calls it *Le Vertigo*. [Playing guide](docs/MANUAL.md#le-vertigo) · [Score credits](CREDITS)
+From 16 go **Right** fifteen times. Follow Royer’s G minor rondeau on two harpsichord tracks in Vallotti at 415 Hz. Compare the hammered chords in D with the muted answer in G and the octave-bright finish in P. The 1746 print calls it *Le Vertigo*. [Playing guide](docs/MANUAL.md#le-vertigo) · [Score credits](CREDITS)
 
 ### Rameau Prelude
 
-From 16 go **Right** eleven times. In Rameau’s 1706 A minor Prélude, listen for two 8′ choirs ringing under the opening runs. In scene B a single 8′ takes up the steady 12/8 pulse. [Playing and timing notes](docs/MANUAL.md#rameau-prelude) · [Score credits](CREDITS)
+From 16 go **Right** sixteen times. In Rameau’s 1706 A minor Prélude, listen for two 8′ choirs ringing under the opening runs. In scene B a single 8′ takes up the steady 12/8 pulse. [Playing and timing notes](docs/MANUAL.md#rameau-prelude) · [Score credits](CREDITS)
 
 ### Bach Fugue
 
-From 16 go **Right** twelve times. The last movement of Bach’s E minor Toccata, BWV 914, opens with T2 alone. Listen for T1 answering higher, then T3 below. On PLAY select a track and press **A** to mute it. Mute the other two to follow one voice. The last entries add a bright 4′ choir. [Track guide](docs/MANUAL.md#bach-fugue) · [Entry times](docs/reports/TF-M62-LISTEN.md) · [Score credits](CREDITS)
+From 16 go **Right** seventeen times. The last movement of Bach’s E minor Toccata, BWV 914, opens with T2 alone. Listen for T1 answering higher, then T3 below. On PLAY select a track and press **A** to mute it. Mute the other two to follow one voice. The last entries add a bright 4′ choir. [Track guide](docs/MANUAL.md#bach-fugue) · [Entry times](docs/reports/TF-M62-LISTEN.md) · [Score credits](CREDITS)
 
 ### Horn Rondo
 
-From 16 go **Right** thirteen times. Mozart’s Horn Concerto No. 4, K. 495, ends with this 6/8 Rondo. Listen for the change from open to covered horn notes on T1. Cue I for the minor episode or L for the last return. Like WINTER, this song needs expanded song capacity. [Track guide](docs/MANUAL.md#horn-rondo) · [Listening times](docs/reports/TF-M63-LISTEN.md)
+From 16 go **Right** eighteen times. Mozart’s Horn Concerto No. 4, K. 495, ends with this 6/8 Rondo. Listen for the change from open to covered horn notes on T1. Cue I for the minor episode or L for the last return. Like WINTER, this song needs expanded song capacity. [Track guide](docs/MANUAL.md#horn-rondo) · [Listening times](docs/reports/TF-M63-LISTEN.md)
 
 ### Goldberg Var. 1
 
-From 16 go **Right** fourteen times for Bach’s first variation from BWV 988. Follow T1 and T2 through the crossings on a single 8′ stop, with Werckmeister III at 415 Hz. Both halves repeat. Compare the long B in scene C with the short shake in D. [Scene guide](docs/MANUAL.md#goldberg-var-1) · [Listening times](docs/reports/TF-M65-LISTEN.md) · [Score credits](CREDITS)
+From 16 go **Right** nineteen times for Bach’s first variation from BWV 988. Follow T1 and T2 through the crossings on a single 8′ stop, with Werckmeister III at 415 Hz. Both halves repeat. Compare the long B in scene C with the short shake in D. [Scene guide](docs/MANUAL.md#goldberg-var-1) · [Listening times](docs/reports/TF-M65-LISTEN.md) · [Score credits](CREDITS)
 
 ### Courante
 
-From slot 16 press **Right** fifteen times. Bach’s Courante from Cello Suite No. 2 in D minor, BWV 1008, runs an octave higher on 11-String Guitar. Both halves repeat. Mute T2 to remove the added bass notes. Try both new guitars under **SOUND → Pluck**. [Playing guide](docs/MANUAL.md#courante) · [Listening times](docs/reports/TF-M66-LISTEN.md) · [Sources](CREDITS)
+From slot 16 press **Right** twenty times. Bach’s Courante from Cello Suite No. 2 in D minor, BWV 1008, runs an octave higher on 11-String Guitar. Both halves repeat. Mute T2 to remove the added bass notes. Try both new guitars under **SOUND → Pluck**. [Playing guide](docs/MANUAL.md#courante) · [Listening times](docs/reports/TF-M66-LISTEN.md) · [Sources](CREDITS)
 
 ### Zumba que zumba
 
@@ -308,7 +310,7 @@ Press **X** on ARRANGE to capture a scene and **Select + A** to repeat its lette
 
 ### Explore the new tools
 
-Press **X** on PLAY. **L/R** changes page, **X** toggles preview and **A** accepts. Choose Tracker, Loop or one of the [25 note generators](docs/MANUAL.md#explore-the-new-tools). Try DIALOGUE and set T2 to Learn+Play to hear a reply to your own phrase.
+Press **X** on PLAY. **L/R** changes page, **X** toggles preview and **A** accepts. Choose Tracker, Loop or one of the [28 note generators](docs/MANUAL.md#explore-the-new-tools). Try DIALOGUE and set T2 to Learn+Play to hear a reply to your own phrase.
 
 ### Let a battle play
 
@@ -367,6 +369,30 @@ Load **GAMES**, seven steps right of 16, and open TOOL on T1, T3 and T4. T1 is M
 - **Try it.** Set Struck By to the track of your drums. Turn Crosses In from 8/16 to 24/16 for slow waves. In Steer push a stick to strike right there.
 
 [Every setting of these three tools](docs/MANUAL.md#drop-marbles-break-a-rack-strike-a-skin)
+
+### Call a bolt, move a moon, feed the paths
+
+Load **NATURE**, eight steps right of 16, and open TOOL on T1, T3 and T4. T1 is Tides, T3 is Slime Paths and T4 is Lightning. T5 is a second, slower tide in the bass.
+
+**Lightning**
+
+- **How it works.** Charge builds up in a cloud. When it is full, a bolt runs down a jagged path to the ground, and every step is a note. Branches leave the path and follow a line later. The ground answers with the return stroke. The bolt leaves just early enough for this answer to land on the beat.
+- **How it sounds.** Silence, then one fast run from high to low with quieter echoes, and a loud chord on the bar that flickers out.
+- **Try it.** Set Charges In to 4 beats for a bolt in every bar, or Branches to 0 for a bare run. Press **X** for another sky. In Steer flick a stick to call the bolt at once. A cloud that is only half full gives a softer one.
+
+**Tides**
+
+- **How it works.** Two moons pull the water, each with its own round. The water rises and falls along a pole, and every mark it passes is a note. When both moons pull together a spring tide reaches the outer marks. Against each other they leave a neap tide, and those marks stay silent.
+- **How it sounds.** Slow and long: a line that climbs and sinks, wide for some bars and narrow for others. Notes come closer together and louder while the water runs fast.
+- **Try it.** Set the moons to 4 and 5 bars for a spring tide every 20 bars. Set Plays to Rising for lines that only climb. In Steer push sideways to carry moon 2 along, or up and down for moon 1.
+
+**Slime Paths**
+
+- **How it works.** Foragers walk between spots of food and leave a trail. They like the paths that are used most, so some paths grow and the others fade. A spot is a note, and the time between two notes is the distance between the spots. The busiest path is the loudest.
+- **How it sounds.** It wanders at first, then settles into a short figure that goes round. When a piece of food moves, the figure breaks up and a new one forms.
+- **Try it.** Set Foragers to 1 to hear one clear line. Turn Follow Trail down to 0% and it never settles. In Steer push a stick to take the food of the busiest path and put it somewhere else.
+
+[Every setting of these tools](docs/MANUAL.md#call-a-bolt-move-a-moon-feed-the-paths)
 
 ### Play and record a tool
 

@@ -63,7 +63,8 @@ int chord_index(const Progression *p, uint64_t bar);
 int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
        SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE,
-       GEARS, PINBALL, PLANT, MARBLES, BILLIARDS, DRUM_SKIN, SOURCES };
+       GEARS, PINBALL, PLANT, MARBLES, BILLIARDS, DRUM_SKIN,
+       LIGHTNING, TIDES, SLIME, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -101,7 +102,13 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        RUN_ROWS, RUN_START, RUN_AFTER, RUN_RATE, RUN_EVERY, RUN_CHUTE, RUN_NOTES, RUN_SPREAD, RUN_OCTAVE, RUN_HOLD, RUN_ACCENT,
        CUE_BALLS, CUE_LAYOUT, CUE_SHOT, CUE_CHANGE, CUE_AIM, CUE_POWER, CUE_ROLL, CUE_RAILS, CUE_GRID, CUE_NEXT, CUE_RANGE, CUE_OCTAVE, CUE_HOLD,
        SKIN_FROM, SKIN_EVERY, SKIN_FORCE, SKIN_SPOT, SKIN_WANDER, SKIN_CROSS, SKIN_RING, SKIN_MARKS, SKIN_LAYOUT, SKIN_HEAR,
-       SKIN_GRID, SKIN_SPREAD, SKIN_OCTAVE, SKIN_HOLD, SETTINGS };
+       SKIN_GRID, SKIN_SPREAD, SKIN_OCTAVE, SKIN_HOLD,
+       BOLT_SKY, BOLT_BUILD, BOLT_UNEVEN, BOLT_ON, BOLT_RATE, BOLT_STEPS, BOLT_FORKS, BOLT_ECHO, BOLT_JAG, BOLT_RETURN, BOLT_AGAIN,
+       BOLT_RANGE, BOLT_OCTAVE, BOLT_HOLD, BOLT_RING,
+       TIDE_MOON1, TIDE_MOON2, TIDE_PULL, TIDE_PHASE, TIDE_WIND, TIDE_MARKS, TIDE_REACH, TIDE_WAY, TIDE_GRID, TIDE_SPREAD, TIDE_ACCENT,
+       TIDE_OCTAVE, TIDE_HOLD,
+       SLIME_PLACES, SLIME_SPOTS, SLIME_COUNT, SLIME_RATE, SLIME_FOLLOW, SLIME_FADE, SLIME_MOVE, SLIME_NOTES, SLIME_SPREAD,
+       SLIME_ACCENT, SLIME_OCTAVE, SLIME_HOLD, SETTINGS };
 enum { WHEELS=4, BUMPERS=8, PLANT_STEMS=64, PLANT_RULES=5 };
 enum { NEXT_BEAT, NEXT_BAR, NEXT_TWO_BARS };
 enum { CALL_OFF, CALL_LAUNCH, CALL_DRAIN, CALL_BOTH };
@@ -113,6 +120,11 @@ enum { RACK_TRIANGLE, RACK_RING, RACK_SCATTERED };
 enum { NEXT_ONE_BAR, NEXT_2_BARS, NEXT_4_BARS };
 enum { MARKS=6, SKIN_SIZE=17, SKIN_CLOCK=0 }; // Other strikers are track numbers from 1
 enum { MARKS_LINE, MARKS_RING, MARKS_SPIRAL, MARKS_SCATTERED };
+enum { BOLT_STEPS_MAX=16, BOLT_FORKS_MAX=6, BOLT_BRANCH=4, BOLT_NODES=BOLT_STEPS_MAX+BOLT_FORKS_MAX*BOLT_BRANCH, BOLT_AT_ONCE=3 };
+enum { RETURN_OFF, RETURN_ROOT, RETURN_OCTAVE, RETURN_CHORD };
+enum { TIDE_MARKS_MAX=12, TIDE_AT_ONCE=4 };
+enum { TIDE_BOTH, TIDE_RISING, TIDE_FALLING };
+enum { SLIME_W=16, SLIME_H=10, SLIME_CELLS=SLIME_W*SLIME_H, SLIME_SPOTS_MAX=8, SLIME_MAX=16, SLIME_AT_ONCE=4 };
 // What can happen in a recorded match. Song files hold these numbers.
 enum { SHOT_BURST, MISSILE_LAUNCH, MISSILE_HIT, BLAST_SMALL, BLAST_MIDDLE, BLAST_LARGE,
        STATION_HIT, STATION_LOST, GATE_JUMP, BATTLE_KINDS };
@@ -182,17 +194,20 @@ enum { FIGHT_HEAT, FIGHT_BLOW, BATTLE_SIGNALS, MACHINE_BASE=BATTLE_BASE+TRACKS*B
 enum { GEAR_CYCLE, GEAR_MEET, PIN_HEIGHT, PIN_RUSH, PLANT_GROWN, PLANT_REACH,
        MACHINE_SIGNALS, GAME_BASE=MACHINE_BASE+TRACKS*MACHINE_SIGNALS };
 enum { RUN_CYCLE, RUN_EXIT, CUE_ENERGY, CUE_ROLLING, SKIN_ENERGY, SKIN_CENTRE,
-       GAME_SIGNALS, INPUTS=GAME_BASE+TRACKS*GAME_SIGNALS };
+       GAME_SIGNALS, NATURE_BASE=GAME_BASE+TRACKS*GAME_SIGNALS };
+enum { BOLT_CHARGE, BOLT_FLASH, TIDE_HEIGHT, TIDE_FLOW, SLIME_SETTLED, SLIME_PLACE,
+       NATURE_SIGNALS, INPUTS=NATURE_BASE+TRACKS*NATURE_SIGNALS };
 // Each track's signals of one block lie side by side. New blocks go last:
 // saved routes hold these numbers.
 typedef struct { int base, count; } SignalBlock;
-enum { SIGNAL_BLOCKS=9 };
+enum { SIGNAL_BLOCKS=10 };
 extern const SignalBlock signal_block[SIGNAL_BLOCKS];
 static inline int signal_find(int from) {
     int i=SIGNAL_BLOCKS-1;
     while (i && from<signal_block[i].base) i--;
     return i;
 }
+static inline int nature_base(int t) { return NATURE_BASE+t*NATURE_SIGNALS; }
 static inline int game_base(int t) { return GAME_BASE+t*GAME_SIGNALS; }
 static inline int machine_base(int t) { return MACHINE_BASE+t*MACHINE_SIGNALS; }
 static inline int battle_base(int t) { return BATTLE_BASE+t*BATTLE_SIGNALS; }
@@ -557,6 +572,10 @@ typedef struct { Stem stem[PLANT_STEMS]; int count, deepest; } Plant;
 // the way it took. Past the last row it rolls down the chute of exit `col`.
 typedef struct { int8_t row, col, side; } Marble;
 #define CUE_RADIUS .045
+// A bolt from the cloud (y 0) to the ground (y 1). The main run comes first,
+// then the branches. The line says when a node sounds, in steps of the run.
+typedef struct { int8_t parent, line, degree, level; float x, y; } BoltNode;
+typedef struct { BoltNode node[BOLT_NODES]; int count, steps; float ground; } Bolt;
 typedef struct { float x,y; double r; } Ripple;
 typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
 typedef struct {
@@ -610,6 +629,19 @@ typedef struct {
             int strikes;
             bool held;
         } skin;
+        struct {
+            float charge, flash, light[BOLT_NODES];
+            int number, at; // Steps since the bolt left the cloud, or EMPTY
+            bool called;
+        } bolt;
+        struct { double offset[2], bars; float height, flow; bool held; } tide;
+        struct {
+            uint8_t trail[SLIME_CELLS];
+            struct { int8_t x, y, from_x, from_y; } forager[SLIME_MAX];
+            int8_t x[SLIME_SPOTS_MAX], y[SLIME_SPOTS_MAX];
+            int count, held, a, b; // The busiest path runs from a to b
+            float part, settled, moved[SLIME_SPOTS_MAX];
+        } slime;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -688,6 +720,21 @@ typedef struct {
             int settle;
             bool moving;
         } skin;
+        struct {
+            Bolt bolt;
+            int64_t age, goal; // Local units since the last return stroke
+            int at, number;
+            float force; // A bolt that is called early is a weak one
+            bool called;
+        } bolt;
+        struct { double offset[2], last; } tide;
+        struct {
+            float trail[SLIME_CELLS], path[SLIME_SPOTS_MAX][SLIME_SPOTS_MAX];
+            struct { int8_t x, y, from_x, from_y, spot, to, past[2]; } forager[SLIME_MAX];
+            int8_t x[SLIME_SPOTS_MAX], y[SLIME_SPOTS_MAX];
+            int held;
+            float reach, settled, last;
+        } slime;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];
@@ -1144,6 +1191,13 @@ int cue_note(const Song *s, int t, int ball, int balls);
 double cue_rack(const Song *s, int t, int turn, double x[CUE_MAX], double y[CUE_MAX]);
 void skin_marks(const Song *s, int t, float mark[MARKS][2]);
 int skin_note(const Song *s, int t, int mark);
+void bolt_build(const Song *s, int t, int number, Bolt *out);
+int bolt_note(const Song *s, int t, int degree);
+double tide_height(const Song *s, int t, double bars, const double offset[2]);
+double tide_mark(const int *p, int mark);
+int tide_note(const Song *s, int t, int mark);
+void slime_spots(const Song *s, int t, int8_t x[SLIME_SPOTS_MAX], int8_t y[SLIME_SPOTS_MAX]);
+int slime_note(const Song *s, int t, int spot);
 void battle_seek(Engine *e, int slot);
 void battle_wrap(Engine *e);
 void restart_tracks(Engine *e);

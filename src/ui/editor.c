@@ -388,6 +388,7 @@ static void song_path(char path[64], int file) {
     else if (file==BATTLE_FILE) strcpy(path,"songs/battle.tfly");
     else if (file==MACHINES_FILE) strcpy(path,"songs/machines.tfly");
     else if (file==GAMES_FILE) strcpy(path,"songs/games.tfly");
+    else if (file==NATURE_FILE) strcpy(path,"songs/nature.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -422,6 +423,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==BATTLE_FILE) return "BATTLE";
     if (file==MACHINES_FILE) return "MACHINES";
     if (file==GAMES_FILE) return "GAMES";
+    if (file==NATURE_FILE) return "NATURE";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
@@ -2743,8 +2745,8 @@ static void hear_next(UI *u) {
     ui_message(u,sets[i].name);
 }
 
-// The next set of teeth, table, seedling, switches, break or markers. All are
-// ordinary settings, so undo takes them back.
+// The next set of teeth, table, seedling, switches, break, markers, sky, moon
+// or places. All are ordinary settings, so undo takes them back.
 static void machine_next(UI *u) {
     static const int teeth[][WHEELS]={{3,5,7,8},{3,4,5,7},{4,6,9,16},{5,7,9,11},{3,4,8,16},{7,8,11,13}};
     int *p=u->song.source[u->track].param, i=0, n=SDL_arraysize(teeth);
@@ -2755,7 +2757,8 @@ static void machine_next(UI *u) {
     } else {
         static const struct { int field; const char *text; } next[]={
             {PIN_TABLE,"Next table"}, {PLANT_SEED,"New seedling"}, {RUN_START,"Next switches"},
-            {CUE_SHOT,"Next break"}, {SKIN_LAYOUT,"Next places"}
+            {CUE_SHOT,"Next break"}, {SKIN_LAYOUT,"Next places"}, {BOLT_SKY,"Next sky"},
+            {TIDE_PHASE,"Moon 2 moves ahead"}, {SLIME_PLACES,"Next places"}
         };
         i=p[SOURCE_TYPE]-PINBALL;
         int *v=p+next[i].field;
@@ -3090,6 +3093,7 @@ static void vary_action(UI *u, int action) {
     else if (u->active_file==BATTLE_FILE) strcpy(title,"Proving Ground");
     else if (u->active_file==MACHINES_FILE) strcpy(title,"Greenhouse Clock");
     else if (u->active_file==GAMES_FILE) strcpy(title,"Back Room");
+    else if (u->active_file==NATURE_FILE) strcpy(title,"Storm Tide");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
