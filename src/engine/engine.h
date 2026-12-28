@@ -64,7 +64,7 @@ int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
        SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE,
        GEARS, PINBALL, PLANT, MARBLES, BILLIARDS, DRUM_SKIN,
-       LIGHTNING, TIDES, SLIME, BAMBOO, SEASHORE, THUNDERSTORM, SOURCES };
+       LIGHTNING, TIDES, SLIME, BAMBOO, SEASHORE, THUNDERSTORM, DNA, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -115,7 +115,9 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        SEA_NOTES, SEA_SOUNDS, SEA_LEVEL, SEA_DETAIL,
        STORM_SKY, STORM_FAR, STORM_TO, STORM_OVER, STORM_BUILD, STORM_UNEVEN, STORM_ON, STORM_STEPS, STORM_RAIN, STORM_HUSH,
        STORM_RANGE, STORM_OCTAVE, STORM_HOLD, STORM_RING, STORM_NOTES, STORM_SOUNDS, STORM_LEVEL, STORM_DETAIL, STORM_THUNDER,
-       WEATHER_CALL, SETTINGS }; // WEATHER_CALL only round-trips the unused TF79 counter.
+       WEATHER_CALL,
+       DNA_GENE, DNA_START, DNA_LENGTH, DNA_SPEED, DNA_RANGE, DNA_SECOND, DNA_LEVEL,
+       DNA_MUTATION, DNA_NEXT, DNA_HBB, SETTINGS }; // WEATHER_CALL only round-trips the unused TF79 counter.
 enum { WHEELS=4, BUMPERS=8, PLANT_STEMS=64, PLANT_RULES=5 };
 enum { NEXT_BEAT, NEXT_BAR, NEXT_TWO_BARS };
 enum { CALL_OFF, CALL_LAUNCH, CALL_DRAIN, CALL_BOTH };
@@ -212,11 +214,13 @@ enum { RUN_CYCLE, RUN_EXIT, CUE_ENERGY, CUE_ROLLING, SKIN_ENERGY, SKIN_CENTRE,
 enum { BOLT_CHARGE, BOLT_FLASH, TIDE_HEIGHT, TIDE_FLOW, SLIME_SETTLED, SLIME_PLACE,
        NATURE_SIGNALS, WEATHER_BASE=NATURE_BASE+TRACKS*NATURE_SIGNALS };
 enum { TUBE_WATER, TUBE_FLASH, SEA_HEIGHT, SEA_FOAM, STORM_CHARGE, STORM_FLASH,
-       WEATHER_SIGNALS, INPUTS=WEATHER_BASE+TRACKS*WEATHER_SIGNALS };
+       WEATHER_SIGNALS, DNA_BASE=WEATHER_BASE+TRACKS*WEATHER_SIGNALS };
+enum { DNA_POSITION, DNA_WATER, DNA_SIGNALS, INPUTS=DNA_BASE+TRACKS*DNA_SIGNALS };
+static inline int dna_base(int t) { return DNA_BASE+t*DNA_SIGNALS; }
 // Each track's signals of one block lie side by side. New blocks go last:
 // saved routes hold these numbers.
 typedef struct { int base, count; } SignalBlock;
-enum { SIGNAL_BLOCKS=11 };
+enum { SIGNAL_BLOCKS=12 };
 extern const SignalBlock signal_block[SIGNAL_BLOCKS];
 static inline int signal_find(int from) {
     int i=SIGNAL_BLOCKS-1;
@@ -370,11 +374,23 @@ void amp_block(AmpState *state, Amp settings, float audio[][2], int n);
 // Ordered observations are a lossless representation of both transition
 // orders after quantization. Each word holds key offset, gap and dynamics.
 typedef struct { uint16_t count, note[MEMORY_NOTES]; } Memory;
+enum { PHIX_D, PHIX_G, PHIX_J, SILK, COLLAGEN, GFP, HBB, INSULIN, TELOMERE, DNA_FILE,
+       DNA_SLOTS=16, DNA_LETTERS=30000, DNA_WINDOW=27 };
+typedef struct { uint16_t letters; uint8_t packed[DNA_LETTERS/4]; } DnaFile;
+typedef struct {
+    int gene, at, count, offset, note[2];
+    uint8_t base[DNA_WINDOW], mark[DNA_WINDOW];
+    char amino[2];
+    float part;
+} DnaView;
 typedef struct {
     int param[SETTINGS];
     uint8_t cells[STEPS], stone[STONES];
     Memory memory;
 } Source;
+extern const char *const dna_name[], *const dna_about[];
+const char *dna_amino(char symbol);
+const char *dna_read(DnaFile *out, const char *path);
 void learn_note(Source *src, int offset, int steps, int velocity);
 void trim_memory(Source *src);
 typedef struct {
@@ -462,6 +478,7 @@ typedef struct {
     int mod[MODS][ROUTE_FIELDS], lfo[LFOS][LFO_FIELDS];
     int pads[TRACKS][PADS], pad_count[TRACKS];
     int order[ROWS][TRACKS], chain[CHAINS][STEPS];
+    DnaFile dna[DNA_SLOTS];
     Step phrase[PHRASES][STEPS][VOICES];
     StepRule rule[PHRASES][STEPS][VOICES];
     uint8_t strum[PHRASES][STEPS];
@@ -469,6 +486,9 @@ typedef struct {
     Battle battle;
     Arrangement arrangement;
 } Song;
+unsigned dna_used(const Song *s);
+int dna_codons(const Song *song, int gene);
+void dna_preview(const Song *song, int t, DnaView *view, int at);
 enum { STRUM_SHAPES=8 };
 extern const char *const shape_name[STRUM_SHAPES];
 int shape_notes(int fret, int shape, int *notes, int *frets);
@@ -672,6 +692,7 @@ typedef struct {
             int number, at, steps; // Steps of the present bolt, zero for a distant one
             bool called, hush;
         } storm;
+        DnaView dna;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -785,6 +806,11 @@ typedef struct {
             float force, km;
             struct { int64_t from, line; float force, km; int number, left; uint8_t stage; } roll[STORM_ROLLS];
         } storm;
+        struct {
+            uint8_t change[DNA_LETTERS/4]; // XOR against immutable letters
+            int begin, end, next, prepared, repeat[2], again;
+            bool breath, closed, replay;
+        } dna;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];

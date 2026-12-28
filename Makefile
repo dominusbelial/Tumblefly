@@ -19,7 +19,7 @@ build/levels: tools/levels.c $(ENGINE) $(HEADERS) Makefile
 
 ZUMBA_SONGS = zumba seis-derecho gaban zumba-start
 
-test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test battle-test machines-test games-test nature-test gamemusic-test weather-test
+test: codec-drc-test usb-test zumba-test llanos-test kellner-test vertige-test rameau-test fugue-test horn-rondo-test goldberg-test courante-test winter-test capacity-test struck-test wind-test bow-test amp-test baroque-test metal-test vary-test pack-check transfer-test build/levels tutorial-test tutorial2-test tutorial3-test tutorial4-test battle-test machines-test games-test nature-test gamemusic-test weather-test dna-test
 	./build/levels --check --kits
 	sh tests/mixer.sh
 	mkdir -p build
@@ -93,7 +93,7 @@ sanitize: fuzz-test
 	$(MAKE) test CFLAGS="$(SANFLAGS)"
 
 # Damaged songs and live edits with a fixed seed, about a minute.
-FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start battle machines games nature game-menu game-hangar game-patrol game-battle weather
+FUZZ_SONGS = demo tools motion models forces dialogue sounds rameau tutorial2 zumba-start battle machines games nature game-menu game-hangar game-patrol game-battle weather dna
 FUZZ_ROUNDS ?= 90
 .PHONY: fuzz-test
 fuzz-test:
@@ -132,7 +132,7 @@ ui-test:
 else
 ui-test: readme-check
 	mkdir -p build/ui-fixture/songs build/ui-fixture/samples
-	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/battle.tfly app/songs/machines.tfly app/songs/games.tfly app/songs/nature.tfly app/songs/game-menu.tfly app/songs/game-hangar.tfly app/songs/game-patrol.tfly app/songs/game-battle.tfly app/songs/weather.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
+	cp app/songs/sounds.tfly app/songs/tools.tfly app/songs/motion.tfly app/songs/models.tfly app/songs/forces.tfly app/songs/dialogue.tfly app/songs/tutorial.tfly app/songs/tutorial2.tfly app/songs/tutorial3.tfly app/songs/tutorial4.tfly app/songs/battle.tfly app/songs/machines.tfly app/songs/games.tfly app/songs/nature.tfly app/songs/game-menu.tfly app/songs/game-hangar.tfly app/songs/game-patrol.tfly app/songs/game-battle.tfly app/songs/weather.tfly app/songs/dna.tfly app/songs/kit-demo.tfly app/songs/bach.tfly app/songs/bach-wtc.tfly app/songs/bright-calls.tfly app/songs/winter.tfly app/songs/kellner.tfly app/songs/le-vertigo.tfly app/songs/rameau.tfly app/songs/bach-fugue.tfly app/songs/horn-rondo.tfly app/songs/goldberg-1.tfly app/songs/courante.tfly $(ZUMBA_SONGS:%=app/songs/%.tfly) build/ui-fixture/songs/
 	$(CC) $(CFLAGS) $(WARN) -DTRANSFER_TEST -DUI_BOUNDS -DCODEC_DRC_TEST -Wl,--wrap=SDL_Delay,--wrap=SDL_GetTicks,--wrap=next_category,--wrap=preset_group -o build/ui-test tests/ui.c src/platform/codec_drc.c src/platform/input.c src/platform/setup.c src/platform/devices.c src/platform/midi_writer.c src/ui/*.c $(ENGINE) -lSDL2 -lm
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy TUMBLEFLY_MIDI_GLOB="midiC*D*" ./build/ui-test
 	cmp app/songs/kit-demo.tfly build/ui-fixture/songs/kit-demo.tfly
@@ -157,6 +157,7 @@ ui-test: readme-check
 	cmp app/songs/games.tfly build/ui-fixture/songs/games.tfly
 	cmp app/songs/nature.tfly build/ui-fixture/songs/nature.tfly
 	cmp app/songs/weather.tfly build/ui-fixture/songs/weather.tfly
+	cmp app/songs/dna.tfly build/ui-fixture/songs/dna.tfly
 	for name in menu hangar patrol battle; do cmp app/songs/game-$$name.tfly build/ui-fixture/songs/game-$$name.tfly || exit 1; done
 	python3 tests/screens.py
 	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=SDL_OpenAudioDevice,--wrap=SDL_GetCurrentAudioDriver -o build/audio-test tests/audio.c src/platform/devices.c src/platform/midi_writer.c $(ENGINE) -lSDL2 -lm
@@ -736,3 +737,23 @@ zumba-budget-aarch64:
 .PHONY: usb-cli-test
 usb-cli-test:
 	python3 tests/usb_cli.py
+
+.PHONY: dna-build dna-song dna-listen dna-test
+dna-build:
+	mkdir -p build
+	$(CC) $(CFLAGS) $(WARN) -o build/compose-dna tools/dna_song.c $(ENGINE) -lm
+	./build/compose-dna
+	sed -i '1i# SPDX-License-Identifier: GPL-3.0-or-later' build/dna.tfly
+
+dna-song: dna-build
+	cp build/dna.tfly app/songs/dna.tfly
+
+dna-test: dna-build
+	cmp app/songs/dna.tfly build/dna.tfly
+	$(CC) $(CFLAGS) $(WARN) -o build/dna-test tests/dna.c $(ENGINE) -lm
+	./build/dna-test
+
+dna-listen: dna-build
+	mkdir -p listen
+	$(CC) $(CFLAGS) $(WARN) -Wl,--wrap=generate_note -o build/dna-listen tools/dna_listen.c $(ENGINE) -lm
+	./build/dna-listen

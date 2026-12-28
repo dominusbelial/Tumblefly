@@ -190,7 +190,8 @@ static const StickMap steer_maps[SOURCES]={
     [SLIME]=BOTH(P("FOOD X"),P("FOOD Y")),
     [BAMBOO]=BOTH(P("TUBE"),P("WATER")),
     [SEASHORE]=BOTH(F("BIG WAVE"),F("BIG WAVE")),
-    [THUNDERSTORM]=BOTH(F("CALL STRIKE"),F("CALL STRIKE"))
+    [THUNDERSTORM]=BOTH(F("CALL STRIKE"),F("CALL STRIKE")),
+    [DNA]=BOTH(F("MUTATE"),F("MUTATE"))
 };
 #undef BOTH
 #undef F
@@ -250,6 +251,7 @@ void stick_readout(const UI *u, char out[32]) {
     float f=x/(float)PAD_RANGE;
     if (a->flick) {
         const char *name=a->name;
+        if (p[SOURCE_TYPE]==DNA && (i&1) && x<0) name="RESTORE";
         if (p[SOURCE_TYPE]==PREDATOR_PREY) name=x>0 ? "ADD PREY" : "ADD PREDATOR";
         if (p[SOURCE_TYPE]==BOUNCING_BALL && x>0) name="DOWN TO THROW";
         if (p[SOURCE_TYPE]==GEARS && x<0) name="REVERSE";

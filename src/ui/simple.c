@@ -352,6 +352,9 @@ void simple_randomise(UI *u) {
         } else if (type==SEASHORE) {
             p[SEA_WEATHER]=(p[SEA_WEATHER]+1+roll%(WEATHERS-1))%WEATHERS; p[SEA_SIZE]=60+roll/5%41; p[SEA_SET]=3+roll/7%5;
             p[SEA_WIND]=roll/11%141-70; p[SEA_RANGE]=10+roll/13%8;
+        } else if (type==DNA) {
+            p[DNA_RANGE]=3+roll%4; p[DNA_SPEED]=GRID_8+roll/7%3;
+            p[DNA_MUTATION]=roll/11%9; p[DNA_LEVEL]=40+roll/13%36;
         } else if (type==THUNDERSTORM) {
             // The way of the storm stays: distance, goal and bars.
             p[STORM_SKY]=(p[STORM_SKY]+1+roll%99)%100; p[STORM_UNEVEN]=25+roll/5%61; p[STORM_STEPS]=7+roll/7%7;

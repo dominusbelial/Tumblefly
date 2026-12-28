@@ -69,7 +69,9 @@ const ToolInfo tool_info[SOURCES]={
     [SEASHORE]={"SEA","SEASHORE",NULL,WEATHER_GROUP,SEA_WEATHER,STORM_SKY,
         "Waves climb, break and run back over pebbles","WAVE","PUSH UP A BIG WAVE"},
     [THUNDERSTORM]={"THU","THUNDER","THUNDERSTORM",WEATHER_GROUP,STORM_SKY,WEATHER_CALL,
-        "A storm comes closer with rain and thunder","STRIKE","CALL A STRIKE"}
+        "A storm comes closer with rain and thunder","STRIKE","CALL A STRIKE"},
+    [DNA]={"DNA","DNA",NULL,WRITE_GROUP,DNA_GENE,SETTINGS,
+        "Three letters at a time play a gene","MUTATE","MUTATE NOW / SELECT+X RESTORE"}
 };
 
 const int pick_order[SOURCES]={
@@ -81,5 +83,5 @@ const int pick_order[SOURCES]={
     MARKOV,BATTLE,GEARS,PLANT,
     BILLIARDS,DRUM_SKIN,MARBLES,LIGHTNING,
     TIDES,SLIME,BAMBOO,SEASHORE,
-    THUNDERSTORM
+    THUNDERSTORM,DNA
 };

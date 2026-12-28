@@ -26,7 +26,8 @@ static void loudness(Engine *e, int t, float gain[2]) {
     Foley *f=e->foley+t;
     const int *p=e->song.source[t].param;
     int type=p[SOURCE_TYPE];
-    if (type>=BAMBOO) f->loud=.01f*p[type==BAMBOO ? TUBE_LEVEL : type==SEASHORE ? SEA_LEVEL : STORM_LEVEL];
+    if (type>=BAMBOO && type<=THUNDERSTORM)
+        f->loud=.01f*p[type==BAMBOO ? TUBE_LEVEL : type==SEASHORE ? SEA_LEVEL : STORM_LEVEL];
     const float *m=e->mod[t];
     float pan=fit(e->song.instrument[p[PATCH_ID]].param[PAN]*.01f+m[MOD_PAN],-1,1);
     float x=.0065f*e->song.volume[t]*f->loud*f->fade*fit(1+m[MOD_GAIN],0,1.5f);

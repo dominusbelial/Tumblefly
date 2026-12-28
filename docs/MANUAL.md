@@ -6,7 +6,7 @@
 - [Install](#install) · [Sound pack](#sound-pack) · [Build and play](#build-and-play) · [Remap input](#remap-input)
 - [Controls](#tabs-and-controls) · [Undo](#undo-and-redo) · [Metronome](#metronome) · [VIEW](#view) · [Grid](#grid-controls)
 - [Instruments](#edit-an-instrument) · [My Sounds](#my-sounds) · [Plucked strings, keys and percussion](#plucked-strings-keys-and-percussion) · [Llanos instruments](#llanos-instruments) · [Strum](#strum) · [Maracas](#maracas-map) · [Llanos percussion](#llanos-percussion) · [Winds and brass](#winds-and-brass) · [Bowed strings](#bowed-strings) · [Baroque keyboards](#baroque-keyboards)
-- [Tools](#play-and-record-a-tool) · [Patterns](#write-a-pattern) · [Rhythm](#set-the-rhythm) · [Ratchets](#ratchets-and-step-conditions) · [Scenes](#arrange-a-song) · [Vary](#vary-a-song)
+- [Tools](#play-and-record-a-tool) · [DNA](#play-a-gene) · [Patterns](#write-a-pattern) · [Rhythm](#set-the-rhythm) · [Ratchets](#ratchets-and-step-conditions) · [Scenes](#arrange-a-song) · [Vary](#vary-a-song)
 - [Scales](#choose-a-scale) · [Tuning](#choose-a-tuning) · [Chords](#make-a-chord-progression) · [Arpeggiator](#arpeggiator)
 - [Sticks](#sticks-and-the-same-with-buttons) · [FX and AMP](#master-effects) · [Resample](#perform-and-resample) · [MIDI out](#play-an-external-instrument)
 - [Recording](#record-a-performance) · [Live looper](#live-audio-looper) · [LOOP](#play-a-recording-with-loop) · [SAMPLE](#sample) · [Auto-Sample](#sample-your-keyboard)
@@ -22,7 +22,7 @@ a repeating or chaotic melody (**Logistic Map**), a row of cells that plays
 notes or drums (**1D Automaton**), a plucked string (**Spring Chain**), a
 wandering bob (**Magnet Pendulum**), cascading grains (**Sandpile**),
 two chasing populations (**Predator-Prey**), replies to your playing
-(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**), marbles that flip switches ([**Marble Run**](#drop-marbles-break-a-rack-strike-a-skin)), a break on a table (**Billiards**), waves on a drum (**Drum Skin**), a bolt that runs into the bar ([**Lightning**](#call-a-bolt-move-a-moon-feed-the-paths)), water under two moons (**Tides**), foragers that settle on a path (**Slime Paths**), garden tubes that knock ([**Bamboo Tube**](#fill-a-tube-watch-the-sea-wait-for-thunder)), waves on a beach (**Seashore**), a storm with a distance (**Thunderstorm**) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
+(**Markov Learner**), a recorded space battle ([**Battle**](#let-a-battle-play)), meshing wheels ([**Gears**](#build-a-clock-a-table-or-a-plant)), a self-playing table (**Pinball**), a branching phrase (**Growing Plant**), marbles that flip switches ([**Marble Run**](#drop-marbles-break-a-rack-strike-a-skin)), a break on a table (**Billiards**), waves on a drum (**Drum Skin**), a bolt that runs into the bar ([**Lightning**](#call-a-bolt-move-a-moon-feed-the-paths)), water under two moons (**Tides**), foragers that settle on a path (**Slime Paths**), garden tubes that knock ([**Bamboo Tube**](#fill-a-tube-watch-the-sea-wait-for-thunder)), waves on a beach (**Seashore**), a storm with a distance (**Thunderstorm**), a gene ([**DNA**](#play-a-gene)) or a continuous recording ([**Loop**](#play-a-recording-with-loop)). The startup song, made on the device,
 plays two Butterflies over a Tumbler. The original demo **Prism Drift**
 (`tests/fixtures/prism-drift.tfly`) is kept as the test and benchmark song. Chain and phrase numbers
 are shared, so editing a repeated phrase changes every occurrence.
@@ -391,7 +391,7 @@ spaces. Only the highlighted tile moves. Press **A** to keep it or
 | 2/5 · Texture, Rhythm | Rain, Swarm, Life, 1D Automaton | Orrery, Rings, Fireflies, Sandpile |
 | 3/5 · Physics, Write, Rhythm, Texture | Spring Chain, Magnet Pendulum, Predator-Prey, Pinball | Markov Learner, Battle, Gears, Growing Plant |
 | 4/5 · Physics, Rhythm, Texture, Weather | Billiards, Drum Skin, Marble Run, Lightning | Tides, Slime Paths, Bamboo Tube, Seashore |
-| 5/5 · Weather | Thunderstorm | |
+| 5/5 · Weather, Write | Thunderstorm, DNA | |
 
 **X** toggles **PREVIEW ON / OFF**. Preview starts on and the app remembers
 your choice in `settings.cfg`. During playback, hear the highlighted tool
@@ -446,6 +446,7 @@ next, on Seashore the weather, size, sets, wind and range, and on Thunderstorm t
 steps, rain and range. None of the twelve changes its grid. A skin keeps its striker, a cloud
 its charging time, the moons their rounds and a storm its way. Sound switches, levels and
 the kind of knock or thunder stay too.
+On DNA, Vary changes Range and Mutation.
 Drawn Life grids and custom Rain layouts stay in the song.
 
 The CPU meter on each tab shows the smoothed percentage of
@@ -530,6 +531,7 @@ Filter type changes crossfade on held notes. Other patch edits take effect on th
 | Bamboo Tube | Tubes, Fills In, Sizes Apart | Pours extra water into all tubes |
 | Seashore | Weather, Wave Every, Wave Size | The next wave is a big one |
 | Thunderstorm | Distance, Charges In, Rain | Calls a strike |
+| DNA | DNA, Speed, Mutation | Mutate one letter. Select + X restores the sequence |
 | Loop | Sample and [loop settings](#play-a-recording-with-loop) | Sample library |
 
 Choose **Menu → Load Song** to try a showcase. The [song list](../README.md#songs)
@@ -560,8 +562,8 @@ File operations are available through the menu.
 
 ### Baroque preludes
 
-In **Menu → Load Song**, move right fifteen times from 16 for
-[BACH](../app/songs/bach.tfly) or sixteen for [BACH WTC](../app/songs/bach-wtc.tfly).
+In **Menu → Load Song**, move right sixteen times from 16 for
+[BACH](../app/songs/bach.tfly) or seventeen for [BACH WTC](../app/songs/bach-wtc.tfly).
 Press **A** twice, then **Start**. Turn on **Captions** in the menu to
 follow the changes of register. Both songs use Werckmeister III with A4
 at 415 Hz. They need no sound pack. Save your edits to a numbered slot.
@@ -577,7 +579,7 @@ See [the score credits](../CREDITS) and [the playing guide](#baroque-keyboards).
 
 ### Bright Calls
 
-Open **Menu → Load Song**. Move right seventeen times from slot 16, one
+Open **Menu → Load Song**. Move right eighteen times from slot 16, one
 past BACH WTC. Load [BRIGHT CALLS](../app/songs/bright-calls.tfly) with
 **A** twice. Turn on captions and press **Start**. Leave two seconds
 for the pickup. Both nine-bar scenes play the opening of Brandenburg
@@ -593,7 +595,7 @@ editing a phrase changes both performances.
 
 ### Winter
 
-Choose **Menu → Load Song**, go **Right** eighteen times from 16 and press
+Choose **Menu → Load Song**, go **Right** nineteen times from 16 and press
 **A** twice. Turn on **Captions**, press **Start** and tap **L** from
 PLAY to follow the concerto in VIEW. Save a numbered copy before editing.
 All three movements share Vallotti, reference C, A4 at 415 Hz.
@@ -632,7 +634,7 @@ See the [edition and editorial notes](../CREDITS).
 
 ### Kellner Fantasia
 
-From slot 16 in **Menu → Load Song**, go **Right** nineteen times, then
+From slot 16 in **Menu → Load Song**, go **Right** twenty times, then
 press **A** twice and **Start**. With Captions on, tap **L** for VIEW.
 [Kellner’s Fantasia in D](../app/songs/kellner.tfly) uses two tracks for
 one lute. In PHRASE, each lane follows one course. Try shortening a GAT
@@ -656,7 +658,7 @@ semitones on all of them, with A4 at 415 Hz. Compare **Ring** and
 
 ### Le Vertigo
 
-In **Menu → Load Song**, go **Right** twenty times from 16 or **Left**
+In **Menu → Load Song**, go **Right** twenty-one times from 16 or **Left**
 sixteen times from DEMO. Choose LE VERTIGO and press **A** twice, then
 **Start**. Turn on **Menu → System → Captions** and tap **L** from PLAY
 to follow the stops in VIEW. Save edits to a numbered slot.
@@ -683,7 +685,7 @@ titles this piece *Le Vertigo*.
 
 ### Rameau Prelude
 
-Open **Menu → Load Song**, go **Right** twenty-one times from 16 or **Left**
+Open **Menu → Load Song**, go **Right** twenty-two times from 16 or **Left**
 fifteen times from DEMO, and press **A** twice. Start playback with
 **Start**. Switch on **Menu → System → Captions** and tap **L** from
 PLAY for both lines. Save a numbered copy to edit.
@@ -721,7 +723,7 @@ the same single stop with 5 dB less trim for the final chord.
 
 ### Bach Fugue
 
-Choose **Menu → Load Song**, move **Right** twenty-two times from 16 and press
+Choose **Menu → Load Song**, move **Right** twenty-three times from 16 and press
 **A** twice. [BACH FUGUE](../app/songs/bach-fugue.tfly) plays the complete
 Allegro fugue from Bach’s Toccata in E minor, BWV 914. Turn on
 **Menu → System → Captions**, press **Start** and tap **L** on PLAY
@@ -757,7 +759,7 @@ slot. [Entry times](reports/TF-M62-LISTEN.md) · [Score credits](../CREDITS)
 
 ### Horn Rondo
 
-Choose **Menu → Load Song** and press **Right** twenty-three times from 16. Press **A**
+Choose **Menu → Load Song** and press **Right** twenty-four times from 16. Press **A**
 twice and **Start**. Switch on Captions and tap **L** from PLAY for both lines.
 The first five eighths leave room for the pickup. Each bar has two groups
 of three eighths. At 168 BPM the dotted quarter moves at 112.
@@ -777,7 +779,7 @@ at A4 = 430 Hz. Save changes to a numbered slot. See [CREDITS](../CREDITS).
 
 ### Goldberg Var. 1
 
-Choose **Menu → Load Song** and go **Right** twenty-four times from 16
+Choose **Menu → Load Song** and go **Right** twenty-five times from 16
 or **Left** twelve times from DEMO. Press **A** twice and **Start**.
 Enable **Captions** and tap **L** from PLAY to see the cues. The [song](../app/songs/goldberg-1.tfly)
 contains just Variation 1 of Bach’s Goldberg Variations, BWV 988.
@@ -804,7 +806,7 @@ the transcription against playback. After `./build.sh desktop`, run
 
 ### Courante
 
-Go **Right** twenty-five times from 16 or **Left** eleven times from DEMO
+Go **Right** twenty-six times from 16 or **Left** eleven times from DEMO
 to **COURANTE**. Press **A** twice,
 then **Start**. Tap **L** from PLAY with captions on to follow the voices.
 ARRANGE A and B play bars 1–16, C and D play bars 17–32. Each scene starts
@@ -857,7 +859,7 @@ numbered slot to keep your changes. [Start a joropo](TUTORIAL.md#start-a-joropo)
 
 ### KIT DEMO
 
-From 16 press **Right** fourteen times, then **A** twice and **Start**.
+From 16 press **Right** fifteen times, then **A** twice and **Start**.
 [KIT DEMO](../app/songs/kit-demo.tfly) needs no sound pack. Scenes A–G
 play the feet, two snares, toms, hats, rides, crashes and effects.
 H–K pair four Pluck sounds with their amps. L repeats two bars of the
@@ -946,6 +948,10 @@ T2 three bamboo tubes on marimba and T3 a thunderstorm on glass, all with their 
 sounds. The sea goes from calm to a storm while the thunder comes closer, and ends in fog.
 Kit, bass and pad are ordinary Tracker parts. See
 [Fill a tube, watch the sea, wait for thunder](#fill-a-tube-watch-the-sea-wait-for-thunder).
+
+Press **Right** fourteen times from 16 for [DNA](../app/songs/dna.tfly).
+T1 plays phiX174 D on a harp. About fifteen seconds in, E joins it above
+T2's slower collagen on marimba. [Watch the heads on TOOL](#play-a-gene).
 
 Follow the blue tips as you play, tap **L** from PLAY to read both lines
 in windowed VIEW, or select a block on ARRANGE to preview its tips.
@@ -1827,8 +1833,9 @@ gate. LOOP plays audio and has no arpeggiator.
 | Bamboo Tube | TUBE / WATER | TUBE / WATER | Push up to pour in more water, down to hold it back. Push sideways to choose one tube, or leave it in the middle for all. |
 | Seashore | BIG WAVE / BIG WAVE | BIG WAVE / BIG WAVE | Flick any way to push up one big wave. It comes next. |
 | Thunderstorm | CALL STRIKE / CALL STRIKE | CALL STRIKE / CALL STRIKE | Flick any way to call a strike with the charge there is. Far away the flash comes at once and the thunder later. |
+| DNA | MUTATE / MUTATE | MUTATE / MUTATE | Flick down to restore, any other way to change a letter. |
 
-From Bouncing Ball through Thunderstorm the pads share an action, except on
+From Bouncing Ball through DNA the pads share an action, except on
 Pinball, where each has its own flipper. Otherwise an active right pad wins. **CENTRE TO REARM** means the flick has fired. Release
 both steering axes fully before throwing, plucking, nudging, adding a
 population, triggering Surprise, another blow, a push, a cut, another marble, another bolt, another wave or another strike. Release a latch first.
@@ -1997,7 +2004,7 @@ edited occurrence. A full six-lane pattern can skip notes, reported on completio
 **Record a tool.** On Bouncing Ball, Logistic Map, 1D Automaton,
 Spring Chain, Magnet Pendulum, Sandpile, Predator-Prey, Markov Learner, Battle, Gears, Pinball, Growing Plant,
 Marble Run, Billiards, Drum Skin, Lightning, Tides, Slime Paths, Bamboo Tube,
-Seashore or Thunderstorm, choose
+Seashore, Thunderstorm or DNA, choose
 **Menu → Record Notes** to capture hits as you play and steer.
 If the arpeggiator is on, set its input to Tool first. The take saves
 pitches, instruments and levels before harmony and arpeggiation, with a gate
@@ -3147,6 +3154,74 @@ stroke and no settings for branches. For those use Lightning.
 **CHARGE** and **FLASH**. A line plays at most four notes, and no more than 32 lines sound in
 a second.
 
+### Play a gene
+
+On PLAY press **X**, go to page 5 and choose **DNA** in **Write**. The letters already
+set out a tune. Start playback and open TOOL to see the reading heads. The four colours
+match the T C A G key. Read the gold triplet below the helix, then the single letter
+and name of its amino acid. The pitch flashes on the right. Purple follows a second
+reading of the same letters. Green strands identify jellyfish glow.
+
+Three letters make one **codon**. The standard genetic code gives its amino acid.
+The Kyte–Doolittle order runs from water-loving at the bottom of your scale to
+water-shunning at the top. V L I F M W A ring longer, K R D E H have an accent,
+N and Q give two quick notes and P leaves a gap. ATG opens a complete gene.
+A stop plays a low, long note and leaves one step free before the next phrase.
+Stretches without a stop wrap straight round. DNA follows the song's harmony.
+Try **DNA Position** to sweep a filter, or **DNA Water** to brighten the high notes.
+
+Simple SOUND has **DNA**, **Speed** and **Mutation**. On TOOL hold **A** and use
+the pad to edit any row.
+
+| Setting | What to try |
+| --- | --- |
+| DNA | Choose a built-in or step past Chromosome End to browse files. This resets the window, second voice and HBB switch. |
+| Start | Count codons from 1. Try 60 in D to go straight to the overlap. |
+| Length | Whole goes from Start to the end. Set a number of codons for a shorter loop. |
+| Speed | 1, 2, 3, 4, 6 or 8 codons per beat, before rests and doubles. |
+| Range | 1 to 4 octaves in half steps of an octave. The starting spread is 2½. |
+| Second Voice | Off by default. On D, E enters one letter into codon 60, an octave up. Elsewhere +1 and +2 are musical experiments only. They have no biological meaning. |
+| Voice Level | 0–100% of the second voice's attack level. |
+| Mutation | 0–100% chance for each letter as the head visits it on each pass. The song seed repeats the experiment. |
+| Next | Repeat keeps the changes. Next Gene moves through the built-ins and starts fresh. After the last one or a file it goes to D. Choosing E leaves the other genes solo. |
+| HBB Codon 7 | In Haemoglobin, compare GAG (E) with GTG (V). Counting the start as 1, this single change at codon 7 is associated with sickle cell disease. |
+
+During playback press **X** on TOOL or SOUND to change one letter under the head.
+**Select + X** restores the selected sequence, including your HBB choice. In Steer
+flick either stick down to restore or in another direction to mutate. These gestures
+are live. Record the notes to keep a performance. Set Mutation to zero to keep the
+restored letters on the next pass. A pink square marks a change. A mint dot means
+the new spelling gives the same amino acid on the main head, so that note stays
+the same. A new stop can cut a loop short after its first quarter.
+
+| DNA | Source and pattern |
+| --- | --- |
+| Virus phiX174 | NC_001422.1. D spans 390–848 with E inside at 568–843. G spans 2395–2922 and J spans 848–964. |
+| Spider silk | M92913.1, spidroin 2, first 72 codons of the supplied stretch. Listen for the repeated figures. |
+| Collagen | NM_000088.4, COL1A1, codons 182–289. Glycine starts every group of three. |
+| Jellyfish glow | M62653.1, GFP. The green strands turn to the tune. |
+| Haemoglobin | NM_000518.5, HBB. Try Start 7 and Length 1 to compare the two notes. |
+| Insulin | NM_000207.3, INS. The complete coding sequence includes the stop. |
+| Chromosome end | Eight TTAGGG repeats alternate leucine and glycine without a start or stop. |
+
+#### Bring a sequence
+
+Use **single genes** in the `dna/` folder beside `songs/`. A person's whole genome
+is far too large. **A DNA file is private.** The song stores the letters it plays.
+Keep songs, saves and backups containing private letters private too. Even a scene
+or an inactive tool setting can retain a copy. Use a public example for sharing.
+
+Choose a small plain text or FASTA file by name. The picker reads up to 30,000
+usable letters from files of at most 1 MiB. Use plain ASCII. Spaces, tabs and line
+endings are fine. Either case works, U becomes T and N is skipped. Headers start with
+`>`. The longest complete forward reading from ATG through a stop wins. Records
+stay separate. Without a complete reading, playback takes whole triplets from
+the start of the first nonempty record. Step again to skip an unreadable file.
+
+The song shares up to 16 different sequences across tracks and scenes. Each uses
+two bits per letter. File names and headers stay out of the song. On another
+device the copy appears as **Embedded DNA** and plays without the original file.
+
 ### Explore the new tools
 
 Each tool plays the assigned instrument in the song key. **Phrase Lock**
@@ -4255,6 +4330,15 @@ see Tracker and lose the record on resave.
 and the foam of the sea, and the charge and the flash of the storm. All are zero while
 another tool plays.
 
+In v7 and v8, `#tf-dna scene track type` stores type 33 (0 if inactive) followed by
+gene (0–8 in menu order, 9–24 for file slots), start (1–10000), length (0–10000),
+speed (0–5 in menu order), range (2–8 half octaves), second voice (0–2), level and
+mutation (each 0–100), next and HBB (each 0–1). Defaults are `0 1 0 1 5 0 58 0 0 0`.
+`#tf-dna-mod` uses the fields of `mod`. Position and water are inputs `698 + 2*t` and
+`699 + 2*t`. Each referenced slot has ordered `#tf-bases slot letters byte-offset hex`
+lines. Slot numbers start at 0. Each byte holds four letters from the low bits up,
+with T C A G numbered 0–3. The last byte can include padding.
+
 In v4–v8, append a tick offset (0–5) to every step and lane. It delays a note
 within its step. Tempo commands require zero offset. A `pads` record contains
 a track followed by one to eight instrument IDs in pad order. The editor
@@ -4394,6 +4478,12 @@ the three knocks and thunders, the two switches, stems, the sticks, eleven minut
 tool, the song format and the loudness of the example. `make weather-listen` builds
 [`tools/weather_listen.c`](../tools/weather_listen.c), which writes every sound and tool to WAV
 files with a list, or prints what they cost with `--cost`.
+
+[`tools/dna_song.c`](../tools/dna_song.c) builds the load-only DNA duet with `make dna-song`.
+`make dna-test` checks regeneration, the two heads, imports, songs and mutations.
+`make dna-listen` writes the examples and measurements in `listen/`. The packed
+library ships in the source tree. [`tools/dna.py`](../tools/dna.py) regenerates it
+from a local copy of the NCBI downloads listed in [Play a gene](#play-a-gene).
 
 [`tools/gamemusic.c`](../tools/gamemusic.c) builds the four songs of AllegianceCore.
 `make gamemusic-songs` writes them and `make gamemusic-test` checks regeneration. With a

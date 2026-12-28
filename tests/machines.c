@@ -428,7 +428,7 @@ static void tracks(void) {
         p[SOURCE_TYPE]=ORRERY;
         begin(&plain); run(5*RATE,64);
         n=keep();
-        for (int f=GEAR_WHEELS; f<SETTINGS; f++) p[f]=source_max[f];
+        for (int f=GEAR_WHEELS; f<DNA_GENE; f++) p[f]=source_max[f];
         begin(&plain); run(5*RATE,64);
         assert(same(n));
         for (int i=0; i<MACHINE_SIGNALS; i++) assert(!e.input[machine_base(0)+i]);
@@ -483,7 +483,7 @@ static void format(void) {
     for (int i=0; i<3; i++) {
         int *p=plain.source[i].param;
         p[SOURCE_TYPE]=GEARS+i;
-        for (int f=GEAR_WHEELS; f<SETTINGS; f++) p[f]=i&1 ? source_min[f] : source_max[f];
+        for (int f=GEAR_WHEELS; f<DNA_GENE; f++) p[f]=i&1 ? source_min[f] : source_max[f];
         for (int k=0; k<2; k++) {
             int *r=plain.mod[2*i+k];
             r[FROM]=machine_base(i)+2*i+k; r[TARGET]=i; r[DEST]=MOD_PAN; r[AMOUNT]=20;

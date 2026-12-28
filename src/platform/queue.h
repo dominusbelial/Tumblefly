@@ -10,7 +10,7 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW, STRUM_ON, STRUM_OFF, CALL_WEATHER };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW, STRUM_ON, STRUM_OFF, CALL_TOOL };
 enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
@@ -322,10 +322,11 @@ static inline void process_commands(Queue *q, Engine *e) {
         case CLICK_CONFIG: e->click=c.click; break;
         case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
         case NOTES_END: notes_finish(e); break;
-        case CALL_WEATHER:
+        case CALL_TOOL:
             // A scene or tool change can overtake the display.
             if (e->playing && e->loop_phrase==EMPTY && track_enabled(&e->song,c.track) &&
                 e->generator[c.track].scene.type==c.row) {
+                if (c.row==DNA) dna_call(e,c.track,c.restore);
                 if (c.row==BAMBOO) bamboo_call(e,c.track);
                 if (c.row==SEASHORE) seashore_call(e,c.track);
                 if (c.row==THUNDERSTORM) thunder_call(e,c.track);
@@ -419,7 +420,12 @@ static inline void process_commands(Queue *q, Engine *e) {
             Rhythm rhythm=e->song.rhythm;
             Feel feel[TRACKS];
             memcpy(feel,e->song.feel,sizeof feel);
-            for (int t=0; t<TRACKS; t++) old[t]=e->song.source[t];
+            for (int t=0; t<TRACKS; t++) {
+                old[t]=e->song.source[t];
+                int slot=old[t].param[DNA_GENE]-DNA_FILE;
+                if ((unsigned)slot<DNA_SLOTS && memcmp(e->song.dna+slot,q->snapshot[i].dna+slot,sizeof(DnaFile)))
+                    old[t].param[DNA_GENE]=EMPTY;
+            }
             sync_song(&e->song,&q->snapshot[i],c.grid);
             if (c.restore && e->arranged && c.scene==e->letter+1)
                 e->scene_mute=e->song.arrangement.scene[e->letter].mute;

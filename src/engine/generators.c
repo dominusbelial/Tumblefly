@@ -84,7 +84,7 @@ void generator_reset(Engine *e, int t) {
     clear_lanes(e->voice[t]);
     arpeg_reset(e,t);
     // Thunder rolls on into the next scene. Another tool lets it die away.
-    if (g->scene.type>=BAMBOO) foley_stay(e,t);
+    if (g->scene.type>=BAMBOO && g->scene.type<=THUNDERSTORM) foley_stay(e,t);
     else if (e->foleys&(1<<t)) foley_leave(e,t,.15f);
 }
 
@@ -282,7 +282,7 @@ const SignalBlock signal_block[SIGNAL_BLOCKS]={
     {MODEL_BASE,MODEL_SIGNALS}, {FORCE_BASE,FORCE_SIGNALS}, {DUET_BASE,DUET_SIGNALS},
     {BATTLE_BASE,BATTLE_SIGNALS}, {MACHINE_BASE,MACHINE_SIGNALS},
     {GAME_BASE,GAME_SIGNALS}, {NATURE_BASE,NATURE_SIGNALS},
-    {WEATHER_BASE,WEATHER_SIGNALS}
+    {WEATHER_BASE,WEATHER_SIGNALS}, {DNA_BASE,DNA_SIGNALS}
 };
 
 void signals_clear(Engine *e, int t) {

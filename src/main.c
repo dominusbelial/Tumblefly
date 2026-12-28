@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <errno.h>
 #include <math.h>
 #include <signal.h>
@@ -158,6 +159,7 @@ int main(int argc, char **argv) {
     const char *data=getenv("TUMBLEFLY_DATA");
     if (!data || !*data) data=base;
     if (!offline && chdir(data)) { perror(data); goto done; }
+    if (!offline && !setup) mkdir("dna",0700);
     const char *path=offline ? argv[2] : "songs/demo.tfly";
     if (!offline && !demo && (!access("songs/autosave.tfly",F_OK) || errno!=ENOENT))
         path="songs/autosave.tfly";

@@ -395,7 +395,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<27; trial++) {
+    for (int trial=0; trial<28; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -562,7 +562,12 @@ int main(void) {
                     p[SLIME_SPOTS]=SLIME_SPOTS_MAX; p[SLIME_COUNT]=SLIME_MAX; p[SLIME_RATE]=GRID_32; p[SLIME_MOVE]=1;
                     s.mod[t][FROM]=nature_base(t)+2*(t%3)+t/3%2;
                 }
-                if (pass>=24) {
+                if (pass==26) {
+                    p[SOURCE_TYPE]=DNA; p[DNA_SPEED]=GRID_32; p[DNA_SECOND]=1;
+                    p[DNA_GENE]=t%2 ? SILK : PHIX_D; p[DNA_MUTATION]=80;
+                    s.mod[t][FROM]=dna_base(t)+t%2;
+                }
+                if (pass==24 || pass==25) {
                     // Everything the weather can do at once. The last pass has
                     // the same notes without the sounds.
                     p[SOURCE_TYPE]=BAMBOO+t%3;
@@ -685,7 +690,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass>=24) printf(pass==24 ? "Weather with sounds + " : "Weather, notes only + ");
+        if (pass==26) printf("DNA, both voices + ");
+        else if (pass>=24) printf(pass==24 ? "Weather with sounds + " : "Weather, notes only + ");
         else if (pass==23) printf("Nature + ");
         else if (pass==22) printf("Games + ");
         else if (pass==21) printf("Machines + ");

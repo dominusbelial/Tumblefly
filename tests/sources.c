@@ -147,7 +147,7 @@ static void repeat(int type, int mode) {
     p[RAIN_GRID]=p[FLOCK_GRID]=mode%3; p[DROP_RATE]=33; p[N_BOIDS]=48; p[FLOCK_SPEED]=90;
     p[N_RINGS]=LOOPS; p[TIDE_MOON1]=1; p[TIDE_MOON2]=2; p[STORM_FAR]=2; p[STORM_BUILD]=8;
     const int signal[]={IN_PHASE,ENERGY,RIPPLE_ENERGY,COMPACTNESS,HIT_DENSITY};
-    song.mod[0][FROM]=type>=BAMBOO ? weather_base(0)+2*(type-BAMBOO) : type>=LIGHTNING ? nature_base(0)+2*(type-LIGHTNING) : type>=MARBLES ? game_base(0)+2*(type-MARBLES) : type>=GEARS ? machine_base(0)+2*(type-GEARS) : type==BATTLE ? battle_base(0)+FIGHT_HEAT : type>=PREDATOR_PREY ? duet_base(0)+2*(type-PREDATOR_PREY) :
+    song.mod[0][FROM]=type==DNA ? dna_base(0) : type>=BAMBOO ? weather_base(0)+2*(type-BAMBOO) : type>=LIGHTNING ? nature_base(0)+2*(type-LIGHTNING) : type>=MARBLES ? game_base(0)+2*(type-MARBLES) : type>=GEARS ? machine_base(0)+2*(type-GEARS) : type==BATTLE ? battle_base(0)+FIGHT_HEAT : type>=PREDATOR_PREY ? duet_base(0)+2*(type-PREDATOR_PREY) :
                       type>=SPRING_CHAIN ? force_base(0)+2*(type-SPRING_CHAIN) :
                       type>=BOUNCING_BALL ? model_base(0)+2*(type-BOUNCING_BALL) :
                       type>=PENDULUMS ? motion_base(0)+signal[type-PENDULUMS] : signal_base(0)+source;
@@ -166,6 +166,7 @@ static void repeat(int type, int mode) {
                  type==MARBLES ? p[RUN_HOLD] : type==BILLIARDS ? p[CUE_HOLD] : type==DRUM_SKIN ? p[SKIN_HOLD] :
                  type==LIGHTNING ? p[BOLT_HOLD] : type==TIDES ? p[TIDE_HOLD] : type==SLIME ? p[SLIME_HOLD] : type==BAMBOO ? p[TUBE_HOLD] : 1;
         // Drops, thunder, a burst and a foghorn have lengths of their own.
+        if (type==DNA) { assert(f->value>0 && f->value<=48); continue; }
         if (type>=SEASHORE) hold=f->value/TICKS;
         // The return stroke rings longer than the run.
         if (type==LIGHTNING && f->value!=hold*TICKS) hold=p[BOLT_RING];
@@ -607,6 +608,7 @@ static void format(void) {
     assert(song.enabled==31 && song_bars(&song)==16);
     song.source[2].stone[0]=127;
     memcpy(song.source[7].param,source_max,sizeof source_max);
+    song.dna[DNA_SLOTS-1].letters=DNA_LETTERS;
     memset(song.source[7].cells,255,STEPS);
     song.mod[7][FROM]=INPUTS-1;
     assert(song_save(&song,path) && song_load(&loaded,path,error,sizeof error));
@@ -698,6 +700,7 @@ static void model_run(int type) {
     p[BOLT_RATE]=p[TIDE_GRID]=p[SLIME_RATE]=GRID_32; p[BOLT_BUILD]=1; p[BOLT_ON]=NEXT_BEAT; p[BOLT_FORKS]=BOLT_FORKS_MAX; p[BOLT_AGAIN]=3;
     p[TIDE_MOON1]=1; p[TIDE_MOON2]=2; p[TIDE_MARKS]=TIDE_MARKS_MAX; p[SLIME_COUNT]=SLIME_MAX; p[SLIME_SPOTS]=SLIME_SPOTS_MAX;
     p[TUBE_COUNT]=TUBES_MAX; p[TUBE_FILL]=1; p[TUBE_GRID]=GRID_32+1; p[SEA_WEATHER]=SEA_STORM; p[SEA_GRID]=GRID_32; p[SEA_EVERY]=4;
+    p[DNA_SPEED]=GRID_32; p[DNA_MUTATION]=95; p[DNA_SECOND]=1;
     p[STORM_FAR]=0; p[STORM_BUILD]=4; p[STORM_ON]=NEXT_BEAT; p[STORM_RAIN]=100;
     song.bpm=300;
     song.feel[0].speed=QUAD_RATE;
@@ -747,6 +750,11 @@ static void model_run(int type) {
             assert(a>=0 && a<=1 && fpclassify(a)!=FP_SUBNORMAL);
             if (a) seen|=(uint64_t)1<<(MODEL_SIGNALS+FORCE_SIGNALS+DUET_SIGNALS+BATTLE_SIGNALS+MACHINE_SIGNALS+GAME_SIGNALS+NATURE_SIGNALS+j);
         }
+        for (int j=0; j<DNA_SIGNALS; j++) {
+            float a=e.input[dna_base(0)+j];
+            assert(a>=0 && a<=1 && fpclassify(a)!=FP_SUBNORMAL);
+            if (a) seen|=(uint64_t)1<<(2*(DNA-BOUNCING_BALL)+j);
+        }
         if (type==BATTLE) assert(events<=2 && s->fight.ms>=0 && s->fight.ms<=song.battle.length);
         if (type==PREDATOR_PREY) {
             assert(s->chase.x>=.025 && s->chase.x<=6 && s->chase.y>=.025 && s->chase.y<=6);
@@ -777,7 +785,7 @@ static void model_run(int type) {
             assert(sum==s->pile.grains && events<=p[GRAIN_CAP]);
         }
     }
-    unsigned limit=type==BAMBOO ? 2*8*TUBES_MAX : type>=SEASHORE ? 4*32 : type==LIGHTNING ? 3*(32+16) : type==TIDES || type==SLIME ? 4*32 : type==GEARS ? 4*32 : type==PINBALL ? 64 : type==PLANT ? 32 : type==MARBLES ? 7*32 : type==BILLIARDS ? CUE_MAX*16 : type==DRUM_SKIN ? MARKS*16 : type==PREDATOR_PREY || type==BATTLE ? 160 : type==MARKOV ? 80 : type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
+    unsigned limit=type==DNA ? 64 : type==BAMBOO ? 2*8*TUBES_MAX : type>=SEASHORE ? 4*32 : type==LIGHTNING ? 3*(32+16) : type==TIDES || type==SLIME ? 4*32 : type==GEARS ? 4*32 : type==PINBALL ? 64 : type==PLANT ? 32 : type==MARBLES ? 7*32 : type==BILLIARDS ? CUE_MAX*16 : type==DRUM_SKIN ? MARKS*16 : type==PREDATOR_PREY || type==BATTLE ? 160 : type==MARKOV ? 80 : type==BOUNCING_BALL ? 4*32 : type==LOGISTIC ? 80 :
                    type==SPRING_CHAIN || type==MAGNET_PENDULUM ? 24 : 80*VOICES;
     assert(seen==((uint64_t)3<<(2*(type-BOUNCING_BALL))) && e.serial && e.serial<=600*limit);
     printf("Model %d: 600s at 300 BPM x4, %llu notes, signals and finite PCM passed\n",
@@ -1139,16 +1147,16 @@ static void model_files(int family) {
 // Saved songs hold these numbers and record widths. Append, never insert.
 _Static_assert(LOOP==11 && BOUNCING_BALL==12 && SPRING_CHAIN==15 && PREDATOR_PREY==18 && MARKOV==19 &&
                BATTLE==20 && GEARS==21 && PINBALL==22 && PLANT==23 && MARBLES==24 && BILLIARDS==25 && DRUM_SKIN==26 &&
-               LIGHTNING==27 && TIDES==28 && SLIME==29 && BAMBOO==30 && SEASHORE==31 && THUNDERSTORM==32,"Saved tools");
+               LIGHTNING==27 && TIDES==28 && SLIME==29 && BAMBOO==30 && SEASHORE==31 && THUNDERSTORM==32 && DNA==33,"Saved tools");
 _Static_assert(V5_INPUTS==50 && V6_INPUTS==226 && MODEL_BASE==362 && FORCE_BASE==410 &&
                DUET_BASE==458 && BATTLE_BASE==490 && MACHINE_BASE==506 && GAME_BASE==554 &&
-               NATURE_BASE==602 && WEATHER_BASE==650 && INPUTS==698,"Saved signals");
+               NATURE_BASE==602 && WEATHER_BASE==650 && DNA_BASE==698 && INPUTS==714,"Saved signals");
 _Static_assert(R_STEPS==64 && L_LENGTH==92 && BALL_COUNT==103 && MASSES==130 && BIRTH_RATE==145 &&
                PAUSE_BEATS==155 && HEAR_KIND==156 && FIGHT_CLOCK==165 && FIGHT_ACCENT==178 &&
                GEAR_WHEELS==179 && GEAR_DRUMS==192 && PIN_BUMPERS==193 && PIN_CALL==203 && PLANT_RULE==204 && PLANT_SEED==215 &&
                RUN_ROWS==216 && RUN_ACCENT==226 && CUE_BALLS==227 && CUE_HOLD==239 && SKIN_FROM==240 && SKIN_HOLD==253 &&
                BOLT_SKY==254 && BOLT_RING==268 && TIDE_MOON1==269 && TIDE_HOLD==281 && SLIME_PLACES==282 && SLIME_HOLD==293 &&
-               TUBE_COUNT==294 && TUBE_KNOCK==309 && SEA_WEATHER==310 && SEA_DETAIL==325 && STORM_SKY==326 && STORM_THUNDER==344 && WEATHER_CALL==345,"Saved settings");
+               TUBE_COUNT==294 && TUBE_KNOCK==309 && SEA_WEATHER==310 && SEA_DETAIL==325 && STORM_SKY==326 && STORM_THUNDER==344 && WEATHER_CALL==345 && DNA_GENE==346 && DNA_HBB==355,"Saved settings");
 
 // The blocks cover every signal once, and a track clears only its own.
 static void signal_blocks(void) {

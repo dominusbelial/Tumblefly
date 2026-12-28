@@ -794,6 +794,7 @@ static void clip_wave(const UI *u, SDL_Renderer *r, int t, const Scene *live, in
 #include "games_draw.h"
 #include "nature_draw.h"
 #include "weather_draw.h"
+#include "dna_draw.h"
 
 static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool full) {
     const int *p=u->song.source[t].param;
@@ -816,6 +817,7 @@ static void tool_scene(const UI *u, SDL_Renderer *r, int t, int cx, int cy, bool
     else if (p[SOURCE_TYPE]==PREDATOR_PREY) populations(r,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]==MARKOV) piano_roll(r,u->song.source+t,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]==BATTLE) fight(u,r,p,s,cx,cy,full,0);
+    else if (p[SOURCE_TYPE]==DNA) dna_scene(u,r,t,s,cx,cy,full,0);
     else if (p[SOURCE_TYPE]>=BAMBOO) weather_scene(u,r,t,s,cx,cy,full);
     else if (p[SOURCE_TYPE]>=LIGHTNING) nature_scene(u,r,t,s,cx,cy,full);
     else if (p[SOURCE_TYPE]>=MARBLES) game_scene(u,r,t,s,cx,cy,full);
@@ -1118,7 +1120,8 @@ static void source(const UI *u, SDL_Renderer *r) {
         [SEA_WEATHER]="WEATHER","MOVES TO","IN BARS","WAVE EVERY","WAVE SIZE","WAVES IN A SET","WIND","ONE STEP","RANGE","BURST NOTES","OCTAVE","LENGTH",
         "NOTES","SOUNDS","SOUND LEVEL","SOUND DETAIL",
         [STORM_SKY]="SKY","DISTANCE","MOVES TO","IN BARS","CHARGES IN","UNEVEN","STRIKES ON","STEPS","RAIN","HUSH",
-        "RANGE","OCTAVE","LENGTH","THUNDER LENGTH","NOTES","SOUNDS","SOUND LEVEL","SOUND DETAIL","THUNDER"};
+        "RANGE","OCTAVE","LENGTH","THUNDER LENGTH","NOTES","SOUNDS","SOUND LEVEL","SOUND DETAIL","THUNDER",
+        [DNA_GENE]="DNA","START","LENGTH","SPEED","RANGE","SECOND VOICE","VOICE LEVEL","MUTATION","NEXT","HBB CODON 7"};
     const char *global[]={"SONG ROOT","SONG SCALE","SONG SEED","REC STEPS"};
     const char *timing[]={"FREE","1/16","1/32"}, *rate[]={"1/4","1/8","1/16"};
     const int *p=u->song.source[u->track].param;
@@ -1194,6 +1197,7 @@ static void source(const UI *u, SDL_Renderer *r) {
         if (i==3) note_name(buf,sizeof buf,u->song.root);
         else if (i==4) snprintf(buf,sizeof buf,"%s",degree_mode(&u->song.tuning) ? tuning_name[u->song.tuning.id] : scale_info[u->song.scale].name);
         else if (i==5 || i==6) snprintf(buf,sizeof buf,"%d",i==5 ? u->song.seed : u->length);
+        else if (field>=DNA_GENE) dna_value(u,field,buf,sizeof buf);
         else if (field==SOURCE_TYPE) snprintf(buf,sizeof buf,"%s",tool_info[v].name);
         else if (field==PATCH_ID) snprintf(buf,sizeof buf,"%02X %s",v,type_name[u->song.instrument[v].param[TYPE]]);
         else if (field==LOCK || field==BASS || field==TWIN || field==AUTO_SEED) snprintf(buf,sizeof buf,"%s",v ? "ON" : "OFF");
@@ -1235,6 +1239,10 @@ static void matrix(const UI *u, SDL_Renderer *r) {
         if (row==i || !(i%2)) rect(r,small ? 9 : 26,y-(small ? 5 : 8),small ? 620 : 972,small ? 24 : 37,row==i ? LINE : PANEL);
         text(r,small ? 14 : 50,y,small ? 2 : 3,m[AMOUNT] ? BLUE : MUTED,"%d",i+1);
         if (src<LFOS) snprintf(buf,sizeof buf,"LFO %d",src+1);
+        else if (src>=DNA_BASE) {
+            int id=src-DNA_BASE;
+            snprintf(buf,sizeof buf,"T%d DNA %s",1+id/DNA_SIGNALS,id%DNA_SIGNALS ? "WATER" : "POSITION");
+        }
         else if (src>=WEATHER_BASE) {
             const char *signal[]={"WATER","KNOCK","WAVE","FOAM","CHARGE","FLASH"};
             int id=src-WEATHER_BASE;
@@ -1863,6 +1871,7 @@ static void miniature(const UI *u, SDL_Renderer *r, int type, int x, int y, doub
     case LIGHTNING: case TIDES: case SLIME:
         nature_miniature(u,r,type,t,live ? s : NULL,x,y,time);
         break;
+    case DNA: dna_scene(u,r,t,live ? s : NULL,x,y,false,time); break;
     case BAMBOO: case SEASHORE: case THUNDERSTORM:
         weather_miniature(u,r,type,t,live ? s : NULL,x,y,time);
         break;
@@ -2294,28 +2303,28 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
             text_fit(r,small ? 200 : 490,small ? 72 : 110,small ? 426 : 510,2,BLUE,ALIGN_RIGHT,label);
         }
         // The divider takes a visual line but is never a cursor stop.
-        int rows=sound_rows(u)+1, focus=u->sound_row+(u->sound_row>=ENGINE_ROW);
+        int rows=sound_rows(u)+1, focus=u->sound_row+(u->sound_row>=engine_row(u));
         if (plucked(a) && u->sound_row<rows-3) rows-=2;
-        int standard=ENGINE_ROW+patch_rows(a->param[TYPE]);
+        int standard=engine_row(u)+patch_rows(a->param[TYPE]);
         if (u->sound_row<standard && !a->orch.model && !a->piece.variant && !a->piece.amount && !a->piece.choke && !a->piece.detail)
             rows=standard+1;
         int top=focus>6 ? focus-6 : 0;
         if (top>rows-SOUND_PAGE_ROWS) top=rows-SOUND_PAGE_ROWS;
         // Scrollbar tracks selectable settings, excluding the divider.
-        int first=top-(top>ENGINE_ROW);
+        int first=top-(top>engine_row(u));
         scrollbar(r,small ? 632 : 1007,small ? 98 : 155,small ? 304 : 489,first,SOUND_PAGE_ROWS,rows-1);
         for (int line=0; line<SOUND_PAGE_ROWS; line++) {
             int i=top+line, y=155+line*55;
-            if (i==ENGINE_ROW) {
+            if (i==engine_row(u)) {
                 int mid=small ? 114+line*34 : y+24;
                 text(r,small ? 22 : 54,mid-(small ? 7 : 10),small ? 2 : 3,BLUE,"ALL SETTINGS");
                 rect(r,small ? 184 : 300,mid,small ? 435 : 696,2,LINE);
                 continue;
             }
             const char *name;
-            if (i>ENGINE_ROW) {
+            if (i>engine_row(u)) {
                 const int *p=a->param;
-                int f=piece_field(a,i-ENGINE_ROW-1), v=f<PARAMS ? p[f] : 0;
+                int f=piece_field(a,i-engine_row(u)-1), v=f<PARAMS ? p[f] : 0;
                 name=f<PARAMS ? names[f] : NULL;
                 if (f==SNAP_FIELD) {
                     name="SNAP";
@@ -2374,8 +2383,15 @@ static void simple_page(const UI *u, SDL_Renderer *r) {
                     snprintf(buf,sizeof buf,"PACK %02X",v-SAMPLES);
                 else snprintf(buf,sizeof buf,f==SLOT || f==SLOT2 || f==SLOT3 || f==SLOT4 ? "%02X" : "%d",v);
             } else {
-                name=label[i];
-                if (i==SAVE_SOUND_ROW) strcpy(buf,"OPEN");
+                if (i==engine_row(u)-1) name=label[SAVE_SOUND_ROW];
+                else if (i>=SAVE_SOUND_ROW) {
+                    int f=dna_sound_field(i);
+                    name=f==DNA_GENE ? "DNA" : f==DNA_SPEED ? "SPEED" : "MUTATION";
+                    dna_value(u,f,buf,sizeof buf);
+                    simple_row(r,small,line,y,focus==i,name,buf);
+                    continue;
+                } else name=label[i];
+                if (i==engine_row(u)-1) strcpy(buf,"OPEN");
                 else if (type==LOOP && i==CATEGORY) {
                     name="SAMPLE";
                     snprintf(buf,sizeof buf,"%s",uses_sample(a->param[TYPE]) ? u->sampler.entry[a->param[SLOT]].name : "PICK");
@@ -3018,7 +3034,7 @@ static void overlay(const UI *u, SDL_Renderer *r) {
             // Share the interval before FORCES among the new songs and DIALOGUE.
             if ((u->choice>=CALLS_FILE && u->choice<TUTORIAL4_FILE) || u->choice==DIALOGUE_FILE)
                 pos=TUTORIAL2_FILE*(3*last+2)+TUTORIAL2_FILE*(file_index(u->choice)-file_index(CALLS_FILE))/(TUTORIAL4_FILE-CALLS_FILE+1);
-            // TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the game songs and WEATHER sit between TUTORIAL 3 and the kit.
+            // The later examples from TUTORIAL 4 through DNA sit between TUTORIAL 3 and the kit.
             if (u->choice==TUTORIAL4_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+TUTORIAL2_FILE/4;
             if (u->choice==BATTLE_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+3*TUTORIAL2_FILE/8;
             if (u->choice==MACHINES_FILE) pos=TUTORIAL2_FILE*(6*last+1)/2+7*TUTORIAL2_FILE/16;
@@ -3095,23 +3111,24 @@ static void tab_hints(const UI *u, SDL_Renderer *r) {
         break;
     case SOUND:
         row=u->sound_row;
-        pad=row==ENGINE_ROW+GAIN+1 ? "TRIM DB" : "EDIT";
+        pad=row==engine_row(u)+GAIN+1 ? "TRIM DB" : "EDIT";
         edit=false;
-        a=row==ENGINE_ROW ? "ENGINE" : row==SAVE_SOUND_ROW ? "SAVE" : row==TONE_ROW ? "FILTER" :
+        a=row==engine_row(u) ? "ENGINE" : row==engine_row(u)-1 ? "SAVE" : row==TONE_ROW ? "FILTER" :
           row==CATEGORY && type==LOOP ? "SAMPLE" : row<=PRESET && type!=LOOP ? "PRESETS" : NULL;
         int model=u->song.instrument[selected_instrument(u)].orch.model;
-        if (row>ENGINE_ROW && model) pad=model==ORCH_BOW ? "BOW EDIT" :
+        if (row>engine_row(u) && model) pad=model==ORCH_BOW ? "BOW EDIT" :
             model==ORCH_KETTLE ? "KETTLE" : model==ORCH_HAMMER ? "HAMMER" :
             model==ORCH_COURSES ? "COURSES" : model==ORCH_SHAKER ? "SHAKER" : model>=ORCH_FURRUCO ? "PERC" : "WIND EDIT";
-        if (row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].piece.variant>=QUILL) {
-            int field=piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW);
+        if (row>engine_row(u) && u->song.instrument[selected_instrument(u)].piece.variant>=QUILL) {
+            int field=piece_field(&u->song.instrument[selected_instrument(u)],row-engine_row(u));
             if (field==REGISTER) pad="REGISTER";
             if (field==DETAIL) pad="VEL SENS";
         }
-        if (row>ENGINE_ROW && piece_field(&u->song.instrument[selected_instrument(u)],row-ENGINE_ROW)==DRUM_MODEL) a="MODEL";
-        x=type==LOOP ? "SAMPLE" : !type && row<ENGINE_ROW ? "STEPS" : "PREVIEW";
+        if (row>engine_row(u) && piece_field(&u->song.instrument[selected_instrument(u)],row-engine_row(u))==DRUM_MODEL) a="MODEL";
+        x=type==DNA && !u->step_sound ? "MUTATE" : type==LOOP ? "SAMPLE" : !type && row<engine_row(u) ? "STEPS" : "PREVIEW";
         if (type==LOOP) { select="SELECT+A"; what="TEMPO"; }
-        else if (row>=ENGINE_ROW) { select="SELECT+B"; what="RESET"; }
+        else if (type==DNA && !u->step_sound) { select="SELECT+X"; what="RESTORE"; }
+        else if (row>=engine_row(u)) { select="SELECT+B"; what="RESET"; }
         break;
     case SOURCE: {
         int end=source_rows(type)+source_extra(type);
@@ -4842,7 +4859,7 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     const char *title=tabs[u->screen];
     const HelpRow *lines=pages[u->screen];
     if (u->screen==EXPORT && u->job.usb) lines=portable;
-    if (u->screen==SOUND && u->sound_row>ENGINE_ROW) lines=settings;
+    if (u->screen==SOUND && u->sound_row>engine_row(u)) lines=settings;
     static const HelpPage bows={{"A + D-PAD","EDIT BOW / SELECT+B RESET"},
         {"POSITION","BOARD TO BRIDGE"},{"ROSIN","HAIR NOISE AT ATTACK"},
         {"PLAYERS / SPREAD","1 TO 3 / DETUNE OUTER PAIR"},{"RING","OPEN D AND A STRINGS"},
@@ -4861,10 +4878,10 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         {"VOICING","SCOOP TO FORWARD MIDS"},{"PRESENCE","HIGH SHELF"},{"CAB","CLOSED 4X12 OR OPEN BACK"},
         {"OUTPUT","ATTENUATE AFTER CAB"},{"SIGNAL","ALL NOTES BEFORE SENDS"}};
     if (u->screen==BUS && u->cursor[BUS]>=AMP_ROW) { title="AMP"; lines=amp; }
-    if (u->screen==SOUND && u->sound_row>ENGINE_ROW &&
-        piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)>=PARAMS)
+    if (u->screen==SOUND && u->sound_row>engine_row(u) &&
+        piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-engine_row(u))>=PARAMS)
         lines=u->song.instrument[selected_instrument(u)].piece.variant>=QUILL ? keys_stop : articulation;
-    if (u->screen==SOUND && u->sound_row>ENGINE_ROW) {
+    if (u->screen==SOUND && u->sound_row>engine_row(u)) {
         const Instrument *a=&u->song.instrument[selected_instrument(u)];
         static const HelpPage stops={{"A + D-PAD","EDIT / SELECT+B RESET"},
             {"HARMONIC 1","8 FT / PLAYED PITCH"},{"HARMONIC 2","4 FT / OCTAVE"},
@@ -4880,9 +4897,9 @@ static void page_help(const UI *u, SDL_Renderer *r) {
         if (a->param[TYPE]==ORGAN) { title="ORGAN"; lines=stops; }
         if (a->param[TYPE]==MALLET) { title="MALLET"; lines=bars; }
         if (a->param[TYPE]==PLUCK && !a->piece.variant && !a->orch.model &&
-            piece_field(a,u->sound_row-ENGINE_ROW)<PARAMS) { title="PLUCK"; lines=harp; }
+            piece_field(a,u->sound_row-engine_row(u))<PARAMS) { title="PLUCK"; lines=harp; }
     }
-    if (u->screen==SOUND && u->sound_row>ENGINE_ROW && u->song.instrument[selected_instrument(u)].orch.model) {
+    if (u->screen==SOUND && u->sound_row>engine_row(u) && u->song.instrument[selected_instrument(u)].orch.model) {
         static const HelpPage winds={{"A + D-PAD","EDIT / SELECT+B RESET"},
             {"TONGUE","ATTACK PULSE"},{"SLURRED","PREVIOUS GAT OVERLAPS 1 TICK"},
             {"JET REGISTER","UPPER HARMONIC MIX"},{"REED BREAK","0 DOUBLE / HIGHER FOR SINGLE"},
@@ -4919,9 +4936,9 @@ static void page_help(const UI *u, SDL_Renderer *r) {
     static const HelpPage strum={{"TRACK KEYS","NOTES OR STRUM"},{"MENU / KEYS","OPEN THE PADS"},
         {"D-PAD","PICK SHAPE / L OR R BANK"},{"A / B","DOWN / UP"},{"X / Y","STOP DOWN / UP"},
         {"SELECT","RECORD ONE GROUP"},{"PHRASE SELECT+A","STRUM ON ONE STEP"},{"SNAP","HARD PULL ABOVE LEVEL 45"}};
-    if (u->screen==SOUND && u->sound_row>ENGINE_ROW) {
+    if (u->screen==SOUND && u->sound_row>engine_row(u)) {
         const Instrument *a=&u->song.instrument[selected_instrument(u)];
-        int f=piece_field(a,u->sound_row-ENGINE_ROW);
+        int f=piece_field(a,u->sound_row-engine_row(u));
         if (f==SNAP_FIELD || f==KEYS_FIELD) { title="STRINGS"; lines=strum; }
         if (a->orch.model>=ORCH_FURRUCO) lines=percussion[a->orch.model-ORCH_FURRUCO];
         if (a->orch.model==ORCH_SHAKER) { title="MARACAS"; lines=shaker; }

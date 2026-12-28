@@ -3,6 +3,7 @@
 #include "../platform/codec_drc.h"
 #include "../engine/presets.h"
 #include <stdio.h>
+#include <dirent.h>
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
@@ -393,6 +394,7 @@ static void song_path(char path[64], int file) {
     else if (file==GAME_HANGAR_FILE) strcpy(path,"songs/game-hangar.tfly");
     else if (file==GAME_PATROL_FILE) strcpy(path,"songs/game-patrol.tfly");
     else if (file==GAME_BATTLE_FILE) strcpy(path,"songs/game-battle.tfly");
+    else if (file==DNA_FILE_ID) strcpy(path,"songs/dna.tfly");
     else if (file==WEATHER_FILE) strcpy(path,"songs/weather.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
@@ -433,6 +435,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==GAME_HANGAR_FILE) return "READY ROOM";
     if (file==GAME_PATROL_FILE) return "LONG WATCH";
     if (file==GAME_BATTLE_FILE) return "CONTACT";
+    if (file==DNA_FILE_ID) return "DNA";
     if (file==WEATHER_FILE) return "WEATHER";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
@@ -579,15 +582,15 @@ int sound_rows(const UI *u) {
     int id=selected_instrument(u);
     const Instrument *a=u->song.instrument+id;
     int type=a->param[TYPE], model=a->param[DRUM_MODEL];
-    if (a->orch.model>=ORCH_FURRUCO) return ENGINE_ROW+WIDTH+2;
-    if (a->orch.model==ORCH_SHAKER) return ENGINE_ROW+WIDTH+2+4;
-    if (a->orch.model>=ORCH_KETTLE) return ENGINE_ROW+WIDTH+2+
+    if (a->orch.model>=ORCH_FURRUCO) return engine_row(u)+WIDTH+2;
+    if (a->orch.model==ORCH_SHAKER) return engine_row(u)+WIDTH+2+4;
+    if (a->orch.model>=ORCH_KETTLE) return engine_row(u)+WIDTH+2+
         (a->orch.model==ORCH_KETTLE ? 2 : a->orch.model==ORCH_HAMMER ? HAMMER_DAMP : COURSE_RING+2);
-    if (a->orch.model>=ORCH_JET) return ENGINE_ROW+WIDTH+2+BOW_FIELDS-(a->orch.model==ORCH_JET);
-    if (a->orch.model) return ENGINE_ROW+WIDTH+3+BOW_FIELDS;
+    if (a->orch.model>=ORCH_JET) return engine_row(u)+WIDTH+2+BOW_FIELDS-(a->orch.model==ORCH_JET);
+    if (a->orch.model) return engine_row(u)+WIDTH+3+BOW_FIELDS;
     int n=type==PLUCK ? 3 : 0;
     if (type==DRUM) n=1+(a->piece.variant || model==SNARE ? 2 : model==KICK || model==TOM);
-    return ENGINE_ROW+patch_rows(type)+n;
+    return engine_row(u)+patch_rows(type)+n;
 }
 int patch_field(int type, int row) {
     if (row==GAIN+1) return TRIM;
@@ -771,6 +774,81 @@ static int orch_default(const Instrument *a, int field) {
     return id;
 }
 
+// Scan on a DNA selection gesture only. A bad entry advances the browser,
+// leaving the song alone. Names and FASTA headers never travel with the song.
+static int dna_select(UI *u, int d) {
+    int t=u->track, gene=u->song.source[t].param[DNA_GENE];
+    char *current=u->dna[t].name;
+    bool browsing=gene>=DNA_FILE || u->dna[t].skipped;
+    if (!browsing && (gene<TELOMERE || d<0)) return bound(gene+d,0,TELOMERE);
+    if (!browsing) current[0]=0;
+    DIR *dir=opendir("dna");
+    bool opened=dir!=NULL;
+    char next[256]="";
+    if (dir) {
+        for (struct dirent *a; (a=readdir(dir)); ) {
+            const char *name=a->d_name;
+            if (*name=='.' || strlen(name)>=sizeof next) continue;
+            if ((d>0 ? strcmp(name,current)>0 : strcmp(name,current)<0) &&
+                (!*next || (d>0 ? strcmp(name,next)<0 : strcmp(name,next)>0))) strcpy(next,name);
+        }
+        closedir(dir);
+    }
+    if (!*next) {
+        if (d<0) { u->dna[t].skipped=false; return TELOMERE; }
+        ui_message(u,opened ? "End of DNA files" : "Put a gene in dna/");
+        return EMPTY;
+    }
+    strcpy(current,next);
+    char path[264];
+    snprintf(path,sizeof path,"dna/%s",next);
+    DnaFile data;
+    const char *error=dna_read(&data,path);
+    if (error) {
+        u->dna[t].skipped=true;
+        ui_message(u,error);
+        return EMPTY;
+    }
+    unsigned used=dna_used(&u->song);
+    if (u->in_scene) for (int i=0; i<TRACKS; i++) {
+        int id=u->base.source[i].param[DNA_GENE]-DNA_FILE;
+        if (id>=0) used|=1u<<id;
+    }
+    int slot=EMPTY;
+    for (int i=0; i<DNA_SLOTS; i++) {
+        if (!memcmp(&u->song.dna[i],&data,sizeof data)) { slot=i; break; }
+        if (slot==EMPTY && !(used&(1u<<i))) slot=i;
+    }
+    if (slot==EMPTY) { u->dna[t].skipped=true; ui_message(u,"16 DNA files in use"); return EMPTY; }
+    u->song.dna[slot]=u->dna[t].data=data;
+    u->dna[t].skipped=false;
+    return DNA_FILE+slot;
+}
+
+static void dna_change(UI *u, int field, int d, bool coarse, bool reset) {
+    int *p=u->song.source[u->track].param;
+    int gene=p[DNA_GENE], max=source_max[field];
+    if (field==DNA_GENE) {
+        int next=reset ? PHIX_D : dna_select(u,d);
+        if (next==EMPTY) return;
+        u->dna[u->track].skipped=false;
+        if (gene==next && !reset) return;
+        p[field]=next;
+        p[DNA_START]=1;
+        p[DNA_LENGTH]=p[DNA_SECOND]=p[DNA_HBB]=0;
+    } else {
+        int n=dna_codons(&u->song,gene);
+        if (field==DNA_HBB && gene!=HBB) { ui_message(u,"Haemoglobin only"); return; }
+        if (field==DNA_SECOND && gene==PHIX_D) max=1;
+        if (field==DNA_START) max=n;
+        if (field==DNA_LENGTH) max=n-p[DNA_START]+1;
+        int jump=max>1000 ? 100 : max>30 ? 10 : 1;
+        p[field]=reset ? default_source.param[field] : bound(p[field]+d*(coarse ? jump : 1),source_min[field],max);
+        if (field==DNA_START && p[DNA_LENGTH]>n-p[field]+1) p[DNA_LENGTH]=n-p[field]+1;
+    }
+    send_command(u,(Command){.type=SYNC});
+}
+
 static void change(UI *u, int d, bool coarse, bool reset) {
     int fields[FIELDS];
     if ((u->screen==CHAIN && selected_chain(u)==EMPTY) ||
@@ -839,6 +917,10 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         }
         int field=source_field(u,y);
         if (y>TRACK_ROW) y--;
+        if (type==DNA && field>=DNA_GENE) {
+            dna_change(u,field,d,coarse,reset);
+            return;
+        }
         if (type==LOOP && field>=L_LENGTH) {
             loop_change(u,field,d*(coarse ? (field==L_START || field==L_END ? 100 : 10) : 1),reset);
             send_command(u,(Command){.type=SYNC});
@@ -911,10 +993,14 @@ static void change(UI *u, int d, bool coarse, bool reset) {
         break;
     }
     case SOUND: {
-        if (u->sound_row<ENGINE_ROW || u->sound_row>=sound_rows(u)) return;
+        if (u->sound_row>=SAVE_SOUND_ROW && u->sound_row<engine_row(u)-1) {
+            dna_change(u,dna_sound_field(u->sound_row),d,coarse,reset);
+            return;
+        }
+        if (u->sound_row<engine_row(u) || u->sound_row>=sound_rows(u)) return;
         Instrument *a=&u->song.instrument[selected_instrument(u)];
         int *p=a->param;
-        y=piece_field(a,u->sound_row-ENGINE_ROW);
+        y=piece_field(a,u->sound_row-engine_row(u));
         if (y==KEYS_FIELD) {
             u->strum_keys[u->track]=!reset && d>0;
             return;
@@ -1409,7 +1495,7 @@ static void quick_direction(UI *u, int action) {
             if (next<0 || next>=n) return;
             select_tile(u,tiles[next]);
         }
-    } else if (u->screen==SOUND && u->sound_row>=ENGINE_ROW &&
+    } else if (u->screen==SOUND && u->sound_row>=SAVE_SOUND_ROW && u->sound_row!=engine_row(u)-1 &&
                (action>=LEFT || (u->held[EDIT] && !u->consumed[EDIT]))) {
         if (ui_room(u)) change(u,action==UP || action==RIGHT ? 1 : -1,action<=DOWN,false);
     } else if (action<=DOWN) {
@@ -2756,11 +2842,13 @@ static void hear_next(UI *u) {
 }
 
 // Water, a wave or a strike right now.
-static void weather_call(UI *u) {
+static void tool_call(UI *u) {
     static const char *const text[]={"Water poured in","A big wave is coming","Strike called"};
     int t=u->track, type=u->song.source[t].param[SOURCE_TYPE];
     if (!u->playing || u->looping || !track_enabled(&u->song,t)) { ui_message(u,"Play it first"); return; }
-    enqueue(u->queue,(Command){.type=CALL_WEATHER,.track=t,.row=type},NULL);
+    bool restore=type==DNA && u->held[NAV];
+    enqueue(u->queue,(Command){.type=CALL_TOOL,.track=t,.row=type,.restore=restore},NULL);
+    if (type==DNA) { ui_message(u,restore ? "DNA restored" : "One letter changed"); return; }
     ui_message(u,text[type-BAMBOO]);
 }
 
@@ -3117,6 +3205,7 @@ static void vary_action(UI *u, int action) {
     else if (u->active_file==GAME_HANGAR_FILE) strcpy(title,"Ready Room");
     else if (u->active_file==GAME_PATROL_FILE) strcpy(title,"Long Watch");
     else if (u->active_file==GAME_BATTLE_FILE) strcpy(title,"Contact");
+    else if (u->active_file==DNA_FILE_ID) strcpy(title,"DNA");
     else if (u->active_file==WEATHER_FILE) strcpy(title,"Harbour Garden");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
@@ -3148,15 +3237,15 @@ static void quick_action(UI *u, int action) {
     int type=u->song.source[u->track].param[SOURCE_TYPE];
     if (action==START) transport(u);
     else if (u->screen==SOUND) {
-        if (action==EDIT && (u->sound_row==SAVE_SOUND_ROW || u->held[NAV])) sound_dialog(u,SAVE_SOUND);
-        else if (action==EDIT && (u->sound_row==ENGINE_ROW || (u->sound_row>ENGINE_ROW &&
-                 piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-ENGINE_ROW)==DRUM_MODEL)))
+        if (action==EDIT && (u->sound_row==engine_row(u)-1 || u->held[NAV])) sound_dialog(u,SAVE_SOUND);
+        else if (action==EDIT && (u->sound_row==engine_row(u) || (u->sound_row>engine_row(u) &&
+                 piece_field(&u->song.instrument[selected_instrument(u)],u->sound_row-engine_row(u))==DRUM_MODEL)))
             u->pick_tap=true;
         else if (action==EDIT && u->sound_row==TONE_ROW) sound_picker(u,TONE_EDITOR);
         else if (action==EDIT && type!=LOOP && u->sound_row<=PRESET) sound_picker(u,PRESET_PICKER);
         else if (type==LOOP && ((action==EDIT && u->sound_row==CATEGORY) || action==AUDITION))
             loop_picker(u,SAMPLE_PICKER);
-        else if (action==AUDITION && type==PHRASE_SOURCE && u->sound_row<ENGINE_ROW) open_steps(u);
+        else if (action==AUDITION && type==PHRASE_SOURCE && u->sound_row<engine_row(u)) open_steps(u);
         else if (action==AUDITION) preview(u);
     } else if (u->screen==HOME) {
         if (u->add_tile) {
@@ -3201,7 +3290,7 @@ static void jump_list(UI *u, int d) {
         u->cursor[BUS]=fx_first[(group+d+FX_GROUPS)%FX_GROUPS];
     } else if (u->screen==SOUND) {
         int y=u->sound_row, next=bound(y+SOUND_PAGE_ROWS*d,0,sound_rows(u)-1);
-        if ((y<ENGINE_ROW && next>ENGINE_ROW) || (y>ENGINE_ROW && next<ENGINE_ROW)) next=ENGINE_ROW;
+        if ((y<engine_row(u) && next>engine_row(u)) || (y>engine_row(u) && next<engine_row(u))) next=engine_row(u);
         u->sound_row=next;
     } else if (u->screen==SONG) {
         u->song_row=bound(u->song_row+4*d,0,SONG_ROWS-1);
@@ -3631,7 +3720,7 @@ void ui_action(UI *u, int action, bool down) {
     if (!down) {
         if (action==EDIT && u->pick_tap && !consumed && ui_room(u)) {
             if (u->screen==EXPORT) open_export_choice(u);
-            else if (u->screen==SOUND) sound_picker(u,u->sound_row==ENGINE_ROW ? ENGINE_PICKER : MODEL_PICKER);
+            else if (u->screen==SOUND) sound_picker(u,u->sound_row==engine_row(u) ? ENGINE_PICKER : MODEL_PICKER);
             else if (u->screen==BUS) {
                 u->picker=FX_PICKER;
                 int row=u->cursor[BUS];
@@ -3661,6 +3750,8 @@ void ui_action(UI *u, int action, bool down) {
         else page(u,HOME);
     } else if (stick_home(u) && action==NAV) controls(u);
     else if (!ui_room(u)) return;
+    else if (action==AUDITION && (u->screen==SOURCE || (u->screen==SOUND && !u->step_sound)) &&
+             u->song.source[u->track].param[SOURCE_TYPE]==DNA) tool_call(u);
     else if (action==AUDITION && !u->held[NAV] &&
              ((u->screen==SONG && u->song_row==TEMPO_ROW) ||
               (u->screen==SEQUENCE && u->cursor[SEQUENCE]==1))) ui_tap_tempo(u,now);
@@ -3677,7 +3768,7 @@ void ui_action(UI *u, int action, bool down) {
                  track_enabled(&u->song,u->track) && !u->song.source[u->track].param[SOURCE_TYPE]) {
             page(u,SOUND);
             u->step_sound=true;
-            u->sound_row=ENGINE_ROW;
+            u->sound_row=engine_row(u);
         }
         else if (action==AUDITION && u->screen==SEQUENCE) open_midi(u);
         else if (action==EDIT && u->screen==SEQUENCE) page(u,ARRANGE);
@@ -3700,7 +3791,7 @@ void ui_action(UI *u, int action, bool down) {
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==BATTLE)
         hear_next(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]>=BAMBOO)
-        weather_call(u);
+        tool_call(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]>=GEARS)
         machine_next(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==AUTOMATON) {

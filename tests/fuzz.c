@@ -119,6 +119,7 @@ static void tool(void) {
         int k=1+roll(SETTINGS-1);
         p[k]=source_min[k]+roll(source_max[k]-source_min[k]+1);
     }
+    if (p[DNA_GENE]>=DNA_FILE) song.dna[p[DNA_GENE]-DNA_FILE]=(DnaFile){.letters=6};
     if (p[SELECT_RING]>p[N_RINGS]) p[SELECT_RING]=p[N_RINGS];
     for (int i=0; i<LOOPS; i++) {
         int *r=p+i*RING_FIELDS;

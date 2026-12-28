@@ -61,10 +61,10 @@ extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, CALLS_FILE, WINTER_FILE, KELLNER_FILE,
        VERTIGE_FILE, RAMEAU_FILE, FUGUE_FILE, RONDO_FILE, GOLDBERG_FILE, COURANTE_FILE,
        ZUMBA_FILE, SEIS_FILE, GABAN_FILE, ZUMBA_START_FILE, TUTORIAL4_FILE, BATTLE_FILE, MACHINES_FILE, GAMES_FILE, NATURE_FILE,
-       GAME_MENU_FILE, GAME_HANGAR_FILE, GAME_PATROL_FILE, GAME_BATTLE_FILE, WEATHER_FILE, NEW_FILE };
+       GAME_MENU_FILE, GAME_HANGAR_FILE, GAME_PATROL_FILE, GAME_BATTLE_FILE, WEATHER_FILE, DNA_FILE_ID, NEW_FILE };
 enum { LATE_FILES=NEW_FILE-TUTORIAL4_FILE }; // Newest IDs, listed after TUTORIAL 3
 // Keep saved file IDs stable while grouping the newer songs after BACH WTC.
-// TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the four songs of AllegianceCore and WEATHER have the newest IDs but are listed right after TUTORIAL 3.
+// TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the four songs of AllegianceCore, WEATHER and DNA have the newest IDs but are listed right after TUTORIAL 3.
 static inline int file_index(int id) {
     if (id<=TUTORIAL3_FILE || id>=NEW_FILE) return id;
     if (id>=TUTORIAL4_FILE) return TUTORIAL3_FILE+1+(id-TUTORIAL4_FILE);
@@ -295,6 +295,7 @@ typedef struct {
     } cue;
     SceneState base, displayed;
     int sound_row, song_row, choice, save_slot;
+    struct { char name[256]; DnaFile data; bool skipped; } dna[TRACKS];
     int menu, item, division, filter;
     Uint32 shoulder[2], menu_since;
     float meter[TRACKS], p95;
@@ -380,6 +381,13 @@ Instrument *simple_editable(UI *u, int t, bool fresh);
 void ui_init(UI *u, Queue *q, Bank *bank, const Song *song);
 void ui_cancel_input(UI *u);
 void view_frame(UI *u, Uint32 now);
+static inline int engine_row(const UI *u) {
+    return ENGINE_ROW+(!u->step_sound && u->song.source[u->track].param[SOURCE_TYPE]==DNA ? 3 : 0);
+}
+static inline int dna_sound_field(int row) {
+    const int fields[]={DNA_GENE,DNA_SPEED,DNA_MUTATION};
+    return fields[row-SAVE_SOUND_ROW];
+}
 int sound_rows(const UI *u);
 int piece_field(const Instrument *a, int row);
 int drum_choice(const Instrument *a);

@@ -244,8 +244,8 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly","app/songs/tutorial2.tfly","app/songs/tutorial3.tfly","app/songs/battle.tfly","app/songs/machines.tfly","app/songs/games.tfly","app/songs/nature.tfly","app/songs/game-battle.tfly","app/songs/weather.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial","Low Water","Rime Meridian","Battle","Machines","Games","Nature","Contact","Weather"};
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly","app/songs/tutorial2.tfly","app/songs/tutorial3.tfly","app/songs/battle.tfly","app/songs/machines.tfly","app/songs/games.tfly","app/songs/nature.tfly","app/songs/game-battle.tfly","app/songs/weather.tfly","app/songs/dna.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial","Low Water","Rime Meridian","Battle","Machines","Games","Nature","Contact","Weather","DNA"};
     for (size_t j=0; j<SDL_arraysize(file); j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;

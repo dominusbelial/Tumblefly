@@ -1,2 +1,5 @@
 build/
 logs/
+listen/
+/dna/
+/app/dna/

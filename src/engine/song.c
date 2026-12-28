@@ -76,7 +76,8 @@ const int source_min[SETTINGS]={0,0,0, 3,-40,0,0,0,0,1,0, 10,1,0,1,0,0,0,
     [SLIME_PLACES]=0,3,1,GRID_4,0,1,0,0,1,0,-3,1,
     [TUBE_COUNT]=1,1,0,0,0,0,0,1,0,-3,1, 0,0,0,DETAIL_LIGHT,KNOCK_BAMBOO,
     [SEA_WEATHER]=SEA_CALM,0,1,1,10,1,-100,GRID_4,5,0,-3,1, 0,0,0,DETAIL_LIGHT,
-    [STORM_SKY]=0,0,0,0,1,0,NEXT_BEAT,4,0,0,5,-3,1,1, 0,0,0,DETAIL_LIGHT,THUNDER_ROLLING, 0};
+    [STORM_SKY]=0,0,0,0,1,0,NEXT_BEAT,4,0,0,5,-3,1,1, 0,0,0,DETAIL_LIGHT,THUNDER_ROLLING, 0,
+    [DNA_GENE]=0,1,0,GRID_4,2,0,0,0,0,0};
 const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1500,100,4,2,
                                 45,30,2,4,100,1,1,
     PLANETS,GOLDEN,7,4,80,50, FLIES,100,100,2, SEEDS,100,3,VOICES,MIRROR,1, 65535,65535,1,
@@ -98,7 +99,8 @@ const int source_max[SETTINGS]={SOURCES-1,INSTRUMENTS-1,1, SIDES,40,2500,BALLS,1
     [SLIME_PLACES]=99,SLIME_SPOTS_MAX,SLIME_MAX,GRID_32,100,32,32,1,4,100,3,16,
     [TUBE_COUNT]=TUBES_MAX,32,100,100,100,GRID_32+1,100,4,100,3,16, 1,1,100,DETAIL_FULL,KNOCKS-1,
     [SEA_WEATHER]=WEATHERS-1,WEATHERS,64,16,100,9,100,GRID_32,24,4,3,16, 1,1,100,DETAIL_FULL,
-    [STORM_SKY]=99,STORM_FARTHEST,STORM_FARTHEST,64,32,100,NEXT_TWO_BARS,BOLT_STEPS_MAX,100,100,28,3,16,32, 1,1,100,DETAIL_FULL,THUNDERS-1, 65535};
+    [STORM_SKY]=99,STORM_FARTHEST,STORM_FARTHEST,64,32,100,NEXT_TWO_BARS,BOLT_STEPS_MAX,100,100,28,3,16,32, 1,1,100,DETAIL_FULL,THUNDERS-1, 65535,
+    [DNA_GENE]=DNA_FILE+DNA_SLOTS-1,DNA_LETTERS/3,DNA_LETTERS/3,GRID_32,8,2,100,100,1,1};
 const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,100,1,0,
     3,THREE_FOUR_FIVE,2,1,0,0, 12,34,70,1, CONWAY,28,1,3,RANDOM_GRID,1,
     [N_BOBS]=8,1,2,80,25,0, 100,100,145,0,6,0, 16,80,5,0,60,0, 24,50,55,6,3,1, 3,1,0,
@@ -117,7 +119,8 @@ const Source default_source={.param={0,0,0, 6,6,900,1,70,100,2,FREE, 28,5,2,2,10
     [SLIME_PLACES]=0,6,4,GRID_16,60,4,8,0,2,70,0,2,
     [TUBE_COUNT]=3,4,60,20,0,GRID_16+1,35,2,70,0,2, 1,1,70,DETAIL_FULL,KNOCK_BAMBOO,
     [SEA_WEATHER]=SEA_BREEZE,0,16,8,80,5,40,GRID_16,14,3,0,2, 1,1,70,DETAIL_FULL,
-    [STORM_SKY]=0,6,1,16,8,50,NEXT_BAR,10,50,80,15,0,1,8, 1,1,80,DETAIL_FULL,THUNDER_MIXED, 0},
+    [STORM_SKY]=0,6,1,16,8,50,NEXT_BAR,10,50,80,15,0,1,8, 1,1,80,DETAIL_FULL,THUNDER_MIXED, 0,
+    [DNA_GENE]=PHIX_D,1,0,GRID_8,5,0,58,0,0,0},
     .stone={34,92,82,44,71,23,105,54}};
 
 void pond_layout(Source *src) {
@@ -341,6 +344,7 @@ static const Family family[]={
     {RUN_ROWS,MARBLES,GAME_BASE,"#tf-game","#tf-game-mod"},
     {BOLT_SKY,LIGHTNING,NATURE_BASE,"#tf-nature","#tf-nature-mod"},
     {TUBE_COUNT,BAMBOO,WEATHER_BASE,"#tf-weather","#tf-weather-mod"},
+    {DNA_GENE,DNA,DNA_BASE,"#tf-dna","#tf-dna-mod"},
     {SETTINGS,SOURCES,INPUTS,NULL,NULL}
 };
 enum { FAMILIES=sizeof family/sizeof *family-1, MEMORY_FAMILY=2 };
@@ -443,6 +447,32 @@ static bool hex(const char *text, int n, unsigned *out) {
     return true;
 }
 
+// One bounded run of packed bases. The final run may have unused high bits.
+static bool read_bases(Song *s, char *line, int *filled) {
+    char *end;
+    int field[3];
+    for (int j=0; j<3; j++) {
+        long x=strtol(line,&end,10);
+        if (line==end || x<0 || x>DNA_LETTERS || *end!=' ') return false;
+        field[j]=x;
+        line=end+1;
+    }
+    int slot=field[0], n=field[1], at=field[2];
+    if (slot>=DNA_SLOTS || !n || n%3 || filled[slot]!=at) return false;
+    DnaFile *d=s->dna+slot;
+    if (at && d->letters!=n) return false;
+    int bytes=(n+3)/4, len=strcspn(line,"\r");
+    if (!len || len%2 || at+len/2>bytes || (line[len] && line[len+1])) return false;
+    d->letters=n;
+    for (int j=0; j<len; j+=2) {
+        unsigned x;
+        if (!hex(line+j,2,&x)) return false;
+        d->packed[at++]=x;
+    }
+    filled[slot]=at;
+    return at!=bytes || !(n%4) || !(d->packed[bytes-1]>>(2*(n%4)));
+}
+
 static bool read_battle(Battle *b, int *filled, char *line, bool header) {
     char *word=strtok_r(line," \t\r",&line);
     int v[3]={0};
@@ -500,6 +530,7 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
     Arrangement *a=&tmp->arrangement;
     bool scoped=false;
     unsigned offsets=0, rows=0, tuned=0, models[FAMILIES][SCENES+1]={{0}}, model_mod=0;
+    int bases[DNA_SLOTS]={0};
     int expected[SCENES+1][TRACKS]={{0}};
     unsigned routes=0, arpegs[SCENES+1]={0};
     bool clock=false, cc=false;
@@ -525,6 +556,10 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         if (key && version>=7 && (scope || prior || !strcmp(key,"#tf-vary"))) {
             if (end || scoped || !read_vary(tmp,cursor,prior,scope)) goto bad;
             scoped=scope;
+            continue;
+        }
+        if (key && version>=7 && !strcmp(key,"#tf-bases")) {
+            if (end || !read_bases(tmp,cursor,bases)) goto bad;
             continue;
         }
         bool fight=key && !strcmp(key,"#tf-fight");
@@ -867,6 +902,9 @@ bool song_read(Song *s, FILE *f, char *error, size_t size) {
         const Source *src=i<0 ? tmp->source : a->scene[i].state.source;
         for (int t=0; t<TRACKS; t++) if (src[t].memory.count!=expected[i+1][t]) goto bad;
     }
+    unsigned used=dna_used(tmp);
+    for (int i=0; i<DNA_SLOTS; i++)
+        if (!!(used&(1u<<i))!=!!tmp->dna[i].letters || bases[i]!=(tmp->dna[i].letters+3)/4) goto bad;
     if (enabled && tmp->enabled>=(1<<tracks)) goto bad;
     fclose(f);
     if (!enabled) {
@@ -1132,6 +1170,16 @@ static bool write_song(const Song *s, FILE *f, bool metadata) {
         if (last) fprintf(f," %s\n#tf-vary-scope",s->title);
         fprintf(f," %d %d %d %d %d %d %d %d %u\n",v->scope,v->id,v->track,v->row,v->link,
                 v->copy,v->scene,v->inherit,v->result);
+    }
+    unsigned used=dna_used(s);
+    for (int i=0; i<DNA_SLOTS; i++) if (used&(1u<<i)) {
+        const DnaFile *d=s->dna+i;
+        if (!d->letters || d->letters>DNA_LETTERS) return false;
+        for (int k=0; k<(d->letters+3)/4; k+=96) {
+            fprintf(f,"#tf-bases %d %d %d ",i,d->letters,k);
+            for (int l=k; l<k+96 && l<(d->letters+3)/4; l++) fprintf(f,"%02x",d->packed[l]);
+            fputc('\n',f);
+        }
     }
     fprintf(f,"end\n");
     return !ferror(f);

@@ -315,7 +315,7 @@ static int tool_parameter(int type, int row) {
                           {GEAR_WHEELS,GEAR_RATE,GEAR_ACCENT},{PIN_BUMPERS,PIN_KICK,PIN_SKILL},{PLANT_RULE,PLANT_GROW,PLANT_TURN},
                           {RUN_ROWS,RUN_CHUTE,RUN_SPREAD},{CUE_BALLS,CUE_POWER,CUE_ROLL},{SKIN_CROSS,SKIN_SPOT,SKIN_RING},
                           {BOLT_BUILD,BOLT_STEPS,BOLT_FORKS},{TIDE_MOON1,TIDE_MOON2,TIDE_MARKS},{SLIME_SPOTS,SLIME_COUNT,SLIME_FOLLOW},
-                          {TUBE_COUNT,TUBE_FILL,TUBE_SIZES},{SEA_WEATHER,SEA_EVERY,SEA_SIZE},{STORM_FAR,STORM_BUILD,STORM_RAIN}};
+                          {TUBE_COUNT,TUBE_FILL,TUBE_SIZES},{SEA_WEATHER,SEA_EVERY,SEA_SIZE},{STORM_FAR,STORM_BUILD,STORM_RAIN},{DNA_GENE,DNA_SPEED,DNA_MUTATION}};
     return fields[type][row];
 }
 
@@ -1276,7 +1276,7 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     assert(u.pick==11); press(&u,R); assert(pick_order[u.pick]==PINBALL);
     press(&u,DOWN); assert(pick_order[u.pick]==PLANT);
     press(&u,R); assert(pick_order[u.pick]==SEASHORE);
-    press(&u,R); assert(u.pick==SOURCES-1); // The last page has one tile
+    press(&u,R); assert(u.pick==SOURCES-1); // The last page has two tiles
     press(&u,RIGHT); assert(u.pick==0);
     press(&u,L); assert(pick_order[u.pick]==THUNDERSTORM);
     press(&u,R); assert(u.pick==0);
@@ -5621,12 +5621,12 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
         u.screen=HOME;
         tap(&u,AUDITION);
         assert(u.picker==SOURCE_PICKER);
-        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE / RHYTHM / TEXTURE","PHYSICS / RHYTHM / TEXTURE / WEATHER","WEATHER"};
+        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE / RHYTHM / TEXTURE","PHYSICS / RHYTHM / TEXTURE / WEATHER","WEATHER / WRITE"};
         const char *tags[]={"WRITE","CHAOS","CHAOS","PHYSICS","PHYSICS","CHAOS","PHYSICS","WRITE",
             "TEXTURE","TEXTURE","TEXTURE","RHYTHM","RHYTHM","RHYTHM","RHYTHM","RHYTHM",
             "PHYSICS","PHYSICS","PHYSICS","PHYSICS","WRITE","WRITE","RHYTHM","TEXTURE",
             "PHYSICS","PHYSICS","RHYTHM","PHYSICS","TEXTURE","TEXTURE","WEATHER","WEATHER",
-            "WEATHER"};
+            "WEATHER","WRITE"};
         for (int i=0; i<SOURCES; i++) {
             u.pick=i;
             if (!small && !(i%PICK_PAGE)) {
@@ -6179,7 +6179,7 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
         assert(!strcmp(m.mode,"STEER"));
         assert(m.axis[1].flick==(j==BOUNCING_BALL || j==SPRING_CHAIN ||
                j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV || j==BATTLE || j==GEARS || j==PLANT || j==MARBLES || j==LIGHTNING ||
-               j==SEASHORE || j==THUNDERSTORM));
+               j==SEASHORE || j==THUNDERSTORM || j==DNA));
         for (int k=0; k<4; k++) {
             assert(m.axis[k].name && m.axis[k].min<=m.axis[k].max);
             u.sticks.word[0]=pad_set(PAD_STEER,k,-52);
@@ -7046,7 +7046,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
     for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
-        assert(u.choice==songs[i].file && file_index(u.choice)==16+18+i); // +10: TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the four game songs and WEATHER are listed after TUTORIAL 3
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+19+i); // +11: TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the four game songs, WEATHER and DNA are listed after TUTORIAL 3
         snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
         capture(&u,surface,r,path);
         assert(shown(songs[i].label));
@@ -7183,8 +7183,9 @@ static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<NEW_FILE && u.choice!=GAME_BATTLE_FILE; i++) press(&u,RIGHT);
     press(&u,RIGHT); assert(u.choice==WEATHER_FILE);
+    press(&u,RIGHT); assert(u.choice==DNA_FILE_ID);
     press(&u,RIGHT); assert(u.choice==KIT_FILE);
-    for (int i=0; i<10; i++) press(&u,LEFT);
+    for (int i=0; i<11; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL4_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL4_FILE && song_bars(&u.song)==92);
@@ -7714,6 +7715,116 @@ static bool weather_lit(const Scene *live) {
     return live[2].storm.flash>.5f && live[0].sea.height>0 && live[1].tube.water[0]>0;
 }
 
+static void dna_test(SDL_Surface *surface, SDL_Renderer *normal) {
+    static Song song;
+    static UI u;
+    static Engine e;
+    memset(&q,0,sizeof q);
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,LOAD_SONG);
+    for (int i=file_index(DNA_FILE_ID); i<NEW_FILE; i++) press(&u,LEFT);
+    assert(u.choice==DNA_FILE_ID);
+    capture(&u,surface,normal,"../dna-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==DNA_FILE_ID && song_bars(&u.song)==20);
+    play_blocks(&u,&e,1);
+    int *p=u.song.source->param;
+    assert(p[SOURCE_TYPE]==DNA && p[DNA_SECOND]);
+    press(&u,START);
+    assert(play_blocks(&u,&e,2800)>.01f);
+    press(&u,AUDITION);
+    assert(u.picker==SOURCE_PICKER && pick_order[u.pick]==DNA);
+    freeze_ticks=true;
+    capture(&u,surface,normal,"../dna-picker.bmp");
+    freeze_ticks=false;
+    press(&u,CLEAR);
+    play_blocks(&u,&e,2);
+    choose(&u,SOUND);
+    u.sound_row=SAVE_SOUND_ROW;
+    assert(engine_row(&u)==ENGINE_ROW+3);
+    capture(&u,surface,normal,"../dna-sound.bmp");
+    for (int i=0; i<3; i++) {
+        int field=dna_sound_field(u.sound_row), old=p[field];
+        press(&u,RIGHT); assert(p[field]!=old);
+        chord(&u,MENU,LEFT); assert(p[field]==old);
+        play_blocks(&u,&e,2);
+        press(&u,DOWN);
+    }
+    choose(&u,SOURCE);
+    const char *name[]={"phix-d","phix-g","phix-j","silk","collagen","glow","hbb","insulin","end"};
+    char path[80];
+    for (int i=0; i<DNA_FILE; i++) {
+        tool_field(&u,DNA_GENE);
+        if (i) chord(&u,EDIT,RIGHT);
+        assert(p[DNA_GENE]==i);
+        play_blocks(&u,&e,i==PHIX_D ? 2836 : i==HBB ? 285 : 250);
+        if (i==HBB) {
+            for (int k=0; k<60 && u.live.scene->dna.at!=6; k++) play_blocks(&u,&e,1);
+            assert(u.live.scene->dna.at==6 && u.live.scene->dna.amino[0]=='E');
+        }
+        if (i==PHIX_D) assert(u.live.scene->dna.offset && u.live.scene->dna.note[1]);
+        assert(u.live.scene[0].dna.gene==i);
+        u.message_until=0;
+        snprintf(path,sizeof path,"../dna-%s.bmp",name[i]);
+        capture(&u,surface,normal,path);
+        u.screen=HOME;
+        snprintf(path,sizeof path,"../dna-%s-play.bmp",name[i]);
+        capture(&u,surface,normal,path);
+        u.screen=SOURCE;
+        if (i==HBB) {
+            for (int f=DNA_START; f<=DNA_HBB; f++) {
+                tool_field(&u,f);
+                int old=p[f];
+                chord(&u,EDIT,RIGHT); assert(p[f]!=old); play_blocks(&u,&e,1);
+                if (f==DNA_HBB) {
+                    for (int k=0; k<360 && u.live.scene->dna.at!=6; k++) play_blocks(&u,&e,1);
+                    assert(u.live.scene->dna.at==6 && u.live.scene->dna.amino[0]=='V');
+                    u.message_until=0;
+                    capture(&u,surface,normal,"../dna-hbb-gtg.bmp");
+                }
+                chord(&u,MENU,LEFT); assert(p[f]==old); play_blocks(&u,&e,1);
+            }
+        }
+    }
+    int cursor=u.history.cursor, pitch=u.live.scene->dna.note[0];
+    for (int i=0; i<30; i++) {
+        press(&u,AUDITION); play_blocks(&u,&e,1);
+        if (u.live.scene->dna.mark[12]==2 || u.live.scene->dna.mark[13]==2 || u.live.scene->dna.mark[14]==2) break;
+        if (i==29) assert(0);
+    }
+    // Let any previously queued attack clear the per-voice rate limit.
+    play_blocks(&u,&e,8);
+    assert(pitch==u.live.scene->dna.note[0]);
+    u.message_until=0;
+    capture(&u,surface,normal,"../dna-silent.bmp");
+    chord(&u,NAV,AUDITION); play_blocks(&u,&e,1);
+    assert(u.history.cursor==cursor);
+    for (int i=0; i<DNA_WINDOW; i++) assert(!u.live.scene->dna.mark[i]);
+    mkdir("dna",0700);
+    FILE *f=fopen("dna/a.txt","w");
+    assert(f); fputs("broken",f); fclose(f);
+    f=fopen("dna/b.fna","w");
+    assert(f); fputs(">ignored\rATGnnGGGuaa",f); fclose(f);
+    chord(&u,EDIT,RIGHT); assert(p[DNA_GENE]==TELOMERE && u.dna[0].skipped);
+    chord(&u,EDIT,RIGHT); play_blocks(&u,&e,100);
+    assert(p[DNA_GENE]==DNA_FILE && u.live.scene->dna.count==3);
+    u.message_until=0;
+    capture(&u,surface,normal,"../dna-file.bmp");
+    remove("dna/a.txt"); remove("dna/b.fna");
+    chord(&u,MENU,LEFT); assert(p[DNA_GENE]==TELOMERE);
+    chord(&u,MENU,RIGHT); assert(p[DNA_GENE]==DNA_FILE);
+    simple_randomise(&u);
+    assert(p[DNA_GENE]==DNA_FILE && p[DNA_RANGE]>=3 && p[DNA_RANGE]<=6);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+}
+
 static void weather_test(SDL_Surface *surface, SDL_Renderer *normal) {
     static Song song;
     static UI u;
@@ -8023,6 +8134,7 @@ int main(void) {
     machines_test(s,r);
     games_test(s,r);
     nature_test(s,r);
+    dna_test(s,r);
     weather_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
