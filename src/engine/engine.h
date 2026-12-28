@@ -115,7 +115,7 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        SEA_NOTES, SEA_SOUNDS, SEA_LEVEL, SEA_DETAIL,
        STORM_SKY, STORM_FAR, STORM_TO, STORM_OVER, STORM_BUILD, STORM_UNEVEN, STORM_ON, STORM_STEPS, STORM_RAIN, STORM_HUSH,
        STORM_RANGE, STORM_OCTAVE, STORM_HOLD, STORM_RING, STORM_NOTES, STORM_SOUNDS, STORM_LEVEL, STORM_DETAIL, STORM_THUNDER,
-       WEATHER_CALL, SETTINGS }; // The last one counts the calls with X and has no row
+       WEATHER_CALL, SETTINGS }; // WEATHER_CALL only round-trips the unused TF79 counter.
 enum { WHEELS=4, BUMPERS=8, PLANT_STEMS=64, PLANT_RULES=5 };
 enum { NEXT_BEAT, NEXT_BAR, NEXT_TWO_BARS };
 enum { CALL_OFF, CALL_LAUNCH, CALL_DRAIN, CALL_BOTH };
@@ -878,7 +878,7 @@ typedef struct {
 // Sounds of a tool itself: water, weather, knocks and thunder, see foley.c.
 // Beds go on for as long as the tool asks for them, the others die away.
 enum { BED_RAIN, BED_WIND, BED_SURF, BED_WASH, BED_STREAM, BED_PEBBLES, BEDS };
-enum { BLIPS=8, KNOCK_VOICES=4, KNOCK_MODES=5, TUBE_LINE=128, CLAPS=6, THUNDER_VOICES=3, ARRIVALS=BOLT_NODES };
+enum { BLIPS=8, KNOCK_VOICES=2*TUBES_MAX, KNOCK_MODES=5, TUBE_LINE=128, CLAPS=6, THUNDER_VOICES=3, ARRIVALS=BOLT_NODES };
 typedef struct {
     float s, c, turn, glide, keep, gain, pan;
     int wait, left; // Samples. A blip with nothing left is free
@@ -887,6 +887,7 @@ typedef struct {
     float s[KNOCK_MODES], c[KNOCK_MODES], turn[KNOCK_MODES], keep[KNOCK_MODES], gain[KNOCK_MODES], glide;
     float tick, tick_keep, dull, soft, back, part, pan, line[TUBE_LINE];
     int length, at, wait, left, kind;
+    bool started;
 } Knock;
 typedef struct {
     float env, attack, fall, fade, gain, roll, aim, level, slope, open, shut, low[3], side[2], band[3][2];
@@ -904,6 +905,8 @@ typedef struct {
     int horn, horn_age, age, gust_hold;
     Blip blip[BLIPS];
     Knock knock[KNOCK_VOICES];
+    int knocks, tail_left;
+    float tail[CONTROL][3]; // Low, middle and side of stolen voices
     Thunder thunder[THUNDER_VOICES];
     uint32_t noise, luck; // Every sample, every choice
     bool light;

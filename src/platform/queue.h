@@ -10,7 +10,7 @@
 #include <string.h>
 
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Requires lock-free integer atomics");
-enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW, STRUM_ON, STRUM_OFF };
+enum { SYNC, BROWSE, PREVIEW_CHORD, PREVIEW_SCALE, SET_SCALE, PLAY, STOP, PREVIEW, RELEASE_KEY, RECORD, WRITE_FX, ARM, CANCEL_TAPE, HEAR, INSTALL, EXPORT_STOP, PAD_ON, PAD_OFF, PAD_RESET, PAD_LEAVE, NOTES_ARM, NOTES_END, SET_ORDER, QUEUE_SCENE, INSTALL_MAP, CLICK_CONFIG, LIVE_LOOP, VARY_PREVIEW, STRUM_ON, STRUM_OFF, CALL_WEATHER };
 enum { NO_LEAD, LEAD_PLAY, LEAD_JAM, LEAD_LIVE, LEAD_NOTES, LEAD_LOOP };
 typedef struct {
     int type, track, row, phrase, note, instrument, level, length;
@@ -322,6 +322,15 @@ static inline void process_commands(Queue *q, Engine *e) {
         case CLICK_CONFIG: e->click=c.click; break;
         case NOTES_ARM: notes_arm(e,&q->take,c.track,c.level,c.length); break;
         case NOTES_END: notes_finish(e); break;
+        case CALL_WEATHER:
+            // A scene or tool change can overtake the display.
+            if (e->playing && e->loop_phrase==EMPTY && track_enabled(&e->song,c.track) &&
+                e->generator[c.track].scene.type==c.row) {
+                if (c.row==BAMBOO) bamboo_call(e,c.track);
+                if (c.row==SEASHORE) seashore_call(e,c.track);
+                if (c.row==THUNDERSTORM) thunder_call(e,c.track);
+            }
+            break;
         case STRUM_ON:
             if (!q->count.remaining && !live_strum(e,c.track,c.instrument,c.strings,c.length,c.note,c.level,c.preview))
                 atomic_store(&q->strum_busy,1);

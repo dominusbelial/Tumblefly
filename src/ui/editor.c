@@ -2758,11 +2758,10 @@ static void hear_next(UI *u) {
 // Water, a wave or a strike right now.
 static void weather_call(UI *u) {
     static const char *const text[]={"Water poured in","A big wave is coming","Strike called"};
-    int *p=u->song.source[u->track].param;
-    if (!u->playing || u->looping || !track_enabled(&u->song,u->track)) { ui_message(u,"Play it first"); return; }
-    p[WEATHER_CALL]=(p[WEATHER_CALL]+1)&65535;
-    send_command(u,(Command){.type=SYNC});
-    ui_message(u,text[p[SOURCE_TYPE]-BAMBOO]);
+    int t=u->track, type=u->song.source[t].param[SOURCE_TYPE];
+    if (!u->playing || u->looping || !track_enabled(&u->song,t)) { ui_message(u,"Play it first"); return; }
+    enqueue(u->queue,(Command){.type=CALL_WEATHER,.track=t,.row=type},NULL);
+    ui_message(u,text[type-BAMBOO]);
 }
 
 // The next set of teeth, table, seedling, switches, break, markers, sky, moon

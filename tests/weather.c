@@ -82,6 +82,11 @@ static void sync(void) {
     process_commands(&q,&e);
 }
 
+static void call(void) {
+    assert(enqueue(&q,(Command){.type=CALL_WEATHER,.track=0,.row=plain.source[0].param[SOURCE_TYPE]},NULL));
+    process_commands(&q,&e);
+}
+
 static double level(const float *a, int frames) {
     double sum=0;
     for (int i=0; i<2*frames; i++) sum+=a[i]*a[i];
@@ -164,7 +169,7 @@ static void bamboo(void) {
     p[TUBE_COUNT]=1; p[TUBE_UNEVEN]=p[TUBE_POUR]=0; p[TUBE_FILL]=8; p[TUBE_GRID]=0;
     begin(&plain); run(RATE/2,64);
     assert(!notes);
-    p[WEATHER_CALL]++; sync(); run(RATE,64);
+    call(); run(RATE,64);
     assert(notes==1);
     int loud=heard[0].step.level;
     run(20*RATE,64);
@@ -281,7 +286,7 @@ static void seashore(void) {
         p[SEA_WEATHER]=SEA_CALM; p[SEA_EVERY]=8;
         begin(&plain); run(7*RATE,64);
         if (stick) { steer(0,PAD_RANGE); run(RATE/10,64); steer(0,0); }
-        else { p[WEATHER_CALL]++; sync(); }
+        else call();
         float most=0;
         for (int i=0; i<5*RATE/64; i++) { run(64,64); most=fmaxf(most,e.generator[0].scene.sea.foam); }
         assert(most>.97f);
@@ -335,9 +340,9 @@ static void thunderstorm(void) {
         p[STORM_FAR]=2; p[STORM_BUILD]=32; p[STORM_UNEVEN]=0; p[STORM_RAIN]=0;
         begin(&plain);
         // The cloud begins half full. The first strike resets it.
-        p[WEATHER_CALL]++; sync(); run(3*RATE,64);
+        call(); run(3*RATE,64);
         run(part*3*RATE,64);
-        p[WEATHER_CALL]++; sync(); run(RATE/20,64);
+        call(); run(RATE/20,64);
         assert(e.generator[0].storm.force>before+.1f);
         before=e.generator[0].storm.force;
     }
@@ -622,12 +627,12 @@ static void long_run(int type) {
                 int f=from+(random_word(&luck)>>8)%(to-from);
                 plain.source[0].param[f]=source_min[f]+(random_word(&luck)>>8)%(source_max[f]-source_min[f]+1);
                 if (second%3==0) p[sound_of[type-BAMBOO]]=1;
-                if (second%4==0) p[WEATHER_CALL]++;
                 plain.bpm=40+(random_word(&luck)>>8)%200;
                 if (second%9==0) plain.rhythm.meter=(random_word(&luck)>>8)%METERS;
                 if (second%5==0) plain.feel[0].speed=(random_word(&luck)>>8)%RATES;
                 if (second%7==0) plain.rhythm.swing=(random_word(&luck)>>8)%50;
                 sync();
+                if (second%4==0) call();
                 steer((int)((random_word(&luck)>>8)%(2*PAD_RANGE+1))-PAD_RANGE,(int)((random_word(&luck)>>8)%(2*PAD_RANGE+1))-PAD_RANGE);
             }
             int before=notes;
@@ -652,6 +657,84 @@ static void long_run(int type) {
     assert(peak<1 && busiest<=(type==BAMBOO ? 2*8*TUBES_MAX+TUBES_MAX : 33*4));
 }
 
+static void overlaps(void) {
+    only(BAMBOO)[TUBE_SOUNDS]=1;
+    begin(&plain);
+    Foley *f=e.foley;
+    for (int i=0; i<TUBES_MAX; i++) foley_knock(&e,0,60+i,1,.1f*i,KNOCK_STONE);
+    // Each tube must have both a first impact and a delayed bounce.
+    for (int i=0; i<TUBES_MAX; i++) {
+        int hits=0, later=0;
+        for (int j=0; j<KNOCK_VOICES; j++) {
+            Knock *k=f->knock+j;
+            if (k->left && k->pan==.1f*i) { hits++; later+=k->wait>0; }
+        }
+        assert(hits==2 && later==1);
+    }
+    run(RATE/10,64);
+    int ringing=0;
+    for (int i=0; i<KNOCK_VOICES; i++) ringing+=f->knock[i].left && !f->knock[i].wait;
+    assert(ringing==2*TUBES_MAX);
+
+    // A long, fading pipe is cheaper than an unheard short knock or bounce.
+    begin(&plain);
+    foley_knock(&e,0,60,1,0,KNOCK_TUBE);
+    run(RATE/10,64);
+    for (int i=1; i<KNOCK_VOICES-2; i++) foley_knock(&e,0,60,1,0,KNOCK_BAMBOO);
+    foley_knock(&e,0,60,1,0,KNOCK_STONE);
+    foley_knock(&e,0,60,1,1,KNOCK_BAMBOO);
+    assert(f->knock[0].pan==1);
+
+    // Steal twice on one sample. With the new attacks silenced, the first
+    // sample must continue the old sound, even across a split block.
+    begin(&plain);
+    for (int i=0; i<KNOCK_VOICES; i++) foley_knock(&e,0,60+i,1,0,KNOCK_BAMBOO);
+    float block[CONTROL][2]={0}, next[1][2]={0};
+    foley_block(&e,0,block,37);
+    Foley before=*f;
+    foley_block(&e,0,next,1);
+    *f=before;
+    for (int i=0; i<2; i++) foley_knock(&e,0,60,1,1,KNOCK_BAMBOO);
+    int stolen=0;
+    for (int i=0; i<KNOCK_VOICES; i++) if (f->knock[i].pan==1) {
+        f->knock[i].left=0;
+        stolen++;
+    }
+    assert(stolen==2);
+    memset(block,0,sizeof block);
+    foley_block(&e,0,block,CONTROL);
+    assert(fabsf(block[0][0]-next[0][0])<1e-6f);
+
+    // Even a short roll must start before it can be stolen.
+    only(THUNDERSTORM)[STORM_SOUNDS]=1;
+    begin(&plain);
+    foley_thunder(&e,0,1,12,THUNDER_DEEP,NULL);
+    run(RATE,64);
+    for (int i=1; i<THUNDER_VOICES; i++) foley_thunder(&e,0,.1f,0,THUNDER_ROLLING,NULL);
+    foley_thunder(&e,0,1,0,THUNDER_BOLT,NULL);
+    assert(f->thunder[0].kind==THUNDER_BOLT);
+
+    // Six distant flashes. As soon as one has been heard, a new flash
+    // can use its place without cancelling any of the other five.
+    int *p=still();
+    p[STORM_FAR]=6;
+    p[STORM_BUILD]=32;
+    begin(&plain);
+    Generator *g=e.generator;
+    for (int i=0; i<STORM_ROLLS; i++) {
+        call();
+        e.tempo_clock=g->grid.due;
+        thunder_hits(&e,0);
+    }
+    int64_t due=g->storm.roll[0].line;
+    while (g->grid.line<=due) { e.tempo_clock=g->grid.due; thunder_hits(&e,0); }
+    call();
+    e.tempo_clock=g->grid.due;
+    thunder_hits(&e,0);
+    assert(g->storm.roll[0].number==STORM_ROLLS);
+    for (int i=1; i<STORM_ROLLS; i++) assert(g->storm.roll[i].number==i);
+}
+
 static void format(void) {
     char error[96];
     song_init(&plain);
@@ -667,6 +750,20 @@ static void format(void) {
     assert(song_save(&plain,"build/weather-round.tfly") && song_load(&loaded,"build/weather-round.tfly",error,sizeof error));
     for (int i=0; i<3; i++) assert(!memcmp(plain.source[i].param,loaded.source[i].param,sizeof plain.source[i].param));
     assert(!memcmp(plain.mod,loaded.mod,sizeof plain.mod));
+    // Old counter values still round-trip. Restoring one in either
+    // direction must never act like a live call.
+    for (int type=BAMBOO; type<=THUNDERSTORM; type++) {
+        int *p=only(type);
+        begin(&plain);
+        run(CONTROL,CONTROL);
+        Generator before=e.generator[0];
+        p[WEATHER_CALL]=65535;
+        sync();
+        assert(!memcmp(&before,e.generator,sizeof before));
+        p[WEATHER_CALL]=0;
+        sync();
+        assert(!memcmp(&before,e.generator,sizeof before));
+    }
     // A song without these tools has no line of theirs.
     song_init(&plain);
     assert(song_save(&plain,"build/weather-round.tfly"));
@@ -725,6 +822,7 @@ int main(int argc, char **argv) {
     assert(argc>1);
     setvbuf(stdout,NULL,_IOLBF,0);
     calibration();
+    overlaps();
     for (int type=BAMBOO; type<=THUNDERSTORM; type++) seeds(type);
     puts("Same seed, same notes and samples in four block sizes; other seeds differ");
     bamboo();

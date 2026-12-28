@@ -46,7 +46,7 @@ void bamboo_reset(Engine *e, int t) {
 }
 
 // A push of water from X, for all tubes.
-static void splash(Engine *e, int t) {
+void bamboo_call(Engine *e, int t) {
     Generator *g=e->generator+t;
     for (int i=0; i<TUBES_MAX; i++) if (g->tube.phase[i]!=POURS) g->tube.water[i]=fmin(2,g->tube.water[i]+.6);
     g->scene.tube.extra=1;
@@ -56,7 +56,6 @@ void bamboo_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=e->song.source[t].param, *q=old->param;
     if (reseed) { generator_reset(e,t); return; }
     if (p[TUBE_GRID]!=q[TUBE_GRID]) clock_reset(e,t);
-    if (p[WEATHER_CALL]!=q[WEATHER_CALL]) splash(e,t);
 }
 
 // The next line of the grid, or this moment.

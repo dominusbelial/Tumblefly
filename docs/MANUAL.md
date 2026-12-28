@@ -4241,14 +4241,14 @@ see Tracker and lose the record on resave.
 | --- | --- | --- |
 | Tube: tubes, fills in, sizes apart %, uneven %, into the next %, snaps to, pour note % | 1–6, 1–32, 0–100, 0–100, 0–100, 0–6 (free, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), 0–100 | `3 4 60 20 0 4 35` |
 | Tube: spread, full accent %, octave, length | 1–4, 0–100, −3–3, 1–16 | `2 70 0 2` |
-| Tube: notes, sounds, sound level %, detail, knock | 0–1, 0–1, 0–100, 0–1 (light, full), 0–2 (bamboo, tube, stone) | `1 1 70 1 0` |
+| Tube: notes, sounds, sound level %, detail, knock | 0–1, 0–1, 0–100, 0–1 (light, full), 0–3 (bamboo, tube, stone, mixed) | `1 1 70 1 0` |
 | Sea: weather, moves to, in bars, wave every, wave size %, waves in a set, wind % | 0–5 (calm, breeze, swell, rain, storm, fog), 0–6 (stays, then as weather), 1–64, 1–16, 10–100, 1–9, −100–100 | `1 0 16 8 80 5 40` |
 | Sea: one step, range, burst notes, octave, length | 0–5 (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), 5–24, 0–4, −3–3, 1–16 | `3 14 3 0 2` |
 | Sea: notes, sounds, sound level %, detail | 0–1, 0–1, 0–100, 0–1 | `1 1 70 1` |
 | Storm: sky, distance, moves to, in bars, charges in, uneven %, strikes on | 0–99, 0–12, 0–12, 0–64 (0 stays), 1–32, 0–100, 0–2 (beat, bar, 2 bars) | `0 6 1 16 8 50 1` |
 | Storm: steps, rain %, hush %, range, octave, length, thunder length | 4–16, 0–100, 0–100, 5–28, −3–3, 1–16, 1–32 | `10 50 80 15 0 1 8` |
-| Storm: notes, sounds, sound level %, detail, thunder | 0–1, 0–1, 0–100, 0–1, 0–2 (rolling, bolt, deep) | `1 1 80 1 0` |
-| Calls with **X** so far | 0–65535 | `0` |
+| Storm: notes, sounds, sound level %, detail, thunder | 0–1, 0–1, 0–100, 0–1, 0–3 (rolling, bolt, deep, mixed) | `1 1 80 1 3` |
+| Reserved (old X counter, ignored) | 0–65535 | `0` |
 
 `#tf-weather-mod` uses the fields of `mod` for inputs 650–697. Add offsets 0–5 to
 `650 + 6*t` for zero-based track `t` to get the water and the knock of the tubes, the height

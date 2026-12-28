@@ -109,7 +109,6 @@ void seashore_edit(Engine *e, int t, const Source *old, bool reseed) {
         if (meter) seek(e,t);
         else grid_seek(e,t,grid_units[p[SEA_GRID]]);
     }
-    if (p[WEATHER_CALL]!=q[WEATHER_CALL]) { g->sea.called=1; g->sea.next=0; g->scene.sea.called=true; }
 }
 
 typedef struct { int count, note[SEA_AT_ONCE]; } Line;
@@ -213,13 +212,20 @@ void seashore_hits(Engine *e, int t) {
     if (g->grid.due<e->next_orbit) e->next_orbit=g->grid.due;
 }
 
+void seashore_call(Engine *e, int t) {
+    Generator *g=e->generator+t;
+    g->sea.called=1;
+    g->sea.next=0;
+    g->scene.sea.called=true;
+}
+
 void seashore_control(Engine *e, int t) {
     Generator *g=e->generator+t;
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
     // A push from any side raises one great wave. It comes next.
     bool push=fabsf(e->pad[t].x)>.3f || fabsf(e->pad[t].y)>.3f;
-    if (pad_flick(e,t,push,!push)) { g->sea.called=1; g->sea.next=0; s->sea.called=true; }
+    if (pad_flick(e,t,push,!push)) seashore_call(e,t);
     Weather w=now(e,t);
     double units=e->tempo_clock*(double)track_rate(&e->song,t)/4;
     float beds[BEDS]={0}, height=0, sway=0, most=1e-6f, bright=0;

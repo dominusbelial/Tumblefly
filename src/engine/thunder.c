@@ -82,7 +82,6 @@ void thunder_edit(Engine *e, int t, const Source *old, bool reseed) {
         }
     }
     if (p[STORM_BUILD]!=q[STORM_BUILD] || p[STORM_UNEVEN]!=q[STORM_UNEVEN]) g->storm.goal=next_goal(e,t,g->storm.number);
-    if (p[WEATHER_CALL]!=q[WEATHER_CALL]) g->storm.calls=1;
 }
 
 typedef struct { int count, note[STORM_AT_ONCE]; } Line;
@@ -104,7 +103,14 @@ static void flash(Engine *e, int t, Line *l) {
     float force=g->storm.force, km=g->storm.km;
     s->storm.flash=.35f+.65f*force;
     int64_t half=meters[e->song.rhythm.meter].unit*(int64_t)STEP_UNITS/2, lines=llround(km-.4)*half/g->grid.unit;
-    for (int i=0; i<STORM_ROLLS; i++) if (!g->storm.roll[i].stage) {
+    // Keep thunder still on its way. If necessary give up the quietest
+    // remaining notes of a roll whose clap has already arrived.
+    int i=EMPTY;
+    for (int j=0; j<STORM_ROLLS; j++) {
+        if (!g->storm.roll[j].stage) { i=j; break; }
+        if (g->storm.roll[j].stage==ROLLS && (i==EMPTY || g->storm.roll[j].left<g->storm.roll[i].left)) i=j;
+    }
+    if (i!=EMPTY) {
         g->storm.roll[i].stage=STARTS;
         g->storm.roll[i].from=g->grid.line;
         g->storm.roll[i].line=g->grid.line+(lines>0 ? lines : 0);
@@ -112,7 +118,6 @@ static void flash(Engine *e, int t, Line *l) {
         g->storm.roll[i].km=km;
         g->storm.roll[i].number=g->storm.number;
         g->storm.roll[i].left=lroundf(2+4*force);
-        break;
     }
     // Only the light arrives: one thin note, high up.
     if (lines>0) sound(e,t,l,p[STORM_RANGE],24+30*force,p[STORM_HOLD],.4f*(2*chance(&g->rng)-1));
@@ -215,12 +220,16 @@ void thunder_hits(Engine *e, int t) {
     if (g->grid.due<e->next_orbit) e->next_orbit=g->grid.due;
 }
 
+void thunder_call(Engine *e, int t) {
+    e->generator[t].storm.calls=1;
+}
+
 void thunder_control(Engine *e, int t) {
     Generator *g=e->generator+t;
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
     bool push=fabsf(e->pad[t].x)>.3f || fabsf(e->pad[t].y)>.3f;
-    if (pad_flick(e,t,push,!push)) g->storm.calls=1;
+    if (pad_flick(e,t,push,!push)) thunder_call(e,t);
     double full=full_cloud(e,t), km=here(e,t), near=1-km/STORM_FARTHEST;
     double charge=g->storm.age/full;
     s->storm.charge=g->storm.at!=EMPTY && g->storm.steps ? g->storm.force*(1-g->storm.at/(g->storm.steps+1.f)) : charge>1 ? 1 : charge;

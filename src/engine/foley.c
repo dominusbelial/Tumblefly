@@ -115,13 +115,41 @@ static void mode(Foley *f, Knock *k, int i, float hz, float gain, float seconds)
     k->keep[i]=keep(seconds*between(f,.85f,1.15f),RATE);
 }
 
-static Knock *knock_voice(Foley *f) {
-    Knock *k=f->knock;
-    for (int i=0; i<KNOCK_VOICES; i++) {
-        if (!f->knock[i].left) return f->knock+i;
-        if (f->knock[i].left<k->left) k=f->knock+i;
+static void fade_voice(const Engine *e, Foley *f, Knock *k, Thunder *a);
+
+// Compare ringing energy only when full. A zero crossing isn't silence,
+// and a fresh voice may still be waiting for its very first sample.
+static float energy(const Knock *k) {
+    float sum=k->tick*k->tick;
+    for (int j=0; j<KNOCK_MODES; j++)
+        sum+=k->gain[j]*k->gain[j]*(k->s[j]*k->s[j]+k->c[j]*k->c[j]);
+    if (k->kind==KNOCK_TUBE) {
+        float pipe=0;
+        for (int i=0; i<=k->length; i++) pipe+=k->line[i]*k->line[i];
+        sum+=pipe/(k->length+1);
     }
-    return k;
+    return sum;
+}
+
+static Knock *knock_voice(Foley *f) {
+    for (int i=0; i<f->knocks; i++) if (!f->knock[i].left) return f->knock+i;
+    if (f->knocks<KNOCK_VOICES) return f->knock+f->knocks++;
+    Knock *best=NULL;
+    float least=0;
+    for (int i=0; i<KNOCK_VOICES; i++) {
+        Knock *k=f->knock+i;
+        if (!k->started) continue;
+        float cost=energy(k);
+        if (!best || cost<least) { best=k; least=cost; }
+    }
+    if (best) {
+        fade_voice(NULL,f,best,NULL);
+        return best;
+    }
+    // All unheard. Prefer a soft bounce to a first impact.
+    best=f->knock;
+    for (int i=1; i<KNOCK_VOICES; i++) if (f->knock[i].wait>best->wait) best=f->knock+i;
+    return best;
 }
 
 // Three ways to hear bamboo on stone.
@@ -191,14 +219,19 @@ static int thunder_kind(Foley *f, float km) {
 void foley_thunder(Engine *e, int t, float force, float km, int kind, const Bolt *b) {
     Foley *f=wake(e,t);
     if (kind==THUNDER_MIXED) kind=thunder_kind(f,km);
-    Thunder *a=f->thunder;
+    Thunder *a=NULL;
+    float least=0;
     for (int i=0; i<THUNDER_VOICES; i++) {
-        if (!f->thunder[i].left) { a=f->thunder+i; break; }
-        if (f->thunder[i].left<a->left) a=f->thunder+i;
+        Thunder *v=f->thunder+i;
+        if (!v->left) { a=v; break; }
+        if (!v->age) continue;
+        float cost=v->crack+(v->attack>0 ? v->gain : v->level);
+        if (!a || cost<least) { a=v; least=cost; }
     }
+    if (!a) a=f->thunder;
+    if (a->age) fade_voice(e,f,NULL,a);
     float near=1-km/STORM_FARTHEST, seconds=1.8f+2.6f*force+.22f*km+between(f,0,.8f);
-    // A new thunder on the place of an old one goes on from its state.
-    *a=(Thunder){.kind=kind,.level=a->level,.roll=1,.aim=1,.low={a->low[0],a->low[1],a->low[2]},.side={a->side[0],a->side[1]}};
+    *a=(Thunder){.kind=kind,.roll=1,.aim=1};
     a->left=seconds/FRAME;
     a->attack=FRAME/(.002f+.035f*km);
     a->fall=keep(seconds*2.4f,1/FRAME);
@@ -300,19 +333,20 @@ static bool frame(Engine *e, int t) {
     // Nothing may fade into numbers too small for a fast sum.
     if (!f->horn && f->horn_level<1e-4f) f->horn_level=0;
     if (fabsf(f->drift)<1e-6f) f->drift=0;
-    for (int i=0; i<KNOCK_VOICES; i++) {
+    while (f->knocks && !f->knock[f->knocks-1].left) f->knocks--;
+    for (int i=0; i<f->knocks; i++) {
         Knock *k=f->knock+i;
+        if (!k->left) continue;
         if (k->tick<1e-6f) k->tick=0;
         for (int j=0; j<KNOCK_MODES; j++) if (fabsf(k->s[j])+fabsf(k->c[j])<1e-7f) k->s[j]=k->c[j]=0;
     }
-    bool any=f->horn || f->horn_level || f->pour;
+    bool any=f->knocks || f->tail_left || f->horn || f->horn_level || f->pour;
     for (int i=0; i<BEDS; i++) {
         if (!f->target[i] && f->level[i]<1e-5f) f->level[i]=f->slope[i]=0;
         else f->slope[i]=(f->target[i]-f->level[i])*(.03f/CONTROL);
         any|=f->level[i] || f->slope[i];
     }
     for (int i=0; i<BLIPS; i++) any|=f->blip[i].left>0;
-    for (int i=0; i<KNOCK_VOICES; i++) any|=f->knock[i].left>0;
     for (int i=0; i<THUNDER_VOICES; i++) if (f->thunder[i].left) { any=true; thunder_frame(f,f->thunder+i); }
     if (f->fade_step) {
         f->fade+=f->fade_step;
@@ -466,10 +500,12 @@ static void blip_block(Blip *b, Sum *o, int n) {
     b->s=s; b->c=c; b->turn=g;
 }
 
-static void knock_block(Knock *k, Sum *o, int n) {
+static inline void ring_block(Knock *k, Sum *o, int n, bool pipe) {
     int i=k->wait<n ? k->wait : n;
     k->wait-=i;
-    int modes=k->kind==KNOCK_TUBE ? 1 : KNOCK_MODES;
+    if (i==n) return;
+    k->started=true;
+    int modes=pipe ? 1 : KNOCK_MODES;
     for (; i<n && k->left; i++,k->left--) {
         k->tick*=k->tick_keep;
         k->back+=k->soft*(k->tick*o->white[i]-k->back);
@@ -481,7 +517,7 @@ static void knock_block(Knock *k, Sum *o, int n) {
             x+=k->gain[j]*k->s[j];
         }
         k->turn[0]*=k->glide;
-        if (k->kind==KNOCK_TUBE) {
+        if (pipe) {
             // The wave comes back upside down from the open end.
             int next=k->at==k->length ? 0 : k->at+1;
             float y=k->line[next]+k->part*(k->line[k->at]-k->line[next]);
@@ -494,6 +530,11 @@ static void knock_block(Knock *k, Sum *o, int n) {
         o->mid[i]+=x;
         o->side[i]+=x*k->pan;
     }
+}
+
+static void knock_block(Knock *k, Sum *o, int n) {
+    if (k->kind==KNOCK_TUBE) ring_block(k,o,n,true);
+    else ring_block(k,o,n,false);
 }
 
 static inline float sine(const Engine *e, float turns) {
@@ -568,17 +609,45 @@ static inline float soft(float x) {
     return x<0 ? -a : a;
 }
 
+static uint32_t noise(Sum *o, uint32_t x, int n) {
+    for (int i=0; i<n; i++) {
+        x^=x<<13; x^=x>>17; x^=x<<5;
+        o->white[i]=(int16_t)x*(1/32768.f);
+        o->other[i]=(int16_t)(x>>16)*(1/32768.f);
+    }
+    return x;
+}
+
+// Render one more control interval without advancing either random stream.
+// Several steals, even in one sample, share the same short fade buffer.
+static void fade_voice(const Engine *e, Foley *f, Knock *k, Thunder *a) {
+    Sum o={0};
+    noise(&o,f->noise,CONTROL);
+    if (k) knock_block(k,&o,CONTROL);
+    else {
+        a->slope=0;
+        thunder_block(e,f,a,&o,CONTROL);
+    }
+    float (*old)[3]=f->tail+(CONTROL-f->tail_left);
+    for (int i=0; i<CONTROL; i++) {
+        float gain=1-i/(float)CONTROL;
+        float *v=f->tail[i];
+        v[0]=gain*o.low[i]+(i<f->tail_left ? old[i][0] : 0);
+        v[1]=gain*o.mid[i]+(i<f->tail_left ? old[i][1] : 0);
+        v[2]=gain*o.side[i]+(i<f->tail_left ? old[i][2] : 0);
+    }
+    f->tail_left=CONTROL;
+}
+
 static void span(Engine *e, int t, float out[][2], int n) {
     Foley *f=e->foley+t;
     Sum o;
     memset(&o,0,offsetof(Sum,white));
-    uint32_t x=f->noise;
-    for (int i=0; i<n; i++) {
-        x^=x<<13; x^=x>>17; x^=x<<5;
-        o.white[i]=(int16_t)x*(1/32768.f);
-        o.other[i]=(int16_t)(x>>16)*(1/32768.f);
+    f->noise=noise(&o,f->noise,n);
+    for (int i=0; i<n && f->tail_left; i++,f->tail_left--) {
+        float *v=f->tail[CONTROL-f->tail_left];
+        o.low[i]=v[0]; o.mid[i]=v[1]; o.side[i]=v[2];
     }
-    f->noise=x;
     if (f->level[BED_RAIN] || f->slope[BED_RAIN]) rain_bed(f,&o,n);
     if (f->level[BED_WIND] || f->slope[BED_WIND]) wind_bed(f,&o,n);
     if (f->level[BED_SURF] || f->slope[BED_SURF]) surf_bed(f,&o,n);
@@ -586,7 +655,7 @@ static void span(Engine *e, int t, float out[][2], int n) {
     if (f->level[BED_STREAM] || f->slope[BED_STREAM] || f->pour) stream_bed(f,&o,n);
     for (int i=0; i<BEDS; i++) for (int j=0; j<n; j++) f->level[i]+=f->slope[i];
     for (int i=0; i<BLIPS; i++) if (f->blip[i].left) blip_block(f->blip+i,&o,n);
-    for (int i=0; i<KNOCK_VOICES; i++) if (f->knock[i].left) knock_block(f->knock+i,&o,n);
+    for (int i=0; i<f->knocks; i++) if (f->knock[i].left) knock_block(f->knock+i,&o,n);
     for (int i=0; i<THUNDER_VOICES; i++) if (f->thunder[i].left) thunder_block(e,f,f->thunder+i,&o,n);
     if (f->horn || f->horn_level) horn_block(e,f,&o,n);
     for (int i=0; i<n; i++) {
