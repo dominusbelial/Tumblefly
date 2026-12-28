@@ -720,6 +720,8 @@ void engine_stop(Engine *e) {
     memset(&e->bus,0,sizeof e->bus);
     e->recording.length=0;
     memset(e->voice,0,sizeof e->voice);
+    memset(e->foley,0,sizeof e->foley);
+    e->foleys=0;
     memset(e->input,0,sizeof e->input);
     memset(e->mod,0,sizeof e->mod);
 }
@@ -772,6 +774,8 @@ void engine_tracks(Engine *e) {
         memset(e->amp+t,0,sizeof e->amp[t]);
         memset(e->voice[t],0,sizeof e->voice[t]);
         e->generator[t]=(Generator){0};
+        e->foley[t]=(Foley){0};
+        e->foleys&=~(1<<t);
         if (e->arpeggios&(1<<t)) arpeg_reset(e,t);
         signals_clear(e,t);
         // Preserve the shared bus destinations on track zero.
@@ -1667,6 +1671,7 @@ void engine_tail(Engine *e) {
             }
         }
     }
+    for (int t=0; t<TRACKS; t++) if (e->foleys&(1<<t)) foley_leave(e,t,2.5f);
     e->arpeggios=0;
     e->idle_clock=0;
     e->playing=false;
@@ -1690,7 +1695,7 @@ static bool quiet(const Engine *e) {
     const Master *m=&b->master;
     if (m->comp.reduction || m->pump || m->smooth || m->compression || m->reduction || m->depth) return false;
     if (m->eq && (m->low[0] || m->low[1] || m->high[0] || m->high[1])) return false;
-    if (e->stroke_due || e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
+    if (e->foleys || e->stroke_due || e->live_count || b->fade || b->echo_left || b->room_left || b->repeat ||
         b->mix[1] || b->mix[2] || b->mix[3] || b->active.flags ||
         b->filter[0] || b->filter[1] || b->high[0] || b->high[1]) return false;
     for (int t=0; t<TRACKS; t++) {
@@ -1782,6 +1787,8 @@ void engine_browse(Engine *e, Engine *a, int t, int type) {
     memcpy(a->passes[t],e->passes[t],sizeof a->passes[t]);
     a->independent=0;
     memcpy(a->mod[t],e->mod[t],sizeof a->mod[t]);
+    memset(a->foley,0,sizeof a->foley);
+    a->foleys=0;
     a->upstroke[t]=e->upstroke[t];
     memcpy(a->last_pitch[t],e->last_pitch[t],sizeof a->last_pitch[t]);
     generator_reset(a,t);
@@ -1805,6 +1812,8 @@ void engine_choose(Engine *e, int t) {
     e->upstroke[t]=a->upstroke[t];
     memcpy(e->last_pitch[t],a->last_pitch[t],sizeof e->last_pitch[t]);
     e->generator[t]=a->generator[t];
+    e->foley[t]=a->foley[t];
+    e->foleys=(e->foleys&~(1<<t))|(a->foleys&(1<<t));
     if (a->arpeggios&(1<<t)) {
         if (e->take && e->take->track==t) notes_finish(e);
         e->arpeggios|=1<<t;
@@ -1876,6 +1885,7 @@ static void audition_block(Engine *e, float out[][2], int n, bool boundary) {
             Voice *v=&a->voice[t][k];
             if (v->stage) voice_block(a,t,v,out,count);
         }
+        if (a->foleys&(1<<t)) foley_block(a,t,out,count);
         boundary=false;
         a->frame+=count;
         a->tempo_clock+=count*a->bpm;
@@ -1903,6 +1913,7 @@ uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned tri
                 LiveVoice *v=e->live+k;
                 if (v->track==t && v->voice.stage) voice_block(e,t,&v->voice,stem[t],frames);
             }
+            if (e->foleys&(1<<t)) foley_block(e,t,stem[t],frames);
         }
         if (frames) amp_tracks(e,stem,frames,e->amp_mask);
         if (frames && frames==left) for (int t=0; t<TRACKS; t++) if (e->amp_mask&(1u<<t)) {
@@ -1941,6 +1952,7 @@ uint64_t outgoing_block(Engine *e, float stem[][CONTROL][2], int n, unsigned tri
                 Voice *v=&e->voice[t][k];
                 if (v->stage) voice_block(e,t,v,a,count);
             }
+            if (e->foleys&(1<<t)) foley_block(e,t,a,count);
         }
         for (int j=0; j<e->live_count; j++) {
             LiveVoice *v=&e->live[j];
@@ -2064,6 +2076,7 @@ void engine_render(Engine *e, float *out, size_t frames) {
                 Voice *v=&e->voice[t][k];
                 if (v->stage) voice_block(e,t,v,stem[t],n);
             }
+            if (e->foleys&(1<<t)) foley_block(e,t,stem[t],n);
         }
         if (e->audition) audition_block(e,stem[e->audition->track],n,boundary);
         for (int j=0; j<e->live_count; j++) {

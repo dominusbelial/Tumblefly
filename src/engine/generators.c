@@ -83,6 +83,9 @@ void generator_reset(Engine *e, int t) {
     tools_reset(e,t);
     clear_lanes(e->voice[t]);
     arpeg_reset(e,t);
+    // Thunder rolls on into the next scene. Another tool lets it die away.
+    if (g->scene.type>=BAMBOO) foley_stay(e,t);
+    else if (e->foleys&(1<<t)) foley_leave(e,t,.15f);
 }
 
 static Lorenz derivative(Lorenz l, double rho) {
@@ -278,7 +281,8 @@ const SignalBlock signal_block[SIGNAL_BLOCKS]={
     {LFOS,6}, {V5_INPUTS,SIGNALS}, {V6_INPUTS,MOTION_SIGNALS},
     {MODEL_BASE,MODEL_SIGNALS}, {FORCE_BASE,FORCE_SIGNALS}, {DUET_BASE,DUET_SIGNALS},
     {BATTLE_BASE,BATTLE_SIGNALS}, {MACHINE_BASE,MACHINE_SIGNALS},
-    {GAME_BASE,GAME_SIGNALS}, {NATURE_BASE,NATURE_SIGNALS}
+    {GAME_BASE,GAME_SIGNALS}, {NATURE_BASE,NATURE_SIGNALS},
+    {WEATHER_BASE,WEATHER_SIGNALS}
 };
 
 void signals_clear(Engine *e, int t) {

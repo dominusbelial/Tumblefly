@@ -22,29 +22,27 @@ int bolt_note(const Song *s, int t, int degree) {
 
 // High in the sky is a high note. A kink to the right lifts it, one to the
 // left lowers it.
-static int degree_at(const int *p, double y, double kink) {
-    int d=lround(p[BOLT_RANGE]*(1-y)+.05*p[BOLT_JAG]*kink);
-    return d<1 ? 1 : d>p[BOLT_RANGE] ? p[BOLT_RANGE] : d;
+static int degree_at(BoltForm a, double y, double kink) {
+    int d=lround(a.range*(1-y)+.05*a.jag*kink);
+    return d<1 ? 1 : d>a.range ? a.range : d;
 }
 
-// The same song, sky and number always give the same bolt.
-void bolt_build(const Song *s, int t, int number, Bolt *out) {
-    const int *p=s->source[t].param;
-    int steps=p[BOLT_STEPS];
-    uint32_t seed=stream(s,t,number);
-    double wide=.05+.0013*p[BOLT_JAG], x=.6*(chance(&seed)-.5);
+// The path of a bolt with at least four steps. The storm uses it too.
+void bolt_shape(BoltForm a, uint32_t seed, int number, Bolt *out) {
+    int steps=a.steps;
+    double wide=.05+.0013*a.jag, x=.6*(chance(&seed)-.5);
     *out=(Bolt){.count=steps,.steps=steps};
     for (int i=0; i<steps; i++) {
         double kink=2*chance(&seed)-1, y=i/(double)steps;
         if (i) x+=wide*kink;
         x=x<-.8 ? -.8 : x>.8 ? .8 : x;
-        out->node[i]=(BoltNode){i-1,i,degree_at(p,y,i ? kink : 0),58+30*i/(steps-1),x,y};
+        out->node[i]=(BoltNode){i-1,i,degree_at(a,y,i ? kink : 0),58+30*i/(steps-1),x,y};
     }
     out->ground=x+wide*(chance(&seed)-.5);
     // Branches start a line after the run has passed and end above the ground,
     // so nothing covers the return stroke.
-    for (int k=0; k<p[BOLT_FORKS]; k++) {
-        int from=1+(int)((k+chance(&seed))*(steps-3)/p[BOLT_FORKS]), length=2+(int)(3*chance(&seed)), parent=from;
+    for (int k=0; k<a.forks; k++) {
+        int from=1+(int)((k+chance(&seed))*(steps-3)/a.forks), length=2+(int)(3*chance(&seed)), parent=from;
         double side=(k+number)&1 ? 1 : -1, y=out->node[from].y;
         x=out->node[from].x;
         for (int j=0; j<length && from+2+j<steps; j++) {
@@ -52,11 +50,17 @@ void bolt_build(const Song *s, int t, int number, Bolt *out) {
             x+=(wide+.06)*kink;
             x=x<-1 ? -1 : x>1 ? 1 : x;
             y+=.75/steps;
-            int level=p[BOLT_ECHO]*(out->node[from].level-8*j)/100;
-            out->node[out->count]=(BoltNode){parent,from+2+j,degree_at(p,y,kink),level,x,y};
+            int level=a.echo*(out->node[from].level-8*j)/100;
+            out->node[out->count]=(BoltNode){parent,from+2+j,degree_at(a,y,kink),level,x,y};
             parent=out->count++;
         }
     }
+}
+
+// The same song, sky and number always give the same bolt.
+void bolt_build(const Song *s, int t, int number, Bolt *out) {
+    const int *p=s->source[t].param;
+    bolt_shape((BoltForm){p[BOLT_STEPS],p[BOLT_FORKS],p[BOLT_ECHO],p[BOLT_JAG],p[BOLT_RANGE]},stream(s,t,number),number,out);
 }
 
 // Time from one return stroke to the next. Uneven weather makes it wander.

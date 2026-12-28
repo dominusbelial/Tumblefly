@@ -314,7 +314,8 @@ static int tool_parameter(int type, int row) {
                           {LEARN_MODE,TEMPERATURE,PLAY_DENSITY},{FIGHT_PITCH,FIGHT_GRID,FIGHT_GAP},
                           {GEAR_WHEELS,GEAR_RATE,GEAR_ACCENT},{PIN_BUMPERS,PIN_KICK,PIN_SKILL},{PLANT_RULE,PLANT_GROW,PLANT_TURN},
                           {RUN_ROWS,RUN_CHUTE,RUN_SPREAD},{CUE_BALLS,CUE_POWER,CUE_ROLL},{SKIN_CROSS,SKIN_SPOT,SKIN_RING},
-                          {BOLT_BUILD,BOLT_STEPS,BOLT_FORKS},{TIDE_MOON1,TIDE_MOON2,TIDE_MARKS},{SLIME_SPOTS,SLIME_COUNT,SLIME_FOLLOW}};
+                          {BOLT_BUILD,BOLT_STEPS,BOLT_FORKS},{TIDE_MOON1,TIDE_MOON2,TIDE_MARKS},{SLIME_SPOTS,SLIME_COUNT,SLIME_FOLLOW},
+                          {TUBE_COUNT,TUBE_FILL,TUBE_SIZES},{SEA_WEATHER,SEA_EVERY,SEA_SIZE},{STORM_FAR,STORM_BUILD,STORM_RAIN}};
     return fields[type][row];
 }
 
@@ -1274,9 +1275,10 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,AUDITION); press(&u,RIGHT); press(&u,RIGHT);
     assert(u.pick==11); press(&u,R); assert(pick_order[u.pick]==PINBALL);
     press(&u,DOWN); assert(pick_order[u.pick]==PLANT);
-    press(&u,R); assert(u.pick==SOURCES-1); // The last page has six tiles
+    press(&u,R); assert(pick_order[u.pick]==SEASHORE);
+    press(&u,R); assert(u.pick==SOURCES-1); // The last page has one tile
     press(&u,RIGHT); assert(u.pick==0);
-    press(&u,L); assert(pick_order[u.pick]==BILLIARDS);
+    press(&u,L); assert(pick_order[u.pick]==THUNDERSTORM);
     press(&u,R); assert(u.pick==0);
     press(&u,CLEAR);
     choose(&u,REMOVE_TRACK);
@@ -1299,8 +1301,9 @@ static void picker_test(SDL_Surface *s, SDL_Renderer *r) {
     press(&u,DOWN); assert(pick_order[u.pick]==PINBALL);
     press(&u,DOWN); assert(pick_order[u.pick]==PLANT);
     press(&u,DOWN); assert(pick_order[u.pick]==LIGHTNING);
+    press(&u,DOWN); assert(pick_order[u.pick]==SEASHORE);
     press(&u,DOWN); assert(u.pick==3);
-    press(&u,UP); assert(pick_order[u.pick]==LIGHTNING);
+    press(&u,UP); assert(pick_order[u.pick]==SEASHORE);
     press(&u,DOWN); assert(u.pick==3);
     press(&u,EDIT); play_blocks(&u,&e,1);
     assert(!u.picker && !e.playing && e.song.source[0].param[SOURCE_TYPE]==TUMBLER);
@@ -4908,7 +4911,7 @@ static void models_song(SDL_Surface *surface, SDL_Renderer *r, bool forces) {
     stick_reset(&u);
     u.prefs.steer=false;
     press(&u,AUDITION);
-    assert(pick_order[u.pick]==base && PICK_PAGES==4);
+    assert(pick_order[u.pick]==base && PICK_PAGES==5);
     if (forces) {
         capture(&u,surface,r,"../forces-picker-3.bmp");
         press(&u,RIGHT);
@@ -5618,11 +5621,12 @@ static void reach_test(const UI *base, SDL_Surface *s, SDL_Renderer *normal) {
         u.screen=HOME;
         tap(&u,AUDITION);
         assert(u.picker==SOURCE_PICKER);
-        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE / RHYTHM / TEXTURE","PHYSICS / RHYTHM / TEXTURE"};
+        const char *groups[]={"WRITE / CHAOS / PHYSICS","TEXTURE / RHYTHM","PHYSICS / WRITE / RHYTHM / TEXTURE","PHYSICS / RHYTHM / TEXTURE / WEATHER","WEATHER"};
         const char *tags[]={"WRITE","CHAOS","CHAOS","PHYSICS","PHYSICS","CHAOS","PHYSICS","WRITE",
             "TEXTURE","TEXTURE","TEXTURE","RHYTHM","RHYTHM","RHYTHM","RHYTHM","RHYTHM",
             "PHYSICS","PHYSICS","PHYSICS","PHYSICS","WRITE","WRITE","RHYTHM","TEXTURE",
-            "PHYSICS","PHYSICS","RHYTHM","PHYSICS","TEXTURE","TEXTURE"};
+            "PHYSICS","PHYSICS","RHYTHM","PHYSICS","TEXTURE","TEXTURE","WEATHER","WEATHER",
+            "WEATHER"};
         for (int i=0; i<SOURCES; i++) {
             u.pick=i;
             if (!small && !(i%PICK_PAGE)) {
@@ -6174,7 +6178,8 @@ static void stick_test(SDL_Surface *surface, SDL_Renderer *r, const Song *song) 
         fprintf(list,"| %s / %s | %s / %s |\n",m.axis[0].name,m.axis[1].name,m.axis[2].name,m.axis[3].name);
         assert(!strcmp(m.mode,"STEER"));
         assert(m.axis[1].flick==(j==BOUNCING_BALL || j==SPRING_CHAIN ||
-               j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV || j==BATTLE || j==GEARS || j==PLANT || j==MARBLES || j==LIGHTNING));
+               j==MAGNET_PENDULUM || j==PREDATOR_PREY || j==MARKOV || j==BATTLE || j==GEARS || j==PLANT || j==MARBLES || j==LIGHTNING ||
+               j==SEASHORE || j==THUNDERSTORM));
         for (int k=0; k<4; k++) {
             assert(m.axis[k].name && m.axis[k].min<=m.axis[k].max);
             u.sticks.word[0]=pad_set(PAD_STEER,k,-52);
@@ -7041,7 +7046,7 @@ static void bach_test(SDL_Surface *surface, SDL_Renderer *r) {
     choose(&u,LOAD_SONG);
     for (int i=0; i<7; i++) press(&u,LEFT);
     for (int i=SDL_arraysize(songs)-1; i>=0; i--) {
-        assert(u.choice==songs[i].file && file_index(u.choice)==16+17+i); // +9: TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE and the four game songs are listed after TUTORIAL 3
+        assert(u.choice==songs[i].file && file_index(u.choice)==16+18+i); // +10: TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the four game songs and WEATHER are listed after TUTORIAL 3
         snprintf(path,sizeof path,"../%s-load.bmp",songs[i].name);
         capture(&u,surface,r,path);
         assert(shown(songs[i].label));
@@ -7177,8 +7182,9 @@ static void tutorial4_test(SDL_Surface *surface, SDL_Renderer *r) {
     assert(u.file==GAME_BATTLE_FILE && u.song.bpm==130 && !*u.song.title);
     choose(&u,LOAD_SONG);
     for (int i=0; i<NEW_FILE && u.choice!=GAME_BATTLE_FILE; i++) press(&u,RIGHT);
+    press(&u,RIGHT); assert(u.choice==WEATHER_FILE);
     press(&u,RIGHT); assert(u.choice==KIT_FILE);
-    for (int i=0; i<9; i++) press(&u,LEFT);
+    for (int i=0; i<10; i++) press(&u,LEFT);
     assert(u.choice==TUTORIAL4_FILE);
     press(&u,EDIT); press(&u,EDIT);
     assert(u.file==TUTORIAL4_FILE && song_bars(&u.song)==92);
@@ -7596,7 +7602,7 @@ static void nature_test(SDL_Surface *surface, SDL_Renderer *normal) {
     const struct { int track, first, end; const char *name, *shown, *help; } tool[]={
         {3,BOLT_SKY,TIDE_MOON1,"lightning","12 STEPS","NEXT SKY WITH OTHER BOLTS"},
         {0,TIDE_MOON1,SLIME_PLACES,"tides","SPRING EVERY","MOVE MOON 2 AHEAD"},
-        {2,SLIME_PLACES,SETTINGS,"slime","SETTLED","NEXT PLACES OF THE FOOD"}
+        {2,SLIME_PLACES,TUBE_COUNT,"slime","SETTLED","NEXT PLACES OF THE FOOD"}
     };
     for (int small=0; small<2; small++) {
         SDL_Surface *s=small ? small_surface : surface;
@@ -7691,7 +7697,7 @@ static void nature_test(SDL_Surface *surface, SDL_Renderer *normal) {
         simple_randomise(&u);
         for (int i=0; i<3; i++) {
             const int *p=u.song.source[tool[i].track].param, *q=song.source[tool[i].track].param;
-            for (int f=BOLT_SKY; f<SETTINGS; f++) assert(p[f]>=source_min[f] && p[f]<=source_max[f]);
+            for (int f=BOLT_SKY; f<TUBE_COUNT; f++) assert(p[f]>=source_min[f] && p[f]<=source_max[f]);
             assert(p[rate[i]]==q[rate[i]] && p[SOURCE_TYPE]==LIGHTNING+i);
         }
         play_blocks(&u,&e,1);
@@ -7701,6 +7707,140 @@ static void nature_test(SDL_Surface *surface, SDL_Renderer *normal) {
     remove("settings.cfg");
     assert(!chdir("../.."));
     puts("Nature song, both layouts, every setting, X, undo and Randomise passed");
+}
+
+// A flash, while the tubes and the sea go on.
+static bool weather_lit(const Scene *live) {
+    return live[2].storm.flash>.5f && live[0].sea.height>0 && live[1].tube.water[0]>0;
+}
+
+static void weather_test(SDL_Surface *surface, SDL_Renderer *normal) {
+    static Song song;
+    static UI u;
+    static Engine e;
+    memset(&q,0,sizeof q);
+    Bank bank={0};
+    song_init(&song);
+    assert(!chdir("build/ui-fixture"));
+    remove("settings.cfg");
+    ui_init(&u,&q,&bank,&song);
+    engine_init(&e,&song,&q.bank);
+    choose(&u,LOAD_SONG);
+    for (int i=0; i<NEW_FILE-file_index(WEATHER_FILE); i++) press(&u,LEFT);
+    assert(u.choice==WEATHER_FILE);
+    ui_draw(&u,normal,0);
+    assert(shown("WEATHER"));
+    capture(&u,surface,normal,"../weather-load.bmp");
+    press(&u,EDIT); press(&u,EDIT);
+    assert(u.file==WEATHER_FILE && u.song.arrangement.length==5);
+    play_blocks(&u,&e,1);
+    song=u.song;
+    const struct { int track, first, end; const char *name, *shown, *help; } tool[]={
+        {1,TUBE_COUNT,SEA_WEATHER,"bamboo","FULL","POUR IN EXTRA WATER"},
+        {0,SEA_WEATHER,STORM_SKY,"seashore","IN A SET","PUSH UP A BIG WAVE"},
+        {2,STORM_SKY,WEATHER_CALL,"thunder","CHARGE ","CALL A STRIKE"}
+    };
+    for (int small=0; small<2; small++) {
+        SDL_Surface *s=small ? small_surface : surface;
+        SDL_Renderer *r=small ? small_renderer : normal;
+        const char *size=small ? "small-" : "";
+        char path[64];
+        u.prefs.ui_scale=small ? UI_SMALL : UI_NORMAL;
+        ui_layout(&u,r);
+        press(&u,START);
+        // Into the scene where all of them play, in the third one.
+        assert(play_blocks(&u,&e,10000)>.01f);
+        const Scene *live=u.live.scene;
+        u.track=0;
+        // Wait for a note of every tool, so the picture shows lit parts.
+        for (int i=0; i<5000 && !weather_lit(live); i++) play_blocks(&u,&e,1);
+        assert(weather_lit(live));
+        u.message_until=0;
+        snprintf(path,sizeof path,"../%sweather-play.bmp",size);
+        capture(&u,s,r,path);
+        for (int i=0; i<3; i++) {
+            u.screen=HOME;
+            u.track=tool[i].track;
+            choose(&u,SOURCE);
+            assert(u.screen==SOURCE);
+            tool_field(&u,tool[i].first);
+            const Scene *a=live+tool[i].track;
+            for (int j=0; j<3000; j++) {
+                float lit=i==1 ? a->sea.foam : i==2 ? a->storm.flash : 0;
+                if (!i) for (int k=0; k<TUBES_MAX; k++) lit=fmaxf(lit,a->glow[k]);
+                if (lit>.4f) break;
+                assert(j<2999);
+                play_blocks(&u,&e,1);
+            }
+            u.message_until=0;
+            snprintf(path,sizeof path,"../%s%s-source.bmp",size,tool[i].name);
+            capture(&u,s,r,path);
+            bool found=false;
+            for (int j=0; j<label_count; j++) found|=strstr(labels[j].label,tool[i].shown)!=NULL;
+            assert(found);
+            for (int j=0; j<label_count; j++) assert(!strstr(labels[j].label,"..."));
+            int t=tool[i].track, *p=u.song.source[t].param;
+            for (int f=tool[i].first; f<tool[i].end; f++) {
+                tool_field(&u,f);
+                int old=p[f];
+                chord(&u,EDIT,old==source_max[f] ? LEFT : RIGHT);
+                assert(p[f]!=old);
+                play_blocks(&u,&e,1);
+                assert(e.song.source[t].param[f]==p[f]);
+                chord(&u,MENU,LEFT);
+                assert(p[f]==old);
+                play_blocks(&u,&e,1);
+            }
+            u.message_until=0;
+            snprintf(path,sizeof path,"../%s%s-source-low.bmp",size,tool[i].name);
+            capture(&u,s,r,path);
+            Source before=u.song.source[t];
+            press(&u,AUDITION);
+            assert(memcmp(&before,u.song.source+t,sizeof before));
+            play_blocks(&u,&e,1);
+            assert(!memcmp(p,e.song.source[t].param,SETTINGS*sizeof *p));
+            chord(&u,MENU,LEFT);
+            assert(!memcmp(&before,u.song.source+t,sizeof before));
+            play_blocks(&u,&e,1);
+            press(&u,HELP);
+            snprintf(path,sizeof path,"../%s%s-help.bmp",size,tool[i].name);
+            capture(&u,s,r,path);
+            found=false;
+            for (int j=0; j<label_count; j++) found|=strstr(labels[j].label,tool[i].help)!=NULL;
+            assert(found);
+            press(&u,CLEAR);
+            u.screen=HOME;
+            press(&u,AUDITION);
+            assert(u.picker==SOURCE_PICKER && pick_order[u.pick]==BAMBOO+i);
+            play_blocks(&u,&e,20);
+            if (!i) {
+                freeze_ticks=true;
+                snprintf(path,sizeof path,"../%sweather-picker.bmp",size);
+                capture(&u,s,r,path);
+                freeze_ticks=false;
+            }
+            press(&u,CLEAR);
+            play_blocks(&u,&e,1);
+        }
+        u.screen=HOME;
+        press(&u,START); play_blocks(&u,&e,1);
+    }
+    // Fifty rolls of the whole song stay in range and never touch a clock.
+    static const int rate[]={TUBE_FILL,SEA_EVERY,STORM_BUILD};
+    for (int j=0; j<50; j++) {
+        simple_randomise(&u);
+        for (int i=0; i<3; i++) {
+            const int *p=u.song.source[tool[i].track].param, *q=song.source[tool[i].track].param;
+            for (int f=TUBE_COUNT; f<SETTINGS; f++) assert(p[f]>=source_min[f] && p[f]<=source_max[f]);
+            assert(p[rate[i]]==q[rate[i]] && p[SOURCE_TYPE]==BAMBOO+i);
+        }
+        play_blocks(&u,&e,1);
+    }
+    ui_layout(&u,normal);
+    ui_finish(&u);
+    remove("settings.cfg");
+    assert(!chdir("../.."));
+    puts("Weather song, both layouts, every setting, X, undo and Randomise passed");
 }
 
 static void metal_test(SDL_Surface *surface, SDL_Renderer *r) {
@@ -7870,6 +8010,7 @@ int main(void) {
     machines_test(s,r);
     games_test(s,r);
     nature_test(s,r);
+    weather_test(s,r);
     view_test(s,r);
     tabs_test(s,r);
     transfer_test(s,r,&song);

@@ -74,6 +74,9 @@ void orrery_hits(Engine *e) {
         else if (g->scene.type==LIGHTNING) lightning_hits(e,t);
         else if (g->scene.type==TIDES) tides_hits(e,t);
         else if (g->scene.type==SLIME) slime_hits(e,t);
+        else if (g->scene.type==BAMBOO) bamboo_hits(e,t);
+        else if (g->scene.type==SEASHORE) seashore_hits(e,t);
+        else if (g->scene.type==THUNDERSTORM) thunder_hits(e,t);
         if (g->scene.type!=ORRERY) continue;
         const int *p=e->song.source[t].param;
         bool free_rate=p[RATIO_SET]==GOLDEN;

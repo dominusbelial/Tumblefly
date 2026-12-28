@@ -62,8 +62,14 @@ const ToolInfo tool_info[SOURCES]={
         "Charge builds up until a bolt runs to the ground","SKY","NEXT SKY WITH OTHER BOLTS"},
     [TIDES]={"TID","TIDES",NULL,TEXTURE_GROUP,TIDE_MOON1,SLIME_PLACES,
         "Two moons lift the water past the marks","MOON","MOVE MOON 2 AHEAD"},
-    [SLIME]={"SLM","SLIME","SLIME PATHS",TEXTURE_GROUP,SLIME_PLACES,SETTINGS,
-        "Foragers find the paths and the melody settles","PLACES","NEXT PLACES OF THE FOOD"}
+    [SLIME]={"SLM","SLIME","SLIME PATHS",TEXTURE_GROUP,SLIME_PLACES,TUBE_COUNT,
+        "Foragers find the paths and the melody settles","PLACES","NEXT PLACES OF THE FOOD"},
+    [BAMBOO]={"TUB","BAMBOO","BAMBOO TUBE",WEATHER_GROUP,TUBE_COUNT,SEA_WEATHER,
+        "Tubes fill with water, tip over and knock","POUR","POUR IN EXTRA WATER"},
+    [SEASHORE]={"SEA","SEASHORE",NULL,WEATHER_GROUP,SEA_WEATHER,STORM_SKY,
+        "Waves climb, break and run back over pebbles","WAVE","PUSH UP A BIG WAVE"},
+    [THUNDERSTORM]={"THU","THUNDER","THUNDERSTORM",WEATHER_GROUP,STORM_SKY,WEATHER_CALL,
+        "A storm comes closer with rain and thunder","STRIKE","CALL A STRIKE"}
 };
 
 const int pick_order[SOURCES]={
@@ -74,5 +80,6 @@ const int pick_order[SOURCES]={
     SPRING_CHAIN,MAGNET_PENDULUM,PREDATOR_PREY,PINBALL,
     MARKOV,BATTLE,GEARS,PLANT,
     BILLIARDS,DRUM_SKIN,MARBLES,LIGHTNING,
-    TIDES,SLIME
+    TIDES,SLIME,BAMBOO,SEASHORE,
+    THUNDERSTORM
 };

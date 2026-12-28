@@ -395,7 +395,7 @@ int main(void) {
         printf("%-10s + Ladder %.2f ns/voice/sample\n",type_name[i],(sec-idle)*1e9/(RATE*4*VOICE_BUDGET));
         if (sec>most) { most=sec; modern=i; }
     }
-    for (int trial=0; trial<25; trial++) {
+    for (int trial=0; trial<27; trial++) {
         bool looping=trial==4;
         int pass=trial-(trial>=4);
         if (pass==10 && !bank.pack) continue;
@@ -562,6 +562,16 @@ int main(void) {
                     p[SLIME_SPOTS]=SLIME_SPOTS_MAX; p[SLIME_COUNT]=SLIME_MAX; p[SLIME_RATE]=GRID_32; p[SLIME_MOVE]=1;
                     s.mod[t][FROM]=nature_base(t)+2*(t%3)+t/3%2;
                 }
+                if (pass>=24) {
+                    // Everything the weather can do at once. The last pass has
+                    // the same notes without the sounds.
+                    p[SOURCE_TYPE]=BAMBOO+t%3;
+                    p[TUBE_COUNT]=TUBES_MAX; p[TUBE_FILL]=1; p[TUBE_NEXT]=100; p[TUBE_GRID]=GRID_32+1;
+                    p[SEA_WEATHER]=SEA_STORM; p[SEA_EVERY]=4; p[SEA_GRID]=GRID_32; p[SEA_SIZE]=100;
+                    p[STORM_FAR]=0; p[STORM_OVER]=0; p[STORM_BUILD]=4; p[STORM_ON]=NEXT_BEAT; p[STORM_RAIN]=100; p[STORM_THUNDER]=THUNDER_BOLT;
+                    p[TUBE_SOUNDS]=p[SEA_SOUNDS]=p[STORM_SOUNDS]=pass==24;
+                    s.mod[t][FROM]=weather_base(t)+2*(t%3)+t/3%2;
+                }
                 if (pass==18) {
                     p[SOURCE_TYPE]=SPRING_CHAIN+t%3;
                     p[MASSES]=MAX_MASSES; p[SPRING_TENSION]=100; p[PLUCK_RATE]=5;
@@ -675,7 +685,8 @@ int main(void) {
         if (pass==11) printf("8 arpeggiators + ");
         if (pass==9 || pass==11) printf("Ladder + ");
         if (pass>=8) printf("Full FX + ");
-        if (pass==23) printf("Nature + ");
+        if (pass>=24) printf(pass==24 ? "Weather with sounds + " : "Weather, notes only + ");
+        else if (pass==23) printf("Nature + ");
         else if (pass==22) printf("Games + ");
         else if (pass==21) printf("Machines + ");
         else if (pass==20) printf("Battle + ");

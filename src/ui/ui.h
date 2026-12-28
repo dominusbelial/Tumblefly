@@ -61,10 +61,10 @@ extern const ScaleGroup scale_groups[SCALE_GROUPS];
 enum { TUTORIAL_FILE=17, TUTORIAL2_FILE, TUTORIAL3_FILE, KIT_FILE, BACH_FILE, WTC_FILE, DIALOGUE_FILE, FORCES_FILE, MODELS_FILE, MOTION_FILE, TOOLS_FILE, SOUNDS_FILE, CALLS_FILE, WINTER_FILE, KELLNER_FILE,
        VERTIGE_FILE, RAMEAU_FILE, FUGUE_FILE, RONDO_FILE, GOLDBERG_FILE, COURANTE_FILE,
        ZUMBA_FILE, SEIS_FILE, GABAN_FILE, ZUMBA_START_FILE, TUTORIAL4_FILE, BATTLE_FILE, MACHINES_FILE, GAMES_FILE, NATURE_FILE,
-       GAME_MENU_FILE, GAME_HANGAR_FILE, GAME_PATROL_FILE, GAME_BATTLE_FILE, NEW_FILE };
+       GAME_MENU_FILE, GAME_HANGAR_FILE, GAME_PATROL_FILE, GAME_BATTLE_FILE, WEATHER_FILE, NEW_FILE };
 enum { LATE_FILES=NEW_FILE-TUTORIAL4_FILE }; // Newest IDs, listed after TUTORIAL 3
 // Keep saved file IDs stable while grouping the newer songs after BACH WTC.
-// TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE and the four songs of AllegianceCore have the newest IDs but are listed right after TUTORIAL 3.
+// TUTORIAL 4, BATTLE, MACHINES, GAMES, NATURE, the four songs of AllegianceCore and WEATHER have the newest IDs but are listed right after TUTORIAL 3.
 static inline int file_index(int id) {
     if (id<=TUTORIAL3_FILE || id>=NEW_FILE) return id;
     if (id>=TUTORIAL4_FILE) return TUTORIAL3_FILE+1+(id-TUTORIAL4_FILE);
@@ -330,7 +330,7 @@ void loop_change(UI *u, int field, int delta, bool reset);
 enum { PICK_COLUMNS=4, PICK_PAGE=8, PICK_PAGES=(SOURCES+PICK_PAGE-1)/PICK_PAGE };
 extern const int cell_presets[6];
 extern const int pick_order[SOURCES];
-enum { WRITE_GROUP, CHAOS_GROUP, PHYSICS_GROUP, RHYTHM_GROUP, TEXTURE_GROUP };
+enum { WRITE_GROUP, CHAOS_GROUP, PHYSICS_GROUP, RHYTHM_GROUP, TEXTURE_GROUP, WEATHER_GROUP };
 typedef struct {
     const char *code, *name, *title; // SONG, elsewhere, and in full if longer
     int group, first, end;           // Settings on the tool page, end excluded

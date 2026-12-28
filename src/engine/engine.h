@@ -64,7 +64,7 @@ int snap_pitch(const Scale *scale, int root, int note);
 enum { PHRASE_SOURCE, TUMBLER, BUTTERFLY, ORRERY, FIREFLIES, LIFE, PENDULUMS, DOUBLE_PENDULUM, RAIN, SWARM, RINGS, LOOP, BOUNCING_BALL, LOGISTIC, AUTOMATON,
        SPRING_CHAIN, MAGNET_PENDULUM, SANDPILE, PREDATOR_PREY, MARKOV, BATTLE,
        GEARS, PINBALL, PLANT, MARBLES, BILLIARDS, DRUM_SKIN,
-       LIGHTNING, TIDES, SLIME, SOURCES };
+       LIGHTNING, TIDES, SLIME, BAMBOO, SEASHORE, THUNDERSTORM, SOURCES };
 enum { PLANETS=8, FLIES=32, LIFE_ROWS=8, BOBS=16, STONES=8, DROPS=48, BOIDS=48, LOOPS=4 };
 enum { THREE_FOUR_FIVE, TWO_THREE, FOUR_TO_SEVEN, FRACTIONS, GOLDEN };
 enum { CONWAY, HIGHLIFE, SEEDS };
@@ -108,7 +108,14 @@ enum { SOURCE_TYPE, PATCH_ID, LOCK, N_SIDES, SPIN, GRAVITY, N_BALLS, THRESHOLD,
        TIDE_MOON1, TIDE_MOON2, TIDE_PULL, TIDE_PHASE, TIDE_WIND, TIDE_MARKS, TIDE_REACH, TIDE_WAY, TIDE_GRID, TIDE_SPREAD, TIDE_ACCENT,
        TIDE_OCTAVE, TIDE_HOLD,
        SLIME_PLACES, SLIME_SPOTS, SLIME_COUNT, SLIME_RATE, SLIME_FOLLOW, SLIME_FADE, SLIME_MOVE, SLIME_NOTES, SLIME_SPREAD,
-       SLIME_ACCENT, SLIME_OCTAVE, SLIME_HOLD, SETTINGS };
+       SLIME_ACCENT, SLIME_OCTAVE, SLIME_HOLD,
+       TUBE_COUNT, TUBE_FILL, TUBE_SIZES, TUBE_UNEVEN, TUBE_NEXT, TUBE_GRID, TUBE_POUR, TUBE_SPREAD, TUBE_ACCENT, TUBE_OCTAVE, TUBE_HOLD,
+       TUBE_NOTES, TUBE_SOUNDS, TUBE_LEVEL, TUBE_DETAIL, TUBE_KNOCK,
+       SEA_WEATHER, SEA_TO, SEA_OVER, SEA_EVERY, SEA_SIZE, SEA_SET, SEA_WIND, SEA_GRID, SEA_RANGE, SEA_BURST, SEA_OCTAVE, SEA_HOLD,
+       SEA_NOTES, SEA_SOUNDS, SEA_LEVEL, SEA_DETAIL,
+       STORM_SKY, STORM_FAR, STORM_TO, STORM_OVER, STORM_BUILD, STORM_UNEVEN, STORM_ON, STORM_STEPS, STORM_RAIN, STORM_HUSH,
+       STORM_RANGE, STORM_OCTAVE, STORM_HOLD, STORM_RING, STORM_NOTES, STORM_SOUNDS, STORM_LEVEL, STORM_DETAIL, STORM_THUNDER,
+       WEATHER_CALL, SETTINGS }; // The last one counts the calls with X and has no row
 enum { WHEELS=4, BUMPERS=8, PLANT_STEMS=64, PLANT_RULES=5 };
 enum { NEXT_BEAT, NEXT_BAR, NEXT_TWO_BARS };
 enum { CALL_OFF, CALL_LAUNCH, CALL_DRAIN, CALL_BOTH };
@@ -125,6 +132,13 @@ enum { RETURN_OFF, RETURN_ROOT, RETURN_OCTAVE, RETURN_CHORD };
 enum { TIDE_MARKS_MAX=12, TIDE_AT_ONCE=4 };
 enum { TIDE_BOTH, TIDE_RISING, TIDE_FALLING };
 enum { SLIME_W=16, SLIME_H=10, SLIME_CELLS=SLIME_W*SLIME_H, SLIME_SPOTS_MAX=8, SLIME_MAX=16, SLIME_AT_ONCE=4 };
+enum { TUBES_MAX=6 };
+enum { KNOCK_BAMBOO, KNOCK_TUBE, KNOCK_STONE, KNOCK_MIXED, KNOCKS };
+enum { SEA_CALM, SEA_BREEZE, SEA_SWELL, SEA_RAIN, SEA_STORM, SEA_FOG, WEATHERS }; // SEA_TO: 0 stays, else weather + 1
+enum { SEA_WAVES=4, SEA_AT_ONCE=4 };
+enum { STORM_FARTHEST=12, STORM_ROLLS=6, STORM_AT_ONCE=4 }; // Kilometres, thunders on their way
+enum { THUNDER_ROLLING, THUNDER_BOLT, THUNDER_DEEP, THUNDER_MIXED, THUNDERS };
+enum { DETAIL_LIGHT, DETAIL_FULL };
 // What can happen in a recorded match. Song files hold these numbers.
 enum { SHOT_BURST, MISSILE_LAUNCH, MISSILE_HIT, BLAST_SMALL, BLAST_MIDDLE, BLAST_LARGE,
        STATION_HIT, STATION_LOST, GATE_JUMP, BATTLE_KINDS };
@@ -196,17 +210,20 @@ enum { GEAR_CYCLE, GEAR_MEET, PIN_HEIGHT, PIN_RUSH, PLANT_GROWN, PLANT_REACH,
 enum { RUN_CYCLE, RUN_EXIT, CUE_ENERGY, CUE_ROLLING, SKIN_ENERGY, SKIN_CENTRE,
        GAME_SIGNALS, NATURE_BASE=GAME_BASE+TRACKS*GAME_SIGNALS };
 enum { BOLT_CHARGE, BOLT_FLASH, TIDE_HEIGHT, TIDE_FLOW, SLIME_SETTLED, SLIME_PLACE,
-       NATURE_SIGNALS, INPUTS=NATURE_BASE+TRACKS*NATURE_SIGNALS };
+       NATURE_SIGNALS, WEATHER_BASE=NATURE_BASE+TRACKS*NATURE_SIGNALS };
+enum { TUBE_WATER, TUBE_FLASH, SEA_HEIGHT, SEA_FOAM, STORM_CHARGE, STORM_FLASH,
+       WEATHER_SIGNALS, INPUTS=WEATHER_BASE+TRACKS*WEATHER_SIGNALS };
 // Each track's signals of one block lie side by side. New blocks go last:
 // saved routes hold these numbers.
 typedef struct { int base, count; } SignalBlock;
-enum { SIGNAL_BLOCKS=10 };
+enum { SIGNAL_BLOCKS=11 };
 extern const SignalBlock signal_block[SIGNAL_BLOCKS];
 static inline int signal_find(int from) {
     int i=SIGNAL_BLOCKS-1;
     while (i && from<signal_block[i].base) i--;
     return i;
 }
+static inline int weather_base(int t) { return WEATHER_BASE+t*WEATHER_SIGNALS; }
 static inline int nature_base(int t) { return NATURE_BASE+t*NATURE_SIGNALS; }
 static inline int game_base(int t) { return GAME_BASE+t*GAME_SIGNALS; }
 static inline int machine_base(int t) { return MACHINE_BASE+t*MACHINE_SIGNALS; }
@@ -576,6 +593,7 @@ typedef struct { int8_t row, col, side; } Marble;
 // then the branches. The line says when a node sounds, in steps of the run.
 typedef struct { int8_t parent, line, degree, level; float x, y; } BoltNode;
 typedef struct { BoltNode node[BOLT_NODES]; int count, steps; float ground; } Bolt;
+typedef struct { int steps, forks, echo, jag, range; } BoltForm;
 typedef struct { float x,y; double r; } Ripple;
 typedef struct { double x,y,vx,vy; int cooldown[SIDES]; } Ball;
 typedef struct {
@@ -642,6 +660,18 @@ typedef struct {
             int count, held, a, b; // The busiest path runs from a to b
             float part, settled, moved[SLIME_SPOTS_MAX];
         } slime;
+        struct { float water[TUBES_MAX], tilt[TUBES_MAX], pour[TUBES_MAX], extra; int picked; } tube;
+        struct {
+            struct { float at, size; } wave[SEA_WAVES]; // -1 far out, 0 breaks, 1 has run back
+            float height, foam, mix, rain;
+            int from, to, set, sets;
+            bool horn, called;
+        } sea;
+        struct {
+            float charge, flash, km, rain, roll, light[BOLT_NODES], way[STORM_ROLLS]; // Thunder on its way, 0 to 1
+            int number, at, steps; // Steps of the present bolt, zero for a distant one
+            bool called, hush;
+        } storm;
         float swing[BOBS];
         struct { float head; int bars; bool audible; } loop;
         DoubleBob pair[2];
@@ -735,6 +765,26 @@ typedef struct {
             int held;
             float reach, settled, last;
         } slime;
+        struct {
+            double water[TUBES_MAX], limit[TUBES_MAX];
+            uint64_t tip[TUBES_MAX], land[TUBES_MAX], rest[TUBES_MAX], last; // Master units, frames, master units
+            float force[TUBES_MAX];
+            uint8_t phase[TUBES_MAX];
+        } tube;
+        struct {
+            struct { int64_t from, crest, end; float size; int number, note, wash; uint8_t stage; } wave[SEA_WAVES];
+            int64_t next;
+            uint64_t start; // The way to the other weather
+            int number, called;
+        } sea;
+        struct {
+            Bolt bolt;
+            uint64_t start; // The way to the other distance
+            int64_t age, goal;
+            int number, at, steps, calls;
+            float force, km;
+            struct { int64_t from, line; float force, km; int number, left; uint8_t stage; } roll[STORM_ROLLS];
+        } storm;
         double velocity[MAX_MASSES+2];
         Ball ball[BALLS];
         struct { double time, speed, drift; int hits; bool resting; } bounce[4];
@@ -825,6 +875,39 @@ typedef struct {
 typedef struct {
     float a, b, gain, y, z;
 } BodyMode;
+// Sounds of a tool itself: water, weather, knocks and thunder, see foley.c.
+// Beds go on for as long as the tool asks for them, the others die away.
+enum { BED_RAIN, BED_WIND, BED_SURF, BED_WASH, BED_STREAM, BED_PEBBLES, BEDS };
+enum { BLIPS=8, KNOCK_VOICES=4, KNOCK_MODES=5, TUBE_LINE=128, CLAPS=6, THUNDER_VOICES=3, ARRIVALS=BOLT_NODES };
+typedef struct {
+    float s, c, turn, glide, keep, gain, pan;
+    int wait, left; // Samples. A blip with nothing left is free
+} Blip;
+typedef struct {
+    float s[KNOCK_MODES], c[KNOCK_MODES], turn[KNOCK_MODES], keep[KNOCK_MODES], gain[KNOCK_MODES], glide;
+    float tick, tick_keep, dull, soft, back, part, pan, line[TUBE_LINE];
+    int length, at, wait, left, kind;
+} Knock;
+typedef struct {
+    float env, attack, fall, fade, gain, roll, aim, level, slope, open, shut, low[3], side[2], band[3][2];
+    float clap[CLAPS], step[CLAPS], size[CLAPS], long_clap;
+    float crack, crack_keep, edge, crack_size, sub, sub_step, sub_gain, sub_keep;
+    float when[ARRIVALS], much[ARRIVALS];
+    int age, hold, left, kind, cracks, wait, arrivals, next; // Control frames
+} Thunder;
+typedef struct {
+    float target[BEDS], level[BEDS], slope[BEDS];
+    float bright, open, sway, drift, gust, gust_aim, pour, pour_keep; // Surf, travel, wind and a pour
+    float gain[2], gain_slope[2], loud, fade, fade_step, dc, under[2];
+    float rain[4], surf[5], wash[4], wind[2][2], stream[2][2], wind_turn, stream_turn;
+    float horn_phase, horn_step, horn_level;
+    int horn, horn_age, age, gust_hold;
+    Blip blip[BLIPS];
+    Knock knock[KNOCK_VOICES];
+    Thunder thunder[THUNDER_VOICES];
+    uint32_t noise, luck; // Every sample, every choice
+    bool light;
+} Foley;
 typedef struct {
     uint32_t phase[3], old[3], vibrato;
     int mip, old_mip, cross, age, offset, delay[3];
@@ -1045,6 +1128,8 @@ typedef struct Engine {
     int song_step, move, enabled, pending;
     bool writing, pass_ready, tempo_lock;
     float stem[TRACKS][2], peak[TRACKS];
+    Foley foley[TRACKS];
+    int foleys; // Tracks whose own sounds are awake
     const Bank *bank;
     AmpState amp[TRACKS];
     unsigned steals;
@@ -1193,6 +1278,14 @@ void skin_marks(const Song *s, int t, float mark[MARKS][2]);
 int skin_note(const Song *s, int t, int mark);
 void bolt_build(const Song *s, int t, int number, Bolt *out);
 int bolt_note(const Song *s, int t, int degree);
+void bolt_shape(BoltForm form, uint32_t seed, int number, Bolt *out);
+double tube_ratio(const Song *s, int t, int tube);
+int tube_note(const Song *s, int t, int tube);
+int sea_note(const Song *s, int t, int degree);
+int storm_note(const Song *s, int t, int degree);
+int storm_steps(const int *p, double km);
+double storm_km(const Song *s, int t, double bars);
+void storm_bolt(const Song *s, int t, int number, int steps, Bolt *out);
 double tide_height(const Song *s, int t, double bars, const double offset[2]);
 double tide_mark(const int *p, int mark);
 int tide_note(const Song *s, int t, int mark);

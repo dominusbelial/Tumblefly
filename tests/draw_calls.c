@@ -67,9 +67,9 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
         if (mode) tap(u,START);
         clock_t total=0, worst=0;
         unsigned peak=0;
-        unsigned seen=0;
+        uint64_t seen=0;
         for (int tile=0; tile<tiles; tile++) {
-            seen|=1u<<u->pick;
+            seen|=(uint64_t)1<<u->pick;
             clock_t cpu=0;
             for (int i=0; i<257; i++) {
                 float audio[512];
@@ -85,13 +85,13 @@ static void measure_picker(UI *u, Engine *e, SDL_Renderer *r, bool scale) {
             if (cpu>worst) worst=cpu;
             if (scale) {
                 tap(u,RIGHT);
-                if (seen&(1u<<u->pick)) tap(u,DOWN);
+                if (seen&((uint64_t)1<<u->pick)) tap(u,DOWN);
             } else tap(u,RIGHT);
         }
         printf("%s picker %s peak %u calls, mean %.1f us/frame, slowest tile %.1f us/frame\n",
                label,u->playing ? "playing" : "stopped",peak,1e6*total/CLOCKS_PER_SEC/(tiles*257),
                1e6*worst/CLOCKS_PER_SEC/257);
-        assert(seen==(1u<<tiles)-1 && peak<=(scale ? 88u : 158u));
+        assert(seen==((uint64_t)1<<tiles)-1 && peak<=(scale ? 88u : 158u));
     }
     tap(u,CLEAR);
     if (scale) tap(u,CLEAR);
@@ -244,8 +244,8 @@ int main(void) {
     ui_draw(&u,r,u.live.position);
     printf("Playing PLAY draw calls: %u\n",calls);
     const char *file[]={"app/songs/tools.tfly","app/songs/motion.tfly",
-                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly","app/songs/tutorial2.tfly","app/songs/tutorial3.tfly","app/songs/battle.tfly","app/songs/machines.tfly","app/songs/games.tfly","app/songs/nature.tfly","app/songs/game-battle.tfly"};
-    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial","Low Water","Rime Meridian","Battle","Machines","Games","Nature","Contact"};
+                        "tests/fixtures/owner-4tools.tfly","tests/fixtures/owner-4tools.tfly","app/songs/models.tfly","app/songs/forces.tfly","app/songs/dialogue.tfly","app/songs/tutorial.tfly","app/songs/tutorial2.tfly","app/songs/tutorial3.tfly","app/songs/battle.tfly","app/songs/machines.tfly","app/songs/games.tfly","app/songs/nature.tfly","app/songs/game-battle.tfly","app/songs/weather.tfly"};
+    const char *label[]={"Tools","Motion","Owner","Owner four tiles","Models","Forces","Dialogue","Tutorial","Low Water","Rime Meridian","Battle","Machines","Games","Nature","Contact","Weather"};
     for (size_t j=0; j<SDL_arraysize(file); j++) {
         assert(song_load(&song,file[j],error,sizeof error));
         if (j==3) song.enabled=15;

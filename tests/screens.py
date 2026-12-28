@@ -388,9 +388,9 @@ normal = {
     "keys": "a4d816727810ab6684ee47e5f855d4b6da972fe26b29dea93d48278fb16d528a",
     "help-keys": "23f68b376ca3f36b06f71a6955f7a32edf16bd36d72c32a6935b0184f519cf20",
     "help-more": "3e13b29f2504585d34364895621a0109c501679790a7d919b277a87e9d190f61",
-    "tools-1": "ec006cef3511df4be54450bf7a162e075486bfcdd8e47c54597fafe76b885f61",
-    "tools-2": "b42e1f2428804f6c05eecd623f8104f16ecde343cd7c5a48ec7d9f3f105eb4b6",
-    "tools-3": "cfcd89f9f05bfc3cf4aa3506dac3d8171446b68f375386c9c048e751db53e194",
+    "tools-1": "79b73613bce8355bd8d2bf07a62a063208ee0402c44bc7944cce0331d79a0575",
+    "tools-2": "27d8790b4268dac689eb6c93bc309d13e4e9ec6549a6410d2e11801cac79d542",
+    "tools-3": "10625e1c91bbb0a0af3a70b238e548389727e9a1fd44597e1cb0db0aa5717092",
     "small-tab-play": "0b8b0eda6c3abef0d575bc71e869cd2b7549ab1cfb614a4509c50051cc89f92e",
     "small-help-play": "553f66ced83e350a42e9d71b788e1ae5e26b9e0cfd8136c58d9606af3be7b3d3",
     "small-tab-sound": "aecbc131abc8b4fb46fce2fa5ea12b90523e303864954f94f19761deb53ba2f9",
@@ -453,7 +453,7 @@ confirmations = tuple("confirm-" + name for name in (
 status = ("play-loop", "header-worst", "categories-19")
 pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arrange", "tab-sequence",
          "tab-chain", "tab-phrase", "tab-mods", "tab-fx", "tab-view", "menu-export", "quit",
-         "stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "battle-load", "battle-play", "battle-source", "battle-source-low", "battle-picker", "battle-help", "battle-silent", "battle-silent-play", "machines-load", "machines-play", "machines-picker", "gears-source", "gears-source-low", "gears-help", "pinball-source", "pinball-source-low", "pinball-help", "plant-source", "plant-source-low", "plant-help", "games-load", "games-play", "games-picker", "marbles-source", "marbles-source-low", "marbles-help", "billiards-source", "billiards-source-low", "billiards-help", "skin-source", "skin-source-low", "skin-help", "nature-load", "nature-play", "nature-picker", "lightning-source", "lightning-source-low", "lightning-help", "tides-source", "tides-source-low", "tides-help", "slime-source", "slime-source-low", "slime-help", "predator", "markov", "sound-predator", "sound-markov",
+         "stick-tracker", "stick-loop", "stick-stopped", "stick-filter", "stick-throw", "stick-pluck", "dialogue-play", "dialogue-picker", "battle-load", "battle-play", "battle-source", "battle-source-low", "battle-picker", "battle-help", "battle-silent", "battle-silent-play", "machines-load", "machines-play", "machines-picker", "gears-source", "gears-source-low", "gears-help", "pinball-source", "pinball-source-low", "pinball-help", "plant-source", "plant-source-low", "plant-help", "games-load", "games-play", "games-picker", "marbles-source", "marbles-source-low", "marbles-help", "billiards-source", "billiards-source-low", "billiards-help", "skin-source", "skin-source-low", "skin-help", "nature-load", "nature-play", "nature-picker", "lightning-source", "lightning-source-low", "lightning-help", "tides-source", "tides-source-low", "tides-help", "slime-source", "slime-source-low", "slime-help", "weather-load", "weather-play", "weather-picker", "bamboo-source", "bamboo-source-low", "bamboo-help", "seashore-source", "seashore-source-low", "seashore-help", "thunder-source", "thunder-source-low", "thunder-help", "predator", "markov", "sound-predator", "sound-markov",
              "dialogue-help", "dialogue-mods", "forces-song", "models-song", "forces-play", "spring", "magnet", "sandpile", "forces-mods", "forces-help",
              "forces-picker-2", "forces-picker-3", "sound-spring", "sound-magnet", "sound-sandpile",
              "models-play", "bounce", "logistic", "automaton", "models-mods", "models-help",
@@ -495,7 +495,7 @@ pages = ("tab-play", "tab-sound", "tab-tool", "tab-sample", "tab-song", "tab-arr
              "sound-orrery", "sound-fireflies", "sound-life", "patch-sample", "patch-pluck", "patch-drum", "patch-wavetable", "patch-supersaw",
              "patch-organ", "patch-mallet", "patch-granular", "three", "remove", "muted", "off-song", "off-source", "eight", "eight-song", "eight-fx", "rec", "input", "no-input", "keys", "slices", "midi", "play", "sound", "simple-song", "menu", "repeat", "sweep", "advanced-menu",
              "song", "chain", "phrase", "patch", "help", "tumbler", "butterfly", "mods", "fx", "export", "help-more", "progress")
-pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3", "tools-4")
+pages += tuple("help-"+p[4:] for p in pages if p.startswith("tab-")) + ("help-keys", "tools-1", "tools-2", "tools-3", "tools-4", "tools-5")
 pages += ('vary-track', 'vary-scene', 'vary-sound', 'vary-tool', 'vary-phrase', 'vary-chain', 'vary-share', 'vary-full', 'vary-part-help')
 pages += confirmations + status + ("vary-row", "vary-panel", "vary-help", "vary-seeds", "vary-tracks", "vary-queued")
 view = tuple("view-" + name + suffix for name in ("eq", "waterfall", "scope", "orbit")

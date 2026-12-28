@@ -167,7 +167,10 @@ void model_reset(Engine *e, int t) {
     Generator *g=e->generator+t;
     Scene *s=&g->scene;
     const int *p=e->song.source[t].param;
-    if (s->type==SLIME) slime_reset(e,t);
+    if (s->type==THUNDERSTORM) thunder_reset(e,t);
+    else if (s->type==SEASHORE) seashore_reset(e,t);
+    else if (s->type==BAMBOO) bamboo_reset(e,t);
+    else if (s->type==SLIME) slime_reset(e,t);
     else if (s->type==TIDES) tides_reset(e,t);
     else if (s->type==LIGHTNING) lightning_reset(e,t);
     else if (s->type==DRUM_SKIN) skin_reset(e,t);
@@ -205,7 +208,10 @@ void model_reset(Engine *e, int t) {
 
 void model_edit(Engine *e, int t, const Source *old, bool reseed) {
     const int *p=e->song.source[t].param, *q=old->param;
-    if (p[SOURCE_TYPE]==SLIME) slime_edit(e,t,old,reseed);
+    if (p[SOURCE_TYPE]==THUNDERSTORM) thunder_edit(e,t,old,reseed);
+    else if (p[SOURCE_TYPE]==SEASHORE) seashore_edit(e,t,old,reseed);
+    else if (p[SOURCE_TYPE]==BAMBOO) bamboo_edit(e,t,old,reseed);
+    else if (p[SOURCE_TYPE]==SLIME) slime_edit(e,t,old,reseed);
     else if (p[SOURCE_TYPE]==TIDES) tides_edit(e,t,old,reseed);
     else if (p[SOURCE_TYPE]==LIGHTNING) lightning_edit(e,t,old,reseed);
     else if (p[SOURCE_TYPE]==DRUM_SKIN) skin_edit(e,t,old,reseed);
@@ -234,6 +240,9 @@ void model_edit(Engine *e, int t, const Source *old, bool reseed) {
 void model_control(Engine *e, int t) {
     Scene *s=&e->generator[t].scene;
     const int *p=e->song.source[t].param;
+    if (s->type==THUNDERSTORM) { thunder_control(e,t); return; }
+    if (s->type==SEASHORE) { seashore_control(e,t); return; }
+    if (s->type==BAMBOO) { bamboo_control(e,t); return; }
     if (s->type==SLIME) { slime_control(e,t); return; }
     if (s->type==TIDES) { tides_control(e,t); return; }
     if (s->type==LIGHTNING) { lightning_control(e,t); return; }

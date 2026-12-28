@@ -74,6 +74,7 @@ static bool clocked(const Engine *e, int t) {
     case PINBALL: return p[PIN_GRID]!=FREE;
     case BILLIARDS: return p[CUE_GRID]!=FREE;
     case DRUM_SKIN: return p[SKIN_GRID]!=FREE;
+    case BAMBOO: return p[TUBE_GRID]!=FREE;
     case ORRERY: return p[RATIO_SET]!=GOLDEN;
     default: return true;
     }

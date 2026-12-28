@@ -249,8 +249,12 @@ static void small_sources(const UI *u, SDL_Renderer *r) {
     page_groups(first,groups);
     scrollbar(r,632,79,298,page,1,PICK_PAGES);
     SDL_Texture *grid=picker_owner==r ? picker_grid[page] : NULL;
-    text(r,16,52,2,MINT,"T%d  %s   %d/%d   %s",u->track+1,track_enabled(&u->song,u->track) ?
-         "TOOL" : "TRACK OFF",page+1,PICK_PAGES,groups);
+    char head[128];
+    bool on=track_enabled(&u->song,u->track);
+    snprintf(head,sizeof head,"T%d  %s   %d/%d   %s",u->track+1,on ? "TOOL" : "TRACK OFF",page+1,PICK_PAGES,groups);
+    // Four groups on one page need the room of the gaps.
+    if (strlen(head)>51) snprintf(head,sizeof head,"T%d %s %d/%d %s",u->track+1,on ? "TOOL" : "OFF",page+1,PICK_PAGES,groups);
+    text(r,16,52,2,MINT,"%s",head);
     for (int j=0; j<PICK_PAGE && first+j<SOURCES; j++) {
         int x=12+j%4*156, y=79+j/4*153, type=pick_order[first+j];
         bool sel=first+j==u->pick;

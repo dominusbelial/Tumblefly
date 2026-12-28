@@ -187,7 +187,10 @@ static const StickMap steer_maps[SOURCES]={
     [DRUM_SKIN]=BOTH(P("HIT X"),P("HIT Y")),
     [LIGHTNING]=BOTH(F("CALL BOLT"),F("CALL BOLT")),
     [TIDES]=BOTH(P("MOON 2"),P("MOON 1")),
-    [SLIME]=BOTH(P("FOOD X"),P("FOOD Y"))
+    [SLIME]=BOTH(P("FOOD X"),P("FOOD Y")),
+    [BAMBOO]=BOTH(P("TUBE"),P("WATER")),
+    [SEASHORE]=BOTH(F("BIG WAVE"),F("BIG WAVE")),
+    [THUNDERSTORM]=BOTH(F("CALL STRIKE"),F("CALL STRIKE"))
 };
 #undef BOTH
 #undef F

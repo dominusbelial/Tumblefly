@@ -284,6 +284,9 @@ static void preserve(Engine *e) {
     memcpy(o->bus.mute,e->bus.mute,sizeof o->bus.mute);
     memcpy(o->bus.send,e->bus.send,sizeof o->bus.send);
     memcpy(o->generator,e->generator,sizeof o->generator);
+    // Its own sounds go on in both scenes. Alike they add up to one.
+    o->foleys=e->foleys;
+    for (int t=0; t<TRACKS; t++) if (e->foley[t].luck || o->foley[t].luck) o->foley[t]=e->foley[t];
     memcpy(o->struck,e->struck,sizeof o->struck);
     memcpy(o->lfo,e->lfo,sizeof o->lfo);
     memcpy(o->input,e->input,sizeof o->input);
@@ -398,7 +401,10 @@ static void switch_scene(Engine *e, int slot) {
     for (int t=0; t<TRACKS; t++) {
         e->delayed[t].count=0;
         e->bus.mute[t]=(e->scene_mute>>t)&1;
-        if (!track_enabled(&e->song,t)) clear_lanes(e->voice[t]);
+        if (track_enabled(&e->song,t)) continue;
+        clear_lanes(e->voice[t]);
+        e->foley[t]=(Foley){0};
+        e->foleys&=~(1<<t);
     }
     restart_tracks(e);
     e->tempo_clock=carry;

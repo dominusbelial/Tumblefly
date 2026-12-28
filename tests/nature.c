@@ -432,7 +432,7 @@ static void tracks(void) {
         p[SOURCE_TYPE]=ORRERY;
         begin(&plain); run(5*RATE,64);
         n=keep();
-        for (int f=BOLT_SKY; f<SETTINGS; f++) p[f]=source_max[f];
+        for (int f=BOLT_SKY; f<TUBE_COUNT; f++) p[f]=source_max[f];
         begin(&plain); run(5*RATE,64);
         assert(same(n));
         for (int i=0; i<NATURE_SIGNALS; i++) assert(!e.input[nature_base(0)+i]);
@@ -443,7 +443,7 @@ static void tracks(void) {
 // Eleven minutes of each tool with everything at one end, then the other,
 // then at random and changed while it plays.
 static void long_run(int type) {
-    const int first_of[]={BOLT_SKY,TIDE_MOON1,SLIME_PLACES,SETTINGS};
+    const int first_of[]={BOLT_SKY,TIDE_MOON1,SLIME_PLACES,TUBE_COUNT};
     int from=first_of[type-LIGHTNING], to=first_of[type-LIGHTNING+1], busiest=0, total=0;
     uint32_t luck=type;
     for (int mode=0; mode<3; mode++) {
@@ -494,7 +494,7 @@ static void format(void) {
     for (int i=0; i<3; i++) {
         int *p=plain.source[i].param;
         p[SOURCE_TYPE]=LIGHTNING+i;
-        for (int f=BOLT_SKY; f<SETTINGS; f++) p[f]=i&1 ? source_min[f] : source_max[f];
+        for (int f=BOLT_SKY; f<TUBE_COUNT; f++) p[f]=i&1 ? source_min[f] : source_max[f];
         for (int k=0; k<2; k++) {
             int *r=plain.mod[2*i+k];
             r[FROM]=nature_base(i)+2*i+k; r[TARGET]=i; r[DEST]=MOD_PAN; r[AMOUNT]=20;

@@ -393,6 +393,7 @@ static void song_path(char path[64], int file) {
     else if (file==GAME_HANGAR_FILE) strcpy(path,"songs/game-hangar.tfly");
     else if (file==GAME_PATROL_FILE) strcpy(path,"songs/game-patrol.tfly");
     else if (file==GAME_BATTLE_FILE) strcpy(path,"songs/game-battle.tfly");
+    else if (file==WEATHER_FILE) strcpy(path,"songs/weather.tfly");
     else if (file==BACH_FILE) strcpy(path,"songs/bach.tfly");
     else if (file==CALLS_FILE) strcpy(path,"songs/bright-calls.tfly");
     else if (file==KELLNER_FILE) strcpy(path,"songs/kellner.tfly");
@@ -432,6 +433,7 @@ const char *file_label(int file, char *buf, size_t size) {
     if (file==GAME_HANGAR_FILE) return "READY ROOM";
     if (file==GAME_PATROL_FILE) return "LONG WATCH";
     if (file==GAME_BATTLE_FILE) return "CONTACT";
+    if (file==WEATHER_FILE) return "WEATHER";
     if (file==BACH_FILE) return "BACH";
     if (file==CALLS_FILE) return "BRIGHT CALLS";
     if (file==KELLNER_FILE) return "KELLNER";
@@ -853,7 +855,7 @@ static void change(UI *u, int d, bool coarse, bool reset) {
             if (f==SELECT_RING) max=p[N_RINGS];
             if (f==R_HITS || f==ROTATION) max=p[R_STEPS+ring_offset(p)]-(f==ROTATION);
             def=bound(def,min,max);
-            jump=field==GRAVITY ? 50 : max>=1000 ? 100 : max>30 ? 10 : 2;
+            jump=field==GRAVITY ? 50 : max>=1000 ? 100 : max>30 && field!=SOURCE_TYPE ? 10 : 2;
         } else if (y==3) { v=&u->song.root; max=127; def=50; jump=12; }
         else if (y==4) { v=&u->song.scale; max=SCALES-1; def=0; jump=3; }
         else if (y==5) { v=&u->song.seed; min=1; max=20000; def=1; jump=100; }
@@ -2753,6 +2755,16 @@ static void hear_next(UI *u) {
     ui_message(u,sets[i].name);
 }
 
+// Water, a wave or a strike right now.
+static void weather_call(UI *u) {
+    static const char *const text[]={"Water poured in","A big wave is coming","Strike called"};
+    int *p=u->song.source[u->track].param;
+    if (!u->playing || u->looping || !track_enabled(&u->song,u->track)) { ui_message(u,"Play it first"); return; }
+    p[WEATHER_CALL]=(p[WEATHER_CALL]+1)&65535;
+    send_command(u,(Command){.type=SYNC});
+    ui_message(u,text[p[SOURCE_TYPE]-BAMBOO]);
+}
+
 // The next set of teeth, table, seedling, switches, break, markers, sky, moon
 // or places. All are ordinary settings, so undo takes them back.
 static void machine_next(UI *u) {
@@ -3106,6 +3118,7 @@ static void vary_action(UI *u, int action) {
     else if (u->active_file==GAME_HANGAR_FILE) strcpy(title,"Ready Room");
     else if (u->active_file==GAME_PATROL_FILE) strcpy(title,"Long Watch");
     else if (u->active_file==GAME_BATTLE_FILE) strcpy(title,"Contact");
+    else if (u->active_file==WEATHER_FILE) strcpy(title,"Harbour Garden");
     else if (u->active_file==KIT_FILE) strcpy(title,"Kit Demo");
     else if (u->active_file==TUTORIAL2_FILE) strcpy(title,"Low Water");
     else if ((unsigned)u->active_file<NEW_FILE) {
@@ -3687,6 +3700,8 @@ void ui_action(UI *u, int action, bool down) {
         d->prompt=ASK_FORGET;
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==BATTLE)
         hear_next(u);
+    else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]>=BAMBOO)
+        weather_call(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]>=GEARS)
         machine_next(u);
     else if (u->screen==SOURCE && action==AUDITION && u->song.source[u->track].param[SOURCE_TYPE]==AUTOMATON) {

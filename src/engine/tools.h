@@ -54,6 +54,29 @@ void slime_reset(Engine *e, int t);
 void slime_edit(Engine *e, int t, const Source *old, bool reseed);
 void slime_control(Engine *e, int t);
 void slime_hits(Engine *e, int t);
+void bamboo_reset(Engine *e, int t);
+void bamboo_edit(Engine *e, int t, const Source *old, bool reseed);
+void bamboo_control(Engine *e, int t);
+void bamboo_hits(Engine *e, int t);
+void seashore_reset(Engine *e, int t);
+void seashore_edit(Engine *e, int t, const Source *old, bool reseed);
+void seashore_control(Engine *e, int t);
+void seashore_hits(Engine *e, int t);
+void thunder_reset(Engine *e, int t);
+void thunder_edit(Engine *e, int t, const Source *old, bool reseed);
+void thunder_control(Engine *e, int t);
+void thunder_hits(Engine *e, int t);
+// Sounds of a tool itself, mixed into its track before the amp. A track that
+// asks for none has no state here and costs nothing.
+void foley_block(Engine *e, int t, float out[][2], int n);
+void foley_beds(Engine *e, int t, int light, const float target[BEDS]);
+void foley_surf(Engine *e, int t, float bright, float sway);
+void foley_pour(Engine *e, int t, float force);
+void foley_knock(Engine *e, int t, int note, float force, float pan, int kind);
+void foley_thunder(Engine *e, int t, float force, float km, int kind, const Bolt *b);
+void foley_horn(Engine *e, int t, int note, float seconds);
+void foley_leave(Engine *e, int t, float seconds);
+void foley_stay(Engine *e, int t);
 // A soft fall of a light after a note.
 static inline void dim_light(float *x, float rate) {
     if (*x>0) { *x-=rate*CONTROL/RATE; if (*x<.001f) *x=0; }

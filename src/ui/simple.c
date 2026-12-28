@@ -345,6 +345,17 @@ void simple_randomise(UI *u) {
         } else if (type==SLIME) {
             p[SLIME_PLACES]=(p[SLIME_PLACES]+1+roll%99)%100; p[SLIME_SPOTS]=5+roll/7%4; p[SLIME_COUNT]=2+roll/11%5;
             p[SLIME_FOLLOW]=40+roll/13%51; p[SLIME_SPREAD]=1+roll/17%3;
+        } else if (type==BAMBOO) {
+            // Pace, lines and which knock belong to the song.
+            p[TUBE_COUNT]=2+(p[TUBE_COUNT]-1+roll%4)%5; p[TUBE_SIZES]=30+roll/5%71; p[TUBE_NEXT]=roll/7%3 ? 0 : 30+roll/11%61;
+            p[TUBE_SPREAD]=1+roll/13%3; p[TUBE_UNEVEN]=roll/17%41;
+        } else if (type==SEASHORE) {
+            p[SEA_WEATHER]=(p[SEA_WEATHER]+1+roll%(WEATHERS-1))%WEATHERS; p[SEA_SIZE]=60+roll/5%41; p[SEA_SET]=3+roll/7%5;
+            p[SEA_WIND]=roll/11%141-70; p[SEA_RANGE]=10+roll/13%8;
+        } else if (type==THUNDERSTORM) {
+            // The way of the storm stays: distance, goal and bars.
+            p[STORM_SKY]=(p[STORM_SKY]+1+roll%99)%100; p[STORM_UNEVEN]=25+roll/5%61; p[STORM_STEPS]=7+roll/7%7;
+            p[STORM_RAIN]=25+roll/11%61; p[STORM_RANGE]=10+roll/13%9;
         } else if (type==BATTLE) {
             // The kinds decide the role of the track, so they stay. A track
             // that booms on the root keeps doing so.
