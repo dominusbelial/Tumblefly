@@ -530,4 +530,6 @@ The renderer opens no audio device. See [duration, score and stem options](docs/
 
 Tumblefly is [GPL-3.0-or-later](LICENSE). See the [score credits](CREDITS), [sound pack credits](CREDITS-SOUNDPACK.md) and [engine, song generators and benchmarks](docs/MANUAL.md#code-and-credits).
 
+The four songs written for AllegianceCore (`app/songs/game-menu.tfly`, `game-hangar.tfly`, `game-patrol.tfly` and `game-battle.tfly`) may also be used under the MIT licence.
+
 Run `make readme-update` after changing factory presets and `make readme-check` to check the catalogue and local links.
