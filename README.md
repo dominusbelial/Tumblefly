@@ -22,7 +22,7 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 New in **[v0.12.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.12.0)**:
 
 - [Play the music of AllegianceCore](#songs-from-a-game), a [space game](https://github.com/dominusbelial/AllegianceCore-public) with songs made in Tumblefly: **ALDERAN MENU**, **READY ROOM**, **LONG WATCH** and **CONTACT**. The first three need the [sound pack](#instruments).
-- [Play a gene](#play-a-gene) with **DNA**. Load **DNA** to watch two readings of the same letters, or bring a single gene of your own.
+- [Play a gene](#play-a-gene) with **DNA**. Nine strands are built in, from a virus, spider silk and jellyfish glow to haemoglobin and insulin. Load **DNA** to watch two readings of the same letters, or bring a single gene of your own.
 - [Fill a tube, watch the sea, wait for thunder](#fill-a-tube-watch-the-sea-wait-for-thunder) with three new tools, the first with **sounds of their own**. **Bamboo Tube** fills with water, tips over and knocks, **Seashore** plays every wave as a phrase and **Thunderstorm** comes closer with rain, a flash and thunder. Notes and sounds have separate switches. Load **WEATHER** to hear all three.
 - [Call a bolt, move a moon, feed the paths](#call-a-bolt-move-a-moon-feed-the-paths) with three new tools. **Lightning** runs down into the bar as one fast figure, **Tides** plays the marks that two moons let the water reach and **Slime Paths** finds a melody that settles until its food moves. Load **NATURE** to hear all three.
 - [Drop marbles, break a rack, strike a skin](#drop-marbles-break-a-rack-strike-a-skin) with three new tools. **Marble Run** plays a strict pattern that comes back, **Billiards** turns one break into notes until the balls rest and **Drum Skin** lets a beat send waves across markers. Load **GAMES** to hear all three.
@@ -331,6 +331,8 @@ Press **X** on PLAY. **L/R** changes page, **X** toggles preview and **A** accep
 
 Load **BATTLE**, five steps right of 16, and open TOOL on T1 to T4. All four tracks listen to the same invented match, each to something else.
 
+![The Battle tool: shots of the match fall onto the line and play](docs/tools/battle.png)
+
 - **How it works.** A song can carry the event list of one match: when something happened, what it was, how strong, how far left or right and how near. A Battle track picks the kinds it hears, moves them to the grid and gives them a note of your scale or chord. Where nothing happens it stays quiet.
 - **How it sounds.** Fire turns into a plucked figure with holes that repeats with the bar. Missiles answer it, big blasts land as low notes in the middle and push the other tracks down for a moment. Left and right follow the listener, far away is darker or an octave higher.
 - **Try it.** On T2 press **X** to hear the next group of events, set Grid to 1/8T, or pull Snap to 0% for the true timing. In Steer flick a stick up for one big blow. Press **Menu + Left** to undo.
@@ -340,6 +342,8 @@ To use a match of your own on a computer, see [Convert a match](docs/MANUAL.md#c
 ### Build a clock, a table or a plant
 
 Load **MACHINES**, six steps right of 16, and open TOOL on T1 to T4. T1 and T2 are Gears, T3 is Pinball and T4 is Growing Plant.
+
+![MACHINES on PLAY, with Gears, Pinball and Growing Plant](docs/tools/machines.png)
 
 **Gears**
 
@@ -365,6 +369,8 @@ Load **MACHINES**, six steps right of 16, and open TOOL on T1 to T4. T1 and T2 a
 
 Load **GAMES**, seven steps right of 16, and open TOOL on T1, T3 and T4. T1 is Marble Run, T3 is Billiards and T4 is Drum Skin, struck by the drums on T2.
 
+![GAMES on PLAY, with Marble Run, Billiards and Drum Skin](docs/tools/games.png)
+
 **Marble Run**
 
 - **How it works.** Marbles fall through rows of switches. Each switch sends a marble left or right and then flips, so the next one goes the other way. Every exit is a note. Nothing here is left to chance: with four rows all switches are back where they began after 16 marbles, and the melody starts again.
@@ -388,6 +394,8 @@ Load **GAMES**, seven steps right of 16, and open TOOL on T1, T3 and T4. T1 is M
 ### Call a bolt, move a moon, feed the paths
 
 Load **NATURE**, eight steps right of 16, and open TOOL on T1, T3 and T4. T1 is Tides, T3 is Slime Paths and T4 is Lightning. T5 is a second, slower tide in the bass.
+
+![NATURE on PLAY, with Lightning, Tides and Slime Paths](docs/tools/nature.png)
 
 **Lightning**
 
@@ -413,6 +421,8 @@ Load **NATURE**, eight steps right of 16, and open TOOL on T1, T3 and T4. T1 is 
 
 Load **WEATHER**, thirteen steps right of 16, and open TOOL on T1, T2 and T3. T1 is Seashore, T2 is Bamboo Tube and T3 is Thunderstorm.
 
+![WEATHER on PLAY, with Bamboo Tube, Seashore and Thunderstorm](docs/tools/weather.png)
+
 These three also make sounds of their own: water, wind, knocks and thunder, all calculated while you play. **Notes** and **Sounds** are two switches, so you can use a tool as an instrument, as a landscape or as both. **Sound Level** sets the balance. The sounds follow the level, pan, effects, mute and solo of the track and are part of its stem.
 
 **Bamboo Tube**
@@ -437,6 +447,23 @@ On a slow device **Sound Detail → Light** makes the sounds cheaper. [Every set
 
 ### Play a gene
 
+![The nine built-in DNA strands](docs/tools/dna.png)
+
+Nine DNA strands are built in, each with its own tune:
+
+| Strand | What it does | Listen for |
+| --- | --- | --- |
+| phiX174 D | Helps build the shell of a virus | Gene E hidden inside it, one letter later |
+| phiX174 G | Makes the spikes on that shell | A long melody, 176 codons before it comes round |
+| phiX174 J | Packs the virus DNA | A short loop with many low, accented notes |
+| Spider silk | Makes dragline silk | Short figures that keep coming back |
+| Collagen | Strengthens tissue | The same note on every third step |
+| Jellyfish glow | Emits green light | The strands turn green |
+| Haemoglobin | Carries oxygen | Codon 7: one changed letter, GAG to GTG, is associated with sickle cell disease |
+| Insulin | Controls blood sugar | A complete gene, from its start to its stop |
+| Chromosome end | Protects the ends | Two notes in turn, eight times over |
+
+Or [bring a single gene of your own](docs/MANUAL.md#bring-a-sequence) as a small text or FASTA file. It stays on your device, but a saved song contains the letters it plays.
 - **How it works.** Three DNA letters make one codon. The amino acid picks a pitch in your scale. Watch the gold head on gene D of phiX174. After 59 codons a purple head starts one letter later and reads gene E from the same strand.
 - **How it sounds.** Spider silk repeats short figures with gaps and quick pairs. Collagen returns to glycine every third step. In **DNA**, the two frames share a harp over a slower marimba.
 - **Try it.** Pick **Write → DNA** on page five. Set **Length** to 16 and raise **Mutation** a little. A mint dot means a changed spelling kept the same amino acid. [Settings and private files](docs/MANUAL.md#play-a-gene)
