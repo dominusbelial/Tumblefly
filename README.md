@@ -19,6 +19,9 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 
 ## What's new
 
+New in **[v0.12.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.12.0)**:
+
+- [Play the music of AllegianceCore](#songs-from-a-game), a [space game](https://github.com/dominusbelial/AllegianceCore-public) with songs made in Tumblefly: **ALDERAN MENU**, **READY ROOM**, **LONG WATCH** and **CONTACT**. The first three need the [sound pack](#instruments).
 - [Play a gene](#play-a-gene) with **DNA**. Load **DNA** to watch two readings of the same letters, or bring a single gene of your own.
 - [Fill a tube, watch the sea, wait for thunder](#fill-a-tube-watch-the-sea-wait-for-thunder) with three new tools, the first with **sounds of their own**. **Bamboo Tube** fills with water, tips over and knocks, **Seashore** plays every wave as a phrase and **Thunderstorm** comes closer with rain, a flash and thunder. Notes and sounds have separate switches. Load **WEATHER** to hear all three.
 - [Call a bolt, move a moon, feed the paths](#call-a-bolt-move-a-moon-feed-the-paths) with three new tools. **Lightning** runs down into the bar as one fast figure, **Tides** plays the marks that two moons let the water reach and **Slime Paths** finds a melody that settles until its food moves. Load **NATURE** to hear all three.
@@ -29,14 +32,14 @@ Tumblefly is an eight-track synthesizer and tracker for Linux handhelds and desk
 - On the Brick Pro, switch [HW Compressor](docs/MANUAL.md#hardware-compressor) to **OFF** to hear the dynamics of your WAV export during playback. The default, **DEVICE**, keeps the firmware's punchier sound.
 - [Play Zumba que zumba](#zumba-que-zumba) and write a harp line over three joropo starters.
 
-New in **[v0.11.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.11.0)**:
+Earlier, in **[v0.11.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.11.0)**:
 
 - [Load eight more pieces](#winter) from Vivaldi, Kellner, Royer, [Rameau](#rameau-prelude), Bach and Mozart. Follow the captions in VIEW for [Goldberg Var. 1](#goldberg-var-1) and [Courante](#courante).
 - [Play 17 plucked, keyboard and percussion sounds](#plucked-strings-keys-and-percussion). Compare 8′ harpsichord and theorbo in [BRIGHT CALLS](#bright-calls).
 - [Play 14 winds and brass sounds](#winds-and-brass) with linked slurs, pressure control and a trombone slide.
 - [Bigger songs](#write-a-pattern): 2,048 phrases and 256 chains, up from 128 each. Existing songs load, play and save exactly as before.
 
-Earlier, in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10.0)**:
+And in **[v0.10.0](https://github.com/dominusbelial/Tumblefly/releases/tag/v0.10.0)**:
 
 - [Vary one part](#vary-one-part) with **Select + Y**. Audition a track, sound, phrase, chain, scene or tool and keep the result as one edit.
 - [Build a metal kit](#kit-demo) with triggered kicks, snares, toms, cymbals and choke groups. Try Palm Mute and four guitar presets with the new per-track [AMP](#amp-and-effects).
